@@ -9,6 +9,8 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var updateRequest: UpdateRequest?
+    @State private var showsMagpieImporter = false
+    @State private var magpieAccess: URL?
 
     var body: some View {
         Group {
@@ -53,6 +55,18 @@ struct ContentView: View {
                     await model.removeProjectScanRoot(canonicalPath: canonicalPath)
                 }
             )
+        }
+        .sheet(isPresented: Binding(
+            get: { if case .library = model.magpieMigration { return false } else { return true } },
+            set: { if !$0 { Task { await model.previewMagpie(.cancel) } } }
+        )) {
+            MagpiePreview(model: model, chooseRoot: { showsMagpieImporter = true })
+                .fileImporter(isPresented: $showsMagpieImporter, allowedContentTypes: [.folder]) { result in
+                    if case .success(let url) = result { openMagpie(url) }
+                }
+        }
+        .onChange(of: { if case .library = model.magpieMigration { return true } else { return false } }()) { _, closed in
+            if closed { releaseMagpieAccess() }
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -102,6 +116,11 @@ struct ContentView: View {
             }
             .disabled(reader != nil)
             .accessibilityHidden(reader != nil)
+            .fileImporter(isPresented: $showsMagpieImporter, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { openMagpie(url) }
+            }
+            .fileDialogMessage("选择 Magpie 库目录。Reefward 只读预览，不改动旧库。")
+            .fileDialogConfirmationLabel("预览迁移")
             if let reader {
                 Color.black.opacity(0.22).ignoresSafeArea()
                 SkillFileReader(model: model, selection: reader, close: { self.reader = nil }, update: requestUpdate)
@@ -126,9 +145,24 @@ struct ContentView: View {
             .disabled(!model.canStartCheckRun)
             .help(model.canStartCheckRun ? "检查全部来源仓库的更新" : model.checkRunDisabledReason)
         }
+        Menu("添加来源", systemImage: "plus") {
+            Button("添加扫描范围…") { showsProjectRootImporter = true }
+            Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
+        }
         Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }
         Button("技能索引", systemImage: "list.bullet.rectangle") { showsSkillIndex = true }
         Button("最近活动", systemImage: "clock.arrow.circlepath") { showsRecentActivity = true }
+    }
+
+    private func openMagpie(_ url: URL) {
+        releaseMagpieAccess()
+        if url.startAccessingSecurityScopedResource() { magpieAccess = url }
+        Task { await model.previewMagpie(.open(url)) }
+    }
+
+    private func releaseMagpieAccess() {
+        magpieAccess?.stopAccessingSecurityScopedResource()
+        magpieAccess = nil
     }
 
     private func requestUpdate(_ skill: SkillDirectoryEntry, _ path: String) {

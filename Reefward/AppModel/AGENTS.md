@@ -2,7 +2,21 @@
 
 `AppModel` 是 @MainActor composition root。它编排 Registry、Discovery、Identity、ManagedProjection、LegacyResidue、Git 和 Runs，发布 Skill Read Model。Registry 持有接管记录、可见性主张与索引偏好。HostProfile 持有宿主写入资格。ManagedProjection 持有投影写入与所有权裁决。
 
-`MagpiePreviewState.swift` 已登记为 #97 的预览值类型入口。当前读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
+读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
+
+## `MagpiePreviewState.swift` 文件合同（L3）
+
+- `MigrationState` 只有库、读取中、预览和失败四态。`MigrationPreview` 只存本轮内存：分组、逐记录逐宿主标记与建议、搜索、筛选、折叠、选择和调整。不持久化，不写外部事实。
+- 只有已核实原件按来源分组：Git 按来源键，本地目录按根。其余记录逐项进入「原件待核实」，不按名称或线索合并。
+- 宿主标记只看宿主可见入口；版本候选和共读者不产生建议。旧规则明确仅手动，或该宿主的已有 Registry 主张为仅手动，均锁定，不进入批调；锁定后仍有路由残留时保留提示并计入冲突。`direct` 只表示直接分发。禁隐式、常驻与路由互斥或含义不清为歧义，默认仅手动；其余启用项按需搜索；本机关闭保持停用；证据不足为 Unknown。
+- 宿主组合标记：全部未出现为无；只有共读与未出现为共读；其余不同标记混合为部分。
+- 调整只落在已选、可见、该宿主有歧义的记录上。折叠、筛掉和未选项不跟改；取消勾选撤销该项调整；退出选择清空全部。行内改档进入选择模式并只选这一项。
+
+## `AppModel.swift` 的 Magpie 预览入口（L3）
+
+- `previewMagpie(_:)` 是唯一意图入口。打开时冻结读取范围：个人根、通过护栏的项目根、已登记原件、来源映射和接管记录；重核沿用，不扩权。读取经注入的 `MagpieReading`，原件裁决经注入的 `SkillDirectory.original(for:)`。
+- 每次读取带新令牌。取消、换库或被新的重核取代后，迟到结果不发布。重核和关闭清空选择与调整。
+- 已有主张只在原件为已核实 Git 身份且已接管时取 Registry 档位，否则为 Unknown。`detectedHosts` 只记录宿主独占个人根的顶层配置目录是否存在，共享根不计；它不证明安装或启用。
 
 ## `AppModel.swift` 文件合同（L3）
 
