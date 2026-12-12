@@ -203,6 +203,7 @@ final class AppModel: ObservableObject {
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
             .sorted()
         for path in checkoutPaths where factsByCheckoutPath[path] == nil {
+            if isInvocationInspection && Task.isCancelled { return }
             // local-only 先读实时身份与 remote-tracking SHA；新鲜成功观察才解锁相对位置。
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
         }
@@ -243,6 +244,7 @@ final class AppModel: ObservableObject {
                           facts: localFacts,
                           sourceKey: source.id
                       ) else { continue }
+                if isInvocationInspection && Task.isCancelled { return }
                 let checkedFacts = await gitInspector.inspectCheckout(
                     at: checkout.canonicalPath,
                     scope: .afterSuccessfulCheck
@@ -398,13 +400,14 @@ final class AppModel: ObservableObject {
                 let issue = SkillIndexIssue.inspectionFailed(error.localizedDescription)
                 let root = profile.verificationStatus.managedTargetRootRelativePath.map {
                     homeDirectory.appendingPathComponent($0)
-                } ?? homeDirectory
+                }
+                let indexPath = root?.appendingPathComponent(ManagedOwnershipMarker.skillIndexDirectoryName).path
                 issues[host] = ScanIssue(
-                    path: root.path, reason: "\(host.displayName)：\(issue.localizedDescription) \(issue.recoverySuggestion)"
+                    path: root?.path ?? homeDirectory.path, reason: "\(host.displayName)：\(issue.localizedDescription) \(issue.recoverySuggestion)"
                 )
                 inspections[host] = ProjectionInspection(
                     health: SkillIndexHealth(requestedMode: mode, state: .unavailable(issue)),
-                    indexCoverage: .unknown(issue), entries: [], conflicts: []
+                    indexCoverage: .unknown(issue, path: indexPath), entries: [], conflicts: []
                 )
             }
         }

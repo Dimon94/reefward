@@ -69,13 +69,17 @@ extension ControlPlaneE2ETests {
                 node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
             }.joined(separator: " ")
         }
-        func element(_ text: String, exact: Bool = true) async throws -> NSObject {
+        func waitFor<Value>(_ description: String, _ read: () async -> Value?) async throws -> Value {
             let deadline = ContinuousClock.now + .seconds(8)
             while ContinuousClock.now < deadline {
-                if let match = find({ exact ? $0 == text : $0.contains(text) }) { return match }
+                if let value = await read() { return value }
                 try await Task.sleep(for: .milliseconds(25))
             }
-            throw NSError(domain: "ReefwardWindow", code: 1, userInfo: [NSLocalizedDescriptionKey: "窗口未出现「\(text)」"])
+            throw NSError(domain: "ReefwardWindow", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
+        }
+        func element(_ text: String, exact: Bool = true) async throws -> NSObject {
+            try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
         }
         func press(_ text: String) async throws {
             let control = try await element(text)
@@ -98,13 +102,10 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(popup.titleOfSelectedItem, title)
         }
         func settle() async throws {
-            while model.activeRun != nil { try await Task.sleep(for: .milliseconds(25)) }
-            try await Task.sleep(for: .milliseconds(150))
+            try await waitFor("盘点结束") { model.activeRun == nil ? () : nil }
         }
         func waitForSheetToClose() async throws {
-            let deadline = ContinuousClock.now + .seconds(8)
-            while window.attachedSheet != nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
-            XCTAssertNil(window.attachedSheet, "应关闭调用面")
+            try await waitFor("关闭调用面") { window.attachedSheet == nil ? () : nil }
         }
         func scrollDetail(to fraction: CGFloat) throws {
             func findScroll(_ view: NSView) -> NSScrollView? {
@@ -233,10 +234,12 @@ extension ControlPlaneE2ETests {
         sheet.sendEvent(escape)
         try await waitForSheetToClose()
         _ = try await element("匹配 1 个，共 \(total) 个")
-        try await Task.sleep(for: .milliseconds(200))
-        let focused = (try await element("调用面 gamma") as AnyObject).isAccessibilityFocused?() == true
-        log.append("Esc 关闭；筛选保留 匹配 1/\(total)；焦点回到「调用面 gamma」：\(focused ? "是" : "否")")
-        XCTAssertTrue(focused, "关闭后焦点应回到原行入口")
+        try await waitFor("焦点回到调用面 gamma") { () -> Void? in
+            guard let button = find({ $0 == "调用面 gamma" }),
+                  (button as AnyObject).isAccessibilityFocused?() == true else { return nil }
+            return ()
+        }
+        log.append("Esc 关闭；筛选保留 匹配 1/\(total)；焦点回到「调用面 gamma」")
         _ = try await element("阅读 gamma")
         try attach("关闭后筛选与焦点")
 
@@ -251,12 +254,17 @@ extension ControlPlaneE2ETests {
         try await settle()
         try FileManager.default.removeItem(at: shared)
         try fixture.link(fixture.checkout.appendingPathComponent("missing"), at: broken)
-        await inspector.pauseNextInspection()
+        let candidates = ["a-checkout", "b-checkout"].map { projects.appendingPathComponent($0) }
+        for candidate in candidates {
+            try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: true)
+            try fixture.git(["init", "-b", "main"], at: candidate)
+            try fixture.writeSkill("scan-only", at: candidate.appendingPathComponent(".agents/skills/scan-only/SKILL.md"))
+            try fixture.commit("Scan-only skill", at: candidate)
+        }
+        let visitedBefore = await inspector.visited.count
+        await inspector.pauseInspection(at: candidates[0].path)
         try await press("重查")
-        let deadline = ContinuousClock.now + .seconds(8)
-        while !(await inspector.isPaused), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
-        let paused = await inspector.isPaused
-        XCTAssertTrue(paused)
+        try await waitFor("首个候查检出暂停") { await inspector.isPaused ? () : nil }
         do {
             try await press("关闭")
             try await waitForSheetToClose()
@@ -268,12 +276,19 @@ extension ControlPlaneE2ETests {
         try await settle()
         let wasCancelled = await inspector.wasCancelled
         XCTAssertTrue(wasCancelled)
+        let afterCancel = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
+        print("LIB03 cancel · 已启动项目检出 \(afterCancel.map { URL(fileURLWithPath: $0).lastPathComponent })；检查互斥释放 \(model.canStartCheckRun && model.canStartUpdateRun)")
+        XCTAssertEqual(afterCancel, [candidates[0].path])
         XCTAssertNil(model.activeRun)
+        XCTAssertTrue(model.canStartCheckRun)
+        XCTAssertTrue(model.canStartUpdateRun)
         XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
         try await press("调用面 gamma")
         _ = try await element("调用面 · gamma")
         try await settle()
         XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+        let resumedVisits = await inspector.visited.dropFirst(visitedBefore)
+        XCTAssertTrue(resumedVisits.contains(candidates[1].path), "重开应检查第二个候查检出")
         log.append("阻塞重查后关闭触发取消，旧结果保留且互斥释放；重开发布夹具新结果")
         try await press("关闭")
         try await waitForSheetToClose()

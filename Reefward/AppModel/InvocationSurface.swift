@@ -65,71 +65,18 @@ struct SurfaceScope: Equatable, Sendable {
     let mode: SkillIndexMode?
 }
 
-struct EvidenceRef: Equatable, Sendable {
-    enum Proof: Equatable, Sendable {
-        case firstRequestInjected, firstRequestIndexedListExposed, firstRequestExcludedWithControl
-        case indexResourceRead, indexCompleteMiss, indexExcludedWithControl
-        case nativeResourceRead, nativeRejected, nativeDifferentResourceRead
-    }
-
-    let sessionAlias: String
-    let observedAt: Date
-    let location: String
-    let matchedTarget: String?
-    let basis: String
-    let proof: Proof?
-    let validUntil: Date?
-
-    init(
-        sessionAlias: String, observedAt: Date, location: String, matchedTarget: String?, basis: String,
-        proof: Proof? = nil, validUntil: Date? = nil
-    ) {
-        self.sessionAlias = sessionAlias
-        self.observedAt = observedAt
-        self.location = location
-        self.matchedTarget = matchedTarget
-        self.basis = basis
-        self.proof = proof
-        self.validUntil = validUntil
-    }
-}
-
-enum Observation: Equatable, Sendable {
-    case yes(EvidenceRef)
-    case no(EvidenceRef)
-    case unknown(String)
-}
-
-struct SurfaceObservation: Sendable {
-    enum Target: Equatable, Sendable {
-        case node(SkillDirectoryNode)
-        case path(String)
-    }
-
-    enum Dimension: Hashable, CaseIterable, Sendable {
-        case firstRequest
-        case indexDiscovery
-        case nativeCall
-    }
-
-    let target: Target
-    let scope: SurfaceScope
-    let level: ExposureLevel?
-    let dimension: Dimension
-    let result: Observation
-}
-
 struct SurfaceReport: Sendable {
     struct NameConflict: Sendable {
         let name: String
-        let diagnostic: CollisionDiagnostic
-        let paths: [String]
+        let diagnostic: CollisionDiagnostic?
+        let entries: [EntryImpact]
     }
 
     enum IndexMembership: Equatable, Sendable {
         case included(SkillIndexMode, paths: [String])
         case notIncluded(SkillIndexMode)
-        case unknown(reason: String, recovery: String)
+        case notGenerated
+        case unknown(reason: String, recovery: String, path: String? = nil)
     }
 
     enum InstallationStatus: Equatable, Sendable {
@@ -165,6 +112,15 @@ extension SkillReadModel {
         }
         let known = Set(nodes)
         nodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
+        let conflictsByHost: [AgentHost: [SurfaceReport.NameConflict]]
+        if case .residueOrConflict = filter.status {
+            let workspaces = filter.workspace.map { [$0] } ?? ([""] + invocationWorkspaces)
+            conflictsByHost = Dictionary(uniqueKeysWithValues: (filter.host.map { [$0] } ?? AgentHost.allCases).map { host in
+                (host, workspaces.flatMap { nameConflicts(for: host, workspace: $0) }.filter { $0.diagnostic != nil })
+            })
+        } else {
+            conflictsByHost = [:]
+        }
         return nodes.filter { node in
             let identity = node.skillIdentity
             switch filter.source {
@@ -208,8 +164,9 @@ extension SkillReadModel {
                 case .exposure(let level): return claim == level
                 case .residueOrConflict:
                     return retainedEntryHosts(in: entries, claims: claims).contains(host) ||
-                        ((claim == .manualOnly || claim == .disabled) &&
-                            !nameConflicts(for: node, host: host, workspace: filter.workspace).isEmpty) ||
+                        conflictsByHost[host, default: []].contains { conflict in
+                            conflict.entries.contains { isActualEntry($0, for: node) && hasInstallation($0, for: host) }
+                        } ||
                         (claim == .disabled && (isInstalled(for: host, in: entries, node: node) || entries.contains {
                         if case .indexRow = $0.kind { return $0.hostImpacts.contains { $0.host == host } }
                         return false
@@ -288,7 +245,9 @@ extension SkillReadModel {
         }
         return SurfaceReport(
             claim: claim, impacts: entries, originals: originals,
-            nameConflicts: nameConflicts(for: node, host: scope.host, workspace: scope.workspace),
+            nameConflicts: nameConflicts(for: scope.host, workspace: scope.workspace).filter { conflict in
+                conflict.entries.contains { isActualEntry($0, for: node) }
+            },
             installation: installation,
             indexMembership: membership, nativeCommand: command,
             expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!, indexDiscovery: results[.indexDiscovery]!,
@@ -314,11 +273,20 @@ extension SkillReadModel {
         }
         let associated = scoped.filter { isActualEntry($0, for: node) }
         let installationBodies = Set(associated.filter(\.isInstallation).map { Self.bodyPath($0.asFoundPath) })
+        let missingRegisteredBodies = scoped.filter {
+            $0.isInstallation && $0.canonicalTarget == nil && $0.registrations.count == 1 &&
+                $0.registrations.first?.identity == identity
+        }
         let indexedHosts = Set(claims.filter { $0.exposureLevel == .indexed }.map(\.host))
         return scoped.filter { entry in
             switch entry.kind {
             case .installation: return associated.contains(entry) || entry.registrations.contains { $0.identity == identity }
-            case .indexRow(let target): return associated.contains(entry) || installationBodies.contains(target)
+            case .indexRow(let target):
+                return associated.contains(entry) || installationBodies.contains(target) ||
+                    missingRegisteredBodies.contains { projection in
+                        Self.bodyPath(projection.asFoundPath) == target &&
+                            projection.hostImpacts.contains { impact in entry.hostImpacts.contains { $0.host == impact.host } }
+                    }
             case .ruleSegment:
                 return entry.hostImpacts.contains { indexedHosts.contains($0.host) } ||
                     entry.pathEvidence.contains { installationBodies.contains($0.location) }
@@ -340,27 +308,30 @@ extension SkillReadModel {
         entry.canonicalTarget != nil && entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
     }
 
-    private func nameConflicts(for node: SkillDirectoryNode, host: AgentHost, workspace: String?) -> [SurfaceReport.NameConflict] {
+    private func nameConflicts(for host: AgentHost, workspace: String) -> [SurfaceReport.NameConflict] {
         let routes = entryInventory.entries.compactMap { entry -> (id: String, target: String, entry: EntryImpact)? in
-            guard entry.isInstallation, let target = entry.canonicalTarget, hasInstallation(entry, for: host),
-                  workspace.map(entry.isInWorkspace) ?? true else { return nil }
+            guard entry.isInstallation, let target = entry.canonicalTarget,
+                  entry.hostImpacts.contains(where: { $0.host == host }),
+                  entry.isInWorkspace(workspace) else { return nil }
             let id = if let checkout = entry.checkout, let identity = entry.identity {
                 (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath)
             } else { target }
             return (id, target, entry)
         }
-        let ownTargets = Set(routes.filter { isActualEntry($0.entry, for: node) }.map(\.id))
-        guard !ownTargets.isEmpty else { return [] }
         let candidates = Dictionary(grouping: routes, by: \.id).map { id, matches in
-            NameCollisionCandidate(id: id, frontmatterName: matches.compactMap { verifiedNamesByPath[$0.target] }.first,
-                                   installationDirectoryName: (id as NSString).lastPathComponent,
-                                   locations: Set(matches.map { HostSkillLocation(host: host, scope: $0.entry.scope) }))
+            NameCollisionCandidate(
+                id: id, frontmatterName: matches.compactMap { verifiedNamesByPath[$0.target] }.first,
+                installationDirectoryName: (id as NSString).lastPathComponent,
+                locations: Set(matches.filter { hasInstallation($0.entry, for: host) }
+                    .map { HostSkillLocation(host: host, scope: $0.entry.scope) })
+            )
         }
         return NameCollisionEngine.groups(from: candidates).compactMap { group in
-            guard group.memberIDs.contains(where: ownTargets.contains), let diagnostic = group.diagnostics.first else { return nil }
-            return SurfaceReport.NameConflict(name: group.normalizedName, diagnostic: diagnostic,
-                                              paths: Set(routes.filter { group.memberIDs.contains($0.id) }
-                                                .map(\.entry.asFoundPath)).sorted())
+            let entries = routes.filter { group.memberIDs.contains($0.id) }.map(\.entry)
+                .sorted { $0.asFoundPath < $1.asFoundPath }
+            let diagnostic = group.diagnostics.first
+            guard diagnostic != nil || entries.contains(where: { !hasInstallation($0, for: host) }) else { return nil }
+            return SurfaceReport.NameConflict(name: group.normalizedName, diagnostic: diagnostic, entries: entries)
         }
     }
 
@@ -369,8 +340,11 @@ extension SkillReadModel {
             return .unknown(reason: "尚未检查此宿主的索引。", recovery: "请重新检查调用面。")
         }
         switch index.coverage {
-        case .unknown(let issue):
-            return .unknown(reason: issue.localizedDescription, recovery: issue.recoverySuggestion)
+        case .notGenerated:
+            return .notGenerated
+        case .unknown(let issue, let path):
+            return .unknown(reason: issue.localizedDescription,
+                            recovery: "请在「技能索引」核对此宿主，再返回此处重查。", path: path)
         case .verified:
             guard let mode = index.actualMode else {
                 return .unknown(reason: "未核实磁盘上的索引模式。", recovery: "请在「技能索引」核对实际模式后重查。")
@@ -393,110 +367,5 @@ private extension SkillDirectoryNode {
     var skillIdentity: SkillIdentity? {
         if case .skill(let identity) = self { return identity }
         return nil
-    }
-}
-
-private extension SkillReadModel {
-    func observationsForSurface(
-        _ observations: [SurfaceObservation], node: SkillDirectoryNode, scope: SurfaceScope,
-        claim: ExposureLevel?, paths: Set<String>, routes: [String: String],
-        membership: SurfaceReport.IndexMembership, originalCount: Int
-    ) -> [SurfaceObservation.Dimension: Observation] {
-        let dimensions = SurfaceObservation.Dimension.allCases
-        guard let version = scope.version, !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let mode = scope.mode else {
-            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, .unknown("请核实宿主版本与索引模式后复核。")) })
-        }
-        if let actual = entryInventory.indexes[scope.host]?.actualMode, actual != mode {
-            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, .unknown("观测模式与当前磁盘索引模式不同。")) })
-        }
-
-        let now = Date()
-        let matching = observations.filter { observation in
-            guard observation.scope == scope, observation.level == claim else { return false }
-            switch observation.target {
-            case .node(let target): return target == node
-            case .path(let path): return paths.contains(Self.observationDirectory(path))
-            }
-        }
-        var results: [SurfaceObservation.Dimension: Observation] = [:]
-        var usedSessions: [String: Set<SurfaceObservation.Dimension>] = [:]
-        for dimension in dimensions {
-            var reason = "缺少当前宿主、版本、工作区、模式和档位的新会话证据。"
-            var verified: [(positive: Bool, reference: EvidenceRef)] = []
-            for observation in matching where observation.dimension == dimension {
-                let positive: Bool
-                let reference: EvidenceRef
-                switch observation.result {
-                case .yes(let evidence): positive = true; reference = evidence
-                case .no(let evidence): positive = false; reference = evidence
-                case .unknown(let detail): reason = detail; continue
-                }
-                if let expiry = reference.validUntil, expiry <= now {
-                    reason = "该格证据已过期。请在当前范围重开会话复核。"
-                    continue
-                }
-                if case .node = observation.target, originalCount > 1 {
-                    reason = "此条目包含多个物理目标。请按确切路径复核。"
-                    continue
-                }
-                guard !reference.sessionAlias.isEmpty, !reference.location.isEmpty, !reference.basis.isEmpty,
-                      !paths.isEmpty, Self.proves(
-                        observation, positive: positive, reference: reference,
-                        paths: paths, routes: routes, canConfirmIndexExclusion: membership == .notIncluded(mode)
-                      ) else {
-                    reason = "缺少完整对照、确切目标或独有资源的读取证据。"
-                    continue
-                }
-                verified.append((positive, reference))
-                usedSessions[reference.sessionAlias, default: []].insert(dimension)
-            }
-            guard let latest = verified.max(by: { $0.reference.observedAt < $1.reference.observedAt }) else {
-                results[dimension] = .unknown(reason)
-                continue
-            }
-            results[dimension] = verified.contains { $0.positive != latest.positive }
-                ? .unknown("同范围的观测互相矛盾。请用独立新会话复核。")
-                : (latest.positive ? .yes(latest.reference) : .no(latest.reference))
-        }
-        for dimensions in usedSessions.values where dimensions.count > 1 {
-            for dimension in dimensions {
-                results[dimension] = .unknown("多个探针引用了同一会话。请分开使用新会话复核。")
-            }
-        }
-        return results
-    }
-
-    static func proves(
-        _ observation: SurfaceObservation, positive: Bool, reference: EvidenceRef,
-        paths: Set<String>, routes: [String: String], canConfirmIndexExclusion: Bool
-    ) -> Bool {
-        let matched = reference.matchedTarget.map(observationDirectory)
-        let targetMatches: Bool
-        if case .path(let path) = observation.target {
-            let target = observationDirectory(path)
-            targetMatches = matched.map { (routes[$0] ?? $0) == (routes[target] ?? target) } == true
-        } else {
-            targetMatches = matched.map(paths.contains) == true
-        }
-        switch (observation.dimension, positive, reference.proof) {
-        case (.firstRequest, true, .firstRequestInjected), (.firstRequest, true, .firstRequestIndexedListExposed),
-             (.indexDiscovery, true, .indexResourceRead), (.nativeCall, true, .nativeResourceRead):
-            return targetMatches && matched.map { routes[$0] != nil } == true
-        case (.firstRequest, false, .firstRequestExcludedWithControl), (.indexDiscovery, false, .indexCompleteMiss),
-             (.nativeCall, false, .nativeRejected):
-            return matched == nil || targetMatches
-        case (.indexDiscovery, false, .indexExcludedWithControl):
-            return canConfirmIndexExclusion && (matched == nil || targetMatches)
-        case (.nativeCall, false, .nativeDifferentResourceRead):
-            return matched?.hasPrefix("/") == true && !targetMatches
-        default:
-            return false
-        }
-    }
-
-    static func observationDirectory(_ path: String) -> String {
-        let path = path as NSString
-        return path.lastPathComponent == "SKILL.md" ? path.deletingLastPathComponent : path as String
     }
 }

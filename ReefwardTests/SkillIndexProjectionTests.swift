@@ -3,10 +3,10 @@ import XCTest
 @testable import Reefward
 
 final class SkillIndexProjectionTests: XCTestCase {
-    private typealias Fixture = ManagedProjectionTests.Fixture
-    private let reconciler: any ProjectionReconciling = FileSystemProjectionReconciler()
+    typealias Fixture = ManagedProjectionTests.Fixture
+    let reconciler: any ProjectionReconciling = FileSystemProjectionReconciler()
     private let cli: [AgentHost: SkillIndexMode] = [.codex: .cliTop5]
-    private let fm = FileManager.default
+    let fm = FileManager.default
 
     func testS1CatalogUsesDiskCountAndTextBudgetsAt50And51() throws {
         let fixture = try ManagedProjectionTests.fixture(for: self)
@@ -210,7 +210,9 @@ final class SkillIndexProjectionTests: XCTestCase {
             XCTAssertEqual(try fixture.snapshot(fixture.home), before)
             XCTAssertEqual(try Data(contentsOf: copy.helper), helperBytes)
             let entries = try disk.inspectEntries(for: .codex, desired: desired, requested: .cliTop5, homeDirectory: fixture.home)
-            XCTAssertEqual(entries.indexCoverage, issue == .invalidData(.cliTop5) ? .unknown(issue) : .verified)
+            let coverage: ProjectionInspection.IndexCoverage = issue == .invalidData(.cliTop5)
+                ? .unknown(issue, path: directory.appendingPathComponent("index.json").path) : .verified
+            XCTAssertEqual(entries.indexCoverage, coverage)
             let path = fixture.target(.codex, "guide/SKILL.md").path
             XCTAssertEqual(entries.entries.contains { $0.kind == .indexRow(path) }, issue != .invalidData(.cliTop5))
             XCTAssertEqual(try fixture.snapshot(fixture.home), before)
@@ -233,105 +235,6 @@ final class SkillIndexProjectionTests: XCTestCase {
             try disk.inspectIndex(for: .codex, requested: .catalog, expectsIndex: true, homeDirectory: fixture.home).state, .ready
         )
         XCTAssertTrue(try fixture.text(directory.appendingPathComponent("catalog.tsv")).contains("guide\t检索指南\t"))
-    }
-
-    func testInspectEntriesS2ReadsBothModesByFullPathWithSameNameAndNoSearch() throws {
-        let fixture = try ManagedProjectionTests.fixture(for: self)
-        let copy = try copyApp(in: fixture)
-        let invoked = fixture.home.appendingPathComponent("helper-invoked")
-        try fixture.write("#!/bin/sh\ntouch '\(invoked.path)'\n", at: copy.helper)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: copy.helper.path)
-        let reconciler: any ProjectionReconciling = FileSystemProjectionReconciler(bundle: copy.bundle)
-        try fixture.write("---\nname: guide\ndescription: 同名对照\n---\n正文\n", at: fixture.upstream("other/SKILL.md"))
-        try fixture.writeSkill("collision", description: "另一个登记抢占相同路径", body: "正文")
-        let desired = [
-            fixture.desired("guide", levels: [.codex: .manualOnly]),
-            fixture.desired("other", levels: [.codex: .indexed])
-        ]
-        let manualPath = fixture.target(.codex, "guide/SKILL.md").path
-        let indexedPath = fixture.target(.codex, "other/SKILL.md").path
-        let collision = fixture.desired("collision", slug: "other", levels: [.codex: .manualOnly])
-        let shared = fixture.home.appendingPathComponent(".agents/skills/guide")
-        try fixture.link(fixture.upstream("guide"), at: shared)
-        for mode in SkillIndexMode.allCases {
-            XCTAssertTrue(try reconciler.reconcile(
-                desiredSkills: desired, indexModes: [.codex: mode], homeDirectory: fixture.home
-            ).conflicts.isEmpty)
-            let before = try fixture.snapshot(fixture.home)
-            let inspection = try reconciler.inspectEntries(for: .codex, desired: desired + [collision], requested: mode,
-                                                           homeDirectory: fixture.home)
-            XCTAssertEqual(inspection.health.actualMode, mode)
-            XCTAssertEqual(inspection.health.state, .ready)
-            XCTAssertEqual(inspection.indexCoverage, .verified)
-            let rows = inspection.entries.filter { $0.kind == .indexRow(indexedPath) }
-            XCTAssertEqual(rows.map(\.canonicalTarget), [indexedPath])
-            XCTAssertEqual(rows.first?.identity, desired[1].identity)
-            XCTAssertEqual(rows.first?.hostImpacts.first?.authority, .verified(.reefward))
-            XCTAssertTrue(inspection.conflicts.contains {
-                $0.skillIdentity == collision.identity && $0.reason == .foreignManagedIdentity
-            })
-            XCTAssertFalse(inspection.entries.contains { $0.kind == .indexRow(manualPath) })
-            XCTAssertEqual(try fixture.linkTarget(shared), fixture.upstream("guide").path)
-            XCTAssertFalse(fm.fileExists(atPath: invoked.path))
-            XCTAssertEqual(try fixture.snapshot(fixture.home), before)
-        }
-    }
-
-    func testInspectEntriesS4AndS6KeepNormalFactsAndClearIndexFaultsOnRecheck() throws {
-        let fixture = try ManagedProjectionTests.fixture(for: self)
-        let guide = fixture.desired("guide", levels: [.codex: .indexed])
-        try fixture.writeSkill("other", description: "正常投影", body: "正文")
-        let other = fixture.desired("other", levels: [.codex: .manualOnly])
-        let desired = [guide, other]
-        XCTAssertTrue(try reconcile(desired, in: fixture).conflicts.isEmpty)
-        let index = index(.codex, in: fixture)
-        let marker = index.appendingPathComponent(".reefward-managed.json")
-        let data = index.appendingPathComponent("catalog.tsv")
-        let originalMarker = try fixture.text(marker)
-        let originalData = try fixture.text(data)
-        let otherPath = fixture.target(.codex, "other").path
-        let check = { (issue: SkillIndexIssue?) in
-            let before = try fixture.snapshot(fixture.dir)
-            let inspection = try self.reconciler.inspectEntries(for: .codex, desired: desired, requested: .catalog,
-                                                                homeDirectory: fixture.home)
-            XCTAssertEqual(inspection.indexCoverage, issue.map { .unknown($0) } ?? .verified)
-            XCTAssertEqual(inspection.health.state, issue.map { .unavailable($0) } ?? .ready)
-            let rows = inspection.entries.filter {
-                if case .indexRow = $0.kind { return true }
-                return false
-            }
-            XCTAssertEqual(rows.map(\.kind), issue == nil ? [.indexRow(fixture.target(.codex, "guide/SKILL.md").path)] : [])
-            XCTAssertEqual(inspection.entries.first { $0.asFoundPath == otherPath }?.hostImpacts.first?.authority,
-                           .verified(.reefward))
-            if let issue {
-                XCTAssertTrue(inspection.conflicts.contains { $0.targetPath == index.path && $0.reason == .indexUnavailable(issue) })
-                XCTAssertFalse(issue.recoverySuggestion.isEmpty)
-            } else {
-                XCTAssertTrue(inspection.conflicts.isEmpty)
-            }
-            XCTAssertEqual(try fixture.snapshot(fixture.dir), before)
-        }
-
-        try fixture.write("无效标记", at: marker)
-        try check(.unmanagedTarget)
-        let foreign = originalMarker.replacingOccurrences(of: "\"codex\"", with: "\"pi\"")
-        XCTAssertNotEqual(foreign, originalMarker)
-        try fixture.write(foreign, at: marker)
-        try check(.foreignTarget)
-        try fixture.write(originalMarker, at: marker)
-        try fixture.write(originalData + "不完整的行\n", at: data)
-        try check(.invalidData(.catalog))
-        try fm.removeItem(at: data)
-        try fm.createDirectory(at: data, withIntermediateDirectories: false)
-        try check(.invalidData(.catalog))
-        let moved = fixture.dir.appendingPathComponent("moved-index")
-        try fm.moveItem(at: index, to: moved)
-        try check(.missingDirectory)
-
-        try fm.moveItem(at: moved, to: index)
-        try fm.removeItem(at: data)
-        try fixture.write(originalData, at: data)
-        try check(nil)
     }
 
     func testS5MissingHelperAndForeignRollbackTargetReportActualFailure() throws {
@@ -448,7 +351,7 @@ final class SkillIndexProjectionTests: XCTestCase {
         XCTAssertEqual(try excluded.map { try fixture.snapshot($0) }, protected)
     }
 
-    private func index(_ host: AgentHost, in fixture: Fixture) -> URL {
+    func index(_ host: AgentHost, in fixture: Fixture) -> URL {
         fixture.target(host, "reefward-skill-index")
     }
 
@@ -460,7 +363,7 @@ final class SkillIndexProjectionTests: XCTestCase {
         }
     }
 
-    private func reconcile(_ desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode] = [:], in fixture: Fixture) throws -> ReconciliationReport {
+    func reconcile(_ desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode] = [:], in fixture: Fixture) throws -> ReconciliationReport {
         try reconciler.reconcile(desiredSkills: desired, indexModes: modes, homeDirectory: fixture.home)
     }
 
@@ -468,7 +371,7 @@ final class SkillIndexProjectionTests: XCTestCase {
         try reconciler.inspectIndex(for: .codex, requested: mode, expectsIndex: expectsIndex, homeDirectory: fixture.home)
     }
 
-    private func copyApp(in fixture: Fixture) throws -> (bundle: Bundle, helper: URL) {
+    func copyApp(in fixture: Fixture) throws -> (bundle: Bundle, helper: URL) {
         let copy = fixture.dir.appendingPathComponent("Reefward.app")
         try fm.copyItem(at: Bundle.main.bundleURL, to: copy)
         let bundle = try XCTUnwrap(Bundle(url: copy))

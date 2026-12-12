@@ -105,7 +105,8 @@ struct ReconciliationReport: Equatable, Sendable {
 struct ProjectionInspection: Sendable {
     enum IndexCoverage: Equatable, Sendable {
         case verified
-        case unknown(SkillIndexIssue)
+        case notGenerated
+        case unknown(SkillIndexIssue, path: String?)
     }
 
     let health: SkillIndexHealth

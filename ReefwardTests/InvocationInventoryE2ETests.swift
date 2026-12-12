@@ -19,7 +19,7 @@ extension ControlPlaneE2ETests {
         try fixture.writeSkill("alpha", description: "项目异源副本", at: copy.appendingPathComponent("SKILL.md"))
         try fixture.writeSkill("alpha", at: claudeCopy.appendingPathComponent("SKILL.md"))
         try fixture.commit("Project skills", at: project)
-        try fixture.writeSkill("alpha", at: siblingCopy.appendingPathComponent("SKILL.md"))
+        try fixture.writeSkill("alpha", description: "来源不明同名副本", at: siblingCopy.appendingPathComponent("SKILL.md"))
         let remote = "https://example.invalid/fixtures/library.git"
         try fixture.git(["remote", "add", "origin", remote], at: fixture.checkout)
         try fixture.git(["clone", "--local", fixture.checkout.path, secondary.path], at: fixture.directory)
@@ -105,13 +105,38 @@ extension ControlPlaneE2ETests {
         XCTAssertTrue(result.invocationWorkspaces.contains(project.path))
         XCTAssertTrue(result.invocationWorkspaces.contains(sibling.path))
         let codexConflict = try XCTUnwrap(result.surface(for: .skill(alpha), in: projectScope, observations: []).nameConflicts.first)
-        XCTAssertEqual(codexConflict.diagnostic.kind, .ambiguous)
-        XCTAssertTrue(codexConflict.paths.contains(copy.path))
-        XCTAssertFalse(codexConflict.paths.contains(siblingCopy.path))
+        XCTAssertEqual(codexConflict.diagnostic?.kind, .ambiguous)
+        XCTAssertTrue(codexConflict.entries.map(\.asFoundPath).contains(copy.path))
+        XCTAssertFalse(codexConflict.entries.map(\.asFoundPath).contains(siblingCopy.path))
+        let copyFilter = LibraryFilter(query: "来源不明同名副本", source: .unattributed, host: .codex, workspace: sibling.path)
+        let unattributed = try XCTUnwrap(result.matches(copyFilter).first)
+        let filtered = result.matches(.init(query: copyFilter.query, source: .unattributed,
+                                            host: .codex, status: .residueOrConflict, workspace: sibling.path))
+        print("LIB03 filter · Codex 来源不明冲突方匹配数 \(filtered.count)")
+        XCTAssertEqual(filtered, [unattributed])
+        XCTAssertTrue(result.matches(.init(query: copyFilter.query, source: .unattributed,
+                                           host: .pi, status: .residueOrConflict, workspace: sibling.path)).isEmpty)
+        XCTAssertTrue(result.matches(.init(query: copyFilter.query, source: .unattributed,
+                                           host: .codex, status: .residueOrConflict, workspace: "")).isEmpty)
+        let piProject = SurfaceScope(host: .pi, version: nil, workspace: project.path, mode: nil)
+        let piPersonal = SurfaceScope(host: .pi, version: nil, workspace: "", mode: nil)
+        let piPaths = result.surface(for: .skill(alpha), in: piProject, observations: []).nameConflicts.flatMap(\.entries).map(\.asFoundPath)
+        print("LIB03 scope · Pi 项目同名区包含异源目标 \(piPaths.contains(copy.path))")
+        XCTAssertTrue(piPaths.contains(copy.path))
+        let piReport = result.surface(for: .skill(alpha), in: piProject, observations: [])
+        let opposing = try XCTUnwrap(piReport.nameConflicts.flatMap(\.entries).first { $0.asFoundPath == copy.path })
+        XCTAssertEqual(opposing, projectEntry)
+        XCTAssertTrue(opposing.hostImpacts.allSatisfy { isUnknownAuthority($0.authority) && !$0.reachEvidence.isEmpty })
+        XCTAssertFalse(piReport.impacts.contains(opposing))
+        let piCopy = result.surface(for: .skill(projectIdentity), in: piProject, observations: [])
+        XCTAssertEqual(piCopy.installation, .notFound)
+        XCTAssertEqual(piCopy.nativeCommand, "/skill:<name>")
+        XCTAssertFalse(result.surface(for: .skill(alpha), in: piPersonal, observations: [])
+            .nameConflicts.flatMap(\.entries).map(\.asFoundPath).contains(copy.path))
         let claudeScope = SurfaceScope(host: .claude, version: nil, workspace: project.path, mode: nil)
         let claudeConflict = try XCTUnwrap(result.surface(for: .skill(alpha), in: claudeScope, observations: []).nameConflicts.first)
-        XCTAssertEqual(claudeConflict.diagnostic.kind, .shadowed)
-        XCTAssertTrue(claudeConflict.paths.contains(claudeCopy.path))
+        XCTAssertEqual(claudeConflict.diagnostic?.kind, .shadowed)
+        XCTAssertTrue(claudeConflict.entries.map(\.asFoundPath).contains(claudeCopy.path))
         XCTAssertEqual(result.surface(for: .skill(alpha), in: personal, observations: []).indexMembership, .notIncluded(.catalog))
         XCTAssertEqual(result.surface(for: .skill(beta), in: personal, observations: []).indexMembership,
                        .included(.catalog, paths: [fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path]))
@@ -149,207 +174,6 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(entry.identity)
         XCTAssertEqual(try invocationTree(fixture.directory), before)
         print("LIB03 R5：未登记的根外标记不触发 Git；只返回个人根内所见入口，夹具零写。")
-    }
-
-    @MainActor
-    func testInvocationInventoryKeepsActualOccupantsAndEveryRegistration() async throws {
-        let fixture = try makeFixture()
-        let persistence = Persistence(directoryURL: fixture.registry.deletingLastPathComponent())
-        _ = await persistence.loadRegistry()
-        let other = fixture.directory.appendingPathComponent("other")
-        try fixture.writeSkill("beta", at: other.appendingPathComponent("beta/SKILL.md"))
-        try fixture.git(["init", "-b", "main"], at: other)
-        try fixture.commit("Other source", at: other)
-        let beta = SkillIdentity(sourceKey: .localPath(other.path), repositoryRelativePath: "beta")
-        let slugs = ["alpha": "slot", "beta": "slot", "gamma": "unmarked"]
-        let records = ["beta", "alpha", "gamma"].map { name in
-            ManagedSkillRecord(skillSourceKey: (name == "beta" ? beta : fixture.localIdentity(name)).sourceKey.registryValue,
-                               repositoryRelativePath: name, upstreamCheckoutCanonicalPath: name == "beta" ? other.path : fixture.checkout.path,
-                               directorySlug: slugs[name]!)
-        }
-        try await persistence.saveRegistry(RegistryDocument(
-            schemaVersion: 3, projectScanRoots: [], sourceMappings: [:], checkoutObservations: [:], managedSkills: records,
-            visibilityClaims: records.map {
-                VisibilityClaim(skillSourceKey: $0.skillSourceKey, repositoryRelativePath: $0.repositoryRelativePath,
-                                host: .codex, exposureLevel: .manualOnly)
-            }
-        ))
-        let slot = fixture.projection(.codex, "slot")
-        let unmarked = fixture.projection(.codex, "unmarked")
-        let marker = ManagedOwnershipMarker(schemaVersion: 1, kind: .skillProjection, host: .codex,
-                                            skillSourceKey: beta.sourceKey.registryValue, repositoryRelativePath: "beta",
-                                            upstreamCheckoutCanonicalPath: other.path)
-        try fixture.writeSkill("beta", at: slot.appendingPathComponent("SKILL.md"))
-        try JSONEncoder().encode(marker).write(to: slot.appendingPathComponent(ManagedOwnershipMarker.fileName))
-        try fixture.writeSkill("foreign-copy", at: unmarked.appendingPathComponent("SKILL.md"))
-
-        let model = fixture.model(persistence: persistence)
-        await model.start()
-        let before = try invocationTree(fixture.directory)
-        await model.inspectInvocationSurface()
-        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
-        func report(_ name: String) -> SurfaceReport {
-            model.readModel.surface(for: .skill(name == "beta" ? beta : fixture.localIdentity(name)), in: scope, observations: [])
-        }
-        let occupant = try XCTUnwrap(model.readModel.entryInventory.entries.first { $0.asFoundPath == slot.path })
-        XCTAssertEqual(occupant.identity, beta, "同路径的后一个登记不能覆盖实际身份")
-        XCTAssertEqual(occupant.checkout, other.path)
-        XCTAssertEqual(Set(occupant.registrations.map(\.checkout)), [other.path, fixture.checkout.path])
-        XCTAssertEqual(occupant.hostImpacts.first { $0.host == .codex }?.authority, .verified(.reefward))
-        XCTAssertEqual(report("alpha").installation, .notFound)
-        XCTAssertEqual(report("beta").installation, .present)
-        XCTAssertTrue(report("alpha").impacts.contains { $0.asFoundPath == slot.path })
-        XCTAssertEqual(report("gamma").installation, .notFound)
-        let copy = try XCTUnwrap(model.readModel.matches(.init(query: "foreign-copy", status: .installed)).first)
-        XCTAssertEqual(model.readModel.surface(for: copy, in: scope, observations: []).installation, .present)
-        XCTAssertEqual(model.readModel.matches(.init(host: .codex, status: .installed)).count, 2)
-        XCTAssertTrue(model.readModel.entryInventory.conflicts.contains {
-            $0.skillIdentity == fixture.localIdentity("alpha") && $0.reason == .foreignManagedIdentity
-        })
-        XCTAssertEqual(try invocationTree(fixture.directory), before)
-
-        let body = slot.appendingPathComponent("SKILL.md")
-        try FileManager.default.removeItem(at: body)
-        try fixture.link(fixture.checkout.appendingPathComponent("alpha"),
-                         at: fixture.home.appendingPathComponent(".agents/skills/alpha-independent"))
-        let missing = try invocationTree(fixture.directory)
-        await model.inspectInvocationSurface()
-        XCTAssertNil(model.readModel.entryInventory.entries.first { $0.asFoundPath == slot.path }?.canonicalTarget)
-        XCTAssertNotEqual(report("beta").installation, .present)
-        XCTAssertEqual(report("alpha").installation, .present, "另一个有效独立入口仍能证明 A 已安装")
-        XCTAssertEqual(try invocationTree(fixture.directory), missing)
-        print("LIB03 S8：实际异源 B 已安装；A 仅有冲突登记；无标记副本独立安装；删正文后目标为空；A 独立入口仍有效；盘点零写。")
-    }
-
-    @MainActor
-    func testInvocationInventoryS4S5S8RetainsFaultsAndOtherConsumersWithoutReconciliation() async throws {
-        let fixture = try makeFixture()
-        let fm = FileManager.default
-        let alpha = fixture.localIdentity("alpha")
-        let beta = fixture.localIdentity("beta")
-        let gamma = fixture.localIdentity("gamma")
-        try await seedInvocationRegistry(fixture, levels: [
-            alpha: [.codex: .manualOnly, .antigravity: .disabled],
-            beta: [.codex: .indexed, .claude: .direct, .antigravity: .indexed],
-            gamma: [.antigravity: .indexed]
-        ], roots: [], checkout: fixture.checkout)
-        let model = fixture.model()
-        await model.start()
-        let shared = fixture.home.appendingPathComponent(".agents/skills/retained")
-        let broken = fixture.home.appendingPathComponent(".agents/skills/broken")
-        let noMarker = fixture.projection(.pi, "alpha")
-        let peg = fixture.home.appendingPathComponent(".pi/agent/extensions/pagugu-visibility/index.ts")
-        let unverifiedPi = fixture.home.appendingPathComponent(".pi/agent/extensions/reefward-visibility/index.ts")
-        let config = fixture.home.appendingPathComponent(".codex/config.toml")
-        let rule = fixture.home.appendingPathComponent(".gemini/GEMINI.md")
-        let marker = fixture.projection(.codex, "alpha").appendingPathComponent(ManagedOwnershipMarker.fileName)
-        let missing = fixture.projection(.claude, "beta")
-        let index = fixture.index(.codex, "catalog.tsv")
-        let missingOriginal = fixture.checkout.appendingPathComponent("gamma/SKILL.md")
-        let changed = fixture.projection(.antigravity, "beta").appendingPathComponent("SKILL.md")
-        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: shared)
-        try fixture.link(fixture.checkout.appendingPathComponent("not-present"), at: broken)
-        try fixture.writeSkill("alpha", at: noMarker.appendingPathComponent("SKILL.md"))
-        try fixture.write("export const PAGUGU_PI_EXTENSION_VERSION = '1';", at: peg)
-        try fixture.write("export const otherVersion = '1';", at: unverifiedPi)
-        try fixture.write("[[skills.config]]\nenabled = false\n", at: config)
-        let originalRule = try fixture.text(rule)
-        try fixture.write(originalRule.replacingOccurrences(of: "需要为当前任务", with: "旧规则：需要为当前任务"), at: rule)
-        let originalMarker = try Data(contentsOf: marker)
-        try JSONEncoder().encode(ManagedOwnershipMarker(
-            schemaVersion: 1, kind: .skillProjection, host: .codex,
-            skillSourceKey: "remote:example.invalid/fixtures/other", repositoryRelativePath: "alpha",
-            upstreamCheckoutCanonicalPath: fixture.checkout.path
-        )).write(to: marker)
-        let malformed = fixture.projection(.codex, "malformed").appendingPathComponent(ManagedOwnershipMarker.fileName)
-        try fixture.write("{", at: malformed)
-        try fm.removeItem(at: missing)
-        let indexBytes = try Data(contentsOf: index)
-        try fixture.write("不完整的索引", at: index)
-        try fixture.writeSkill("beta", body: "用户改动", at: changed)
-        try fm.removeItem(at: missingOriginal)
-        let tracked = fixture.checkout.appendingPathComponent("alpha/SKILL.md")
-        try fm.setAttributes([.modificationDate: Date()], ofItemAtPath: tracked.path)
-        let before = try invocationTree(fixture.directory)
-        await model.inspectInvocationSurface()
-        let result = model.readModel
-        let inventory = result.entryInventory
-        let retained = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == shared.path })
-        XCTAssertEqual(retained.identity, alpha)
-        XCTAssertEqual(Set(retained.hostImpacts.map(\.host)), [.codex, .pi, .antigravity])
-        XCTAssertTrue(result.matches(.init(host: .antigravity, status: .residueOrConflict)).contains(.skill(alpha)))
-        func authority(at path: URL, host: AgentHost) throws -> Authority {
-            let entry = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == path.path })
-            return try XCTUnwrap(entry.hostImpacts.first { $0.host == host }).authority
-        }
-        XCTAssertEqual(try authority(at: peg, host: .pi), .verified(.external("Pagugu")))
-        XCTAssertTrue(isUnknownAuthority(try authority(at: unverifiedPi, host: .pi)))
-        XCTAssertTrue(isUnknownAuthority(try authority(at: noMarker, host: .pi)))
-        XCTAssertTrue(isUnknownAuthority(try authority(at: config, host: .codex)))
-        XCTAssertEqual(try authority(at: fixture.projection(.codex, "beta"), host: .codex), .verified(.reefward))
-        if case .conflict = try authority(at: fixture.projection(.codex, "alpha"), host: .codex) {} else {
-            XCTFail("异源标记应呈现冲突")
-        }
-        let brokenEntry = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == broken.path })
-        XCTAssertNil(brokenEntry.canonicalTarget)
-        XCTAssertNotNil(brokenEntry.recovery)
-        XCTAssertEqual(Set(brokenEntry.hostImpacts.map(\.host)), [.codex, .pi, .antigravity])
-        XCTAssertTrue(brokenEntry.pathEvidence.contains { $0.detail.contains("not-present") })
-        let ruleEntry = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == rule.path })
-        if case .conflict = ruleEntry.hostImpacts.first?.authority {} else { XCTFail("应保留规则段冲突") }
-        XCTAssertTrue(ruleEntry.pathEvidence.contains { $0.location == changed.path })
-        XCTAssertTrue(ruleEntry.pathEvidence.contains { $0.location == fixture.projection(.antigravity, "gamma").appendingPathComponent("SKILL.md").path })
-        XCTAssertTrue(ruleEntry.pathEvidence.contains { $0.detail.contains("行") })
-        XCTAssertTrue(inventory.entries.contains {
-            if case .indexRow(let path) = $0.kind { return path == changed.path && $0.pathEvidence.contains { $0.detail.contains("行") } }
-            return false
-        })
-        XCTAssertTrue(inventory.conflicts.contains { $0.reason == .projectionMissing && $0.targetPath == missing.path })
-        XCTAssertTrue(inventory.conflicts.contains { $0.reason == .projectionModified && $0.targetPath == changed.path })
-        let anchor = try XCTUnwrap(inventory.originals.first { $0.identity == gamma })
-        XCTAssertTrue(anchor.isRegistered)
-        XCTAssertFalse(anchor.isAvailable)
-        XCTAssertEqual(anchor.checkout, fixture.checkout.path)
-        XCTAssertEqual(anchor.path, missingOriginal.deletingLastPathComponent().path)
-        XCTAssertNotNil(anchor.recovery)
-        let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: .catalog)
-        let report = result.surface(for: .skill(beta), in: scope, observations: [])
-        guard case .unknown(let diskReason, let recovery) = report.indexMembership else {
-            return XCTFail("损坏的索引必须保持 Unknown")
-        }
-        XCTAssertFalse(diskReason.isEmpty)
-        XCTAssertFalse(recovery.isEmpty)
-        XCTAssertTrue(isUnknown(report.indexDiscovery))
-        XCTAssertTrue(inventory.entries.filter { $0.kind == .legacyHint }.allSatisfy { $0.identity == nil })
-        XCTAssertEqual(result.entryInventory.entries, inventory.entries)
-        XCTAssertEqual(try invocationTree(fixture.directory), before)
-
-        await model.inspectInvocationSurface()
-        XCTAssertEqual(model.readModel.entryInventory.issues, inventory.issues)
-        XCTAssertEqual(try invocationTree(fixture.directory), before)
-        try fm.removeItem(at: broken)
-        try fm.removeItem(at: malformed.deletingLastPathComponent())
-        try originalMarker.write(to: marker)
-        try indexBytes.write(to: index)
-        let repaired = try invocationTree(fixture.directory)
-        let cancelled = Task { @MainActor in await model.inspectInvocationSurface() }
-        cancelled.cancel()
-        await cancelled.value
-        XCTAssertEqual(model.readModel.entryInventory.issues, inventory.issues)
-        XCTAssertEqual(try invocationTree(fixture.directory), repaired)
-        await model.inspectInvocationSurface()
-        XCTAssertFalse(model.readModel.entryInventory.issues.contains { $0.path == broken.path || $0.path == malformed.path })
-        XCTAssertFalse(model.readModel.entryInventory.conflicts.contains { $0.reason == .foreignManagedIdentity })
-        XCTAssertTrue(model.readModel.entryInventory.conflicts.contains { $0.reason == .projectionMissing && $0.targetPath == missing.path })
-        XCTAssertEqual(try invocationTree(fixture.directory), repaired)
-        reportInvocationEntries(
-            inventory.entries,
-            paths: [shared, broken, peg, unverifiedPi, noMarker, config, rule, missing,
-                    fixture.projection(.codex, "alpha"), fixture.projection(.codex, "beta"),
-                    fixture.projection(.antigravity, "beta")],
-            root: fixture.directory
-        )
-        print("ISSUE91 S5/S8 磁盘读回：Reefward 标记已核实；Pagugu 独占旧扩展有证；无标记和旧配置 Unknown；异源标记、修改投影与规则为冲突；缺投影和失联原件保留登记锚点；规则保留 2 条当前消费者；失败重查和恢复重查未写入。")
     }
 
     @MainActor
@@ -516,17 +340,17 @@ extension ControlPlaneE2ETests {
         return entries
     }
 
-    private func isUnknown(_ value: Observation) -> Bool {
+    func isUnknown(_ value: Observation) -> Bool {
         if case .unknown = value { return true }
         return false
     }
 
-    private func isUnknownAuthority(_ value: Authority) -> Bool {
+    func isUnknownAuthority(_ value: Authority) -> Bool {
         if case .unknown = value { return true }
         return false
     }
 
-    private func reportInvocationEntries(_ entries: [EntryImpact], paths: [URL], root: URL) {
+    func reportInvocationEntries(_ entries: [EntryImpact], paths: [URL], root: URL) {
         let selected = Set(paths.map(\.path))
         func relative(_ path: String?) -> String {
             guard let path, path.hasPrefix(root.path + "/") else { return "—" }
@@ -556,14 +380,14 @@ extension ControlPlaneE2ETests {
 
 actor InvocationGitInspector: GitInspecting {
     private let git = GitClient()
-    private var pauseNext = false
+    private var checkoutToPause: String?
     private var pending: CheckedContinuation<Void, Never>?
     private(set) var visited: [String] = []
     private(set) var wasCancelled = false
 
     var isPaused: Bool { pending != nil }
 
-    func pauseNextInspection() { pauseNext = true }
+    func pauseInspection(at path: String) { checkoutToPause = path }
 
     func resumeInspection() {
         pending?.resume()
@@ -572,8 +396,8 @@ actor InvocationGitInspector: GitInspecting {
 
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
         visited.append(checkoutPath)
-        if pauseNext {
-            pauseNext = false
+        if checkoutToPause == checkoutPath {
+            checkoutToPause = nil
             await withCheckedContinuation { pending = $0 }
             wasCancelled = Task.isCancelled
         }
