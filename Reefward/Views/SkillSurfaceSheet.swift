@@ -180,7 +180,17 @@ struct SkillSurfaceSheet: View {
         let subtitle = report.impacts.isEmpty ? "" :
             " · 个人 \(personal) · 项目 \(report.impacts.count - personal) · 消费者 \(consumers.joined(separator: "、"))"
         return section("入口 \(report.impacts.count) 个\(subtitle)") {
-            if report.impacts.isEmpty { Text("当前范围没有入口").foregroundStyle(.secondary) }
+            if report.impacts.isEmpty, case .unknown = report.installation {
+                let gaps = data.entryInventory.unidentifiedGaps.filter { $0.isInWorkspace(workspace) }
+                Text("入口盘点不完整，不能断言当前范围没有入口。\(gaps.isEmpty ? "核对上方问题后重查。" : "以下无身份缺口未关联本技能，修复后重查。")")
+                    .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
+                ForEach(gaps, id: \.asFoundPath) { gap in
+                    Divider()
+                    entryView(gap)
+                }
+            } else if report.impacts.isEmpty {
+                Text("当前范围没有入口").foregroundStyle(.secondary)
+            }
             ForEach(Array(report.impacts.enumerated()), id: \.offset) { index, entry in
                 if index > 0 { Divider() }
                 entryView(entry)
@@ -233,10 +243,7 @@ struct SkillSurfaceSheet: View {
     }
 
     private func hostImpact(_ impact: HostImpact) -> some View {
-        let reach = switch impact.reach {
-        case .confirmed: "已确认可达"
-        case .candidate(let runtime, let version): "候选 \(runtime) \(version) · 不计安装、不授予写权"
-        }
+        let reach = impact.reachDescription
         let authority = switch impact.authority {
         case .verified(.reefward): "分发方 Reefward"
         case .verified(.user): "分发方 用户"
@@ -354,4 +361,13 @@ struct SkillSurfaceSheet: View {
 private struct RequestFile: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+extension HostImpact {
+    var reachDescription: String {
+        switch reach {
+        case .confirmed: "已确认可达"
+        case .candidate(let runtime, let version): "候选 \(runtime) \(version) · 不计安装、不授予写权"
+        }
+    }
 }

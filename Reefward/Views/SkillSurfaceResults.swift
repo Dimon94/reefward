@@ -5,6 +5,8 @@ extension SkillSurfaceSheet {
         enum ID: Hashable {
             case message(title: String, recovery: String)
             case indexRow(indexPath: String, target: String)
+            case entry(path: String, recovery: String)
+            case authority(host: AgentHost, path: String)
             case nameConflict(name: String)
         }
 
@@ -42,18 +44,21 @@ extension SkillSurfaceSheet {
             guard entry.recovery != nil, case .indexRow(let target) = entry.kind else { return nil }
             return target
         })
+        let entryPaths = Set(report.impacts.map(\.asFoundPath))
         for entry in report.impacts {
             if let recovery = entry.recovery {
                 if case .indexRow(let target) = entry.kind {
-                    list.append(Problem(title: "\(kindName(entry.kind)) · \(indexTargetLabel(target, among: indexTargets))",
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctLabel(target, among: indexTargets))",
                                         recovery: recovery, id: .indexRow(indexPath: entry.asFoundPath, target: target)))
                 } else {
-                    list.append(Problem(title: "\(kindName(entry.kind)) · \(short(entry.asFoundPath, root: entry.projectRoot))", recovery: recovery))
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
+                                        id: .entry(path: entry.asFoundPath, recovery: recovery)))
                 }
             }
             for impact in entry.hostImpacts.sorted(by: { $0.host < $1.host }) {
                 if case .conflict(let reason) = impact.authority {
-                    list.append(Problem(title: "\(impact.host.displayName) 分发方冲突 · \(short(entry.asFoundPath, root: entry.projectRoot))", recovery: reason))
+                    list.append(Problem(title: "\(impact.host.displayName) 分发方冲突 · \(distinctLabel(entry.asFoundPath, among: entryPaths))", recovery: reason,
+                                        id: .authority(host: impact.host, path: entry.asFoundPath)))
                 }
             }
         }
@@ -71,7 +76,7 @@ extension SkillSurfaceSheet {
         return list
     }
 
-    private func indexTargetLabel(_ target: String, among targets: Set<String>) -> String {
+    private func distinctLabel(_ target: String, among targets: Set<String>) -> String {
         let parts = (target as NSString).pathComponents
         let otherParts = targets.subtracting([target]).map { ($0 as NSString).pathComponents }
         var count = 3

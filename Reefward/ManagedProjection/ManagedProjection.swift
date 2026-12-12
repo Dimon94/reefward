@@ -36,8 +36,8 @@ struct DesiredManagedSkill: Equatable, Sendable {
     let confirmedSharedLinks: [ManagedSkillRecord.ConfirmedSharedLink]
 }
 
-struct HostProjectionConflict: Equatable, Sendable {
-    enum Reason: Equatable, Sendable {
+struct HostProjectionConflict: Hashable, Sendable {
+    enum Reason: Hashable, Sendable {
         case unmanagedTargetExists
         case foreignManagedIdentity
         case projectionMissing

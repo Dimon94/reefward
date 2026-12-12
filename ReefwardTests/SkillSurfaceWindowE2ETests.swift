@@ -217,8 +217,8 @@ extension ControlPlaneE2ETests {
         log.append("全集 \(total) 个且无清除控件；残留提示一步打开 alpha 调用面并选中首个残留宿主")
         try attach("列表残留提示")
 
-        try driver.choose("Pi", in: "全部宿主")
-        try driver.choose("残留或冲突", in: "全部状态")
+        try await driver.choose("Pi", in: "全部宿主")
+        try await driver.choose("残留或冲突", in: "全部状态")
         _ = try await driver.element("匹配 1 个，共 \(total) 个")
         try await driver.press("调用面 alpha")
         _ = try await driver.element("/skill:alpha")
@@ -229,8 +229,8 @@ extension ControlPlaneE2ETests {
         try await driver.press("清空筛选")
         log.append("Pi 残留筛选命中 alpha；详情继承 Pi 并显示 /skill:alpha")
 
-        try driver.choose("Codex", in: "全部宿主")
-        try driver.choose("未设档", in: "全部状态")
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.choose("未设档", in: "全部状态")
         let filtered = model.readModel.matches(LibraryFilter(host: .codex, status: .unclaimed))
         XCTAssertEqual(filtered, [gamma])
         _ = try await driver.element("匹配 1 个，共 \(total) 个")
@@ -266,9 +266,9 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(pasteboard.string(forType: .string), sharedPath)
         log.append("隔离命名剪贴板读回命令 $gamma 与入口路径")
 
-        try driver.choose(project.path, in: "仅个人范围")
+        try await driver.choose(project.path, in: "仅个人范围")
         _ = try await driver.element("项目 \(project.path)", exact: false)
-        try driver.choose("Antigravity", in: "Codex")
+        try await driver.choose("Antigravity", in: "Codex")
         _ = try await driver.element("Antigravity 选定记录 · 仅解释规则与裁剪")
         _ = try await driver.element("尚未选择记录")
         _ = try await driver.element("/gamma")
@@ -417,7 +417,7 @@ extension ControlPlaneE2ETests {
             }
             if timing == .afterRelease {
                 _ = try await driver.element("无身份入口缺口")
-                _ = try await driver.element("受影响宿主 Antigravity、Codex、Pi")
+                for host in ["Antigravity", "Codex", "Pi"] { _ = try await driver.element("\(host) · 已确认可达") }
                 try FileManager.default.removeItem(at: broken)
             }
         }

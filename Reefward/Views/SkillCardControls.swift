@@ -152,7 +152,7 @@ struct ManagedRow<Surface: View>: View {
                     .foregroundStyle(DesignTokens.Status.warning)
                 Text(skill.upstreamSkillCanonicalPath).font(DesignTokens.Fonts.evidence).textSelection(.enabled)
             }
-            ForEach(skill.conflicts.filter { $0.reason != .upstreamMissing && $0.reason != .upstreamSourceMismatch }, id: \.targetPath) { conflict in
+            ForEach(skill.conflicts.filter { $0.reason != .upstreamMissing && $0.reason != .upstreamSourceMismatch }, id: \.self) { conflict in
                 Text("\(conflict.host.displayName) · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
                     .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning).textSelection(.enabled)
             }

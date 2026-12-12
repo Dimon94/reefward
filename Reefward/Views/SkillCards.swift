@@ -106,7 +106,12 @@ struct SkillCards<Actions: View>: View {
                         ForEach(data.entryInventory.unidentifiedGaps, id: \.asFoundPath) { entry in
                             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                                 Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).lineLimit(1).truncationMode(.middle).help(entry.asFoundPath)
-                                Text("受影响宿主 \(Set(entry.hostImpacts.map(\.host)).sorted().map(\.displayName).joined(separator: "、"))")
+                                ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
+                                    Text("\(impact.host.displayName) · \(impact.reachDescription)")
+                                    ForEach(impact.reachEvidence, id: \.self) {
+                                        Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary)
+                                    }
+                                }
                                 if let recovery = entry.recovery { Text(recovery) }
                             }
                             .font(DesignTokens.Fonts.caption).textSelection(.enabled)

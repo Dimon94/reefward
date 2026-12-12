@@ -9,7 +9,7 @@ extension SkillIndexMode {
     }
 }
 
-enum SkillIndexIssue: LocalizedError, Equatable, Sendable {
+enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
     case missingDirectory
     case unmanagedTarget
     case foreignTarget

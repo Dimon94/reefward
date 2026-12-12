@@ -45,29 +45,27 @@ extension ControlPlaneE2ETests {
             let nodes = Set(identities.map(SkillDirectoryNode.skill))
             let total = model.readModel.matches(.init()).count
             let before = try invocationTree(fixture.directory)
-            _ = try await driver.waitFor("主窗宿主筛选") { driver.popup(containing: "全部宿主") }
-            try driver.choose("Claude Code", in: "全部宿主")
-            try driver.choose("已安装", in: "全部状态")
+            try await driver.choose("Claude Code", in: "全部宿主")
+            try await driver.choose("已安装", in: "全部状态")
             _ = try await driver.element("匹配 2 个，共 \(total) 个")
             XCTAssertEqual(Set(model.readModel.matches(.init(host: .claude, status: .installed, workspace: workspace))), nodes)
-            try driver.choose("残留或冲突", in: "全部状态")
+            try await driver.choose("残留或冲突", in: "全部状态")
             let conflicts = model.readModel.matches(.init(host: .claude, status: .residueOrConflict, workspace: workspace))
             let count = "匹配 \(conflicts.count) 个，共 \(total) 个"
             _ = try await driver.element(count)
             print("LIB03 Claude · \(layout) · 已安装 2；残留或冲突 · \(count)")
             XCTAssertEqual(Set(conflicts), nodes, layout)
-            if conflicts.isEmpty { try driver.choose("已安装", in: "全部状态") }
+            if conflicts.isEmpty { try await driver.choose("已安装", in: "全部状态") }
 
             let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace, mode: nil)
             let diagnostic = CollisionDiagnostic(host: .claude, kind: kind)
             for identity in identities {
                 let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == identity.sourceKey })
-                try driver.choose(source.title, in: "全部来源")
+                try await driver.choose(source.title, in: "全部来源")
                 _ = try await driver.element("匹配 1 个，共 \(total) 个")
-                try await driver.press("调用面 alpha")
+                try await driver.openSurface("调用面 alpha", model: model)
                 _ = try await driver.element("Claude Code 在个人范围", exact: false)
-                if !workspace.isEmpty { try driver.choose(workspace, in: "仅个人范围") }
-                try await driver.waitFor("调用面盘点结束") { model.canInspectInvocationSurface ? () : nil }
+                if !workspace.isEmpty { try await driver.choose(workspace, in: "仅个人范围") }
                 if !workspace.isEmpty { _ = try await driver.element("Claude Code 在项目 project", exact: false) }
                 let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
                 let summary = driver.find { $0.contains(diagnostic.message) && $0.contains("恢复") }
@@ -121,8 +119,7 @@ extension ControlPlaneE2ETests {
         let identity = fixture.localIdentity("alpha")
         let displayName = try XCTUnwrap(model.readModel.skillEntry(for: identity)?.displayName)
         let before = try invocationTree(fixture.directory)
-        try await driver.press("调用面 \(displayName)")
-        try await driver.waitFor("调用面盘点结束") { model.canInspectInvocationSurface ? () : nil }
+        try await driver.openSurface("调用面 \(displayName)", model: model)
         let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
         let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
         let diagnostic = CollisionDiagnostic(host: .codex, kind: .ambiguous)
@@ -284,8 +281,8 @@ extension ControlPlaneE2ETests {
         try await attachSkillSurfaceWindow(driver, named: "registered-original-residue")
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
-        try driver.choose("Codex", in: "全部宿主")
-        try driver.choose("残留或冲突", in: "全部状态")
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.choose("残留或冲突", in: "全部状态")
         _ = try await driver.element("匹配 1 个，共 2 个")
         _ = try await driver.element("调用面 alpha")
         XCTAssertNil(driver.find { $0 == "调用面 beta" })
@@ -322,10 +319,10 @@ extension ControlPlaneE2ETests {
         let rows = targets.map { "alpha\tOriginal description\t\($0)\n" }.joined()
         try fixture.write(try fixture.text(catalog) + rows, at: catalog)
         let before = try invocationTree(fixture.directory)
-        try driver.choose("Codex", in: "全部宿主")
+        try await driver.choose("Codex", in: "全部宿主")
         try await driver.press("调用面 alpha")
         _ = try await driver.element("Codex 技能索引仍收录仅手动技能", exact: false)
-        try driver.choose(project.path, in: "仅个人范围")
+        try await driver.choose(project.path, in: "仅个人范围")
         _ = try await driver.element("Codex 在项目 project", exact: false)
 
         let scope = SurfaceScope(host: .codex, version: nil, workspace: project.path, mode: .catalog)
@@ -348,8 +345,8 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
-    private func attachSkillSurfaceWindow(_ driver: SkillSurfaceWindowDriver, named name: String) async throws {
-        let window = try XCTUnwrap(driver.window.attachedSheet)
+    func attachSkillSurfaceWindow(_ driver: SkillSurfaceWindowDriver, named name: String, main: Bool = false) async throws {
+        let window = main ? driver.window : try XCTUnwrap(driver.window.attachedSheet)
         let view = try XCTUnwrap(window.contentView)
         for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             window.appearance = NSAppearance(named: appearance)
@@ -449,6 +446,16 @@ final class SkillSurfaceWindowDriver {
         XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
     }
 
+    func openSurface(_ text: String, model: AppModel) async throws {
+        var started = false
+        let tracking = model.$activeRun.sink { if $0 == .invocationInspection { started = true } }
+        defer { tracking.cancel() }
+        try await press(text)
+        try await waitFor("\(text) 本次只读盘点结束") {
+            started && model.activeRun == nil && window.attachedSheet?.isVisible == true ? () : nil
+        }
+    }
+
     func popup(containing title: String) -> NSPopUpButton? {
         func popups(_ view: NSView) -> [NSPopUpButton] {
             (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
@@ -457,12 +464,12 @@ final class SkillSurfaceWindowDriver {
         return views.flatMap(popups).first { $0.itemTitles.contains(title) }
     }
 
-    func choose(_ title: String, in popupWith: String) throws {
-        let popup = try XCTUnwrap(popup(containing: popupWith), popupWith)
-        let index = popup.indexOfItem(withTitle: title)
+    func choose(_ title: String, in popupWith: String) async throws {
+        let button = try await waitFor("菜单 \(popupWith)") { popup(containing: popupWith) }
+        let index = button.indexOfItem(withTitle: title)
         XCTAssertGreaterThanOrEqual(index, 0, title)
-        popup.menu?.performActionForItem(at: index)
-        XCTAssertEqual(popup.titleOfSelectedItem, title)
+        button.menu?.performActionForItem(at: index)
+        XCTAssertEqual(button.titleOfSelectedItem, title)
     }
 
     func scrollDetail(to fraction: CGFloat) throws {

@@ -393,7 +393,7 @@ extension ControlPlaneE2ETests {
             let betaTarget = fixture.projection(host, "beta").appendingPathComponent("SKILL.md").path
             try writeInvocationIndex([("beta", betaTarget), ("alpha", original)], host: host, mode: mode, fixture: fixture)
             let before = try invocationTree(fixture.directory)
-            try driver.choose(host.displayName, in: "全部宿主")
+            try await driver.choose(host.displayName, in: "全部宿主")
             try await driver.press("调用面 alpha")
             let hint = "Antigravity 技能索引仍收录仅手动技能"
             _ = try await driver.element(hint, exact: false)

@@ -58,6 +58,7 @@
 		D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000006 /* InvocationSurfaceContractTests.swift */; };
 		D92000000000000000000001 /* SkillSurfaceWindowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */; };
 		D92700000000000000000001 /* SkillSurfaceInspectionWindowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92700000000000000000002 /* SkillSurfaceInspectionWindowE2ETests.swift */; };
+		D92700000000000000000003 /* SkillSurfaceRepairWindowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92700000000000000000004 /* SkillSurfaceRepairWindowE2ETests.swift */; };
 		D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91000000000000000000006 /* InvocationInventoryE2ETests.swift */; };
 		2FA2D571002F4C709944810F /* InvocationRecoveryE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5395D8FFE64A5CB3F82B35 /* InvocationRecoveryE2ETests.swift */; };
 		D92800000000000000000001 /* InvocationIndexTargetsE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92800000000000000000002 /* InvocationIndexTargetsE2ETests.swift */; };
@@ -169,6 +170,7 @@
 		D88000000000000000000006 /* InvocationSurfaceContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InvocationSurfaceContractTests.swift; sourceTree = "<group>"; };
 		D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillSurfaceWindowE2ETests.swift; sourceTree = "<group>"; };
 		D92700000000000000000002 /* SkillSurfaceInspectionWindowE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillSurfaceInspectionWindowE2ETests.swift; sourceTree = "<group>"; };
+		D92700000000000000000004 /* SkillSurfaceRepairWindowE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillSurfaceRepairWindowE2ETests.swift; sourceTree = "<group>"; };
 		D91000000000000000000006 /* InvocationInventoryE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InvocationInventoryE2ETests.swift; sourceTree = "<group>"; };
 		1F5395D8FFE64A5CB3F82B35 /* InvocationRecoveryE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvocationRecoveryE2ETests.swift; sourceTree = "<group>"; };
 		D92800000000000000000002 /* InvocationIndexTargetsE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvocationIndexTargetsE2ETests.swift; sourceTree = "<group>"; };
@@ -315,6 +317,7 @@
 				D92800000000000000000002 /* InvocationIndexTargetsE2ETests.swift */,
 				D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */,
 				D92700000000000000000002 /* SkillSurfaceInspectionWindowE2ETests.swift */,
+				D92700000000000000000004 /* SkillSurfaceRepairWindowE2ETests.swift */,
 				D80000000000000000000011 /* SkillSearchE2ETests.swift */,
 				D18000000000000000000002 /* RegistryTests.swift */,
 				D15A00000000000000000001 /* IdentityTests.swift */,
@@ -495,6 +498,7 @@
 				D92800000000000000000001 /* InvocationIndexTargetsE2ETests.swift in Sources */,
 				D92000000000000000000001 /* SkillSurfaceWindowE2ETests.swift in Sources */,
 				D92700000000000000000001 /* SkillSurfaceInspectionWindowE2ETests.swift in Sources */,
+				D92700000000000000000003 /* SkillSurfaceRepairWindowE2ETests.swift in Sources */,
 				D80000000000000000000010 /* SkillSearchE2ETests.swift in Sources */,
 				D18000000000000000000001 /* RegistryTests.swift in Sources */,
 				D15A00000000000000000002 /* IdentityTests.swift in Sources */,
