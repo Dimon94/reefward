@@ -1,5 +1,46 @@
 import Foundation
 
+struct EntryInventory: Sendable {
+    let outcome: ScanOutcome
+    let entries: [EntryImpact]
+    let issues: [ScanIssue]
+    let originals: [Original]
+    let conflicts: [HostProjectionConflict]
+    let entryIssuesByHost: [AgentHost: ScanIssue]
+    let indexes: [AgentHost: IndexInspection]
+    let sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue]
+    let ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]]
+    private let parsedSkillPaths: Set<String>
+
+    var unidentifiedGaps: [EntryImpact] {
+        entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
+    }
+
+    init(
+        outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
+        originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
+        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
+        sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue] = [], parsedSkillPaths: Set<String> = [],
+        ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]] = [:]
+    ) {
+        self.outcome = outcome
+        self.entries = entries
+        self.issues = issues
+        self.originals = originals
+        self.conflicts = conflicts
+        self.entryIssuesByHost = entryIssuesByHost
+        self.indexes = indexes
+        self.sharedConfigIssues = sharedConfigIssues
+        self.parsedSkillPaths = parsedSkillPaths
+        self.ordinaryProjectDiscoveries = ordinaryProjectDiscoveries
+    }
+
+    func parsedInstallationTarget(for entry: EntryImpact) -> String? {
+        guard entry.isInstallation, let target = entry.canonicalTarget, parsedSkillPaths.contains(target) else { return nil }
+        return target
+    }
+}
+
 extension EntryInventory {
     struct Original: Equatable, Sendable {
         struct DiscoveryPath: Equatable, Sendable {
@@ -82,6 +123,7 @@ extension EntryInventory {
         let skillsByPath = Dictionary(scan.skills.map { ($0.canonicalPath, $0) }, uniquingKeysWith: { first, _ in first })
         let issues = scan.issues + scan.entryPathIssues
         let issuesByPath = Dictionary(grouping: issues, by: \.path)
+        var ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]] = [:]
         let discovered = discoveries.compactMap { path, workspace -> EntryImpact? in
             let scope: HostSkillScope = path.origin == .personalSkillRoot ? .personal : .project
             let rootEvidence = EntryEvidence(location: path.scanRoot, detail: "本轮扫描命中的根。")
@@ -98,8 +140,15 @@ extension EntryInventory {
                     )
                 }
             }
-            guard !impacts.isEmpty else { return nil }
             let skill = path.canonicalTarget.flatMap { skillsByPath[$0] }
+            guard !impacts.isEmpty else {
+                if path.origin == .projectScanRoot, let skill {
+                    ordinaryProjectDiscoveries[skill.canonicalPath, default: []].append(
+                        Original.DiscoveryPath(path: path.asFoundPath, workspace: workspace)
+                    )
+                }
+                return nil
+            }
             let target = skill?.canonicalPath
             let original = target.flatMap { originalsByPath[$0]?.first }
             let installation = target.flatMap { installationsByTarget[$0]?.first }
@@ -134,7 +183,7 @@ extension EntryInventory {
             entryIssuesByHost: entryIssuesByHost,
             indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) },
             sharedConfigIssues: legacy.sharedConfigIssues,
-            parsedSkillPaths: Set(skillsByPath.keys)
+            parsedSkillPaths: Set(skillsByPath.keys), ordinaryProjectDiscoveries: ordinaryProjectDiscoveries
         )
     }
 

@@ -281,4 +281,86 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(try invocationTree(fixture.directory), before)
         print("LIB03 R6 同名入口 · Codex/Pi 切换保留逐入口复核和依据 · 个人只保留共享链接核对 · 盘点前后字节、文件标识、链接目标一致")
     }
+
+    @MainActor
+    func testSkillSurfaceWindowRechecksRemovedOrdinaryProjectBody() async throws {
+        for isGit in [false, true] {
+            let fixture = try makeFixture()
+            let project = fixture.directory.appendingPathComponent("project")
+            let directory = project.appendingPathComponent("ordinary/alpha")
+            let body = directory.appendingPathComponent("SKILL.md")
+            let other = fixture.directory.appendingPathComponent("other")
+            let sameName = other.appendingPathComponent("alpha/SKILL.md")
+            try fixture.writeSkill("alpha", description: "只读普通项目技能", at: body)
+            try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+            if isGit {
+                try fixture.git(["init", "-b", "main"], at: project)
+                try fixture.commit("Add ordinary project skill", at: project)
+            }
+            try await seedInvocationRegistry(fixture, levels: [fixture.localIdentity("beta"): [.codex: .indexed]],
+                                             roots: [project, other], checkout: fixture.checkout)
+            let model = fixture.model()
+            let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+            defer { driver.close() }
+            try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+            let source = isGit ? "project" : "来源不明"
+            let beta = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path
+            try writeInvocationIndex([("beta", beta), ("alpha", body.path)], host: .codex, mode: .catalog, fixture: fixture)
+            let before = try invocationTree(fixture.directory)
+            try await driver.choose(source, in: "全部来源")
+            if !isGit {
+                await model.inspectInvocationSurface()
+                try await driver.choose("Codex", in: "全部宿主")
+                _ = try await driver.element("匹配 1 个，共", exact: false)
+                _ = try await driver.element("调用面 alpha")
+                try await attachSkillSurfaceWindow(driver, named: "ordinary-loose-codex-filter", main: true)
+            }
+            try await driver.openSurface("调用面 alpha", model: model)
+            try await driver.choose(project.path, in: "仅个人范围")
+            _ = try await driver.element("调用面 · alpha")
+            _ = try await driver.element("Codex 在项目 project 未发现安装", exact: false)
+            _ = try await driver.element("已安装 范围内未发现安装")
+            let shot = isGit ? "ordinary-git" : "ordinary-loose"
+            _ = try await driver.element("磁盘收录 已收录 静态 catalog.tsv")
+            try await driver.press("完整路径、归属与依据")
+            try await driver.press("复制路径 \(body.path)")
+            XCTAssertEqual(driver.pasteboard.string(forType: .string), body.path)
+            try await attachSkillSurfaceWindow(driver, named: "\(shot)-before")
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+
+            try FileManager.default.removeItem(at: directory)
+            try fixture.writeSkill("alpha", description: "另一项目同名技能", at: sameName)
+            let replaced = try invocationTree(fixture.directory)
+            try await driver.press("重查")
+            try await driver.waitFor("原条目已退出本轮列表") {
+                model.canInspectInvocationSurface && model.readModel.matches(.init(query: "只读普通项目技能")).isEmpty ? () : nil
+            }
+            XCTAssertEqual(model.readModel.matches(.init(query: "另一项目同名技能")).count, 1)
+            let reselect = driver.find { $0 == "请关闭详情并从列表重新选择技能。" } != nil
+            let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
+            let staleDetails = driver.find { $0.hasPrefix("磁盘收录") || $0 == "复制路径 \(body.path)" } != nil
+            print("LIB03 F2 \(shot) · 列表移除 · 提示重选 \(reselect) · 旧标题 \(staleTitle) · 旧详情 \(staleDetails)")
+            XCTAssertTrue(reselect)
+            XCTAssertFalse(staleTitle)
+            XCTAssertFalse(staleDetails)
+            try await attachSkillSurfaceWindow(driver, named: "\(shot)-reselect")
+            try await driver.press("关闭")
+            try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+            XCTAssertEqual(try invocationTree(fixture.directory), replaced)
+
+            if isGit {
+                try await driver.choose("全部来源", in: "全部来源")
+                try await driver.openSurface("调用面 beta", model: model)
+                try FileManager.default.removeItem(at: fixture.checkout.appendingPathComponent("beta/SKILL.md"))
+                let missingOriginal = try invocationTree(fixture.directory)
+                try await driver.press("重查")
+                _ = try await driver.element("原件不可读", exact: false)
+                _ = try await driver.element("调用面 · beta")
+                XCTAssertNil(driver.find { $0 == "请关闭详情并从列表重新选择技能。" })
+                XCTAssertEqual(try invocationTree(fixture.directory), missingOriginal)
+                print("LIB03 F2 登记原件失联 · 保留标题、登记和原件诊断 · 重查零写")
+                try await driver.press("关闭")
+            }
+        }
+    }
 }

@@ -1,43 +1,5 @@
 import Foundation
 
-struct EntryInventory: Sendable {
-    let outcome: ScanOutcome
-    let entries: [EntryImpact]
-    let issues: [ScanIssue]
-    let originals: [Original]
-    let conflicts: [HostProjectionConflict]
-    let entryIssuesByHost: [AgentHost: ScanIssue]
-    let indexes: [AgentHost: IndexInspection]
-    let sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue]
-    private let parsedSkillPaths: Set<String>
-
-    var unidentifiedGaps: [EntryImpact] {
-        entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
-    }
-
-    init(
-        outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
-        originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
-        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
-        sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue] = [], parsedSkillPaths: Set<String> = []
-    ) {
-        self.outcome = outcome
-        self.entries = entries
-        self.issues = issues
-        self.originals = originals
-        self.conflicts = conflicts
-        self.entryIssuesByHost = entryIssuesByHost
-        self.indexes = indexes
-        self.sharedConfigIssues = sharedConfigIssues
-        self.parsedSkillPaths = parsedSkillPaths
-    }
-
-    func parsedInstallationTarget(for entry: EntryImpact) -> String? {
-        guard entry.isInstallation, let target = entry.canonicalTarget, parsedSkillPaths.contains(target) else { return nil }
-        return target
-    }
-}
-
 struct LibraryFilter: Sendable {
     enum Source: Sendable {
         case source(SkillSourceKey)
@@ -142,7 +104,10 @@ extension SkillReadModel {
     }
 
     private var unattributedEntryRoutes: [(path: String, target: String)] {
-        entryInventory.entries.compactMap { entry in
+        let ordinary = entryInventory.ordinaryProjectDiscoveries.flatMap { target, discoveries in
+            discoveries.map { (path: $0.path, target: target) }
+        }
+        return ordinary + entryInventory.entries.compactMap { entry in
             guard entry.identity == nil, let target = entryInventory.parsedInstallationTarget(for: entry) else { return nil }
             return (entry.asFoundPath, target)
         }
@@ -177,7 +142,7 @@ extension SkillReadModel {
             let originals = originals(for: node, in: filter.workspace)
             let claims = identity.map(visibilityClaims(for:)) ?? []
             let entries = relatedEntries(for: node, workspace: filter.workspace, claims: claims,
-                                         originalRoutes: Self.readableOriginalRoutes(originals))
+                                         originalRoutes: Self.readableOriginalRoutes(originals)).impacts
             if !query.isEmpty {
                 let name: String? = switch node {
                 case .skill(let id): skillEntry(for: id)?.displayName ?? managedSkill(for: id)?.displayName
@@ -249,13 +214,15 @@ extension SkillReadModel {
         let claim = claims.first { $0.host == scope.host }?.exposureLevel
         let originals = originals(for: node, in: scope.workspace)
         let originalRoutes = Self.readableOriginalRoutes(originals)
-        let entries = relatedEntries(for: node, workspace: scope.workspace, claims: claims, originalRoutes: originalRoutes)
+        let related = relatedEntries(for: node, workspace: scope.workspace, claims: claims,
+                                     originalRoutes: originalRoutes, indexHost: scope.host)
+        let entries = related.impacts
         let hostEntries = entries.filter { entry in
             isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
         }
         let originalPaths = Set(originalRoutes.values)
         let originalCount = if node.skillIdentity == nil {
-            Set(entries.compactMap(entryInventory.parsedInstallationTarget(for:))).count
+            Set(entries.compactMap(entryInventory.parsedInstallationTarget(for:)) + related.ordinaryTargets).count
         } else {
             originalPaths.count
         }
@@ -269,14 +236,9 @@ extension SkillReadModel {
         let membership = indexMembership(for: scope.host, entries: entries)
         var indexRoutes = routes
         for original in originalPaths { indexRoutes[original] = original }
-        if case .included(_, let paths) = membership {
-            let indexedBodies = Set(paths)
-            for (path, target) in originalRoutes where indexedBodies.contains(Self.bodyPath(path)) {
+        if case .included = membership {
+            for (path, target) in related.indexRoutes {
                 indexRoutes[path] = target
-            }
-            for entry in entries where indexedBodies.contains(Self.bodyPath(entry.asFoundPath)) && isActualEntry(entry, for: node) {
-                guard let target = entryInventory.parsedInstallationTarget(for: entry) else { continue }
-                indexRoutes[entry.asFoundPath] = target
                 indexRoutes[target] = target
             }
         }
@@ -343,8 +305,9 @@ extension SkillReadModel {
     }
 
     private func relatedEntries(
-        for node: SkillDirectoryNode, workspace: String?, claims: [VisibilityClaim], originalRoutes: [String: String]
-    ) -> [EntryImpact] {
+        for node: SkillDirectoryNode, workspace: String?, claims: [VisibilityClaim],
+        originalRoutes: [String: String], indexHost: AgentHost? = nil
+    ) -> (impacts: [EntryImpact], indexRoutes: [String: String], ordinaryTargets: [String]) {
         let identity = node.skillIdentity
         let scoped = entryInventory.entries.filter { entry in
             workspace.map { entry.isInWorkspace($0) } ?? true
@@ -353,8 +316,16 @@ extension SkillReadModel {
             entry.isInstallation && (isActualEntry(entry, for: node) || entry.registrations.contains { $0.identity == identity })
         }
         let actualInstallations = installations.filter { isActualEntry($0, for: node) }
-        let installationBodies = Set(actualInstallations.map { Self.bodyPath($0.asFoundPath) })
-        let originalBodies = Set(originalRoutes.keys.map(Self.bodyPath))
+        let installationsByBody = Dictionary(grouping: actualInstallations, by: { Self.bodyPath($0.asFoundPath) })
+        let originalBodies = Dictionary(uniqueKeysWithValues: originalRoutes.map { (Self.bodyPath($0.key), $0.value) })
+        var ordinaryBodies: [String: String] = [:]
+        for target in unattributedItemPaths(for: node) {
+            for discovery in entryInventory.ordinaryProjectDiscoveries[target, default: []]
+            where workspace == nil || discovery.workspace == workspace {
+                ordinaryBodies[Self.bodyPath(discovery.path)] = target
+                ordinaryBodies[Self.bodyPath(target)] = target
+            }
+        }
         let unattributedTargets = Dictionary(grouping: actualInstallations.compactMap { installation -> (String, [AgentHost])? in
             guard identity == nil, let target = entryInventory.parsedInstallationTarget(for: installation) else { return nil }
             return (Self.bodyPath(target), installation.hostImpacts.map(\.host))
@@ -362,16 +333,28 @@ extension SkillReadModel {
         let missingRegistered = installations.filter {
             $0.canonicalTarget == nil && $0.registrations.count == 1 && $0.registrations.first?.identity == identity
         }
+        var indexRoutes: [String: String] = [:]
         let rows = scoped.compactMap { entry -> (entry: EntryImpact, target: String)? in
             guard case .indexRow(let target) = entry.kind else { return nil }
-            let matches = isActualEntry(entry, for: node) || installationBodies.contains(target) ||
-                (entry.identity == nil && originalBodies.contains(target)) ||
-                (entry.identity == nil && entry.hostImpacts.contains { unattributedTargets[target]?.contains($0.host) == true }) ||
+            let located = installationsByBody[target, default: []]
+            let original = originalBodies[target]
+            let ordinary = entry.identity == nil ? ordinaryBodies[target] : nil
+            let physicalMatch = entry.identity == nil &&
+                entry.hostImpacts.contains { unattributedTargets[target]?.contains($0.host) == true }
+            let matches = isActualEntry(entry, for: node) || !located.isEmpty ||
+                (entry.identity == nil && original != nil) || ordinary != nil || physicalMatch ||
                 missingRegistered.contains { projection in
                     Self.bodyPath(projection.asFoundPath) == target &&
                         projection.hostImpacts.contains { impact in entry.hostImpacts.contains { $0.host == impact.host } }
                 }
-            return matches ? (entry, target) : nil
+            guard matches else { return nil }
+            if let indexHost, entry.hostImpacts.contains(where: { $0.host == indexHost }) {
+                let directory = (target as NSString).deletingLastPathComponent
+                let physical = physicalMatch ? directory : nil
+                indexRoutes[directory] = located.lazy.compactMap(entryInventory.parsedInstallationTarget(for:)).first
+                    ?? original ?? ordinary ?? physical
+            }
+            return (entry, target)
         }
         let indexedHosts = Set(claims.filter { $0.exposureLevel == .indexed }.map(\.host))
         let rules = scoped.filter { entry in
@@ -383,7 +366,7 @@ extension SkillReadModel {
                 }
             }
         }
-        return installations + rows.map(\.entry) + rules
+        return (installations + rows.map(\.entry) + rules, indexRoutes, Array(ordinaryBodies.values))
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {

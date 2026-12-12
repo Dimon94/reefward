@@ -27,7 +27,15 @@ struct SkillSurfaceSelection: Identifiable {
     var id: SkillDirectoryNode { node }
 
     func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
-        originalPaths.isEmpty ? node : data.unattributedNode(at: originalPaths)
+        if !originalPaths.isEmpty { return data.unattributedNode(at: originalPaths) }
+        switch node {
+        case .skill(let identity):
+            return data.skillEntry(for: identity) != nil || data.managedSkill(for: identity) != nil ? node : nil
+        case .unattributedInstallation(let id):
+            return data.unattributedItem(for: id) == nil ? nil : node
+        case .source, .invalidMapping:
+            return nil
+        }
     }
 }
 
