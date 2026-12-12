@@ -81,6 +81,11 @@ extension ControlPlaneE2ETests {
             let control = try await element(text)
             XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
         }
+        func expand(_ title: String) async throws {
+            let toggle = try await element(title, exact: false)
+            XCTAssertEqual((toggle as AnyObject).accessibilityPerformPress?(), true, title)
+            try await settle()
+        }
         func choose(_ title: String, in popupWith: String) throws {
             func popups(_ view: NSView) -> [NSPopUpButton] {
                 (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
@@ -139,9 +144,14 @@ extension ControlPlaneE2ETests {
         let total = 3
         XCTAssertEqual(model.readModel.invalidMappings.count, 1)
         XCTAssertEqual(model.readModel.matches(LibraryFilter()).count, total)
-        _ = try await element("匹配 \(total) 个，共 \(total) 个")
-        _ = try await element("还有旧入口 · Antigravity、Codex、Pi")
-        log.append("全集 匹配 \(total)/\(total)")
+        XCTAssertNil(find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") }, "未筛选时不显示清除与匹配数")
+        try await press("还有旧入口 · Antigravity、Codex、Pi")
+        _ = try await element("调用面 · alpha")
+        _ = try await element("Antigravity（所选）", exact: false)
+        try await press("关闭")
+        try await waitForSheetToClose()
+        try await settle()
+        log.append("全集 \(total) 个且无清除控件；残留提示一步打开 alpha 调用面并选中首个残留宿主")
         try attach("列表残留提示")
 
         try choose("Pi", in: "全部宿主")
@@ -169,7 +179,7 @@ extension ControlPlaneE2ETests {
         try await press("调用面 gamma")
         _ = try await element("调用面 · gamma")
         try await settle()
-        for (cell, action) in [("首请求注入", "工具调用前"), ("索引发现", "业务任务"), ("原生点名", "输入下方命令")] {
+        for (cell, action) in [("首请求注入", "工具调用前"), ("索引发现", "业务任务"), ("原生点名", "点名命令")] {
             let text = label(of: try await element(cell, exact: false))
             XCTAssertTrue(text.contains("Unknown"), text)
             XCTAssertTrue(text.contains("期望未设档"), text)
@@ -201,6 +211,8 @@ extension ControlPlaneE2ETests {
         _ = try await element("/gamma")
         _ = try await element("Antigravity（所选） · 候选 Antigravity ACP 1.5.25", exact: false)
         _ = try await element("Antigravity（所选） · 已确认可达", exact: false)
+        XCTAssertNil(find { $0 == "发现于 \(project.path)/.agents/skills/gamma" }, "发现位置默认收在一层展开内")
+        try await expand("检出与发现位置")
         _ = try await element("发现于 \(project.path)/.agents/skills/gamma")
         XCTAssertNil(find { $0.contains("发现于 \(sibling.path)") })
         try scrollDetail(to: 0.68)
@@ -229,8 +241,9 @@ extension ControlPlaneE2ETests {
         try attach("关闭后筛选与焦点")
 
         try await press("清空筛选")
-        _ = try await element("匹配 \(total) 个，共 \(total) 个")
-        log.append("清空筛选恢复全集")
+        for name in ["alpha", "beta", "gamma"] { _ = try await element("调用面 \(name)") }
+        XCTAssertNil(find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") })
+        log.append("清空筛选恢复全集 \(total) 个，清除控件随之隐藏")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
         try await press("调用面 gamma")

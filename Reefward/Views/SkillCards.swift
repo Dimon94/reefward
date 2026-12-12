@@ -68,9 +68,12 @@ struct SkillCards<Actions: View>: View {
                     } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && isFiltering {
                         ContentUnavailableView {
                             Label("没有匹配的技能", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("共 \(total) 个技能，当前筛选全部排除。")
                         } actions: {
                             Button("查看全部技能") { clearFilters() }
                         }
+                        .frame(maxWidth: .infinity)
                     }
                     if !managed.isEmpty {
                         Text("已由 Reefward 接管").font(DesignTokens.Fonts.panelTitle)
@@ -98,10 +101,10 @@ struct SkillCards<Actions: View>: View {
                         }
                     }
                     if !data.entryInventory.unidentifiedGaps.isEmpty {
-                        Text("无身份入口缺口").font(DesignTokens.Fonts.heading)
+                        Label("无身份入口缺口", systemImage: "questionmark.folder").font(DesignTokens.Fonts.heading)
                         ForEach(data.entryInventory.unidentifiedGaps, id: \.asFoundPath) { entry in
                             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                                Text(entry.asFoundPath)
+                                Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).lineLimit(1).truncationMode(.middle).help(entry.asFoundPath)
                                 Text("受影响宿主 \(Set(entry.hostImpacts.map(\.host)).sorted().map(\.displayName).joined(separator: "、"))")
                                 if let recovery = entry.recovery { Text(recovery) }
                             }
@@ -110,7 +113,8 @@ struct SkillCards<Actions: View>: View {
                     }
                     ForEach(Array(data.issues.enumerated()), id: \.offset) { _, issue in
                         Label("\(issue.path) · \(issue.reason)", systemImage: "exclamationmark.triangle")
-                            .font(DesignTokens.Fonts.caption).textSelection(.enabled)
+                            .font(DesignTokens.Fonts.caption).lineLimit(2).truncationMode(.middle)
+                            .help("\(issue.path) · \(issue.reason)").textSelection(.enabled)
                     }
                     LegacyMaintenanceBar(model: model)
                 }
@@ -139,10 +143,13 @@ struct SkillCards<Actions: View>: View {
                 ForEach(StatusChoice.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Spacer()
-            Text("匹配 \(matched) / 共 \(total)").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
-                .accessibilityLabel("匹配 \(matched) 个，共 \(total) 个")
-            Button("清空筛选") { clearFilters() }.disabled(!isFiltering)
+            if isFiltering {
+                Text("匹配 \(matched) / 共 \(total)").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel("匹配 \(matched) 个，共 \(total) 个")
+                Button("清空筛选", systemImage: "xmark.circle") { clearFilters() }
+            }
         }
+        .labelsHidden()
         .fixedSize(horizontal: false, vertical: true)
         .controlSize(.small)
         .padding(.horizontal, DesignTokens.Space.cardPadding)
@@ -157,13 +164,18 @@ struct SkillCards<Actions: View>: View {
     }
 
     private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
-        Button("调用面") {
-            lastSurface = node
-            surface = SkillSurfaceSelection(node: node, name: name, host: hostChoice ?? .codex)
-        }
-        .focusable()
-        .focused($focusedSurface, equals: node)
-        .accessibilityLabel("调用面 \(name)")
+        Button("调用面", systemImage: "scope") { openSurface(node, name, host: hostChoice ?? .codex) }
+            .buttonStyle(.borderless)
+            .font(DesignTokens.Fonts.caption)
+            .focusable()
+            .focused($focusedSurface, equals: node)
+            .help("只读查看 \(name) 的入口与观测")
+            .accessibilityLabel("调用面 \(name)")
+    }
+
+    private func openSurface(_ node: SkillDirectoryNode, _ name: String, host: AgentHost) {
+        lastSurface = node
+        surface = SkillSurfaceSelection(node: node, name: name, host: host)
     }
 
     private func managedGroup(_ key: SkillSourceKey, skills: [ManagedSkillReadModel]) -> some View {
@@ -201,7 +213,11 @@ struct SkillCards<Actions: View>: View {
             if !collapsed {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
-                    ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName)) {
+                    ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName),
+                               openRetained: { retained in
+                                   openSurface(.skill(skill.id), skill.displayName,
+                                               host: hostChoice.flatMap { retained.contains($0) ? $0 : nil } ?? retained.sorted()[0])
+                               }) {
                         open(.skill(skill.id), skill.displayName)
                     }
                 }
@@ -245,7 +261,8 @@ struct SkillCards<Actions: View>: View {
                 SkillNameButton(name: item.displayName, detail: data.description(for: node),
                                 badge: data.nameCollision(forUnattributedInstallationID: item.id)?.badgeText) { open(node, item.displayName) }
                 Spacer()
-                Text("来源不明 · 无法检查更新或接管").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                Text("来源不明").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    .help("来源不明 · 无法检查更新或接管；可先绑定来源")
                 surfaceButton(node, item.displayName)
                 if copies.count == 1, let copy = copies.first {
                     Button("绑定来源…") { beginMapping(copy) }
@@ -409,6 +426,7 @@ private struct ManagedRow<Surface: View>: View {
     @ObservedObject var model: AppModel
     let skill: ManagedSkillReadModel
     let surface: Surface
+    let openRetained: (Set<AgentHost>) -> Void
     let open: () -> Void
     @State private var selectedHost: AgentHost?
 
@@ -434,8 +452,17 @@ private struct ManagedRow<Surface: View>: View {
             }
             let retainedHosts = model.readModel.retainedEntryHosts(for: skill.id)
             if !retainedHosts.isEmpty {
-                Label("还有旧入口 · \(retainedHosts.sorted().map(\.displayName).joined(separator: "、"))", systemImage: "link")
-                    .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+                let text = "还有旧入口 · \(retainedHosts.sorted().map(\.displayName).joined(separator: "、"))"
+                Button { openRetained(Set(retainedHosts)) } label: {
+                    HStack(spacing: DesignTokens.Space.inline) {
+                        Label(text, systemImage: "link")
+                        Text("查看").underline()
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+                .help("只读查看这些旧入口的路径、归属与恢复方向")
+                .accessibilityLabel(text)
             }
             if let host = selectedHost {
                 HStack {
