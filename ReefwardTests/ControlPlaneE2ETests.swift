@@ -711,16 +711,22 @@ final class ControlPlaneE2ETests: XCTestCase {
         let sourceFiles = [capture, URL(fileURLWithPath: capture.path + "-wal"), URL(fileURLWithPath: capture.path + "-shm")]
         let before = try sourceFiles.map { try Data(contentsOf: $0) }
         XCTAssertGreaterThan(before[1].count, 32)
-        let active = await model.inspectAntigravityRequest(at: capture)
-        XCTAssertNil(active)
+        let active = await model.inspectAntigravityRequestResult(at: capture)
+        XCTAssertEqual(active, .failure(.activeDatabase))
         for (file, bytes) in zip(sourceFiles, before) {
             XCTAssertEqual(try Data(contentsOf: file), bytes, file.lastPathComponent)
         }
 
         let other = fixture.directory.appendingPathComponent("not-a-capture.db")
         try fixture.write("<skills>reefward-skill-index</skills>\(line)", at: other)
-        let invalid = await model.inspectAntigravityRequest(at: other)
-        XCTAssertNil(invalid)
+        let invalid = await model.inspectAntigravityRequestResult(at: other)
+        XCTAssertEqual(invalid, .failure(.unsupportedDatabase))
+        let scope = SurfaceScope(host: .antigravity, version: "fixture", workspace: "", mode: .catalog)
+        let surface = model.readModel.surface(for: .skill(fixture.localIdentity("alpha")), in: scope, observations: [])
+        for cell in [surface.firstRequest, surface.indexDiscovery, surface.nativeCall] {
+            guard case .unknown = cell else { return XCTFail("请求摘要不能填写三格") }
+        }
+        XCTAssertFalse(fixture.exists(fixture.registry))
     }
 
     private static func writeAntigravityCapture(at capture: URL, system: String) throws {
@@ -824,7 +830,7 @@ final class ControlPlaneE2ETests: XCTestCase {
         }
     }
 
-    private func makeFixture() throws -> Fixture {
+    func makeFixture() throws -> Fixture {
         let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         let fixture = Fixture(directory: directory)
         try FileManager.default.createDirectory(at: fixture.checkout, withIntermediateDirectories: true)
@@ -837,7 +843,7 @@ final class ControlPlaneE2ETests: XCTestCase {
         return fixture
     }
 
-    private struct Fixture {
+    struct Fixture {
         static let hosts: [AgentHost] = [.claude, .codex, .pi, .antigravity]
         let directory: URL
         var home: URL { directory.appendingPathComponent("home") }

@@ -50,7 +50,7 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 
 ## 当前模块
 
-LIB-03 的只读 Interface 按 owner 放置。Discovery 提供 `ScanResult.entryPaths`，HostProfile 提供 `HostReach`，ManagedProjection 提供 `inspectEntries`，SkillReadModel 提供 `entryInventory`、`matches` 和 `surface`。当前只冻结签名，盘点和三项观测尚待接入。替换入口和场景归属见 repo://Reefward/AppModel/AGENTS.md「`InvocationSurface.swift` 文件合同」。
+LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因与版本候选，ManagedProjection 核实磁盘产物，LegacyResidue 提供宿主级历史线索。SkillReadModel 提供完整清单、交集筛选和三项独立观测。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。
 
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |

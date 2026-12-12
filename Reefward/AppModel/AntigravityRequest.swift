@@ -2,6 +2,20 @@ import Darwin
 import Foundation
 import SQLite3
 
+enum AntigravityRequestFailure: LocalizedError, Equatable, Sendable {
+    case unreadable, activeDatabase, unsupportedDatabase, missingSkillSection, changedDuringRead
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: "无法读取所选记录。请核对文件和读取权限。"
+        case .activeDatabase: "所选记录仍有数据库伴随文件。请关闭对应会话后重查。"
+        case .unsupportedDatabase: "无法解析所选记录。请选择 Antigravity 原生会话数据库。"
+        case .missingSkillSection: "所选记录没有完整技能段。请核对记录或选择包含完整请求的文件。"
+        case .changedDuringRead: "记录在读取期间发生变化。请等文件稳定后重查。"
+        }
+    }
+}
+
 struct AntigravityRequestObservation: Equatable, Sendable {
     enum IndexStatus: Equatable, Sendable {
         case included, trimmed, notListed
@@ -13,14 +27,18 @@ struct AntigravityRequestObservation: Equatable, Sendable {
     let rulePresent: Bool
     let indexStatus: IndexStatus
 
-    static func read(from source: URL, rule: String) -> Self? {
+    static func read(from source: URL, rule: String) -> Result<Self, AntigravityRequestFailure> {
         let file = source.resolvingSymlinksInPath()
-        guard let initial = closedDatabase(at: file.path) else { return nil }
+        let initial: stat
+        switch closedDatabase(at: file.path) {
+        case .success(let value): initial = value
+        case .failure(let error): return .failure(error)
+        }
         let uri = file.absoluteString + "?mode=ro&immutable=1"
         var connection: OpaquePointer?
         let opened = sqlite3_open_v2(uri, &connection, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil)
         defer { sqlite3_close(connection) }
-        guard opened == SQLITE_OK else { return nil }
+        guard opened == SQLITE_OK else { return .failure(.unreadable) }
         var statement: OpaquePointer?
         let query = """
         SELECT request.idx, request.data, step.metadata
@@ -28,10 +46,16 @@ struct AntigravityRequestObservation: Equatable, Sendable {
         LEFT JOIN steps AS step USING (idx)
         ORDER BY request.idx DESC
         """
-        guard sqlite3_prepare_v2(connection, query, -1, &statement, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_prepare_v2(connection, query, -1, &statement, nil) == SQLITE_OK else {
+            return .failure(.unsupportedDatabase)
+        }
         defer { sqlite3_finalize(statement) }
 
-        while sqlite3_step(statement) == SQLITE_ROW {
+        while true {
+            let step = sqlite3_step(statement)
+            guard step == SQLITE_ROW else {
+                return .failure(step == SQLITE_DONE ? .missingSkillSection : .unsupportedDatabase)
+            }
             guard let record = blob(statement, column: 1),
                   let request = Wire(record).bytes(1),
                   let promptBytes = Wire(request).bytes(1),
@@ -54,24 +78,24 @@ struct AntigravityRequestObservation: Equatable, Sendable {
             let requestedAt = blob(statement, column: 2)
                 .flatMap { Wire($0).bytes(1) }.flatMap { Wire($0).integer(1) }
                 .map { Date(timeIntervalSince1970: TimeInterval($0)) }
-            guard let current = closedDatabase(at: file.path), initial.st_ino == current.st_ino,
+            guard case .success(let current) = closedDatabase(at: file.path), initial.st_ino == current.st_ino,
                   initial.st_dev == current.st_dev, initial.st_ctimespec.tv_sec == current.st_ctimespec.tv_sec,
-                  initial.st_ctimespec.tv_nsec == current.st_ctimespec.tv_nsec else { return nil }
-            return Self(source: source, requestIndex: Int(sqlite3_column_int64(statement, 0)),
-                        requestedAt: requestedAt, rulePresent: personalRules?.contains(rule) == true,
-                        indexStatus: trimmed ? .trimmed : included ? .included : .notListed)
+                  initial.st_ctimespec.tv_nsec == current.st_ctimespec.tv_nsec else { return .failure(.changedDuringRead) }
+            return .success(Self(source: source, requestIndex: Int(sqlite3_column_int64(statement, 0)),
+                                 requestedAt: requestedAt, rulePresent: personalRules?.contains(rule) == true,
+                                 indexStatus: trimmed ? .trimmed : included ? .included : .notListed))
         }
-        return nil
     }
 
-    private static func closedDatabase(at path: String) -> stat? {
+    private static func closedDatabase(at path: String) -> Result<stat, AntigravityRequestFailure> {
         var file = stat()
-        guard lstat(path, &file) == 0, file.st_mode & S_IFMT == S_IFREG else { return nil }
+        guard lstat(path, &file) == 0, file.st_mode & S_IFMT == S_IFREG else { return .failure(.unreadable) }
         var sidecar = stat()
         for suffix in ["-wal", "-shm"] {
-            guard lstat(path + suffix, &sidecar) == -1, errno == ENOENT else { return nil }
+            if lstat(path + suffix, &sidecar) == 0 { return .failure(.activeDatabase) }
+            if errno != ENOENT { return .failure(.unreadable) }
         }
-        return file
+        return .success(file)
     }
 
     private static func section(_ name: String, in text: Substring) -> Substring? {

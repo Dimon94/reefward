@@ -13,11 +13,12 @@
 - `activeRun` 串行化 Check Run、Update Run 和调和同步。更新成功后保留结果，立即使用最新检出调和，再发布发现。post-verify 事实仅在同次刷新且仍匹配实时 Git 身份与状态时使用。更新取消或失败后，目标检出须重新检查。Git 结果与投影冲突分别呈现。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
-- `inspectInvocationSurface()` 是只读重查入口。当前调用不发布新事实，#91 接入盘点。
+- `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 
 - `inspectAntigravityRequest(at:)` 只读打开用户所选原生会话 SQLite 文件。按请求序号倒序，选最近一条含完整技能段的系统提示，向调用方返回来源路径、请求序号、时间与规则和索引的独立观测。
+- 需要显示失败和恢复方向时，调用 `inspectAntigravityRequestResult(at:)`。它沿同一只读路径区分不可读、活动数据库、格式不符、缺完整技能段和读取期间变化。结果供当前面板解释短规则与裁剪。
 - 原生请求按 `gen_metadata` 的 protobuf 系统指令字段 `1.1` 解析。仅在主库版本稳定且无 WAL、SHM 伴随文件时按不可变数据库读取。存在伴随文件、读取期间主库变化或无法识别格式时返回空结果。历史用户输入与工具结果不参与判断。发起选择的面板持有摘要，关闭时释放。AppModel 和 Registry 均不保存会话观测。
 
 ## `SkillReadModel.swift` 文件合同（L3）
@@ -26,10 +27,12 @@
 - 目录、来源映射、逐检出卡片和同名诊断来自发现与 Git 事实。受管状态、逐宿主档位和冲突来自 Registry 与调和报告。全部宿主停用时，Registry 锚点继续保活精确上游 Skill。上游缺失或来源变化时保留受管条目与恢复入口，并锁定改档和上游阅读。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 
-## `InvocationSurface.swift` 文件合同（L3）
+## 调用面盘点合同（L3–L6）
 
-- `entryInventory` 提供未按界面筛选裁剪的只读值，供后续 LIB-04 和 LIB-09 复核。当前清单为部分结果，`matches(_:)` 留空。#91 接入盘点与筛选后才能用空结果判断匹配情况。
-- `surface(for:in:observations:)` 将可见性主张与首轮、索引发现、显式调用三格分列。每格以条目或路径、宿主、版本、工作区、索引模式和档位为证据范围。当前三格为 Unknown，#91 接入观测判定。会话证据仅随调用方传入。
-- LIB-03 场景分工见 #87。#89 负责入口事实 S2–S5 及命令提示，#90 负责磁盘检查 S2、S4–S6、S8，#91 负责应用只读判断 S1、S3–S8 及 S2 汇总，#92 负责界面 S1–S8。共享签名夹具见 repo://ReefwardTests/InvocationSurfaceContractTests.swift。
+- `InvocationInventory.swift` 汇总未筛选的 `entryInventory`。同范围的原见路径与种类合并，保留各扫描根、索引完整目标路径和逐宿主、逐版本依据。原件列表保留同源的多个物理检出与失联登记锚点。旧配置与无身份条目在清单全局可查。LIB-04、LIB-09 消费同一份清单，执行前按各自合同复核。
+- `InvocationSurface.swift` 的 `matches(_:)` 返回命中的技能行。宿主与状态在同一宿主上取交集，候选影响可按宿主筛到。声明、候选、索引行和旧配置均不充当安装。筛选工作区为 `nil` 时查全部已登记范围，为 `""` 时查个人范围，项目传范围内的绝对路径。详情以与选择相符的范围保留各入口的全部消费者。
+- `surface(for:in:observations:)` 分列安装、可见性主张、磁盘索引收录和三项会话观测。磁盘收录须有完整索引与实际模式，用完整 `SKILL.md` 路径查找。实际名称缺证时显示宿主命令格式。导入来源缺证时显示 Unknown。
+- `SurfaceObservation` 只有在宿主、版本、工作区、模式、档位和精确目标匹配时才参与判断。调用方提供符合维度的 `EvidenceRef.Proof` 和独立会话别名。用 `validUntil` 标注已知有效期。冲突、跨探针复用、路径不明或缺证只影响相关格。调用方在切换范围时释放旧证据。
+- #87 的 AppModel 场景见 repo://ReefwardTests/InvocationInventoryE2ETests.swift。Antigravity 所选请求的只读样本见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testSelectedAntigravityNativeRequestSeparatesRuleAndTrimmedIndex`。详情和筛选界面由 #92 接入。
 
 端到端验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift。既有发现、映射和运行入口见 repo://ReefwardTests/AppModelTests.swift、repo://ReefwardTests/AppModelCollisionTests.swift。

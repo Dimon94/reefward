@@ -255,7 +255,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         do {
             let root = canonical(topLevel)
             let status = try runGit(
-                ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--ignore-submodules=none"],
+                ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2",
+                 "--branch", "-z", "--untracked-files=all", "--ignore-submodules=none"],
                 at: root,
                 timeoutSeconds: timeoutSeconds
             )

@@ -81,6 +81,7 @@ final class InvocationSurfaceContractTests: XCTestCase {
         }
         XCTAssertTrue(model.readModel.matches(LibraryFilter(query: "missing")).isEmpty)
         XCTAssertEqual(model.readModel.entryInventory.entries.count, 0)
+        XCTAssertEqual(report.installation, .unknown)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: home.path).isEmpty)
     }
 

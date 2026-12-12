@@ -10,6 +10,7 @@ enum AppRun: Equatable, Sendable {
     case updateExecuting
     case updateCancelling
     case projectionSync
+    case invocationInspection
 
     var disabledReason: String {
         switch self {
@@ -25,6 +26,8 @@ enum AppRun: Equatable, Sendable {
             return "正在取消更新。请等待当前操作完成。"
         case .projectionSync:
             return "正在调和受管技能。请等待同步完成。"
+        case .invocationInspection:
+            return "正在检查调用面。请等待检查完成。"
         }
     }
 }
@@ -83,8 +86,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
     @Published private(set) var projectionError: String?
     @Published private(set) var legacyResidueReport = LegacyResidueReport(
-        hasRemovablePiArtifacts: false, removablePiPaths: [],
-        unrecognizedPiExtensionPath: nil, sharedConfigHints: []
+        verifiedPiArtifacts: [], unrecognizedPiExtensionPath: nil, sharedConfigHints: []
     )
     @Published private(set) var legacyResidueError: String?
     @Published private(set) var indexActionErrors: [AgentHost: String] = [:]
@@ -284,6 +286,19 @@ final class AppModel: ObservableObject {
             }
             return (source.id, cards)
         })
+        let isInvocationInspection = activeRun == .invocationInspection
+        if isInvocationInspection && Task.isCancelled { return }
+        let legacy = isInvocationInspection ? legacyResidue.inspect(homeDirectory: homeDirectory) : legacyResidueReport
+        let inspection = inspectProjectionEntries(modes, desired: desired)
+        let inventory = EntryInventory.assemble(
+            scan: scanResult, contents: contents, desired: desired, projections: inspection.byHost, legacy: legacy,
+            entryIssuesByHost: inspection.issues,
+            rejectedProjects: projectScanRoots.filter { !$0.passesGuardrails }.compactMap { root in
+                root.unavailableReason.map { ScanIssue(path: root.asFoundPath, reason: $0) }
+            }
+        )
+        if isInvocationInspection && Task.isCancelled { return }
+        if isInvocationInspection { legacyResidueReport = legacy }
         readModel = SkillReadModel(
             sources: contents.sources,
             unattributedInstallations: contents.unattributedInstallations,
@@ -303,15 +318,20 @@ final class AppModel: ObservableObject {
                     displayName: entry?.displayName ?? skill.directorySlug,
                     isUpstreamAvailable: entry != nil && skill.actualSourceKey == skill.identity.sourceKey,
                     levelsByHost: skill.levelsByHost,
-                    conflicts: projectionConflicts.filter { $0.skillIdentity == skill.identity }
+                    conflicts: (isInvocationInspection ? inventory.conflicts : projectionConflicts)
+                        .filter { $0.skillIdentity == skill.identity }
                 )
             },
             visibilityClaims: claims,
-            indexHealthByHost: inspectIndexes(modes, desired: desired),
+            indexHealthByHost: inspection.byHost.mapValues(\.health),
             descriptionsByPath: Dictionary(
                 scanResult.skills.map { ($0.canonicalPath, $0.description) },
                 uniquingKeysWith: { first, _ in first }
-            )
+            ),
+            entryInventory: inventory,
+            verifiedNamesByPath: Dictionary(scanResult.skills.compactMap { skill in
+                skill.verifiedName.map { (skill.canonicalPath, $0) }
+            }, uniquingKeysWith: { first, _ in first })
         )
         checkScope = contents.sources.flatMap { source in
             source.checkouts.compactMap { checkout in
@@ -357,6 +377,35 @@ final class AppModel: ObservableObject {
             }
         }
         return health
+    }
+
+    private func inspectProjectionEntries(
+        _ modes: [AgentHost: SkillIndexMode], desired: [DesiredManagedSkill]
+    ) -> (byHost: [AgentHost: ProjectionInspection], issues: [AgentHost: ScanIssue]) {
+        var inspections: [AgentHost: ProjectionInspection] = [:]
+        var issues: [AgentHost: ScanIssue] = [:]
+        for profile in HostProfiles.all {
+            let host = profile.host
+            let mode = modes[host, default: .catalog]
+            do {
+                inspections[host] = try projectionReconciler.inspectEntries(
+                    for: host, desired: desired, requested: mode, homeDirectory: homeDirectory
+                )
+            } catch {
+                let issue = SkillIndexIssue.inspectionFailed(error.localizedDescription)
+                let root = profile.verificationStatus.managedTargetRootRelativePath.map {
+                    homeDirectory.appendingPathComponent($0)
+                } ?? homeDirectory
+                issues[host] = ScanIssue(
+                    path: root.path, reason: "\(host.displayName)：\(issue.localizedDescription) \(issue.recoverySuggestion)"
+                )
+                inspections[host] = ProjectionInspection(
+                    health: SkillIndexHealth(requestedMode: mode, state: .unavailable(issue)),
+                    indexCoverage: .unknown(issue), entries: [], conflicts: []
+                )
+            }
+        }
+        return (inspections, issues)
     }
 
     func setIndexMode(_ mode: SkillIndexMode, for host: AgentHost) async {
@@ -494,10 +543,21 @@ final class AppModel: ObservableObject {
         return DiscoveryRuleImpact(profile: profile, home: homeDirectory)
     }
 
-    func inspectInvocationSurface() async {}
+    func inspectInvocationSurface() async {
+        guard registryReady, activeRun == nil, !Task.isCancelled else { return }
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        await publishDiscovery()
+    }
 
     func inspectAntigravityRequest(at capture: URL) async -> AntigravityRequestObservation? {
-        guard let impact = DiscoveryRuleImpact(profile: HostProfiles.antigravity, home: homeDirectory) else { return nil }
+        try? await inspectAntigravityRequestResult(at: capture).get()
+    }
+
+    func inspectAntigravityRequestResult(at capture: URL) async -> Result<AntigravityRequestObservation, AntigravityRequestFailure> {
+        guard let impact = DiscoveryRuleImpact(profile: HostProfiles.antigravity, home: homeDirectory) else {
+            return .failure(.unsupportedDatabase)
+        }
         return await Task.detached(priority: .userInitiated) {
             AntigravityRequestObservation.read(from: capture, rule: impact.instruction)
         }.value

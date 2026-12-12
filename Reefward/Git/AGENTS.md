@@ -7,4 +7,6 @@
 
 反模式: 不裁决业务状态；不读取 App Registry；不让第二个 `Process` runner 绕过本模块。
 
+`inspectCheckout(at:scope:)` 的 `git status` 禁用可选锁与文件监视器，避免只读检查刷新 Git 索引或触发仓库监视器。
+
 测试锚点: repo://ReefwardTests/GitEligibilityTests.swift（真实 git + file:// scratch；覆盖 fetch/ff-only、锁冲突原语与在途进程终止；零外网）。

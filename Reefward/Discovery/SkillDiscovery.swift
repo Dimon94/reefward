@@ -45,6 +45,7 @@ struct DiscoveredSkill: Sendable, Equatable {
     let canonicalPath: String
     /// frontmatter `name`；缺失或空白时回退安装目录名（展示元数据，不参与身份）。
     let name: String
+    let verifiedName: String?
     let description: String
     /// 发现入口。Identity 用它区分安装投影与纯来源 Skill。
     let origin: DiscoveryOrigin
@@ -63,11 +64,13 @@ struct DiscoveredSkill: Sendable, Equatable {
         origin: DiscoveryOrigin = .personalSkillRoot,
         repositoryRootPath: String? = nil,
         contentFingerprint: String? = nil,
-        managedMarker: ManagedOwnershipMarker? = nil
+        managedMarker: ManagedOwnershipMarker? = nil,
+        verifiedName: String? = nil
     ) {
         self.asFoundPath = asFoundPath
         self.canonicalPath = canonicalPath
         self.name = name
+        self.verifiedName = verifiedName
         self.description = description
         self.origin = origin
         self.repositoryRootPath = repositoryRootPath
@@ -296,7 +299,7 @@ enum Discovery {
                     origin: origin,
                     repositoryRootPath: repositoryRoot,
                     contentFingerprint: fingerprint,
-                    managedMarker: marker
+                    managedMarker: marker, verifiedName: metadata.name
                 ))
             case .children(let children):
                 for child in children {
@@ -427,7 +430,7 @@ enum Discovery {
                 asFoundPath: path, canonicalPath: path,
                 name: metadata.name ?? (path as NSString).lastPathComponent,
                 description: metadata.description,
-                origin: .managedUpstream, repositoryRootPath: checkout
+                origin: .managedUpstream, repositoryRootPath: checkout, verifiedName: metadata.name
             )
         }
     }

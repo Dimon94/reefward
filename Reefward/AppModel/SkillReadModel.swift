@@ -21,8 +21,10 @@ struct SkillReadModel: Sendable {
     let projectScanRoots: [ProjectScanRoot]
     var indexHealthByHost: [AgentHost: SkillIndexHealth]
     let managedSkills: [ManagedSkillReadModel]
+    let entryInventory: EntryInventory
+    let verifiedNamesByPath: [String: String]
     private let visibilityClaims: [VisibilityClaim]
-    private let descriptionsByPath: [String: String]
+    let descriptionsByPath: [String: String]
     /// 按 Skill Source Key 保存逐检出卡片；卡片只投影实时事实与纯函数裁决。
     private let checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
     /// 按 Skill/来源不明条目保存同名共存组徽标与逐宿主诊断。
@@ -39,7 +41,8 @@ struct SkillReadModel: Sendable {
             issues: [],
             scanOutcome: .complete,
             projectScanRoots: [],
-            checkoutCardsBySource: [:]
+            checkoutCardsBySource: [:],
+            entryInventory: EntryInventory(outcome: .partial, entries: [], issues: [])
         )
     }
 
@@ -55,7 +58,9 @@ struct SkillReadModel: Sendable {
         managedSkills: [ManagedSkillReadModel] = [],
         visibilityClaims: [VisibilityClaim] = [],
         indexHealthByHost: [AgentHost: SkillIndexHealth] = [:],
-        descriptionsByPath: [String: String] = [:]
+        descriptionsByPath: [String: String] = [:],
+        entryInventory: EntryInventory? = nil,
+        verifiedNamesByPath: [String: String] = [:]
     ) {
         self.indexHealthByHost = indexHealthByHost
         self.sources = sources
@@ -69,6 +74,8 @@ struct SkillReadModel: Sendable {
         self.managedSkills = managedSkills
         self.visibilityClaims = visibilityClaims
         self.descriptionsByPath = descriptionsByPath
+        self.entryInventory = entryInventory ?? EntryInventory(outcome: scanOutcome, entries: [], issues: issues)
+        self.verifiedNamesByPath = verifiedNamesByPath
         self.nameCollisionsByMemberID = Self.makeNameCollisionPresentations(
             sources: sources,
             unattributedInstallations: unattributedInstallations
@@ -357,12 +364,13 @@ extension ScanResult {
                   found.repositoryRootPath == skill.upstreamCheckoutCanonicalPath else { return nil }
             return DiscoveredSkill(
                 asFoundPath: path, canonicalPath: path, name: found.name, description: found.description,
-                origin: .managedUpstream, repositoryRootPath: found.repositoryRootPath
+                origin: .managedUpstream, repositoryRootPath: found.repositoryRootPath, verifiedName: found.verifiedName
             )
         }
         return Self(
             outcome: outcome, skills: skills + upstreams, issues: issues,
-            candidateSourceRoots: candidateSourceRoots.union(upstreams.compactMap(\.repositoryRootPath))
+            candidateSourceRoots: candidateSourceRoots.union(upstreams.compactMap(\.repositoryRootPath)),
+            entryPaths: entryPaths
         )
     }
 }

@@ -2,6 +2,13 @@ import Darwin
 import Foundation
 
 struct LegacyResidueReport: Equatable, Sendable {
+    struct VerifiedPiArtifact: Equatable, Sendable {
+        enum Owner: String, Sendable { case reefward, pagugu }
+
+        let path: String
+        let owner: Owner
+        let markerPath: String
+    }
     struct SharedConfigHint: Equatable, Sendable, Identifiable {
         let id: String
         let host: AgentHost
@@ -9,14 +16,15 @@ struct LegacyResidueReport: Equatable, Sendable {
         let manualCleanupSteps: String
     }
 
-    let hasRemovablePiArtifacts: Bool
-    let removablePiPaths: [String]
+    let verifiedPiArtifacts: [VerifiedPiArtifact]
     let unrecognizedPiExtensionPath: String?
     let sharedConfigHints: [SharedConfigHint]
 
+    var hasRemovablePiArtifacts: Bool { !verifiedPiArtifacts.isEmpty }
+    var removablePiPaths: [String] { verifiedPiArtifacts.map(\.path) }
+
     var isEmpty: Bool {
-        !hasRemovablePiArtifacts && removablePiPaths.isEmpty &&
-            unrecognizedPiExtensionPath == nil && sharedConfigHints.isEmpty
+        verifiedPiArtifacts.isEmpty && unrecognizedPiExtensionPath == nil && sharedConfigHints.isEmpty
     }
 }
 
@@ -28,7 +36,7 @@ protocol LegacyResidueHandling: Sendable {
 struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
     func inspect(homeDirectory: URL) -> LegacyResidueReport {
         let home = homeDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        var removablePiPaths: [String] = []
+        var artifacts: [LegacyResidueReport.VerifiedPiArtifact] = []
         var unrecognizedPiExtensionPath: String?
         var hints = sharedConfigurationHints(home: home)
 
@@ -39,6 +47,7 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
             let script = home.appendingPathComponent(".pi/agent/extensions/\(name)-visibility/index.ts")
             let visibility = home.appendingPathComponent(".pi/agent/\(name)/visibility.json")
             let verified = isRegularFileInPlace(script) && hasVersionMarker(marker, in: script)
+            let owner: LegacyResidueReport.VerifiedPiArtifact.Owner = name == "reefward" ? .reefward : .pagugu
             if !verified, exists(script) {
                 if unrecognizedPiExtensionPath == nil {
                     unrecognizedPiExtensionPath = script.path
@@ -52,17 +61,16 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
             }
             for file in visibilityFiles {
                 if verified && isRegularFileInPlace(file) {
-                    removablePiPaths.append(file.path)
+                    artifacts.append(.init(path: file.path, owner: owner, markerPath: script.path))
                 } else {
                     hints.append(hint(.pi, file, "无法核实旧版 Pi 配置归属。请核对文件来源，再手动处理。"))
                 }
             }
-            if verified { removablePiPaths.append(script.path) }
+            if verified { artifacts.append(.init(path: script.path, owner: owner, markerPath: script.path)) }
         }
 
         return LegacyResidueReport(
-            hasRemovablePiArtifacts: !removablePiPaths.isEmpty,
-            removablePiPaths: removablePiPaths,
+            verifiedPiArtifacts: artifacts,
             unrecognizedPiExtensionPath: unrecognizedPiExtensionPath,
             sharedConfigHints: hints
         )
