@@ -77,6 +77,12 @@ enum HostVerificationStatus: Hashable, Sendable {
 
 /// 单个 Agent Host 的只读规则档案。
 struct HostProfile: Hashable, Sendable {
+    typealias RouteProbe = (runtime: String, version: String, roots: [String])
+
+    private static let antigravityCLILegacyProbe: RouteProbe = (
+        "Antigravity CLI", "1.5.25", [".gemini/antigravity-cli/skills", ".gemini/skills"]
+    )
+
     let host: AgentHost
     /// 相对 Home 的 Personal Skill Root。不同宿主可共享同一个根。
     let personalRootRelativePaths: [String]
@@ -113,7 +119,17 @@ struct HostProfile: Hashable, Sendable {
         }.max(by: { $0.count < $1.count })
     }
 
-    private func probes(in scope: HostSkillScope) -> [(runtime: String, version: String, roots: [String])] {
+    func unscannedLegacyPersonalRoutes(home: URL, personalRoots: [String]) -> RouteProbe? {
+        guard host == .antigravity else { return nil }
+        let probe = Self.antigravityCLILegacyProbe
+        let uncovered = probe.roots.filter { root in
+            let path = home.appendingPathComponent(root).path
+            return !personalRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
+        return uncovered.isEmpty ? nil : (probe.runtime, probe.version, uncovered)
+    }
+
+    private func probes(in scope: HostSkillScope) -> [RouteProbe] {
         switch (host, scope) {
         case (.pi, .project):
             return [("Pi", "1.9.1", [".agents/skills", ".pi/skills"])]
@@ -121,7 +137,7 @@ struct HostProfile: Hashable, Sendable {
             return [("Codex", "0.177.0", [".codex/skills"])]
         case (.antigravity, .personal):
             return [
-                ("Antigravity CLI", "1.5.25", [".gemini/antigravity-cli/skills", ".gemini/skills"]),
+                Self.antigravityCLILegacyProbe,
                 ("Antigravity ACP", "1.5.25", [".gemini/config/skills"]),
             ]
         case (.antigravity, .project):

@@ -99,6 +99,10 @@ final class AppModel: ObservableObject {
     /// 收起的来源仓库行集合（默认全部展开）。瞬态 UI 状态，不持久化。
     @Published private(set) var collapsedSources: Set<SkillSourceKey> = []
 
+    var unscannedAntigravityPersonalRoutes: HostProfile.RouteProbe? {
+        HostProfiles.antigravity.unscannedLegacyPersonalRoutes(home: homeDirectory, personalRoots: personalRoots)
+    }
+
     // MARK: - 内部依赖（构造注入）
 
     private let personalRoots: [String]

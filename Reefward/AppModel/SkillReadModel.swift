@@ -198,6 +198,13 @@ struct SkillReadModel: Sendable {
         unattributedInstallations.first { $0.id == id }
     }
 
+    func unattributedNode(at paths: Set<String>) -> SkillDirectoryNode? {
+        let matches = unattributedInstallations.filter { item in
+            item.installations.contains { paths.contains($0.asFoundPath) }
+        }
+        return matches.count == 1 ? .unattributedInstallation(matches[0].id) : nil
+    }
+
     func checkoutCards(for sourceKey: SkillSourceKey) -> [CheckoutCardReadModel] {
         checkoutCardsBySource[sourceKey] ?? []
     }

@@ -23,7 +23,12 @@ struct SkillSurfaceSelection: Identifiable {
     let node: SkillDirectoryNode
     let name: String
     let host: AgentHost
+    let originalPaths: Set<String>
     var id: SkillDirectoryNode { node }
+
+    func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
+        originalPaths.isEmpty ? node : data.unattributedNode(at: originalPaths)
+    }
 }
 
 struct SkillSurfaceSheet: View {
@@ -52,7 +57,6 @@ struct SkillSurfaceSheet: View {
     }
 
     var body: some View {
-        let report = data.surface(for: selection.node, in: scope, observations: [])
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack(spacing: DesignTokens.Space.block) {
                 Text("调用面 · \(selection.name)").font(DesignTokens.Fonts.panelTitle)
@@ -84,13 +88,20 @@ struct SkillSurfaceSheet: View {
             .controlSize(.small)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-                    summary(report)
-                    facts(report)
-                    entries(report)
-                    originals(report)
-                    nameConflicts(report)
-                    hostHints
-                    if host == .antigravity { antigravityRequest }
+                    if let node = selection.resolvedNode(in: data) {
+                        let report = data.surface(for: node, in: scope, observations: [])
+                        summary(report)
+                        facts(report)
+                        entries(report)
+                        originals(report)
+                        nameConflicts(report)
+                        hostHints
+                        if host == .antigravity { antigravityRequest }
+                    } else {
+                        section("无法定位原选择") {
+                            Text("请关闭详情并从列表重新选择技能。")
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)

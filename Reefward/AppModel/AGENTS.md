@@ -14,6 +14,7 @@
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
 - `inspectInvocationSurface()` 与详情共用 `canInspectInvocationSurface`，在 Registry 就绪且 `activeRun` 空闲时占用互斥，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
+- `unscannedAntigravityPersonalRoutes` 将盘点使用的 Home 和个人扫描根传给 HostProfile。详情单列该覆盖缺口。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 
@@ -27,6 +28,7 @@
 - 目录、来源映射、逐检出卡片和同名诊断来自发现与 Git 事实。受管状态、逐宿主档位和冲突来自 Registry 与调和报告。全部宿主停用时，Registry 锚点继续保活精确上游 Skill。上游缺失或来源变化时保留受管条目与恢复入口，并锁定改档和上游阅读。
 - `nameCollisionBadge(for:)` 按全库成员数提供同名共存组徽标。阅读器的同名详情复用该组和盘点中的 Claude Code 诊断。按个人范围和每个项目工作区分别判断，并汇总当前条目在这些范围内的诊断。同一诊断文案只显示一次。
 - `librarySources` 按来源键合并已发现来源与已接管条目，供主窗来源筛选及分组共用标题。
+- `unattributedNode(at:)` 用选中时的原见安装路径查询本轮来源不明清单。原见路径唯一匹配一个组时返回其当前节点。匹配零组或多组时返回空。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 
 ## 调用面盘点合同（L3–L6）

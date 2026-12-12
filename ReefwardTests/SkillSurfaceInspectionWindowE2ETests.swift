@@ -37,29 +37,27 @@ extension ControlPlaneE2ETests {
             }
             try await seedInvocationRegistry(fixture, levels: [:], roots: [project, sibling], checkout: fixture.checkout)
             let model = fixture.model()
-            let driver = SkillSurfaceWindowDriver(model: model)
-            defer { driver.close() }
-            try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
-
+            await model.start()
             let workspace = scopes.contains(.project) ? project.path : ""
             let nodes = Set(identities.map(SkillDirectoryNode.skill))
             let total = model.readModel.matches(.init()).count
             let before = try invocationTree(fixture.directory)
-            try await driver.choose("Claude Code", in: "全部宿主")
-            try await driver.choose("已安装", in: "全部状态")
-            _ = try await driver.element("匹配 2 个，共 \(total) 个")
             XCTAssertEqual(Set(model.readModel.matches(.init(host: .claude, status: .installed, workspace: workspace))), nodes)
-            try await driver.choose("残留或冲突", in: "全部状态")
             let conflicts = model.readModel.matches(.init(host: .claude, status: .residueOrConflict, workspace: workspace))
             let count = "匹配 \(conflicts.count) 个，共 \(total) 个"
-            _ = try await driver.element(count)
-            print("LIB03 Claude · \(layout) · 已安装 2；残留或冲突 · \(count)")
             XCTAssertEqual(Set(conflicts), nodes, layout)
-            if conflicts.isEmpty { try await driver.choose("已安装", in: "全部状态") }
 
             let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace, mode: nil)
             let diagnostic = CollisionDiagnostic(host: .claude, kind: kind, ambiguityScope: kind == .ambiguous ? scopes[0] : nil)
             for identity in identities {
+                let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+                defer { driver.close() }
+                try await driver.choose("Claude Code", in: "全部宿主")
+                try await driver.choose("已安装", in: "全部状态")
+                _ = try await driver.element("匹配 2 个，共 \(total) 个")
+                try await driver.choose("残留或冲突", in: "全部状态")
+                _ = try await driver.element(count)
+                if conflicts.isEmpty { try await driver.choose("已安装", in: "全部状态") }
                 let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == identity.sourceKey })
                 try await driver.choose(source.title, in: "全部来源")
                 _ = try await driver.element("匹配 1 个，共 \(total) 个")
@@ -87,6 +85,8 @@ extension ControlPlaneE2ETests {
                 try await driver.press("安装位置与维护详情")
                 _ = try await driver.element(diagnostic.message)
                 try await driver.press("关闭")
+                _ = try await driver.element("调用面 alpha")
+                print("LIB03 Claude · \(layout) · \(source.title) · 已安装 2；残留或冲突 · \(count) · 调用面已关闭，阅读器同名诊断已核对")
             }
 
             if scopes == [.project, .project] {

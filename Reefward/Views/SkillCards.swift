@@ -12,7 +12,7 @@ struct SkillCards<Actions: View>: View {
     @State private var hostChoice: AgentHost?
     @State private var statusChoice = StatusChoice.all
     @State private var surface: SkillSurfaceSelection?
-    @State private var lastSurface: SkillDirectoryNode?
+    @State private var lastSurface: SkillSurfaceSelection?
     @FocusState private var focusedSurface: SkillDirectoryNode?
 
     private var data: SkillReadModel { model.readModel }
@@ -130,7 +130,7 @@ struct SkillCards<Actions: View>: View {
                 .padding(DesignTokens.Space.section)
             }
         }
-        .sheet(item: $surface, onDismiss: { focusedSurface = lastSurface }) { selection in
+        .sheet(item: $surface, onDismiss: { focusedSurface = lastSurface?.resolvedNode(in: data) }) { selection in
             SkillSurfaceSheet(model: model, selection: selection)
         }
     }
@@ -186,8 +186,14 @@ struct SkillCards<Actions: View>: View {
     }
 
     private func openSurface(_ node: SkillDirectoryNode, _ name: String, host: AgentHost) {
-        lastSurface = node
-        surface = SkillSurfaceSelection(node: node, name: name, host: host)
+        let originalPaths: Set<String> = if case .unattributedInstallation(let id) = node {
+            Set(data.unattributedItem(for: id)?.installations.map(\.asFoundPath) ?? [])
+        } else {
+            []
+        }
+        let selection = SkillSurfaceSelection(node: node, name: name, host: host, originalPaths: originalPaths)
+        lastSurface = selection
+        surface = selection
     }
 
     private func managedGroup(_ key: SkillSourceKey, title: String, skills: [ManagedSkillReadModel]) -> some View {

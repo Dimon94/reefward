@@ -105,6 +105,16 @@ extension SkillSurfaceSheet {
         }
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             Label(headline, systemImage: icon).font(DesignTokens.Fonts.heading).foregroundStyle(tint)
+            if host == .antigravity, let gap = model.unscannedAntigravityPersonalRoutes {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                    Text("\(gap.runtime) \(gap.version) · 个人旧路径未检查 · 影响 Unknown")
+                    ForEach(gap.roots, id: \.self) { root in
+                        Text("~/\(root)").font(DesignTokens.Fonts.evidence)
+                    }
+                    Text("请在原工具 \(gap.runtime) 核对这些路径的配置和实际目标。")
+                }
+                .foregroundStyle(.secondary)
+            }
             ForEach(found) { problem in
                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                     Label(problem.title, systemImage: "exclamationmark.triangle")

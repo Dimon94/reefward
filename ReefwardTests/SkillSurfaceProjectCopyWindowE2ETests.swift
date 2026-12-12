@@ -3,6 +3,118 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowDisclosesUnscannedAntigravityCLIRoutes() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("project")
+        let path = project.appendingPathComponent(".agents/skills/beta")
+        let beta = fixture.localIdentity("beta")
+        try fixture.link(fixture.checkout.appendingPathComponent("beta"), at: path)
+        try await seedInvocationRegistry(fixture, levels: [beta: [.codex: .indexed]],
+                                         roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+        let gap = "Antigravity CLI 1.5.25 · 个人旧路径未检查 · 影响 Unknown"
+        let legacyPaths = ["~/.gemini/antigravity-cli/skills", "~/.gemini/skills"]
+        let scope = SurfaceScope(host: .antigravity, version: nil, workspace: "", mode: nil)
+
+        try await driver.openSurface("调用面 beta", model: model)
+        try await driver.choose("Antigravity", in: "Codex")
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("Antigravity 在项目 project 有已确认入口", exact: false)
+        _ = try await driver.element("候选 Antigravity ACP 1.5.25", exact: false)
+        _ = try await driver.element("复制路径 \(path.path)")
+        XCTAssertNotNil(driver.find { $0 == gap })
+        try await driver.press("完整路径、归属与依据")
+        try driver.scrollDetail(to: 0.63)
+        try await attachSkillSurfaceWindow(driver, named: "05-project-path-evidence")
+
+        try await driver.choose("仅个人范围", in: project.path)
+        _ = try await driver.element("Antigravity 在个人范围未发现安装", exact: false)
+        try driver.scrollDetail(to: 0)
+        let showsGap = driver.find { $0 == gap } != nil
+        print("LIB03 scope · Antigravity 个人旧路径未检查 \(showsGap) · 项目影响退出")
+        XCTAssertTrue(showsGap)
+        for root in legacyPaths { XCTAssertNotNil(driver.find { $0 == root }, root) }
+        XCTAssertNotNil(driver.find { $0.contains("请在原工具 Antigravity CLI 核对") })
+        XCTAssertNil(driver.find { $0 == "复制路径 \(path.path)" || $0.contains("候选 Antigravity ACP") })
+        _ = try await driver.element("入口 2 个 · 个人 2 · 项目 0 · 消费者 Codex", exact: false)
+        for field in ["首请求注入", "索引发现", "原生点名"] {
+            let row = try await driver.element(field, exact: false)
+            XCTAssertTrue(driver.label(of: row).contains(" · Unknown · "), field)
+        }
+        let report = model.readModel.surface(for: .skill(beta), in: scope, observations: [])
+        XCTAssertEqual(report.installation, .notFound)
+        XCTAssertEqual(report.impacts.filter(\.isInstallation).map(\.asFoundPath), [fixture.projection(.codex, "beta").path])
+        try await attachSkillSurfaceWindow(driver, named: "06-personal-scope")
+
+        try await driver.choose("Codex", in: "Antigravity")
+        _ = try await driver.element("Codex 在个人范围有已确认入口", exact: false)
+        XCTAssertNil(driver.find { $0 == gap || legacyPaths.contains($0) })
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowRechecksEditedUnattributedProjectCopyByPath() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("loose-workspace")
+        let copy = project.appendingPathComponent(".agents/skills/alpha")
+        let body = copy.appendingPathComponent("SKILL.md")
+        let description = "来源不明同名副本"
+        try fixture.writeSkill("alpha", description: description, at: body)
+        try await seedInvocationRegistry(fixture, levels: [fixture.localIdentity("beta"): [.codex: .indexed]],
+                                         roots: [project, fixture.checkout], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+        let id = try XCTUnwrap(model.readModel.unattributedInstallations.first?.id)
+        let installed = "Codex 在项目 loose-workspace 有已确认入口"
+        let pathLabel = "复制路径 \(copy.path)"
+        try await driver.choose("来源不明", in: "全部来源")
+        _ = try await driver.element("匹配 1 个，共 4 个")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element(installed, exact: false)
+        _ = try await driver.element(pathLabel)
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+
+        try fixture.writeSkill("alpha", description: description, body: "Edited body", at: body)
+        let edited = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        let newID: String = try await driver.waitFor("正文变更盘点结束") {
+            guard model.canInspectInvocationSurface,
+                  let current = model.readModel.unattributedInstallations.first, current.id != id else { return nil }
+            return current.id
+        }
+        let headline = try await driver.element("Codex 在项目 loose-workspace", exact: false)
+        print("LIB03 recheck · \(id) → \(newID) · \(driver.label(of: headline)) · 原路径按钮 \(driver.find { $0 == pathLabel } != nil)")
+        XCTAssertTrue(driver.label(of: headline).contains(installed))
+        XCTAssertNotNil(driver.find { $0 == pathLabel })
+        XCTAssertEqual(try invocationTree(fixture.directory), edited)
+
+        let other = project.appendingPathComponent(".agents/skills/same-name")
+        try FileManager.default.removeItem(at: copy)
+        try fixture.writeSkill("alpha", description: description, at: other.appendingPathComponent("SKILL.md"))
+        let removed = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("原路径确实移除") {
+            model.canInspectInvocationSurface && model.readModel.unattributedItem(for: id)?.installations.map(\.asFoundPath) == [other.path] ? () : nil
+        }
+        _ = try await driver.element("请关闭详情并从列表重新选择技能。")
+        XCTAssertNil(driver.find { $0 == pathLabel || $0 == "复制路径 \(other.path)" || $0.contains(installed) })
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), removed)
+        print("LIB03 recheck · 原路径已移除，同名同旧指纹副本仍在 · 提示重新选择 · 两次重查零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowGuidesReviewOfUnattributedProjectCopy() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("loose-workspace")
