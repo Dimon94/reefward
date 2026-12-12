@@ -142,14 +142,16 @@ struct SkillSurfaceSheet: View {
     private func nameConflicts(_ report: SurfaceReport) -> some View {
         if !report.nameConflicts.isEmpty {
             section("同名入口") {
-                ForEach(report.nameConflicts) { conflict in
+                ForEach(Array(report.nameConflicts.enumerated()), id: \.element.id) { index, conflict in
+                    let earlierLocations = Set(report.nameConflicts.prefix(index).flatMap(\.entries).map(\.locationID))
                     if let diagnostic = conflict.diagnostic {
                         Text(diagnostic.message).foregroundStyle(DesignTokens.Status.warning)
                     } else {
                         Text("\(conflict.name) · 有待核实的同名入口").foregroundStyle(.secondary)
                     }
                     ForEach(conflict.entries, id: \.locationID) { entry in
-                        if report.impacts.contains(entry) {
+                        if report.impacts.contains(entry) ||
+                            (entry.unattributedInstallationReview != nil && earlierLocations.contains(entry.locationID)) {
                             pathRow(entry.asFoundPath, display: short(entry.asFoundPath, root: entry.projectRoot))
                         } else {
                             entryView(entry)
@@ -222,7 +224,7 @@ struct SkillSurfaceSheet: View {
             ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
                 hostImpact(impact)
             }
-            if let guidance = entry.recovery.map({ "恢复方向 · \($0)" }) ?? entry.projectCopyReview {
+            if let guidance = entry.recovery.map({ "恢复方向 · \($0)" }) ?? entry.unattributedInstallationReview {
                 Text(guidance).foregroundStyle(entry.recovery == nil ? .secondary : DesignTokens.Status.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -114,11 +114,26 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("同名入口")
         if let ambiguity { _ = try await driver.element(try XCTUnwrap(ambiguity.diagnostic).message) }
         if let shadowing { _ = try await driver.element(try XCTUnwrap(shadowing.diagnostic).message) }
-        for link in links {
-            try await driver.press("复制路径 \(link.path)")
-            XCTAssertEqual(driver.pasteboard.string(forType: .string), link.path)
-        }
+        let routes = links.map { "复制路径 \($0.path)" }
+        let destinations = targets.map { "实际去向 \($0.path)" }
+        let attribution = "Claude Code（所选） · 已确认可达 · 分发方 Unknown · 缺少此入口的分发依据。"
+        let review = "请保留此入口，按实际去向核对原件。"
+        let disclosure = "完整路径、归属与依据"
         try await attachSkillSurfaceWindow(driver, named: "claude-mixed-paths")
+        try await driver.press(disclosure)
+        _ = try await driver.element(destinations[0])
+        let checkedLabels = Set(routes + destinations + [attribution, review, disclosure])
+        var labels: [String] = []
+        _ = driver.find {
+            if checkedLabels.contains($0) { labels.append($0) }
+            return false
+        }
+        for (route, destination) in zip(routes, destinations) {
+            let entry = [route, attribution, review, disclosure, destination]
+            let matches = labels.indices.filter { labels[$0...].starts(with: entry) }
+            XCTAssertEqual(matches.count, 1, "\(route) · \(attribution) · \(destination) 须有一条紧邻指引")
+        }
+        XCTAssertNil(driver.find { $0.hasPrefix("恢复 · ") && $0.contains(review) })
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         try await driver.choose("C", in: "全部来源")
@@ -308,6 +323,7 @@ extension ControlPlaneE2ETests {
             _ = try await driver.element(impact, exact: false)
         }
         _ = try await driver.element("恢复方向 · ", exact: false)
+        XCTAssertNil(driver.find { $0 == "请保留此入口，按实际去向核对原件。" })
         let gap = try XCTUnwrap(model.readModel.entryInventory.unidentifiedGaps.first { $0.asFoundPath == shared.path })
         XCTAssertFalse(model.readModel.matches(installed).contains(.skill(identity)))
         XCTAssertTrue(gap.registrations.isEmpty)
@@ -452,6 +468,7 @@ extension ControlPlaneE2ETests {
         let review = try XCTUnwrap(entry.recovery)
         _ = try await driver.element(review, exact: false)
         _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Reefward")
+        XCTAssertNil(driver.find { $0 == "请保留此入口，按实际去向核对原件。" })
         for conflict in conflicts {
             _ = try await driver.element("Codex · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
         }

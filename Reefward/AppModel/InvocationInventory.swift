@@ -247,10 +247,13 @@ extension EntryImpact {
         return false
     }
 
-    var projectCopyReview: String? {
-        guard kind == .installation(.copy), scope == .project, canonicalTarget != nil, recovery == nil,
+    var unattributedInstallationReview: String? {
+        guard isInstallation, canonicalTarget != nil, recovery == nil,
               hostImpacts.contains(where: { if case .unknown = $0.authority { true } else { false } }) else { return nil }
-        return "请保留副本，回到该项目核对来源和原件。"
+        if kind == .installation(.copy), scope == .project {
+            return "请保留副本，回到该项目核对来源和原件。"
+        }
+        return "请保留此入口，按实际去向核对原件。"
     }
 
     func isInWorkspace(_ workspace: String) -> Bool { scope == .personal || projectRoot == workspace }

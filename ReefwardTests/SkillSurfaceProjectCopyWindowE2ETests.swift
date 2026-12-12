@@ -76,6 +76,7 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("Antigravity（未选消费者） · 已确认可达 · 分发方 Unknown", exact: false)
         _ = try await driver.element(review)
         _ = try await driver.element("请核对共享路径的实际目标和全部消费者。", exact: false)
+        XCTAssertNil(driver.find { $0 == "请保留此入口，按实际去向核对原件。" })
         try await driver.press("完整路径、归属与依据")
         _ = try await driver.element("Pi 依据 \(copy.path)", exact: false)
         try driver.scrollDetail(to: 1)
