@@ -558,12 +558,18 @@ actor InvocationGitInspector: GitInspecting {
     private let git = GitClient()
     private var pauseNext = false
     private var pending: CheckedContinuation<Void, Never>?
+    private var pauseObserver: CheckedContinuation<Void, Never>?
     private(set) var visited: [String] = []
     private(set) var wasCancelled = false
 
     var isPaused: Bool { pending != nil }
 
     func pauseNextInspection() { pauseNext = true }
+
+    func waitForPause() async {
+        if pending != nil { return }
+        await withCheckedContinuation { pauseObserver = $0 }
+    }
 
     func resumeInspection() {
         pending?.resume()
@@ -574,7 +580,11 @@ actor InvocationGitInspector: GitInspecting {
         visited.append(checkoutPath)
         if pauseNext {
             pauseNext = false
-            await withCheckedContinuation { pending = $0 }
+            await withCheckedContinuation {
+                pending = $0
+                pauseObserver?.resume()
+                pauseObserver = nil
+            }
             wasCancelled = Task.isCancelled
         }
         return await git.inspectCheckout(at: checkoutPath, scope: scope)

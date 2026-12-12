@@ -744,8 +744,37 @@ actor Persistence {
         }
     }
 
+    func checkExitRegistry() throws {
+        guard let knownRegistryBytes else { throw PersistenceError.notLoaded }
+        guard try readExitRegistryBytes() == knownRegistryBytes else {
+            throw PersistenceError.externallyModified(.init(kind: .externallyModified, evidenceURL: registryURL))
+        }
+    }
+
+    func verifyExitSave(_ expected: RegistryDocument) throws -> Bool {
+        let bytes = try readExitRegistryBytes()
+        if bytes == (try encodeRegistry(expected)) {
+            _ = remember(.ready(expected), bytes: bytes)
+            return true
+        }
+        guard bytes == knownRegistryBytes else {
+            throw PersistenceError.externallyModified(.init(kind: .externallyModified, evidenceURL: registryURL))
+        }
+        return false
+    }
+
+    private func readExitRegistryBytes() throws -> Data {
+        do {
+            return try Data(contentsOf: registryURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            throw PersistenceError.externallyModified(.init(kind: .externallyModified, evidenceURL: registryURL))
+        } catch {
+            throw PersistenceError.writeFailed(.init(kind: .writeFailed, evidenceURL: registryURL))
+        }
+    }
+
     /// OUT: 双 fsync 与 rename 全部成功后才更新 last-good 内存投影。
-    func saveRegistry(_ document: RegistryDocument) throws {
+    func saveRegistry(_ document: RegistryDocument, committingExit: Bool = false) throws {
         guard let loadResult else {
             throw PersistenceError.notLoaded
         }
@@ -778,14 +807,15 @@ actor Persistence {
             throw PersistenceError.externallyModified(recovery)
         }
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let bytes: Data
         do {
-            bytes = try encoder.encode(document)
+            bytes = try encodeRegistry(document)
             try ensureDirectory()
-            try writeDurably(bytes, to: registryURL)
+            try writeDurably(bytes, to: registryURL, expectedDestinationBytes: committingExit ? diskBytes : nil)
+        } catch is DestinationChangedSinceRead {
+            let recovery = RegistryRecovery(kind: .externallyModified, evidenceURL: registryURL)
+            self.loadResult = .restricted(recovery)
+            throw PersistenceError.externallyModified(recovery)
         } catch {
             let recovery = RegistryRecovery(kind: .writeFailed, evidenceURL: registryURL)
             throw PersistenceError.writeFailed(recovery)
@@ -793,6 +823,13 @@ actor Persistence {
 
         knownRegistryBytes = bytes
         self.loadResult = .ready(document)
+    }
+
+    private func encodeRegistry(_ document: RegistryDocument) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(document)
     }
 
     /// L4 IN: confirmed 必须由显式确认对话框传入。
