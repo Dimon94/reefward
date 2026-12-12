@@ -39,6 +39,7 @@
 		40F4734042A82853E4E20514 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09BE7DE72F107FBC97261DC7 /* ContentView.swift */; };
 		88C03EA4456F4DD09F912FC9 /* SkillFileReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40A43B8C2DC5415C9AC41472 /* SkillFileReader.swift */; };
 		03E7DCEA20FF4EA493E1189C /* SkillCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EAB8834B75043179B656068 /* SkillCards.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* SkillSurfaceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */; };
 		59B9932F242F70D4CF61988F /* ReefwardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C12C2329B72ACE494385C03 /* ReefwardApp.swift */; };
 		771836A7F79E74FBDFD2E975 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EE34382C914BCF5B40B37632 /* Cocoa.framework */; };
 		84BDB14DCA6DAC95C2D9FF7A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EE34382C914BCF5B40B37632 /* Cocoa.framework */; };
@@ -51,6 +52,7 @@
 		D57000000000000000000001 /* ManagedProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57000000000000000000002 /* ManagedProjection.swift */; };
 		D88000000000000000000003 /* EntryImpact.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000004 /* EntryImpact.swift */; };
 		D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000006 /* InvocationSurfaceContractTests.swift */; };
+		D92000000000000000000001 /* SkillSurfaceWindowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */; };
 		D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91000000000000000000006 /* InvocationInventoryE2ETests.swift */; };
 		D57000000000000000000003 /* LegacyResidue.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57000000000000000000004 /* LegacyResidue.swift */; };
 		D81000000000000000000005 /* SkillIndexProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81000000000000000000006 /* SkillIndexProjectionTests.swift */; };
@@ -127,6 +129,7 @@
 		D15A00000000000000000001 /* IdentityTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IdentityTests.swift; sourceTree = "<group>"; };
 		09BE7DE72F107FBC97261DC7 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ContentView.swift; path = Views/ContentView.swift; sourceTree = "<group>"; };
 		40A43B8C2DC5415C9AC41472 /* SkillFileReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillFileReader.swift; path = Views/SkillFileReader.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillSurfaceSheet.swift; path = Views/SkillSurfaceSheet.swift; sourceTree = "<group>"; };
 		8EAB8834B75043179B656068 /* SkillCards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillCards.swift; path = Views/SkillCards.swift; sourceTree = "<group>"; };
 		AA100000000000000000A001 /* PrototypeSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrototypeSupport.swift; path = Prototype/PrototypeSupport.swift; sourceTree = "<group>"; };
 		AA100000000000000000A002 /* PrototypeSharedUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrototypeSharedUI.swift; path = Prototype/PrototypeSharedUI.swift; sourceTree = "<group>"; };
@@ -151,6 +154,7 @@
 		D57000000000000000000002 /* ManagedProjection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ManagedProjection.swift; path = ManagedProjection/ManagedProjection.swift; sourceTree = "<group>"; };
 		D88000000000000000000004 /* EntryImpact.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EntryImpact.swift; path = ManagedProjection/EntryImpact.swift; sourceTree = "<group>"; };
 		D88000000000000000000006 /* InvocationSurfaceContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InvocationSurfaceContractTests.swift; sourceTree = "<group>"; };
+		D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillSurfaceWindowE2ETests.swift; sourceTree = "<group>"; };
 		D91000000000000000000006 /* InvocationInventoryE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InvocationInventoryE2ETests.swift; sourceTree = "<group>"; };
 		D57000000000000000000004 /* LegacyResidue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LegacyResidue.swift; path = LegacyResidue/LegacyResidue.swift; sourceTree = "<group>"; };
 		D81000000000000000000006 /* SkillIndexProjectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillIndexProjectionTests.swift; sourceTree = "<group>"; };
@@ -231,6 +235,7 @@
 				09BE7DE72F107FBC97261DC7 /* ContentView.swift */,
 				40A43B8C2DC5415C9AC41472 /* SkillFileReader.swift */,
 				8EAB8834B75043179B656068 /* SkillCards.swift */,
+				A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */,
 				A0EE47A618DB4F209DF3EA72 /* DesignTokens.swift */,
 				43D0B6AA900E68DA4F58B8C3 /* MenuBarView.swift */,
 				ADA80321424BDF5F1BDE07CA /* AppIdentity.swift */,
@@ -282,6 +287,7 @@
 				D5700000000000000000000C /* ControlPlaneE2ETests.swift */,
 				D88000000000000000000006 /* InvocationSurfaceContractTests.swift */,
 				D91000000000000000000006 /* InvocationInventoryE2ETests.swift */,
+				D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */,
 				D80000000000000000000011 /* SkillSearchE2ETests.swift */,
 				D18000000000000000000002 /* RegistryTests.swift */,
 				D15A00000000000000000001 /* IdentityTests.swift */,
@@ -411,6 +417,7 @@
 				40F4734042A82853E4E20514 /* ContentView.swift in Sources */,
 				88C03EA4456F4DD09F912FC9 /* SkillFileReader.swift in Sources */,
 				03E7DCEA20FF4EA493E1189C /* SkillCards.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* SkillSurfaceSheet.swift in Sources */,
 				CDE08E3A518542BEA51C0A66 /* DesignTokens.swift in Sources */,
 				9B97CCAACAD38E990F2D1F9B /* MenuBarView.swift in Sources */,
 				BC4D31A5D738A9E6AAAB55E0 /* AppIdentity.swift in Sources */,
@@ -451,6 +458,7 @@
 				D5700000000000000000000B /* ControlPlaneE2ETests.swift in Sources */,
 				D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */,
 				D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */,
+				D92000000000000000000001 /* SkillSurfaceWindowE2ETests.swift in Sources */,
 				D80000000000000000000010 /* SkillSearchE2ETests.swift in Sources */,
 				D18000000000000000000001 /* RegistryTests.swift in Sources */,
 				D15A00000000000000000002 /* IdentityTests.swift in Sources */,

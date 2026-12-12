@@ -8,21 +8,30 @@ struct SkillCards<Actions: View>: View {
     @ViewBuilder var toolbarActions: () -> Actions
 
     @State private var mappingInstallation: SkillInstallation?
+    @State private var sourceChoice = SourceChoice.all
+    @State private var hostChoice: AgentHost?
+    @State private var statusChoice = StatusChoice.all
+    @State private var surface: SkillSurfaceSelection?
+    @State private var lastSurface: SkillDirectoryNode?
+    @FocusState private var focusedSurface: SkillDirectoryNode?
 
     private var data: SkillReadModel { model.readModel }
     private var query: String { model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func matches(_ node: SkillDirectoryNode, _ name: String) -> Bool {
-        query.isEmpty || name.localizedCaseInsensitiveContains(query) ||
-            data.description(for: node)?.localizedCaseInsensitiveContains(query) == true
+    private var isFiltering: Bool {
+        !query.isEmpty || sourceChoice != .all || hostChoice != nil || statusChoice != .all
+    }
+    private var filter: LibraryFilter {
+        LibraryFilter(query: query, source: sourceChoice.filter, host: hostChoice, status: statusChoice.filter)
     }
 
     var body: some View {
+        let matched = Set(data.matches(filter))
+        let total = data.matches(LibraryFilter()).count
         let attributed = data.sources.flatMap(\.skills).filter { $0.managedRecord == nil }
-        let managed = data.managedSkills.filter { matches(.skill($0.id), $0.displayName) }
+        let managed = data.managedSkills.filter { matched.contains(.skill($0.id)) }
         let groups = Dictionary(grouping: managed, by: { $0.id.sourceKey })
-        let discovered = attributed.filter { matches(.skill($0.id), $0.displayName) }
-        let unknown = data.unattributedInstallations.filter { matches(.unattributedInstallation($0.id), $0.displayName) }
+        let discovered = attributed.filter { matched.contains(.skill($0.id)) }
+        let unknown = data.unattributedInstallations.filter { matched.contains(.unattributedInstallation($0.id)) }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DesignTokens.Space.section) {
                 Image("ReefwardLogoRounded").resizable().frame(width: DesignTokens.Size.toolbarLogo, height: DesignTokens.Size.toolbarLogo).accessibilityHidden(true)
@@ -47,6 +56,7 @@ struct SkillCards<Actions: View>: View {
                 toolbarActions().fixedSize()
             }
             .padding(DesignTokens.Space.cardPadding)
+            filterBar(matched: managed.count + discovered.count + unknown.count, total: total)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
@@ -55,11 +65,11 @@ struct SkillCards<Actions: View>: View {
                     }
                     if data.isEmpty {
                         WelcomePanel(addProjectScanRoot: addScanRoot)
-                    } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && !query.isEmpty {
+                    } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && isFiltering {
                         ContentUnavailableView {
                             Label("没有匹配的技能", systemImage: "magnifyingglass")
                         } actions: {
-                            Button("查看全部技能") { model.searchQuery = "" }
+                            Button("查看全部技能") { clearFilters() }
                         }
                     }
                     if !managed.isEmpty {
@@ -96,11 +106,58 @@ struct SkillCards<Actions: View>: View {
                 .padding(DesignTokens.Space.section)
             }
         }
+        .sheet(item: $surface, onDismiss: { focusedSurface = lastSurface }) { selection in
+            SkillSurfaceSheet(model: model, selection: selection)
+        }
+    }
+
+    private func filterBar(matched: Int, total: Int) -> some View {
+        HStack(spacing: DesignTokens.Space.block) {
+            Picker("来源", selection: $sourceChoice) {
+                Text("全部来源").tag(SourceChoice.all)
+                ForEach(data.sources) { source in
+                    Text(source.displayName).tag(SourceChoice.source(source.id))
+                }
+                Text("来源不明").tag(SourceChoice.unattributed)
+            }
+            Picker("宿主", selection: $hostChoice) {
+                Text("全部宿主").tag(AgentHost?.none)
+                ForEach(AgentHost.allCases.sorted(), id: \.self) { Text($0.displayName).tag(AgentHost?.some($0)) }
+            }
+            Picker("状态", selection: $statusChoice) {
+                ForEach(StatusChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Spacer()
+            Text("匹配 \(matched) / 共 \(total)").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                .accessibilityLabel("匹配 \(matched) 个，共 \(total) 个")
+            Button("清空筛选") { clearFilters() }.disabled(!isFiltering)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .controlSize(.small)
+        .padding(.horizontal, DesignTokens.Space.cardPadding)
+        .padding(.bottom, DesignTokens.Space.block)
+    }
+
+    private func clearFilters() {
+        model.searchQuery = ""
+        sourceChoice = .all
+        hostChoice = nil
+        statusChoice = .all
+    }
+
+    private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
+        Button("调用面") {
+            lastSurface = node
+            surface = SkillSurfaceSelection(node: node, name: name)
+        }
+        .focusable()
+        .focused($focusedSurface, equals: node)
+        .accessibilityLabel("调用面 \(name)")
     }
 
     private func managedGroup(_ key: SkillSourceKey, skills: [ManagedSkillReadModel]) -> some View {
         let source = data.sourceItem(for: key)
-        let collapsed = model.collapsedSources.contains(key) && query.isEmpty
+        let collapsed = model.collapsedSources.contains(key) && !isFiltering
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
                 Button {
@@ -109,7 +166,7 @@ struct SkillCards<Actions: View>: View {
                     Label(source?.displayName ?? (key.displayString as NSString).lastPathComponent,
                           systemImage: collapsed ? "chevron.right" : "chevron.down")
                 }
-                .buttonStyle(.plain).font(DesignTokens.Fonts.heading).disabled(!query.isEmpty)
+                .buttonStyle(.plain).font(DesignTokens.Fonts.heading).disabled(isFiltering)
                 Text("\(skills.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let source {
@@ -133,7 +190,7 @@ struct SkillCards<Actions: View>: View {
             if !collapsed {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
-                    ManagedRow(model: model, skill: skill) {
+                    ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName)) {
                         open(.skill(skill.id), skill.displayName)
                     }
                 }
@@ -152,6 +209,7 @@ struct SkillCards<Actions: View>: View {
                 Spacer()
                 Text(data.sourceItem(for: entry.id.sourceKey)?.displayName ?? entry.id.sourceKey.displayString)
                     .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                surfaceButton(node, entry.displayName)
                 if data.canRequestTakeover(for: entry.id) {
                     Button("交给 Reefward 接管") {
                         mappingInstallation = nil
@@ -177,6 +235,7 @@ struct SkillCards<Actions: View>: View {
                                 badge: data.nameCollision(forUnattributedInstallationID: item.id)?.badgeText) { open(node, item.displayName) }
                 Spacer()
                 Text("来源不明 · 无法检查更新或接管").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                surfaceButton(node, item.displayName)
                 if copies.count == 1, let copy = copies.first {
                     Button("绑定来源…") { beginMapping(copy) }
                 } else if !copies.isEmpty {
@@ -209,6 +268,53 @@ extension CheckoutCardReadModel {
             return "可安全更新（\(count) 个新提交）"
         }
         return state.displayName
+    }
+}
+
+private enum SourceChoice: Hashable {
+    case all, unattributed
+    case source(SkillSourceKey)
+
+    var filter: LibraryFilter.Source? {
+        switch self {
+        case .all: nil
+        case .unattributed: .unattributed
+        case .source(let key): .source(key)
+        }
+    }
+}
+
+private enum StatusChoice: Hashable, CaseIterable {
+    case all, sourceOnly, installed, unclaimed, direct, indexed, manualOnly, disabled, residueOrConflict, insufficientEvidence
+
+    var title: String {
+        switch self {
+        case .all: "全部状态"
+        case .sourceOnly: "仅来源"
+        case .installed: "已安装"
+        case .unclaimed: "未设档"
+        case .direct: ExposureLevel.direct.displayName
+        case .indexed: ExposureLevel.indexed.displayName
+        case .manualOnly: ExposureLevel.manualOnly.displayName
+        case .disabled: "已停用"
+        case .residueOrConflict: "残留或冲突"
+        case .insufficientEvidence: "证据不足"
+        }
+    }
+
+    var filter: LibraryFilter.Status? {
+        switch self {
+        case .all: nil
+        case .sourceOnly: .sourceOnly
+        case .installed: .installed
+        case .unclaimed: .unclaimed
+        case .direct: .exposure(.direct)
+        case .indexed: .exposure(.indexed)
+        case .manualOnly: .exposure(.manualOnly)
+        case .disabled: .exposure(.disabled)
+        case .residueOrConflict: .residueOrConflict
+        case .insufficientEvidence: .insufficientEvidence
+        }
     }
 }
 
@@ -288,9 +394,10 @@ private struct DiscoveryRuleDisclosure: View {
     }
 }
 
-private struct ManagedRow: View {
+private struct ManagedRow<Surface: View>: View {
     @ObservedObject var model: AppModel
     let skill: ManagedSkillReadModel
+    let surface: Surface
     let open: () -> Void
     @State private var selectedHost: AgentHost?
 
@@ -312,6 +419,7 @@ private struct ManagedRow: View {
                 ForEach(AgentHost.allCases, id: \.self) { host in
                     hostChip(host)
                 }
+                surface
             }
             if let host = selectedHost {
                 HStack {

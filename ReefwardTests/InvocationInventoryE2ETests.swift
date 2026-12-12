@@ -336,7 +336,7 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
-    private func seedInvocationRegistry(
+    func seedInvocationRegistry(
         _ fixture: Fixture, levels: [SkillIdentity: [AgentHost: ExposureLevel]], roots: [URL], checkout: URL
     ) async throws {
         let persistence = Persistence(directoryURL: fixture.registry.deletingLastPathComponent())
@@ -356,13 +356,13 @@ extension ControlPlaneE2ETests {
         ))
     }
 
-    private enum TreeItem: Equatable {
+    enum TreeItem: Equatable {
         case directory
         case link(String)
         case file(Data, UInt64, Date)
     }
 
-    private func invocationTree(_ root: URL) throws -> [String: TreeItem] {
+    func invocationTree(_ root: URL) throws -> [String: TreeItem] {
         let fm = FileManager.default
         let urls = try XCTUnwrap(fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]))
         var entries: [String: TreeItem] = [:]
