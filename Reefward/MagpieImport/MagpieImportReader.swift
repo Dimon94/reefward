@@ -138,6 +138,11 @@ extension MagpieImportReader {
                 let duplicate = duplicates.contains(skill.name)
                 if duplicate { gaps.append(note(.conflict, "\(label) 的库内名称重复")) }
                 let (original, originalRules) = original(skill, id: id, slot: slot, duplicate: duplicate)
+                let verdict = SkillDirectory.original(for: original)
+                let folderCheckout = folderCheckout(for: verdict)
+                let managedFolderOriginal = folderCheckout.flatMap { anchor in
+                    scope.managedRecords.contains { matchesManagedOriginal(anchor, record: $0) } ? anchor : nil
+                }
                 let historical = history(skill)
                 var rules = originalRules + recordRules(skill, label: label)
                 let name = skill.called?.isEmpty == false ? skill.called ?? skill.name : skill.name
@@ -148,7 +153,8 @@ extension MagpieImportReader {
                         let input = Placement(path: path, folder: folder.path, kind: kind, project: nil,
                                               listed: skill.agents ?? [], readers: candidates, forcedCopy: false,
                                               placed: shared ? manifest.sharedSkills == true : true)
-                        if let entry = entry(input, id: id, slot: slot, skill: skill, duplicate: duplicate, original: original) {
+                        if let entry = entry(input, id: id, slot: slot, skill: skill, duplicate: duplicate,
+                                             original: verdict, folderCheckout: folderCheckout) {
                             add(entry)
                             if kind == .routerMember || kind == .namedEntry {
                                 rules += candidates.sorted().map { rule(.entry, .routed, "当前保留旧路由入口", host: $0, path: path) }
@@ -160,7 +166,7 @@ extension MagpieImportReader {
                 rules += commandEntries(applied, skill: skill, id: id, slot: slot, duplicate: duplicate)
                 gaps += original.gaps
                 records.append(.init(id: id, name: name, sourceHint: sourceHint(skill), historicalLocations: historical.map(FS.url),
-                                     originalEvidence: original, rules: rules))
+                                     originalEvidence: original, managedFolderOriginal: managedFolderOriginal, rules: rules))
             }
             return .init(records: records, entries: physicalEntries(), gaps: gaps)
         }
