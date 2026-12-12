@@ -184,6 +184,13 @@ extension ControlPlaneE2ETests {
                 return .init(target: .path(target.path), scope: selection ?? scope, level: .manualOnly,
                              dimension: .firstRequest, result: .yes(evidence))
             }
+            func denial(_ target: URL, matchedTarget: String?, in selection: SurfaceScope? = nil) -> SurfaceObservation {
+                let evidence = EvidenceRef(sessionAlias: "second-alpha", observedAt: Date(), location: "fixture://neutral-2/before-tools",
+                                           matchedTarget: matchedTarget, basis: "独立完整中性首请求有常驻正对照，未见目标路径、alpha、Fixture skill 或 H-17",
+                                           proof: .firstRequestExcludedWithControl)
+                return .init(target: .path(target.path), scope: selection ?? scope, level: .manualOnly,
+                             dimension: .firstRequest, result: .no(evidence))
+            }
             for (label, target) in [("Codex 投影", codex), ("登记原件", original), ("Pi 投影", pi)] {
                 XCTAssertTrue(try fixture.text(target).contains("H-17"))
                 try writeInvocationIndex([("beta", betaBody.path), ("alpha", target.path)], host: .codex, mode: mode, fixture: fixture)
@@ -202,10 +209,37 @@ extension ControlPlaneE2ETests {
                 XCTAssertEqual(observed.firstRequest, sample.result)
                 XCTAssertEqual(observed.deviations, [.firstRequest])
                 XCTAssertTrue([observed.indexDiscovery, observed.nativeCall].allSatisfy(isUnknown))
+                for matchedTarget in [nil, target.path] {
+                    let absent = denial(target, matchedTarget: matchedTarget)
+                    let negative = report(absent)
+                    let conflict = report(sample, absent)
+                    let evidence = conflict.conflictingEvidence[.firstRequest, default: []]
+                    let hasReviewHint: Bool = if case .unknown(let reason) = conflict.firstRequest {
+                        reason.contains("互相矛盾") && reason.contains("复核")
+                    } else { false }
+                    let matched = matchedTarget == nil ? "无匹配路径" : "精确匹配路径"
+                    print("LIB03 observed · \(mode) \(label) \(matched)，单独为否 \(negative.firstRequest == absent.result)，冲突有复核提示 \(hasReviewHint)，证据 \(evidence.count)")
+                    XCTAssertEqual(negative.firstRequest, absent.result)
+                    XCTAssertTrue(negative.deviations.isEmpty)
+                    XCTAssertTrue(hasReviewHint)
+                    XCTAssertEqual(conflict.deviations, [.firstRequest])
+                    XCTAssertEqual(Set(conflict.conflictingEvidence.keys), [.firstRequest])
+                    XCTAssertTrue([conflict.indexDiscovery, conflict.nativeCall].allSatisfy(isUnknown))
+                    XCTAssertTrue(evidence.allSatisfy { $0.target == .path(target.path) })
+                    XCTAssertEqual(evidence.map { $0.positive ? .yes($0.reference) : .no($0.reference) }, [sample.result, absent.result])
+                    XCTAssertEqual(conflict.installation, empty.installation)
+                    XCTAssertEqual(conflict.impacts, empty.impacts)
+                }
                 XCTAssertTrue(isUnknown(report(exposure(target, proof: nil)).firstRequest))
                 XCTAssertTrue(isUnknown(report(exposure(target, in: otherScope)).firstRequest))
+                XCTAssertTrue(isUnknown(report(denial(target, matchedTarget: nil, in: otherScope)).firstRequest))
+                XCTAssertTrue(isUnknown(report(denial(betaBody, matchedTarget: nil)).firstRequest))
+                XCTAssertTrue(isUnknown(report(denial(target, matchedTarget: betaBody.path)).firstRequest))
                 for unlisted in [original, pi] where unlisted != target {
                     XCTAssertTrue(isUnknown(report(exposure(unlisted)).firstRequest))
+                }
+                if target != pi {
+                    XCTAssertTrue(isUnknown(report(denial(pi, matchedTarget: nil)).firstRequest))
                 }
                 if target != codex {
                     XCTAssertTrue(isUnknown(report(exposure(target, proof: .firstRequestInjected)).firstRequest))

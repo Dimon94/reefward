@@ -87,12 +87,15 @@ extension SkillReadModel {
         for dimension in dimensions {
             var reason = "缺少当前宿主、版本、工作区、模式和档位的新会话证据。"
             for observation in matching where observation.dimension == dimension {
-                let useIndexRoutes: Bool = switch (dimension, observation.result) {
-                case (.indexDiscovery, _): true
+                let indexedFirstRequestTarget: String? = switch (dimension, observation.result) {
                 case (.firstRequest, .yes(let reference)) where reference.proof == .firstRequestIndexedListExposed:
-                    reference.matchedTarget.map { listedPaths.contains(Self.observationDirectory($0)) } == true
-                default: false
+                    reference.matchedTarget
+                case (.firstRequest, .no(let reference)) where reference.proof == .firstRequestExcludedWithControl:
+                    if case .path(let path) = observation.target { path } else { reference.matchedTarget }
+                default: nil
                 }
+                let useIndexRoutes = dimension == .indexDiscovery ||
+                    indexedFirstRequestTarget.map { listedPaths.contains(Self.observationDirectory($0)) } == true
                 let (probePaths, probeRoutes) = useIndexRoutes ? (indexPaths, indexRoutes) : (paths, routes)
                 switch observation.target {
                 case .node(let target) where target != node: continue
