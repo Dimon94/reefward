@@ -156,7 +156,7 @@ struct ManagedRow<Surface: View>: View {
                 Text("\(conflict.host.displayName) · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
                     .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning).textSelection(.enabled)
             }
-            if !skill.isUpstreamAvailable || !skill.conflicts.isEmpty {
+            if !skill.isUpstreamAvailable || skill.conflicts.contains(where: { $0.reason != .projectionLevelMismatch }) {
                 Button("重试同步") { Task { await model.rescan() } }.disabled(model.activeRun != nil)
             }
         }

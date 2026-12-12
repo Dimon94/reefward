@@ -3,6 +3,95 @@ import XCTest
 @testable import Reefward
 
 extension ManagedProjectionTests {
+    func testInspectEntriesS8ReportsBothMissingIsolationControls() throws {
+        let fixture = try Self.fixture(for: self)
+        let host = AgentHost.codex
+        let guide = fixture.desired("guide", levels: [host: .manualOnly])
+        XCTAssertTrue(try reconciler.reconcile(
+            desiredSkills: [guide], indexModes: [:], homeDirectory: fixture.home
+        ).conflicts.isEmpty)
+
+        let target = fixture.target(host, "guide")
+        let body = target.appendingPathComponent("SKILL.md")
+        let policy = target.appendingPathComponent("agents/openai.yaml")
+        let helper = target.appendingPathComponent("agents/helper.txt")
+        let isolated = try fixture.text(body)
+        let line = "disable-model-invocation: true\n"
+        XCTAssertTrue(isolated.contains(line))
+        try fixture.write(isolated.replacingOccurrences(of: line, with: ""), at: body)
+        try FileManager.default.removeItem(at: policy)
+        XCTAssertEqual(try fixture.linkTarget(helper), fixture.upstream("guide/agents/helper.txt").path)
+
+        let before = try fixture.snapshot(fixture.dir)
+        let inspection = try reconciler.inspectEntries(for: host, desired: [guide], requested: .catalog,
+                                                       homeDirectory: fixture.home)
+        let entry = try XCTUnwrap(inspection.entries.first { $0.asFoundPath == target.path })
+        let affectedPaths = Set(entry.pathEvidence.map(\.location))
+        print("LIB03 S8 仅手动 · 目标 \(target.path) · 依据 \(affectedPaths.sorted()) · 冲突 \(inspection.conflicts) · 复核 \(entry.recovery ?? "无")")
+        XCTAssertEqual(try fixture.snapshot(fixture.dir), before)
+        XCTAssertEqual(entry.registrations, [.init(identity: guide.identity, checkout: fixture.checkout.path)])
+        XCTAssertEqual(entry.hostImpacts.first?.authority, .verified(.reefward))
+        XCTAssertTrue(affectedPaths.contains(body.path), body.path)
+        XCTAssertTrue(affectedPaths.contains(policy.path), policy.path)
+        XCTAssertNotNil(entry.recovery)
+        XCTAssertEqual(Set(inspection.conflicts.map(\.reason)), [.projectionLevelMismatch])
+        XCTAssertEqual(Set(inspection.conflicts.map(\.targetPath)), [body.path, policy.path])
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == body.path && $0.detail.contains("生成内容") })
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == policy.path && $0.detail.contains("缺少") })
+    }
+
+    func testInspectEntriesS8ChecksCurrentProjectionLevel() throws {
+        let fixture = try Self.fixture(for: self)
+        let host = AgentHost.codex
+        let target = fixture.target(host, "guide")
+        let body = target.appendingPathComponent("SKILL.md")
+        let policy = target.appendingPathComponent("agents/openai.yaml")
+        let paths = Set([body.path, policy.path])
+
+        func install(_ level: ExposureLevel) throws {
+            let report = try reconciler.reconcile(desiredSkills: [fixture.desired("guide", levels: [host: level])],
+                                                  indexModes: [:], homeDirectory: fixture.home)
+            XCTAssertTrue(report.conflicts.isEmpty)
+        }
+
+        func inspect(_ level: ExposureLevel, expectsDifference: Bool) throws -> ProjectionInspection {
+            let before = try fixture.snapshot(fixture.dir)
+            let desired = fixture.desired("guide", levels: [host: level])
+            let report = try reconciler.inspectEntries(for: host, desired: [desired], requested: .catalog,
+                                                       homeDirectory: fixture.home)
+            let entry = try XCTUnwrap(report.entries.first { $0.asFoundPath == target.path })
+            XCTAssertEqual(Set(report.conflicts.map(\.reason)), expectsDifference ? [.projectionLevelMismatch] : [])
+            XCTAssertEqual(Set(report.conflicts.map(\.targetPath)), expectsDifference ? paths : [])
+            XCTAssertEqual(Set(entry.pathEvidence.map(\.location)).intersection(paths), expectsDifference ? paths : [])
+            XCTAssertEqual(entry.hostImpacts.first?.authority, .verified(.reefward))
+            XCTAssertEqual(entry.recovery != nil, expectsDifference)
+            XCTAssertEqual(try fixture.snapshot(fixture.dir), before)
+            return report
+        }
+
+        try install(.direct)
+        _ = try inspect(.direct, expectsDifference: false)
+        let directBody = try Data(contentsOf: body)
+        try install(.manualOnly)
+        _ = try inspect(.manualOnly, expectsDifference: false)
+        let reverse = try inspect(.direct, expectsDifference: true)
+        let proof = try XCTUnwrap(reverse.entries.first?.pathEvidence.first { $0.location == policy.path })
+        XCTAssertTrue(proof.detail.contains("多出"))
+
+        try install(.indexed)
+        _ = try inspect(.indexed, expectsDifference: false)
+        try directBody.write(to: body)
+        try FileManager.default.removeItem(at: policy)
+        let indexed = try inspect(.indexed, expectsDifference: true)
+        XCTAssertEqual(indexed.indexCoverage, .verified)
+        let row = try XCTUnwrap(indexed.entries.first { $0.kind == .indexRow(body.path) })
+        XCTAssertEqual(row.canonicalTarget, body.path)
+        XCTAssertEqual(row.hostImpacts.first?.authority, .verified(.reefward))
+        XCTAssertTrue(paths.isSubset(of: Set(row.pathEvidence.map(\.location))))
+        XCTAssertNotNil(row.recovery)
+        print("LIB03 S8 对照 · 三档同档无差异 · 常驻自动反向两条差异 · 按需搜索保留已核实索引行及两条差异")
+    }
+
     func testInspectEntriesS8KeepsRegistrationAndSeparatesCurrentProjectionFailures() throws {
         let fixture = try Self.fixture(for: self)
         let fm = FileManager.default

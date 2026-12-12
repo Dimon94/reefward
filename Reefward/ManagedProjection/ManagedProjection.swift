@@ -42,6 +42,7 @@ struct HostProjectionConflict: Hashable, Sendable {
         case foreignManagedIdentity
         case projectionMissing
         case projectionModified
+        case projectionLevelMismatch
         case projectionRetained
         case projectionCheckoutMismatch
         case upstreamMissing
@@ -70,6 +71,8 @@ struct HostProjectionConflict: Hashable, Sendable {
             return "受管投影缺件。请按接管记录核对目标路径与原件。"
         case .projectionModified:
             return "投影实物与生成内容不一致。请核对变动路径并保留当前文件。"
+        case .projectionLevelMismatch:
+            return "投影实物与当前档位不一致。请在「调用面」核对差异路径，再点「重查」。"
         case .projectionRetained:
             return "停用后仍有入口。请核对残留路径和其他消费者。"
         case .projectionCheckoutMismatch:

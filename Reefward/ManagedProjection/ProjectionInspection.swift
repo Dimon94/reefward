@@ -185,7 +185,8 @@ extension ProjectionDisk {
     ) -> (entry: EntryImpact, conflicts: [HostProjectionConflict]) {
         let marker = target.appendingPathComponent(ManagedOwnershipMarker.fileName)
         let body = target.appendingPathComponent("SKILL.md")
-        let disabled = skill.levelsByHost[host] == .disabled
+        let level = skill.levelsByHost[host]!
+        let disabled = level == .disabled
         let registration = EntryImpact.Registration(identity: skill.identity, checkout: skill.upstreamCheckoutCanonicalPath)
         var pathEvidence = [
             EntryEvidence(location: skill.upstreamCheckoutCanonicalPath, detail: "接管登记的检出路径。"),
@@ -283,16 +284,29 @@ extension ProjectionDisk {
             } else if let upstream {
                 authority = upstream.reason == .upstreamSourceMismatch ? .conflict(upstream.detail) : .unknown(upstream.detail)
             } else {
-                let agents = target.appendingPathComponent("agents")
-                let isolated = try itemType(agents) == .typeDirectory && itemType(agents.appendingPathComponent("openai.yaml")) != nil
+                let isolated: Bool
+                if disabled {
+                    let agents = target.appendingPathComponent("agents")
+                    isolated = try itemType(agents) == .typeDirectory && itemType(agents.appendingPathComponent("openai.yaml")) != nil
+                } else {
+                    isolated = level != .direct
+                }
                 let markdown = try SkillMarkdown(at: source.appendingPathComponent("SKILL.md"))
                 let expected = try projectionEntries(at: source, markdown: markdown, isolated: isolated)
-                let differences = try differences(in: target, from: expected, ignoring: [ManagedOwnershipMarker.fileName])
-                if let first = differences.first {
-                    let detail = "投影实物与登记原件的生成内容不一致。"
-                    record(.projectionModified, at: first, detail: detail)
-                    pathEvidence += differences.dropFirst().map { EntryEvidence(location: $0.path, detail: detail) }
-                    authority = .conflict(detail)
+                let ignored: Set<String> = [ManagedOwnershipMarker.fileName]
+                let changes = try differences(in: target, from: expected, ignoring: ignored)
+                if let first = changes.first {
+                    if !disabled, try differences(in: target, from: projectionEntries(
+                        at: source, markdown: markdown, isolated: !isolated
+                    ), ignoring: ignored).isEmpty {
+                        for change in changes {
+                            record(.projectionLevelMismatch, at: change.path, detail: change.detail)
+                        }
+                    } else {
+                        record(.projectionModified, at: first.path, detail: first.detail)
+                        pathEvidence += changes.dropFirst().map { EntryEvidence(location: $0.path.path, detail: $0.detail) }
+                        authority = .conflict("投影实物与登记原件的生成内容不一致。")
+                    }
                 }
             }
             if type != nil, disabled {
@@ -428,13 +442,19 @@ extension ProjectionDisk {
         )
     }
 
-    private func differences(in directory: URL, from entries: [String: Entry], ignoring: Set<String> = []) throws -> [URL] {
+    private func differences(
+        in directory: URL, from entries: [String: Entry], ignoring: Set<String> = []
+    ) throws -> [(path: URL, detail: String)] {
         let names = Set(try fm.contentsOfDirectory(atPath: directory.path)).subtracting(ignoring)
-        var changed = names.subtracting(entries.keys).sorted().map { directory.appendingPathComponent($0) }
+        var changed = names.subtracting(entries.keys).sorted().map {
+            (directory.appendingPathComponent($0), "多出生成内容未包含的路径。")
+        }
         for (name, entry) in entries.sorted(by: { $0.key < $1.key }) {
             let path = directory.appendingPathComponent(name)
-            if try !matches(entry, at: path, type: itemType(path)) {
-                changed.append(path)
+            let type = try itemType(path)
+            if try !matches(entry, at: path, type: type) {
+                let detail = type == nil ? "缺少应生成的路径。" : "实物与生成内容不一致。"
+                changed.append((path, detail))
             } else if case .directory(let children) = entry {
                 changed += try differences(in: path, from: children)
             }

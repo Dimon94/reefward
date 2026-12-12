@@ -398,10 +398,86 @@ extension ControlPlaneE2ETests {
         for conflict in conflicts {
             _ = try await driver.element("Codex · \(occupied.path)\n\(conflict.recoverySuggestion)")
         }
+        _ = try await driver.element("重试同步")
         try await attachSkillSurfaceWindow(driver, named: "disabled-double-conflict", main: true)
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), before)
         print("LIB03 disabled · 同一 Codex 路径两条冲突均显示：\(conflicts.map(\.recoverySuggestion))；盘点零写")
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowReportsProjectionLevelDifferencesUntilRechecked() async throws {
+        let fixture = try makeFixture()
+        let identity = fixture.localIdentity("alpha")
+        let helper = fixture.checkout.appendingPathComponent("alpha/agents/helper.txt")
+        try fixture.write("上游辅助文件", at: helper)
+        try fixture.commit("Add alpha helper", at: fixture.checkout)
+        try await seedInvocationRegistry(fixture, levels: [identity: [.codex: .manualOnly]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        try await driver.choose("Codex", in: "全部宿主")
+
+        let target = fixture.projection(.codex, "alpha")
+        let body = target.appendingPathComponent("SKILL.md")
+        let policy = target.appendingPathComponent("agents/openai.yaml")
+        let bodyText = try fixture.text(body)
+        let policyBytes = try Data(contentsOf: policy)
+        let flag = "disable-model-invocation: true\n"
+        XCTAssertTrue(bodyText.contains(flag))
+        try fixture.write(bodyText.replacingOccurrences(of: flag, with: ""), at: body)
+        try FileManager.default.removeItem(at: policy)
+        let changed = try invocationTree(fixture.directory)
+        try await driver.openSurface("调用面 alpha", model: model)
+
+        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
+        let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
+        XCTAssertEqual(report.claim, .manualOnly)
+        XCTAssertEqual(report.installation, .present)
+        XCTAssertTrue(report.deviations.isEmpty)
+        XCTAssertTrue([report.firstRequest, report.indexDiscovery, report.nativeCall].allSatisfy(isUnknown))
+        let claim = driver.label(of: try await driver.element("可见性主张", exact: false))
+        XCTAssertTrue(claim.contains("仅手动"), claim)
+        for name in ["首请求注入", "索引发现", "原生点名"] {
+            let label = driver.label(of: try await driver.element(name, exact: false))
+            XCTAssertTrue(label.contains(" · Unknown · "), label)
+        }
+        let entry = try XCTUnwrap(report.impacts.first { $0.asFoundPath == target.path })
+        XCTAssertEqual(entry.hostImpacts.first?.authority, .verified(.reefward))
+        let conflicts = model.readModel.entryInventory.conflicts.filter { $0.skillIdentity == identity && $0.host == .codex }
+        XCTAssertEqual(Set(conflicts.map(\.reason)), [.projectionLevelMismatch])
+        XCTAssertEqual(Set(conflicts.map(\.targetPath)), [body.path, policy.path])
+        let review = try XCTUnwrap(entry.recovery)
+        _ = try await driver.element(review, exact: false)
+        _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Reefward")
+        for conflict in conflicts {
+            _ = try await driver.element("Codex · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
+        }
+        XCTAssertNil(driver.find { $0 == "重试同步" })
+        try await attachSkillSurfaceWindow(driver, named: "s8-projection-main", main: true)
+        try await driver.press("复制路径 \(target.path)")
+        XCTAssertEqual(driver.pasteboard.string(forType: .string), target.path)
+        try await driver.press("完整路径、归属与依据")
+        for path in [body.path, policy.path] { _ = try await driver.element("依据 \(path)", exact: false) }
+        try driver.scrollDetail(to: 0.64)
+        try await attachSkillSurfaceWindow(driver, named: "s8-projection-difference")
+        XCTAssertEqual(try invocationTree(fixture.directory), changed)
+        print("LIB03 S8 主窗 · 仅手动 · \(body.path) · \(policy.path) · \(review) · 分发方 Reefward · 三格 Unknown · 盘点零写")
+
+        try fixture.write(bodyText, at: body)
+        try policyBytes.write(to: policy)
+        let restored = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("两条档位差异清除") {
+            model.canInspectInvocationSurface && model.readModel.entryInventory.conflicts.isEmpty ? () : nil
+        }
+        _ = try await driver.element("Codex 在个人范围有已确认入口", exact: false)
+        XCTAssertNil(driver.find { $0.contains(review) || $0.hasPrefix("依据 \(body.path)") || $0.hasPrefix("依据 \(policy.path)") })
+        try driver.scrollDetail(to: 0)
+        try await attachSkillSurfaceWindow(driver, named: "s8-projection-rechecked")
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
+        print("LIB03 S8 重查 · 夹具恢复后两条差异与提示清除 · 重查零写")
     }
 }

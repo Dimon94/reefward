@@ -288,7 +288,10 @@ final class ManagedProjectionTests: XCTestCase {
     }
 
     static func fixture(for test: XCTestCase) throws -> Fixture {
-        let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let root = ProcessInfo.processInfo.environment["REEFWARD_ISSUE91_TEST_HOME"].map {
+            URL(fileURLWithPath: $0).appendingPathComponent("tmp")
+        } ?? FileManager.default.temporaryDirectory
+        let dir = root.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         test.addTeardownBlock { try FileManager.default.removeItem(at: dir) }
         let fixture = Fixture(dir: dir)
