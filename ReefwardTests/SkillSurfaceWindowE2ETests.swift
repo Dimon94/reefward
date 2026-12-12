@@ -249,11 +249,6 @@ extension ControlPlaneE2ETests {
         log.append("清空筛选恢复全集 \(total) 个，清除控件随之隐藏")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
-        try await press("调用面 gamma")
-        _ = try await element("调用面 · gamma")
-        try await settle()
-        try FileManager.default.removeItem(at: shared)
-        try fixture.link(fixture.checkout.appendingPathComponent("missing"), at: broken)
         let candidates = ["a-checkout", "b-checkout"].map { projects.appendingPathComponent($0) }
         for candidate in candidates {
             try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: true)
@@ -261,39 +256,109 @@ extension ControlPlaneE2ETests {
             try fixture.writeSkill("scan-only", at: candidate.appendingPathComponent(".agents/skills/scan-only/SKILL.md"))
             try fixture.commit("Scan-only skill", at: candidate)
         }
-        let visitedBefore = await inspector.visited.count
-        await inspector.pauseInspection(at: candidates[0].path)
-        try await press("重查")
-        try await waitFor("首个候查检出暂停") { await inspector.isPaused ? () : nil }
-        do {
-            try await press("关闭")
-            try await waitForSheetToClose()
-        } catch {
-            await inspector.resumeInspection()
-            throw error
+        enum Reopening: String, CaseIterable {
+            case afterRelease = "放行后重开"
+            case whilePaused = "暂停中重开并保持打开"
+            case thenClose = "暂停中重开再关闭"
         }
-        await inspector.resumeInspection()
-        try await settle()
-        let wasCancelled = await inspector.wasCancelled
-        XCTAssertTrue(wasCancelled)
-        let afterCancel = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
-        print("LIB03 cancel · 已启动项目检出 \(afterCancel.map { URL(fileURLWithPath: $0).lastPathComponent })；检查互斥释放 \(model.canStartCheckRun && model.canStartUpdateRun)")
-        XCTAssertEqual(afterCancel, [candidates[0].path])
-        XCTAssertNil(model.activeRun)
-        XCTAssertTrue(model.canStartCheckRun)
-        XCTAssertTrue(model.canStartUpdateRun)
-        XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
-        try await press("调用面 gamma")
-        _ = try await element("调用面 · gamma")
-        try await settle()
-        XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
-        let resumedVisits = await inspector.visited.dropFirst(visitedBefore)
-        XCTAssertTrue(resumedVisits.contains(candidates[1].path), "重开应检查第二个候查检出")
-        log.append("阻塞重查后关闭触发取消，旧结果保留且互斥释放；重开发布夹具新结果")
-        try await press("关闭")
-        try await waitForSheetToClose()
-        _ = try await element("无身份入口缺口")
-        _ = try await element("受影响宿主 Antigravity、Codex、Pi")
+        for timing in Reopening.allCases {
+            if !FileManager.default.fileExists(atPath: shared.path) {
+                try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: shared)
+            }
+            try await press("调用面 gamma")
+            _ = try await element("调用面 · gamma")
+            try await waitFor("初始盘点发现共享入口") {
+                model.activeRun == nil && model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path } ? () : nil
+            }
+            try FileManager.default.removeItem(at: shared)
+            if timing == .afterRelease {
+                try fixture.link(fixture.checkout.appendingPathComponent("missing"), at: broken)
+            }
+            let fixtureBefore = try invocationTree(fixture.directory)
+            let visitedBefore = await inspector.visited.count
+            await inspector.pauseInspection(at: candidates[0].path)
+            try await press("重查")
+            try await waitFor("首个候查检出暂停") { await inspector.isPaused ? () : nil }
+            do {
+                try await press("关闭")
+                try await waitForSheetToClose()
+                if timing != .afterRelease {
+                    try await press("调用面 gamma")
+                    _ = try await element("调用面 · gamma")
+                    _ = try await element("正在只读核实入口")
+                    let isPaused = await inspector.isPaused
+                    XCTAssertTrue(isPaused)
+                    XCTAssertEqual(model.activeRun, .invocationInspection)
+                    if timing == .thenClose {
+                        try await press("关闭")
+                        try await waitForSheetToClose()
+                    }
+                }
+                let whilePaused = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
+                XCTAssertEqual(whilePaused, [candidates[0].path])
+                XCTAssertFalse(model.canStartCheckRun)
+                XCTAssertFalse(model.canStartUpdateRun)
+                XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+                print("LIB03 window · \(timing.rawValue)；放行旧盘点前旧入口仍见，忙状态锁定，项目检出 \(whilePaused.map { URL(fileURLWithPath: $0).lastPathComponent })")
+            } catch {
+                await inspector.resumeInspection()
+                throw error
+            }
+            if timing == .whilePaused { await inspector.pauseInspection(at: candidates[0].path) }
+            await inspector.resumeInspection()
+            if timing == .whilePaused {
+                do {
+                    try await waitFor("重开面板自动盘点进入原暂停点") { await inspector.isPaused ? () : nil }
+                } catch {
+                    let actual = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
+                    let stale = model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path }
+                    print("LIB03 window · 自动盘点未启动，旧入口仍见 \(stale)，忙状态 \(String(describing: model.activeRun))，项目检出 \(actual.map { URL(fileURLWithPath: $0).lastPathComponent })")
+                    throw error
+                }
+                let beforeRefresh = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
+                let oldWasCancelled = await inspector.wasCancelled
+                XCTAssertTrue(oldWasCancelled)
+                XCTAssertEqual(beforeRefresh, [candidates[0].path, candidates[0].path])
+                XCTAssertEqual(model.activeRun, .invocationInspection)
+                XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+                print("LIB03 window · 新盘点已暂停，旧盘点已取消且未发布，两段首个检出 \(beforeRefresh.map { URL(fileURLWithPath: $0).lastPathComponent })")
+                await inspector.resumeInspection()
+                try await settle()
+            } else {
+                try await settle()
+                let wasCancelled = await inspector.wasCancelled
+                XCTAssertTrue(wasCancelled)
+                XCTAssertTrue(model.canStartCheckRun && model.canStartUpdateRun)
+                XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+                if timing == .afterRelease {
+                    try await press("调用面 gamma")
+                    _ = try await element("调用面 · gamma")
+                    try await settle()
+                }
+            }
+            let closed = timing == .thenClose
+            let visits = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
+            let stillShowsShared = model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path }
+            let unlocked = model.activeRun == nil
+            let inspected = candidates.map(\.path) + [project.path]
+            XCTAssertEqual(visits, [candidates[0].path] + (closed ? [] : inspected))
+            XCTAssertEqual(stillShowsShared, closed)
+            XCTAssertTrue(unlocked)
+            if timing != .afterRelease { XCTAssertTrue(model.canStartCheckRun && model.canStartUpdateRun) }
+            XCTAssertEqual(try invocationTree(fixture.directory), fixtureBefore)
+            let trace = "\(timing.rawValue)；放行后项目检出 \(visits.map { URL(fileURLWithPath: $0).lastPathComponent })，旧入口仍见 \(stillShowsShared)，检查互斥释放 \(unlocked)，夹具零写"
+            print("LIB03 window · \(trace)")
+            log.append(trace)
+            if !closed {
+                try await press("关闭")
+                try await waitForSheetToClose()
+            }
+            if timing == .afterRelease {
+                _ = try await element("无身份入口缺口")
+                _ = try await element("受影响宿主 Antigravity、Codex、Pi")
+                try FileManager.default.removeItem(at: broken)
+            }
+        }
 
         if let output = ProcessInfo.processInfo.environment["REEFWARD_ISSUE92_LOG"] {
             let redacted = log.joined(separator: "\n")

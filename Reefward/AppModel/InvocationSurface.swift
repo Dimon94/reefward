@@ -77,6 +77,11 @@ struct SurfaceReport: Sendable {
         case notIncluded(SkillIndexMode)
         case notGenerated
         case unknown(reason: String, recovery: String, path: String? = nil)
+
+        func isManualResidue(for claim: ExposureLevel?) -> Bool {
+            guard claim == .manualOnly, case .included = self else { return false }
+            return true
+        }
     }
 
     enum InstallationStatus: Equatable, Sendable {
@@ -116,7 +121,7 @@ extension SkillReadModel {
         if case .residueOrConflict = filter.status {
             let workspaces = filter.workspace.map { [$0] } ?? ([""] + invocationWorkspaces)
             conflictsByHost = Dictionary(uniqueKeysWithValues: (filter.host.map { [$0] } ?? AgentHost.allCases).map { host in
-                (host, workspaces.flatMap { nameConflicts(for: host, workspace: $0) }.filter { $0.diagnostic != nil })
+                (host, workspaces.flatMap { nameConflicts(for: host, workspace: $0) })
             })
         } else {
             conflictsByHost = [:]
@@ -150,8 +155,11 @@ extension SkillReadModel {
                     !hosts.contains { isInstalled(for: $0, in: entries, node: node) }
             }
             if filter.host == nil && hosts.isEmpty {
-                if case .insufficientEvidence = status {
+                switch status {
+                case .unclaimed: return originals.contains(where: \.isAvailable)
+                case .insufficientEvidence:
                     return entryInventory.outcome != .complete || originals.contains { !$0.isAvailable }
+                default: return false
                 }
             }
             return (filter.host.map { [$0] } ?? Array(hosts)).contains { host in
@@ -165,8 +173,9 @@ extension SkillReadModel {
                 case .residueOrConflict:
                     return retainedEntryHosts(in: entries, claims: claims).contains(host) ||
                         conflictsByHost[host, default: []].contains { conflict in
-                            conflict.entries.contains { isActualEntry($0, for: node) && hasInstallation($0, for: host) }
+                            conflict.entries.contains { isActualEntry($0, for: node) }
                         } ||
+                        indexMembership(for: host, entries: entries).isManualResidue(for: claim) ||
                         (claim == .disabled && (isInstalled(for: host, in: entries, node: node) || entries.contains {
                         if case .indexRow = $0.kind { return $0.hostImpacts.contains { $0.host == host } }
                         return false

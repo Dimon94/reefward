@@ -112,14 +112,29 @@ extension ControlPlaneE2ETests {
         let unattributed = try XCTUnwrap(result.matches(copyFilter).first)
         let filtered = result.matches(.init(query: copyFilter.query, source: .unattributed,
                                             host: .codex, status: .residueOrConflict, workspace: sibling.path))
-        print("LIB03 filter · Codex 来源不明冲突方匹配数 \(filtered.count)")
+        let piFiltered = result.matches(.init(query: copyFilter.query, source: .unattributed,
+                                              host: .pi, status: .residueOrConflict, workspace: sibling.path))
+        print("LIB03 filter · 来源不明同名副本：Codex \(filtered.count)，Pi \(piFiltered.count)")
         XCTAssertEqual(filtered, [unattributed])
+        XCTAssertEqual(piFiltered, [unattributed])
         XCTAssertTrue(result.matches(.init(query: copyFilter.query, source: .unattributed,
-                                           host: .pi, status: .residueOrConflict, workspace: sibling.path)).isEmpty)
+                                           host: .pi, status: .installed, workspace: sibling.path)).isEmpty)
+        XCTAssertTrue(result.matches(.init(query: copyFilter.query, source: .unattributed,
+                                           host: .pi, status: .residueOrConflict, workspace: "")).isEmpty)
         XCTAssertTrue(result.matches(.init(query: copyFilter.query, source: .unattributed,
                                            host: .codex, status: .residueOrConflict, workspace: "")).isEmpty)
         let piProject = SurfaceScope(host: .pi, version: nil, workspace: project.path, mode: nil)
         let piPersonal = SurfaceScope(host: .pi, version: nil, workspace: "", mode: nil)
+        let piSibling = SurfaceScope(host: .pi, version: nil, workspace: sibling.path, mode: nil)
+        let piCandidate = result.surface(for: unattributed, in: piSibling, observations: [])
+        XCTAssertEqual(piCandidate.installation, .notFound)
+        let candidateGroup = try XCTUnwrap(piCandidate.nameConflicts.first)
+        let candidateEntry = try XCTUnwrap(candidateGroup.entries.first { $0.asFoundPath == siblingCopy.path })
+        XCTAssertNil(candidateEntry.identity)
+        XCTAssertTrue(candidateEntry.registrations.isEmpty)
+        let piImpact = try XCTUnwrap(candidateEntry.hostImpacts.first { $0.host == .pi })
+        XCTAssertEqual(piImpact.reach, .candidate(runtime: "Pi", version: "1.9.1"))
+        XCTAssertTrue(isUnknownAuthority(piImpact.authority))
         let piPaths = result.surface(for: .skill(alpha), in: piProject, observations: []).nameConflicts.flatMap(\.entries).map(\.asFoundPath)
         print("LIB03 scope · Pi 项目同名区包含异源目标 \(piPaths.contains(copy.path))")
         XCTAssertTrue(piPaths.contains(copy.path))
@@ -191,7 +206,15 @@ extension ControlPlaneE2ETests {
         await model.start()
         let before = try invocationTree(fixture.directory)
         await model.inspectInvocationSurface()
-        XCTAssertEqual(model.readModel.matches(.init(query: "Original description", status: .sourceOnly)).count, 3)
+        let source = LibraryFilter.Source.source(fixture.localIdentity("alpha").sourceKey)
+        let originals = model.readModel.matches(.init(query: "Original description", source: source, status: .sourceOnly))
+        let unclaimed = model.readModel.matches(.init(query: "Original description", source: source, status: .unclaimed))
+        print("LIB03 filter · 无宿主纯原件：仅来源 \(originals.count)，未设档 \(unclaimed.count)")
+        XCTAssertEqual(originals.count, 3)
+        XCTAssertEqual(unclaimed, originals)
+        for host in AgentHost.allCases {
+            XCTAssertTrue(model.readModel.matches(.init(source: source, host: host, status: .unclaimed)).isEmpty)
+        }
         XCTAssertFalse(fixture.exists(fixture.home))
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 

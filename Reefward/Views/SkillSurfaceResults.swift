@@ -16,6 +16,10 @@ extension SkillSurfaceSheet {
         if case .unknown(let reason, let recovery, let path?) = report.indexMembership {
             list.append(Problem(title: "\(host.displayName) 技能索引不可读 · \(reason)", recovery: recovery, path: path))
         }
+        if report.indexMembership.isManualResidue(for: report.claim) {
+            list.append(Problem(title: "\(host.displayName) 技能索引仍收录仅手动技能",
+                                recovery: "此路径仍可能通过技能索引被发现。请在「技能索引」核对 \(host.displayName) 的实际索引后重查。"))
+        }
         for original in report.originals {
             if let recovery = original.recovery {
                 list.append(Problem(title: "原件不可读 · \(short(original.path))", recovery: recovery))

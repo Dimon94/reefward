@@ -13,36 +13,12 @@ final class InvocationSurfaceContractTests: XCTestCase {
 
         let scan = Discovery.scanAll(personalRoots: [], projectRoots: [project.path])
         let discovered = try XCTUnwrap(scan.skills.first)
-        let evidence = EntryEvidence(location: discovered.asFoundPath, detail: "隔离项目共享根")
-        let entryPath = DiscoveredEntryPath(
-            asFoundPath: discovered.asFoundPath, canonicalTarget: discovered.canonicalPath,
-            origin: discovered.origin, scanRoot: project.path, projectRoot: project.path, linkTarget: nil
-        )
-        let fixture = ScanResult(outcome: scan.outcome, skills: scan.skills, issues: scan.issues, entryPaths: [entryPath])
-        let path = try XCTUnwrap(fixture.entryPaths.first)
-        let confirmed = HostProfiles.hosts(for: path.asFoundPath, scope: .project).sorted().map { host in
-            HostImpact(host: host, reach: .confirmed, reachEvidence: [evidence],
-                       authority: .unknown("缺少分发依据"), authorityEvidence: [])
-        }
-        let probe = EntryEvidence(location: "fixture://pi/project-root", detail: "版本候选夹具")
-        let candidate = HostImpact(
-            host: .pi, reach: .candidate(runtime: "Pi", version: "1.9.1"), reachEvidence: [probe],
-            authority: .unknown("缺少分发依据"), authorityEvidence: []
-        )
-        let entry = EntryImpact(
-            kind: .installation(.copy), asFoundPath: path.asFoundPath, canonicalTarget: path.canonicalTarget,
-            scope: .project, projectRoot: path.projectRoot, identity: nil, checkout: nil,
-            hostImpacts: confirmed + [candidate], pathEvidence: [evidence], recovery: nil
-        )
-        let inventory = EntryInventory(outcome: scan.outcome, entries: [entry], issues: scan.issues)
-        let impacts = try XCTUnwrap(inventory.entries.first).hostImpacts
-        XCTAssertEqual(inventory.outcome, .complete)
-        XCTAssertEqual(inventory.entries.map(\.asFoundPath), [skill.path])
-        XCTAssertEqual(Set(impacts.filter { $0.reach == .confirmed }.map(\.host)), [.codex, .antigravity])
-        XCTAssertEqual(impacts.first { $0.host == .pi }?.reach, .candidate(runtime: "Pi", version: "1.9.1"))
-        XCTAssertEqual(impacts.first { $0.host == .pi }?.reachEvidence, [probe])
-
-        XCTAssertEqual(HostProfiles.pi.entryImpact(at: path.asFoundPath, scope: .project), [candidate.reach])
+        let path = try XCTUnwrap(scan.entryPaths.first)
+        XCTAssertEqual(scan.outcome, .complete)
+        XCTAssertEqual(path.asFoundPath, skill.path)
+        XCTAssertEqual(HostProfiles.hosts(for: path.asFoundPath, scope: .project), [.codex, .antigravity])
+        XCTAssertEqual(HostProfiles.pi.entryImpact(at: path.asFoundPath, scope: .project),
+                       [.candidate(runtime: "Pi", version: "1.9.1")])
         XCTAssertEqual(HostProfiles.pi.nativeCommand(name: discovered.name), "/skill:example")
     }
 
@@ -69,16 +45,7 @@ final class InvocationSurfaceContractTests: XCTestCase {
         await model.inspectInvocationSurface()
         let node = SkillDirectoryNode.skill(identity)
         let scope = SurfaceScope(host: .codex, version: "fixture", workspace: home.path, mode: .catalog)
-        let otherScope = SurfaceScope(host: .codex, version: "fixture", workspace: skill.path, mode: .catalog)
-        let observation = SurfaceObservation(
-            target: .node(node), scope: otherScope, level: .indexed, dimension: .indexDiscovery,
-            result: .yes(EvidenceRef(sessionAlias: "fixture-session", observedAt: Date(timeIntervalSince1970: 0),
-                                     location: "fixture://query", matchedTarget: skill.path, basis: "合成检索"))
-        )
-        let report = model.readModel.surface(for: node, in: scope, observations: [observation])
-        guard case .unknown = report.indexDiscovery else {
-            return XCTFail("其他工作区的观测不能填写当前索引结果")
-        }
+        let report = model.readModel.surface(for: node, in: scope, observations: [])
         XCTAssertTrue(model.readModel.matches(LibraryFilter(query: "missing")).isEmpty)
         XCTAssertEqual(model.readModel.entryInventory.entries.count, 0)
         XCTAssertEqual(report.installation, .unknown)

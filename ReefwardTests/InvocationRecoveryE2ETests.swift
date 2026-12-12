@@ -1,7 +1,59 @@
+import Foundation
 import XCTest
 @testable import Reefward
 
 extension ControlPlaneE2ETests {
+    @MainActor
+    func testInvocationInventoryFindsManualIndexResidueByFullPath() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
+                                         roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let alphaBody = fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md")
+        let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md")
+        let alphaRow = SkillIndexRow(name: "alpha", description: "Original description", skill_md_path: alphaBody.path)
+        XCTAssertTrue(fixture.exists(alphaBody))
+        XCTAssertTrue(fixture.exists(betaBody))
+        for mode in SkillIndexMode.allCases {
+            await model.setIndexMode(mode, for: .codex)
+            let index = fixture.index(.codex, mode.dataFileName)
+            let old = try Data(contentsOf: index)
+            switch mode {
+            case .catalog:
+                let table = try XCTUnwrap(String(data: old, encoding: .utf8))
+                XCTAssertTrue(table.contains(betaBody.path))
+                XCTAssertFalse(table.contains(alphaBody.path))
+                try fixture.write(table + "\(alphaRow.name)\t\(alphaRow.description)\t\(alphaRow.skill_md_path)\n", at: index)
+            case .cliTop5:
+                let rows = try JSONDecoder().decode([SkillIndexRow].self, from: old)
+                XCTAssertEqual(rows.map(\.skill_md_path), [betaBody.path])
+                try JSONEncoder().encode(rows + [alphaRow]).write(to: index)
+            }
+            let before = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let result = model.readModel
+            let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: mode)
+            let manual = result.surface(for: .skill(alpha), in: scope, observations: [])
+            let indexed = result.surface(for: .skill(beta), in: scope, observations: [])
+            let matches = result.matches(.init(host: .codex, status: .residueOrConflict))
+            print("LIB03 read · \(mode) 仅手动 alpha 收录 \(manual.indexMembership == .included(mode, paths: [alphaBody.path]))，残留命中 \(matches.count)")
+            XCTAssertEqual(matches, [.skill(alpha)])
+            XCTAssertEqual(manual.claim, .manualOnly)
+            XCTAssertEqual(manual.installation, .present)
+            XCTAssertEqual(manual.indexMembership, .included(mode, paths: [alphaBody.path]))
+            XCTAssertTrue(manual.nameConflicts.isEmpty)
+            XCTAssertEqual(manual.impacts.filter(\.isInstallation).map(\.asFoundPath), [alphaBody.deletingLastPathComponent().path])
+            XCTAssertTrue([manual.firstRequest, manual.indexDiscovery, manual.nativeCall].allSatisfy(isUnknown))
+            XCTAssertEqual(indexed.claim, .indexed)
+            XCTAssertEqual(indexed.indexMembership, .included(mode, paths: [betaBody.path]))
+            XCTAssertTrue(result.matches(.init(host: .pi, status: .residueOrConflict)).isEmpty)
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+        }
+    }
+
     @MainActor
     func testInvocationInventoryKeepsIndexRowWithoutProjectionBody() async throws {
         let fixture = try makeFixture()
