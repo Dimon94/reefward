@@ -10,7 +10,10 @@ struct MagpieImportReader: MagpieReading {
     func read(root: URL, scope: MagpieImport.Scope) async throws -> MagpieImport.Facts {
         let root = ScopedDisk.path(root.path)
         let manifestPath = root + "/library.json"
-        let external = (scope.personalRoots + scope.projectRoots + scope.registeredOriginals).map { ScopedDisk.path($0.path) }
+        let registered = scope.managedRecords.map {
+            ScopedDisk.path($0.upstreamCheckoutCanonicalPath + "/" + $0.repositoryRelativePath)
+        }
+        let external = (scope.personalRoots + scope.projectRoots).map { ScopedDisk.path($0.path) } + registered
         let disk = ScopedDisk(roots: [manifestPath, root + "/library/skills", root + "/skill-router"] + external,
                               observe: observe)
         let bytes: Data
@@ -103,7 +106,7 @@ extension MagpieImportReader {
 
         var store: String { root + "/library/skills" }
         var routerStore: String { root + "/skill-router" }
-        var projectRoots: [String] { scope.projectRoots.map(\.path) }
+        var projectRoots: [String] { scope.projectRoots.map { FS.path($0.path) } }
         private var personalRoots: [String] { scope.personalRoots.map(\.path) }
         var routerName: String { manifest.skillRouterName.flatMap { FS.relative($0) && !$0.contains("/") ? $0 : nil } ?? "magpie-skills" }
         private static let projectDirs = [".agents/skills", ".claude/skills", ".pi/skills", ".codex/skills"]
@@ -159,7 +162,7 @@ extension MagpieImportReader {
                 records.append(.init(id: id, name: name, sourceHint: sourceHint(skill), historicalLocations: historical.map(FS.url),
                                      originalEvidence: original, rules: rules))
             }
-            return .init(records: records, entries: entries.values.sorted { $0.location.asFoundURL.path < $1.location.asFoundURL.path }, gaps: gaps)
+            return .init(records: records, entries: physicalEntries(), gaps: gaps)
         }
 
         static func host(_ name: String) -> AgentHost? {
@@ -285,7 +288,7 @@ extension MagpieImportReader {
                     gaps.append(note(.incomplete, "projects[\(index)] 的项目目录无效"))
                     continue
                 }
-                let dir = row.dir
+                let dir = FS.path(row.dir)
                 let placed = row.placed ?? []
                 if placed.contains(where: { !FS.relative($0) }) {
                     gaps.append(note(.incomplete, "项目放置记录含无效相对路径", at: dir))

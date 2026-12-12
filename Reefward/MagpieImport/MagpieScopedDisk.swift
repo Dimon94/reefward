@@ -2,7 +2,7 @@ import Foundation
 
 extension MagpieImportReader {
     struct ScopedDisk {
-        enum Failure: Error { case missing, outside, unreadable, invalid }
+        enum Failure: Error { case missing, outside, unreadable, invalid, legacyBody(String) }
 
         let roots: [String]
         let observe: @Sendable (URL) -> Void
@@ -106,6 +106,8 @@ extension MagpieImportReader {
         static func reason(_ error: Error, at path: String) -> MagpieImport.Reason {
             let locations = [url(path)]
             switch error as? Failure {
+            case .legacyBody(let body):
+                return .init(.insufficientEvidence, detail: "正文仍指回旧库。恢复独立原件后重新核实", locations: locations + [url(body)])
             case .missing: return .init(.missing, detail: "已核实路径不存在", locations: locations)
             case .outside: return .init(.outsideScope, detail: "超出扫描范围。指定目录后重新核实", locations: locations)
             case .invalid: return .init(.incomplete, detail: "路径类型或链接结构无法核实", locations: locations)

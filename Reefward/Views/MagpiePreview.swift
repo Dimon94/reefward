@@ -3,7 +3,8 @@ import SwiftUI
 
 struct MagpiePreview: View {
     @ObservedObject var model: AppModel
-    let chooseRoot: () -> Void
+    let openRoot: (URL) -> Void
+    @State private var choosingRoot = false
     @State private var query = ""
     @State private var detail: MagpieImport.RecordID?
 
@@ -37,6 +38,9 @@ struct MagpiePreview: View {
         }
         .frame(minWidth: 1040, minHeight: 640)
         .background(DesignTokens.Brand.themeBackground)
+        .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { openRoot(url) }
+        }
         .onChange(of: readingToken) { _, token in
             if token != nil {
                 query = ""
@@ -74,8 +78,9 @@ struct MagpiePreview: View {
                 .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 .help("只读预览：不会复制、停发或写入任何宿主，也不会改动旧库。")
             Spacer()
-            Button("重新核实", systemImage: "arrow.clockwise") { send(.recheck) }
-                .disabled(readingToken != nil)
+            if preview != nil {
+                Button("重新核实", systemImage: "arrow.clockwise") { send(.recheck) }
+            }
             Button("关闭") { send(.cancel) }.keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
@@ -85,7 +90,7 @@ struct MagpiePreview: View {
     private func failure(_ problem: MagpieImport.ReadProblem) -> some View {
         let message: String = switch problem {
         case .missingManifest: "所选目录不是 Magpie 库：没有找到清单。"
-        case .unreadableManifest: "无法读取 Magpie 清单。检查权限后重新核实。"
+        case .unreadableManifest: "无法读取 Magpie 清单。检查权限后另选目录。"
         default: "Magpie 清单格式无法识别。"
         }
         return ContentUnavailableView {
@@ -93,10 +98,7 @@ struct MagpiePreview: View {
         } description: {
             Text(message + "\n没有写入任何内容。")
         } actions: {
-            HStack {
-                Button("重新核实") { send(.recheck) }
-                Button("另选目录") { chooseRoot() }
-            }
+            Button("另选目录") { choosingRoot = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -106,8 +108,6 @@ struct MagpiePreview: View {
             Label("库里没有 Skill", systemImage: "tray")
         } description: {
             Text("这个 Magpie 库没有记录任何 Skill，无需迁移。")
-        } actions: {
-            Button("另选目录") { chooseRoot() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -117,11 +117,6 @@ struct MagpiePreview: View {
             Label("没有可预览的记录", systemImage: "exclamationmark.triangle")
         } description: {
             Text((["清单里的记录都无法读取。这不是空库。"] + gaps.map(\.detail)).joined(separator: "\n"))
-        } actions: {
-            HStack {
-                Button("重新核实") { send(.recheck) }
-                Button("另选目录") { chooseRoot() }
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

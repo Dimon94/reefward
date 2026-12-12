@@ -8,7 +8,7 @@ enum MagpieImport {
     struct Scope: Sendable {
         let personalRoots: [URL]
         let projectRoots: [URL]
-        let registeredOriginals: [URL]
+        let discoveredCheckouts: Set<String>?
         let sourceMappings: [String: SourceMappingRecord]
         let managedRecords: [ManagedSkillRecord]
     }
@@ -44,12 +44,13 @@ enum MagpieImport {
     }
 
     struct Entry: Sendable {
-        let recordIDs: Set<RecordID>
         let location: Location
         let target: Finding<URL>
         let linkDestination: String?
         let sharedConstraint: Constraint
-        let byHost: [AgentHost: HostFact]
+        let hostsByRecord: [RecordID: [AgentHost: HostFact]]
+
+        var recordIDs: Set<RecordID> { Set(hostsByRecord.keys) }
     }
 
     struct Location: Sendable {
@@ -76,6 +77,11 @@ enum MagpieImport {
         let authority: Finding<Distributor>
         let control: Control
         let evidence: [Reason]
+
+        var hasEnabledDistribution: Bool {
+            guard reach == .profile, listed == .known(true), enabled == .known(true), case .known = authority else { return false }
+            return true
+        }
     }
 
     struct RuleEvidence: Sendable {
@@ -118,6 +124,11 @@ enum MagpieImport {
 
     enum Reach: Equatable, Sendable {
         case profile, versionCandidate(String), ruleOnly
+
+        var isVersionCandidate: Bool {
+            if case .versionCandidate = self { return true }
+            return false
+        }
     }
 
     enum Distributor: Equatable, Sendable {

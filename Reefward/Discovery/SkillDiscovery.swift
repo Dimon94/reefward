@@ -83,17 +83,20 @@ struct ScanResult: Sendable {
     let issues: [ScanIssue]
     /// Discovery 只证明 `.git` 存在；remote 身份归后续 Git Fact seam。
     let candidateSourceRoots: Set<String>
+    let projectCheckouts: Set<String>
 
     init(
         outcome: ScanOutcome,
         skills: [DiscoveredSkill],
         issues: [ScanIssue],
-        candidateSourceRoots: Set<String> = []
+        candidateSourceRoots: Set<String> = [],
+        projectCheckouts: Set<String> = []
     ) {
         self.outcome = outcome
         self.skills = skills
         self.issues = issues
         self.candidateSourceRoots = candidateSourceRoots
+        self.projectCheckouts = projectCheckouts
     }
 }
 
@@ -116,6 +119,7 @@ enum Discovery {
         var skills: [DiscoveredSkill] = []
         var issues: [ScanIssue] = []
         var candidateSourceRoots = Set<String>()
+        var projectCheckouts = Set<String>()
         var hasPartial = false
 
         for root in roots {
@@ -135,6 +139,7 @@ enum Discovery {
                 skills: &skills,
                 issues: &issues,
                 candidateSourceRoots: &candidateSourceRoots,
+                projectCheckouts: &projectCheckouts,
                 partial: &hasPartial
             )
         }
@@ -163,6 +168,7 @@ enum Discovery {
         var issues: [ScanIssue] = []
         var canonicals = Set<String>()
         var candidateSourceRoots = Set<String>()
+        var projectCheckouts = Set<String>()
         var hasPartial = false
 
         scanDirectory(
@@ -174,6 +180,7 @@ enum Discovery {
             skills: &skills,
             issues: &issues,
             candidateSourceRoots: &candidateSourceRoots,
+            projectCheckouts: &projectCheckouts,
             partial: &hasPartial
         )
 
@@ -182,7 +189,8 @@ enum Discovery {
             outcome: outcome,
             skills: skills,
             issues: issues,
-            candidateSourceRoots: candidateSourceRoots.union(skills.compactMap(\.repositoryRootPath))
+            candidateSourceRoots: candidateSourceRoots.union(skills.compactMap(\.repositoryRootPath)),
+            projectCheckouts: projectCheckouts
         )
     }
 
@@ -211,7 +219,8 @@ enum Discovery {
             outcome: outcome,
             skills: skills + upstreamSkills,
             issues: results.flatMap(\.issues),
-            candidateSourceRoots: candidateRoots
+            candidateSourceRoots: candidateRoots,
+            projectCheckouts: Set(projectResults.flatMap(\.projectCheckouts))
         )
     }
 
@@ -231,6 +240,7 @@ enum Discovery {
         skills: inout [DiscoveredSkill],
         issues: inout [ScanIssue],
         candidateSourceRoots: inout Set<String>,
+        projectCheckouts: inout Set<String>,
         partial: inout Bool
     ) {
         let fm = FileManager.default
@@ -255,6 +265,7 @@ enum Discovery {
         }
         if fm.fileExists(atPath: (path as NSString).appendingPathComponent(".git")) {
             candidateSourceRoots.insert(canonical)
+            if origin == .projectScanRoot { projectCheckouts.insert(canonical) }
         }
         let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
 
@@ -353,6 +364,7 @@ enum Discovery {
                 skills: &skills,
                 issues: &issues,
                 candidateSourceRoots: &candidateSourceRoots,
+                projectCheckouts: &projectCheckouts,
                 partial: &partial
             )
         }
@@ -551,12 +563,17 @@ enum Discovery {
 struct SkillMarkdown {
     let name: String?
     let description: String
+    let disablesModelInvocation: Bool
+    let userInvocable: Bool
     private let frontmatter: [String]
     private let rootFieldOffsets: [(key: String, offset: Int)]
     private let body: Substring
     private let indent: String
     init(at path: URL) throws {
-        let content = try String(contentsOf: path, encoding: .utf8)
+        try self.init(content: String(contentsOf: path, encoding: .utf8), path: path)
+    }
+
+    init(content: String, path: URL) throws {
         let lines = content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         let delimiter: (Substring) -> Bool = { $0.trimmingCharacters(in: .whitespaces) == "---" }
         guard let first = lines.first, delimiter(first), let closing = lines.dropFirst().firstIndex(where: delimiter) else {
@@ -589,6 +606,8 @@ struct SkillMarkdown {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: path.path])
         }
         self.description = description
+        disablesModelInvocation = scalar("disable-model-invocation")?.trimmingCharacters(in: .whitespaces) == "true"
+        userInvocable = scalar("user-invocable")?.trimmingCharacters(in: .whitespaces) == "true"
         frontmatter = header
         rootFieldOffsets = rootFields.map { ($0.key, $0.offset) }
         body = content[lines[closing].endIndex...]

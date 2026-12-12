@@ -69,8 +69,8 @@ final class MagpiePreviewTests: XCTestCase {
     private static func entry(_ id: ID, _ hosts: [AgentHost: MagpieImport.HostFact]) -> MagpieImport.Entry {
         let url = URL(fileURLWithPath: "/reefward-97/personal/skills/\(id.rawValue)")
         return .init(
-            recordIDs: [id], location: .init(scope: .personal, projectRoots: [], asFoundURL: url, kind: .link, position: nil),
-            target: .known(url), linkDestination: nil, sharedConstraint: .independent, byHost: hosts
+            location: .init(scope: .personal, projectRoots: [], asFoundURL: url, kind: .link, position: nil),
+            target: .known(url), linkDestination: nil, sharedConstraint: .independent, hostsByRecord: [id: hosts]
         )
     }
 
@@ -221,6 +221,9 @@ final class MagpiePreviewTests: XCTestCase {
         XCTAssertEqual(state.suggestion(Self.beta, .codex), .ambiguous(.indexed))
         XCTAssertEqual(state.suggestion(Self.delta, .codex), .ambiguous(.manualOnly), "未选项不跟改")
 
+        await model.previewMagpie(.suggest(Self.delta, .codex, .direct))
+        XCTAssertEqual(try preview(model).selection, [Self.beta], "批调模式关闭行内改档入口")
+        XCTAssertEqual(try preview(model).suggestion(Self.delta, .codex), .ambiguous(.manualOnly))
         await model.previewMagpie(.suggest(Self.gamma, .codex, .direct))
         XCTAssertEqual(try preview(model).suggestion(Self.gamma, .codex), .manualOnly, "明确仅手动锁定")
         XCTAssertFalse(try preview(model).selection.contains(Self.gamma))
@@ -256,6 +259,24 @@ final class MagpiePreviewTests: XCTestCase {
 
 
     @MainActor
+    func testCancelWhileOpeningScopeDropsTheOpen() async throws {
+        let model = makeModel(MagpiePreviewFixtures.Reader {
+            XCTFail("取范围时取消的请求不得进入读取器")
+            return Self.facts
+        })
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let opening = Task { @MainActor in
+            signal.yield(())
+            await model.previewMagpie(.open(MagpiePreviewFixtures.root))
+        }
+        var events = started.makeAsyncIterator()
+        _ = await events.next()
+        await model.previewMagpie(.cancel)
+        await opening.value
+        guard case .library = model.magpieMigration else { return XCTFail("取范围时取消应留在库") }
+    }
+
+    @MainActor
     func testEmptyFailureCancelAndRecheckDropLateResults() async throws {
         let empty = makeModel(MagpiePreviewFixtures.Reader { .init(records: [], entries: [], gaps: []) })
         await empty.previewMagpie(.open(MagpiePreviewFixtures.root))
@@ -289,14 +310,16 @@ final class MagpiePreviewTests: XCTestCase {
 
         let first = Task { await model.previewMagpie(.recheck) }
         while gate.count == 0 { try await Task.sleep(for: .milliseconds(5)) }
-        let second = Task { await model.previewMagpie(.recheck) }
+        let replacement = MagpiePreviewFixtures.root.deletingLastPathComponent().appendingPathComponent("replacement")
+        let second = Task { await model.previewMagpie(.open(replacement)) }
         while gate.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         gate.release(.failure(MagpieImport.ReadProblem.invalidManifest))
         await first.value
-        guard case .reading = model.magpieMigration else { return XCTFail("被取代的重核结果不得发布") }
+        guard case .reading = model.magpieMigration else { return XCTFail("被新库读取取代的重核结果不得发布") }
         gate.release(.success(Self.facts))
         await second.value
         let state = try preview(model)
+        XCTAssertEqual(state.root, replacement)
         XCTAssertTrue(state.selection.isEmpty)
         XCTAssertEqual(state.suggestion(Self.beta, .codex), .ambiguous(.manualOnly), "重核清除调整")
     }
@@ -313,12 +336,15 @@ final class MagpiePreviewTests: XCTestCase {
         _ = try await native.element("Magpie 迁移预览", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
         XCTAssertNil(native.find("选择 beta", in: panel), "默认浏览无勾选框")
+        _ = try await native.element("beta 在 Codex 的建议：仅手动", in: native.sheet)
         _ = try await native.element("Codex，检测到配置目录", in: native.sheet)
         add(try native.attachment("overview", panel))
 
         await model.previewMagpie(.suggest(Self.beta, .codex, .indexed))
         _ = try await native.element("选择 beta", in: native.sheet)
         _ = try await native.element("Codex · 1 项", in: native.sheet)
+        XCTAssertNil(native.find("beta 在 Codex 的建议：按需搜索", in: panel))
+        _ = try await native.element("Codex：按需搜索", in: native.sheet)
         add(try native.attachment("single-adjust-selects", panel))
 
         await model.previewMagpie(.select([Self.beta, Self.delta]))

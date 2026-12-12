@@ -15,7 +15,7 @@ enum MagpiePreviewFixtures {
     static let sharedEntry = personalRoot.appendingPathComponent("sample", isDirectory: true)
     static let recordID = MagpieImport.RecordID(rawValue: "sample-record")
     static let scope = MagpieImport.Scope(
-        personalRoots: [personalRoot], projectRoots: [], registeredOriginals: [],
+        personalRoots: [personalRoot], projectRoots: [], discoveredCheckouts: [],
         sourceMappings: [:], managedRecords: []
     )
 
@@ -53,12 +53,11 @@ enum MagpiePreviewFixtures {
         ],
         entries: [
             .init(
-                recordIDs: [recordID],
                 location: .init(scope: .personal, projectRoots: [], asFoundURL: sharedEntry, kind: .link, position: nil),
                 target: .known(root.appendingPathComponent("library/skills/sample", isDirectory: true)),
                 linkDestination: nil,
                 sharedConstraint: .coupled(sharedPath),
-                byHost: [
+                hostsByRecord: [recordID: [
                     .codex: .init(
                         reach: .profile, legacyHostNames: ["codex"], listed: .known(true), enabled: .known(true),
                         authority: .known(.magpie), control: .agentList,
@@ -68,7 +67,7 @@ enum MagpiePreviewFixtures {
                         reach: .profile, legacyHostNames: [], listed: .known(false), enabled: .unknown(noAssignment),
                         authority: .unknown(noAssignment), control: .readerOnly, evidence: [noAssignment]
                     )
-                ]
+                ]]
             )
         ],
         gaps: []
@@ -114,12 +113,14 @@ enum MagpiePreviewFixtures {
             try write("old/library.json", JSONSerialization.data(withJSONObject: document))
         }
         func read(projects: [String] = [], mappings: [String: SourceMappingRecord] = [:],
+                  managed: [ManagedSkillRecord] = [], discoveredCheckouts: Set<String>? = [],
                   observe: @escaping @Sendable (URL) -> Void = { _ in }) async throws -> MagpieImport.Facts {
             try await MagpieImportReader(observe: observe).read(root: old, scope: .init(
                 personalRoots: HostProfiles.personalSkillRoots(homeDirectory: home)
                     .map { URL(fileURLWithPath: $0, isDirectory: true) },
                 projectRoots: projects.map { root.appendingPathComponent($0) },
-                registeredOriginals: [], sourceMappings: mappings, managedRecords: []
+                discoveredCheckouts: discoveredCheckouts,
+                sourceMappings: mappings, managedRecords: managed
             ))
         }
         func inventory() throws -> [String: EntryState] {

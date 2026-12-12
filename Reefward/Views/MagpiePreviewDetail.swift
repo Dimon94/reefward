@@ -92,7 +92,7 @@ extension MagpiePreview {
             switch constraint {
             case .independent: return "独立入口"
             case .coupled(let reason):
-                return "共享入口：改动会同时影响其他读者 · \(reason.detail)" + locations(reason)
+                return reason.detail + locations(reason)
             case .unknown(let reason): return "未知 · \(reason.detail)" + locations(reason)
             }
         }
@@ -106,18 +106,34 @@ extension MagpiePreview {
                 return "目标未核实。把目标所在目录加入扫描范围后重新核实。"
             }
             switch entry.sharedConstraint {
-            case .coupled: return "调整前确认其他读者是否接受同一改动。"
+            case .coupled: return "须另行核对同一路径的读者和未选成员。"
             case .unknown: return "共享关系未知，补齐证据后重新核实。"
             case .independent: return "无需额外处理。"
             }
         }
 
-        static func unselectedImpact(_ fact: MagpieImport.HostFact, _ entry: MagpieImport.Entry) -> String {
-            if fact.control == .readerOnly {
-                if case .coupled = entry.sharedConstraint { return "仅共读，不赋权。共享入口改动会连带影响它。" }
-                return "仅共读，不赋权。"
+        static func reach(_ reach: MagpieImport.Reach) -> String {
+            switch reach {
+            case .profile: return "宿主档案归因"
+            case .versionCandidate(let version): return "版本候选 · \(version)"
+            case .ruleOnly: return "旧规则记录"
             }
-            return "不选此项时保持原状，不跟改。"
+        }
+
+        static func impact(_ impact: MigrationPreview.EntryImpact, host: AgentHost) -> String {
+            switch impact {
+            case .candidate: return "仅版本候选，不参与调整。"
+            case .readerOnly: return "仅共读，不参与调整。"
+            case .sharedReader: return "仅共读。改动共享入口会连带影响它。"
+            case .locked: return "仅手动已锁定。"
+            case .inactive: return "保持停用。"
+            case .unconfirmed: return "此入口无已确认的启用分发，保留现状。"
+            case .unchanged: return "保留原建议。"
+            case .unselected: return "未选，保留原建议。"
+            case .hidden: return "已选但隐藏，保留当前建议。"
+            case .adjusted(let level): return "本次预览已调整为\(level.displayName)。"
+            case .eligible: return "已选，可从底栏调整\(host.displayName)建议。"
+            }
         }
 
         static func anchor(_ anchor: SourceAnchor) -> String {
@@ -127,9 +143,10 @@ extension MagpiePreview {
             }
         }
 
-        static func workspaces(_ entries: [MagpieImport.Entry], host: AgentHost) -> [String] {
+        static func workspaces(_ row: MigrationRow, host: AgentHost) -> [String] {
             var names: [String] = []
-            for entry in entries where entry.byHost[host] != nil {
+            for entry in row.entries
+                where entry.hostsByRecord[row.id]?[host]?.reach == .profile {
                 let found = entry.location.scope == .project
                     ? (entry.location.projectRoots.isEmpty ? ["项目（根未知）"] : entry.location.projectRoots.map { "项目 \($0.path)" })
                     : ["个人"]
@@ -161,31 +178,29 @@ extension MagpiePreview {
         let host: AgentHost
         let entry: MagpieImport.Entry
         let fact: MagpieImport.HostFact
+        let row: MigrationRow
+        let preview: MigrationPreview
 
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                 Label(host.displayName, systemImage: host.symbol).font(DesignTokens.Fonts.caption.bold())
+                Fact("触达依据", Describe.reach(fact.reach))
                 Fact("名单", Describe.bool(fact.listed))
                 Fact("启用", Describe.bool(fact.enabled))
                 Fact("分发归属", Describe.authority(fact.authority))
                 Fact("控制粒度", Describe.control(fact.control))
                 Fact("依据", fact.evidence.isEmpty ? "无" : fact.evidence.map(\.detail).joined(separator: "；"))
-                Fact("未选影响", Describe.unselectedImpact(fact, entry))
+                let impact = preview.entryImpact(row.id, host: host, fact: fact, constraint: entry.sharedConstraint)
+                Fact("本次影响", Describe.impact(impact, host: host))
             }
         }
     }
 
     private struct EntryCard: View {
         let entry: MagpieImport.Entry
+        let rows: [MigrationRow]
+        let preview: MigrationPreview
         var only: AgentHost?
-
-        private var hosts: [AgentHost] {
-            AgentHost.allCases.filter { host in
-                guard let fact = entry.byHost[host], only == nil || only == host else { return false }
-                if case .versionCandidate = fact.reach { return false }
-                return true
-            }
-        }
 
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
@@ -195,9 +210,14 @@ extension MagpiePreview {
                 Fact("目标", Describe.target(entry))
                 Fact("共享约束", Describe.constraint(entry.sharedConstraint))
                 Fact("恢复", Describe.recovery(entry))
-                ForEach(hosts, id: \.self) { host in
-                    Divider()
-                    HostFactBlock(host: host, entry: entry, fact: entry.byHost[host]!)
+                ForEach(rows) { row in
+                    if rows.count > 1 { Text(row.record.name).font(DesignTokens.Fonts.caption.bold()) }
+                    ForEach(AgentHost.allCases, id: \.self) { host in
+                        if only == nil || only == host, let fact = entry.hostsByRecord[row.id]?[host], !fact.reach.isVersionCandidate {
+                            Divider()
+                            HostFactBlock(host: host, entry: entry, fact: fact, row: row, preview: preview)
+                        }
+                    }
                 }
             }
             .padding(DesignTokens.Space.block)
@@ -210,11 +230,11 @@ extension MagpiePreview {
         let host: AgentHost
 
         var body: some View {
-            let workspaces = Describe.workspaces(row.entries, host: host)
+            let workspaces = Describe.workspaces(row, host: host)
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                 Text("\(host.displayName) 实际调用证据").font(DesignTokens.Fonts.caption.bold())
                 if workspaces.isEmpty {
-                    Text("没有该宿主的入口。").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    Text("没有该宿主的已确认入口。").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 }
                 ForEach(workspaces, id: \.self) { workspace in
                     Text(workspace).font(DesignTokens.Fonts.caption)
@@ -229,7 +249,8 @@ extension MagpiePreview {
     struct HostEvidence: View {
         let row: MigrationRow
         let host: AgentHost
-        let suggestion: Suggestion?
+        let preview: MigrationPreview
+        var showsEntries = true
 
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
@@ -237,11 +258,15 @@ extension MagpiePreview {
                     HostTile(host: host, mark: row.marks[host, default: .none])
                     Text("\(row.record.name) · \(host.displayName)").font(DesignTokens.Fonts.heading)
                 }
-                Fact("预览建议", Describe.suggestion(suggestion))
+                Fact("预览建议", Describe.suggestion(preview.suggestion(row.id, host)))
                 if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
                 Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到 Reefward 已接管身份）")
-                ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in
-                    if entry.byHost[host] != nil { EntryCard(entry: entry, only: host) }
+                if showsEntries {
+                    ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in
+                        if let fact = entry.hostsByRecord[row.id]?[host], !fact.reach.isVersionCandidate {
+                            EntryCard(entry: entry, rows: [row], preview: preview, only: host)
+                        }
+                    }
                 }
                 let rules = row.record.rules.filter { $0.host == nil || $0.host == host }
                 if !rules.isEmpty {
@@ -256,6 +281,31 @@ extension MagpiePreview {
         }
     }
 
+    struct GroupHostEvidence: View {
+        let host: AgentHost
+        let members: [MigrationRow]
+        let preview: MigrationPreview
+
+        var body: some View {
+            let rows = members.filter { $0.marks[host, default: .none] != .none }
+            let entries = Dictionary(grouping: rows.flatMap(\.entries), by: \.location.asFoundURL)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+                ForEach(rows) { row in
+                    HostEvidence(row: row, host: host, preview: preview, showsEntries: false)
+                }
+                ForEach(entries.keys.sorted { $0.path < $1.path }, id: \.self) { path in
+                    if let entry = entries[path]?.first {
+                        let associated = rows.filter { row in
+                            guard let fact = entry.hostsByRecord[row.id]?[host] else { return false }
+                            return !fact.reach.isVersionCandidate
+                        }
+                        if !associated.isEmpty { EntryCard(entry: entry, rows: associated, preview: preview, only: host) }
+                    }
+                }
+            }
+        }
+    }
+
     struct RecordDetail: View {
         let row: MigrationRow
         let preview: MigrationPreview
@@ -265,11 +315,11 @@ extension MagpiePreview {
             AgentHost.allCases.filter { row.marks[$0, default: .none] != .none || row.base[$0] != nil }
         }
 
-        private var candidates: [(AgentHost, String, URL)] {
+        private var candidates: [(AgentHost, MagpieImport.Entry, MagpieImport.HostFact)] {
             row.entries.flatMap { entry in
-                AgentHost.allCases.compactMap { host -> (AgentHost, String, URL)? in
-                    guard case .versionCandidate(let version)? = entry.byHost[host]?.reach else { return nil }
-                    return (host, version, entry.location.asFoundURL)
+                AgentHost.allCases.compactMap { host in
+                    guard let fact = entry.hostsByRecord[row.id]?[host], case .versionCandidate = fact.reach else { return nil }
+                    return (host, entry, fact)
                 }
             }
         }
@@ -300,12 +350,13 @@ extension MagpiePreview {
                         }
                     }
                     section("入口（\(row.entries.count)）") {
-                        ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in EntryCard(entry: entry) }
+                        ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in EntryCard(entry: entry, rows: [row], preview: preview) }
                     }
                     if !candidates.isEmpty {
                         section("版本候选（不赋权）") {
                             ForEach(Array(candidates.enumerated()), id: \.offset) { _, item in
-                                Fact(item.0.displayName, "\(item.1) · \(item.2.path)")
+                                Fact("入口路径", item.1.location.asFoundURL.path)
+                                HostFactBlock(host: item.0, entry: item.1, fact: item.2, row: row, preview: preview)
                             }
                         }
                     }

@@ -13,6 +13,6 @@
 
 ## `SkillDiscovery.swift` 文件合同（L3）
 
-- `scanAll` 接收 Personal Skill Root 与 Project Scan Root 列表，返回 Skill、候选检出根、Scan Issue 和扫描完整度。`SkillMarkdown` 为发现与静态索引解析同一份 `SKILL.md` frontmatter，展开多行描述。受管投影用同一解析结果设置指定 frontmatter 键。
+- `scanAll` 接收 Personal Skill Root 与 Project Scan Root 列表，返回 Skill、候选检出根、Scan Issue 和扫描完整度。`projectCheckouts` 只记录项目扫描在范围、排除规则和深度内实际到达的含 `.git` 目录或文件的检出。`SkillMarkdown` 为发现与静态索引解析同一份 `SKILL.md` frontmatter，展开多行描述，并允许限定读取的原文直接复用根字段解析。受管投影用同一解析结果设置指定 frontmatter 键。
 - Discovery 跳过合法静态索引的整个目录，为合法受管投影保留 `managedMarker`。标记无效或不可读时跳过目录，记录 Scan Issue，并标记扫描为 partial。
 - `scanAll` 将受管投影锚定的有效 Git 工作树加入 `candidateSourceRoots`，只补查仍在该检出内的对应仓内路径。`.managedUpstream` 只提供来源事实。

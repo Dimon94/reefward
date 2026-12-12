@@ -299,6 +299,7 @@ final class AppModel: ObservableObject {
             invalidMappings: contents.invalidMappings,
             issues: scanResult.issues,
             scanOutcome: scanResult.outcome,
+            projectCheckouts: scanResult.projectCheckouts,
             projectScanRoots: projectScanRoots,
             checkoutCardsBySource: checkoutCardsBySource,
             managedSkills: desired.map { skill in
@@ -876,10 +877,18 @@ final class AppModel: ObservableObject {
     func previewMagpie(_ intent: PreviewIntent) async {
         switch intent {
         case .open(let root):
-            magpieRequest = (root, await magpieScope())
-            await readMagpie()
+            let token = UUID()
+            magpieRequest = nil
+            magpieMigration = .reading(token)
+            let scope = await magpieScope()
+            guard case .reading(token) = magpieMigration else { return }
+            magpieRequest = (root, scope)
+            await readMagpie(root: root, scope: scope, token: token)
         case .recheck:
-            await readMagpie()
+            guard case .preview = magpieMigration, let request = magpieRequest else { return }
+            let token = UUID()
+            magpieMigration = .reading(token)
+            await readMagpie(root: request.root, scope: request.scope, token: token)
         case .cancel:
             magpieRequest = nil
             magpieMigration = .library
@@ -890,13 +899,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func readMagpie() async {
-        guard let request = magpieRequest else { return }
-        let token = UUID()
-        magpieMigration = .reading(token)
+    private func readMagpie(root: URL, scope: MagpieImport.Scope, token: UUID) async {
         let outcome: Result<MagpieImport.Facts, MagpieImport.ReadProblem>
         do {
-            outcome = .success(try await magpieReader.read(root: request.root, scope: request.scope))
+            outcome = .success(try await magpieReader.read(root: root, scope: scope))
         } catch let problem as MagpieImport.ReadProblem {
             outcome = .failure(problem)
         } catch {
@@ -907,7 +913,7 @@ final class AppModel: ObservableObject {
         case .success(let facts):
             let managed = readModel.managedSkills
             magpieMigration = .preview(MigrationPreview(
-                root: request.root, facts: facts, detectedHosts: detectedHosts(),
+                root: root, facts: facts, detectedHosts: detectedHosts(),
                 original: originalVerdict,
                 claims: { verdict in
                     guard case .verified(.git(let key, _, let path)) = verdict else { return nil }
@@ -922,13 +928,20 @@ final class AppModel: ObservableObject {
 
     private func magpieScope() async -> MagpieImport.Scope {
         let managed = await registry.managedSkills()
+        let mappings = await registry.sourceMappings()
+        let projectRoots = await registry.projectScanRoots().filter(\.passesGuardrails)
+        let discoveredCheckouts: Set<String>?
+        if case .complete = readModel.scanOutcome,
+           projectRoots == readModel.projectScanRoots.filter(\.passesGuardrails) {
+            discoveredCheckouts = readModel.projectCheckouts
+        } else {
+            discoveredCheckouts = nil
+        }
         return MagpieImport.Scope(
             personalRoots: personalRoots.map { URL(fileURLWithPath: $0, isDirectory: true) },
-            projectRoots: await registry.projectScanRoots().filter(\.passesGuardrails)
-                .map { URL(fileURLWithPath: $0.canonicalPath, isDirectory: true) },
-            registeredOriginals: Set(managed.map(\.upstreamCheckoutCanonicalPath)).sorted()
-                .map { URL(fileURLWithPath: $0, isDirectory: true) },
-            sourceMappings: await registry.sourceMappings(),
+            projectRoots: projectRoots.map { URL(fileURLWithPath: $0.canonicalPath, isDirectory: true) },
+            discoveredCheckouts: discoveredCheckouts,
+            sourceMappings: mappings,
             managedRecords: managed
         )
     }

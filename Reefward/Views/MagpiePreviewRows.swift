@@ -87,6 +87,7 @@ extension MagpiePreview {
     private struct HostMarkButton: View {
         let host: AgentHost
         let mark: HostMark
+        var groupTitle: String?
         let content: () -> AnyView
         @State private var shows = false
 
@@ -96,6 +97,7 @@ extension MagpiePreview {
             } else {
                 Button { shows = true } label: { HostTile(host: host, mark: mark) }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(groupTitle.map { "\($0) · " } ?? "")\(host.displayName)：\(mark.meaning)")
                     .help("\(host.displayName)：\(mark.meaning)。点击查看证据")
                     .popover(isPresented: $shows, arrowEdge: .bottom) {
                         ScrollView { content().padding(DesignTokens.Space.section) }
@@ -139,8 +141,9 @@ extension MagpiePreview {
                 .accessibilityLabel("\(group.title)，\(members.count) 项，\(isFolded ? "已折叠" : "已展开")")
                 Spacer()
                 HostColumns { host in
-                    HostMarkButton(host: host, mark: HostMark.combine(members.map { $0.marks[host, default: .none] })) {
-                        AnyView(GroupHostSummary(host: host, members: members))
+                    HostMarkButton(host: host, mark: HostMark.combine(members.map { $0.marks[host, default: .none] }),
+                                   groupTitle: group.title) {
+                        AnyView(GroupHostEvidence(host: host, members: members, preview: preview))
                     }
                 }
             }
@@ -158,25 +161,6 @@ extension MagpiePreview {
             )) { EmptyView() }
                 .toggleStyle(.checkbox)
                 .accessibilityLabel("选择\(group.title)中当前可见的 \(shown.count) 项")
-        }
-    }
-
-    private struct GroupHostSummary: View {
-        let host: AgentHost
-        let members: [MigrationRow]
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-                Text(host.displayName).font(DesignTokens.Fonts.heading)
-                ForEach(members) { row in
-                    HStack {
-                        Text(row.record.name)
-                        Spacer()
-                        Text(row.marks[host, default: .none].meaning).foregroundStyle(.secondary)
-                    }
-                    .font(DesignTokens.Fonts.caption)
-                }
-            }
         }
     }
 
@@ -216,11 +200,18 @@ extension MagpiePreview {
                 .accessibilityLabel("\(row.record.name)，\(row.tag?.title ?? "")，\(row.summary)")
                 .accessibilityHint("查看详情")
                 ForEach(row.ambiguousHosts, id: \.self) { host in
-                    SuggestionMenu(row: row, host: host, preview: preview, send: send)
+                    if preview.isPicking {
+                        if case .ambiguous(let level) = preview.suggestion(row.id, host) {
+                            Text("\(host.displayName)：\(level.displayName)")
+                                .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        SuggestionMenu(row: row, host: host, preview: preview, send: send)
+                    }
                 }
                 HostColumns { host in
                     HostMarkButton(host: host, mark: row.marks[host, default: .none]) {
-                        AnyView(HostEvidence(row: row, host: host, suggestion: preview.suggestion(row.id, host)))
+                        AnyView(HostEvidence(row: row, host: host, preview: preview))
                     }
                 }
             }

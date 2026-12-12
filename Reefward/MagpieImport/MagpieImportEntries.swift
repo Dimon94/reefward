@@ -122,10 +122,10 @@ extension MagpieImportReader.Inventory {
         let roots = placement.project.map { project in
             Set([project] + projectRoots.filter { FS.contains(FS.path(path), in: FS.path($0)) }).sorted().map(FS.url)
         } ?? []
-        return .init(recordIDs: [id], location: .init(scope: isProject ? .project : .personal, projectRoots: roots,
+        return .init(location: .init(scope: isProject ? .project : .personal, projectRoots: roots,
                                                       asFoundURL: FS.url(path), kind: kind,
                                                       position: kind == .routerMember ? .section(skill.name) : nil),
-                     target: target, linkDestination: link, sharedConstraint: shared, byHost: byHost)
+                     target: target, linkDestination: link, sharedConstraint: shared, hostsByRecord: [id: byHost])
     }
 
     private func projectCandidate(_ folder: String) -> (AgentHost, String)? {
@@ -160,11 +160,39 @@ extension MagpieImportReader.Inventory {
         let location = MagpieImport.Location(scope: use.location.scope, projectRoots: projectRoots, asFoundURL: use.location.asFoundURL,
                                        kind: use.location.kind, position: use.location.position)
         let other = entry.location.scope == .project ? old : entry
-        let byHost = use.byHost.merging(other.byHost) { first, _ in first }
-        let shared = byHost.values.filter { $0.reach == .profile }.count > 1
-            ? .coupled(note(.observed, "多个范围或宿主共用入口", at: path)) : use.sharedConstraint
-        entries[path] = .init(recordIDs: old.recordIDs.union(entry.recordIDs), location: location, target: use.target,
-                              linkDestination: use.linkDestination, sharedConstraint: shared, byHost: byHost)
+        let hosts = use.hostsByRecord.merging(other.hostsByRecord) { preferred, fallback in
+            preferred.merging(fallback) { first, _ in first }
+        }
+        let readers = Set(hosts.values.flatMap { facts in facts.filter { $0.value.reach == .profile }.keys })
+        let shared: MagpieImport.Constraint
+        if readers.count > 1 {
+            shared = .coupled(note(.observed, "多个范围或宿主共用入口", at: path))
+        } else if case .coupled = other.sharedConstraint {
+            shared = other.sharedConstraint
+        } else {
+            shared = use.sharedConstraint
+        }
+        entries[path] = .init(location: location, target: use.target, linkDestination: use.linkDestination,
+                              sharedConstraint: shared, hostsByRecord: hosts)
+    }
+
+    func physicalEntries() -> [MagpieImport.Entry] {
+        let paths = entries.keys.sorted()
+        let routers = Dictionary(grouping: paths.filter { entries[$0]?.location.kind == .routerMember }) {
+            FS.parent(FS.parent($0))
+        }
+        return paths.compactMap { path in
+            guard let entry = entries[path] else { return nil }
+            guard entry.location.kind == .routerMember else { return entry }
+            let router = FS.parent(FS.parent(path))
+            let otherMembers = routers[router, default: []].filter { $0 != path }
+            let prior: MagpieImport.Reason?
+            if case .coupled(let reason) = entry.sharedConstraint { prior = reason } else { prior = nil }
+            let detail = "聚合路由及其成员共用入口。须核对未选成员" + (prior.map { "。\($0.detail)" } ?? "")
+            let why = MagpieImport.Reason(.observed, detail: detail, locations: ([router] + otherMembers).map(FS.url))
+            return .init(location: entry.location, target: entry.target, linkDestination: entry.linkDestination,
+                         sharedConstraint: .coupled(why), hostsByRecord: entry.hostsByRecord)
+        }
     }
 
     mutating func commandEntries(_ applied: [String: Row<Library.Applied>], skill: Library.Skill, id: MagpieImport.RecordID,

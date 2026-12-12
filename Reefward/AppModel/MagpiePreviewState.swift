@@ -183,10 +183,10 @@ struct MigrationRow: Identifiable, Sendable {
         var base: [AgentHost: Suggestion] = [:]
         var residue: Set<AgentHost> = []
         for host in AgentHost.allCases {
-            let facts = entries.compactMap { $0.byHost[host] }.filter {
-                if case .versionCandidate = $0.reach { return false } else { return true }
-            }
-            marks[host] = HostMark.combine(facts.map(Self.mark))
+            let facts = entries.compactMap { $0.hostsByRecord[record.id]?[host] }.filter { !$0.reach.isVersionCandidate }
+            let mark = HostMark.combine(facts.map(Self.mark))
+            let hasRule = record.rules.contains { $0.host == host }
+            marks[host] = mark == .none && hasRule ? .partial : mark
             let targets = facts.filter { $0.reach == .profile && $0.listed == .known(true) && $0.control != .readerOnly }
             guard !targets.isEmpty else { continue }
             let rules = record.rules.filter { $0.host == nil || $0.host == host }
@@ -194,17 +194,21 @@ struct MigrationRow: Identifiable, Sendable {
             if claims?[host] == .manualOnly, suggestion != .inactive { suggestion = .manualOnly }
             base[host] = suggestion
             let routed = rules.contains { $0.effect == .routed }
-                || entries.contains { $0.location.kind == .routerMember && $0.byHost[host] != nil }
+                || entries.contains { $0.location.kind == .routerMember && $0.hostsByRecord[record.id]?[host] != nil }
             if suggestion == .manualOnly, routed { residue.insert(host) }
         }
         self.marks = marks
         self.base = base
         self.residue = residue
-        let factReasons = entries.flatMap { $0.byHost.values.flatMap(\.evidence) }
+        let entryConflict = entries.contains { entry in
+            entry.hostsByRecord[record.id]?.values.contains { fact in
+                fact.evidence.contains { $0.kind == .conflict }
+            } == true
+        }
         let originalConflict: Bool
         if case .conflict = original { originalConflict = true } else { originalConflict = false }
         hasConflict = originalConflict || !residue.isEmpty || base.values.contains { if case .ambiguous = $0 { return true } else { return false } }
-            || factReasons.contains { $0.kind == .conflict }
+            || entryConflict
     }
 
     static func groupKey(_ anchor: SourceAnchor) -> String {
@@ -215,6 +219,7 @@ struct MigrationRow: Identifiable, Sendable {
     }
 
     private static func mark(_ fact: MagpieImport.HostFact) -> HostMark {
+        if fact.reach == .ruleOnly { return .partial }
         if fact.control == .readerOnly || fact.listed == .known(false) { return .readerOnly }
         return fact.listed == .known(true) && fact.enabled == .known(true) ? .enabled : .partial
     }
@@ -316,6 +321,29 @@ struct MigrationPreview: Sendable {
         return base
     }
 
+    enum EntryImpact {
+        case candidate, readerOnly, sharedReader, locked, inactive, unconfirmed
+        case unchanged, unselected, hidden, adjusted(ExposureLevel), eligible
+    }
+
+    func entryImpact(_ id: MagpieImport.RecordID, host: AgentHost, fact: MagpieImport.HostFact,
+                     constraint: MagpieImport.Constraint) -> EntryImpact {
+        if fact.reach.isVersionCandidate { return .candidate }
+        if fact.control == .readerOnly {
+            if case .coupled = constraint { return .sharedReader }
+            return .readerOnly
+        }
+        let suggestion = suggestion(id, host)
+        if suggestion == .manualOnly { return .locked }
+        if suggestion == .inactive { return .inactive }
+        guard fact.hasEnabledDistribution else { return .unconfirmed }
+        guard case .ambiguous(let level) = suggestion else { return .unchanged }
+        if !selection.contains(id) { return .unselected }
+        if !isVisible(id) { return .hidden }
+        if adjustments[id]?[host] != nil { return .adjusted(level) }
+        return .eligible
+    }
+
     var adjustmentTargets: [AdjustmentTarget] {
         let visible = selection.filter(isVisible).sorted { $0.rawValue < $1.rawValue }
         return AgentHost.allCases.compactMap { host in
@@ -349,7 +377,7 @@ struct MigrationPreview: Sendable {
                 for id in target.recordIDs { adjustments[id, default: [:]][host] = level }
             }
         case .suggest(let id, let host, let level):
-            guard rows[id]?.ambiguousHosts.contains(host) == true else { return }
+            guard !isPicking, isVisible(id), rows[id]?.ambiguousHosts.contains(host) == true else { return }
             isPicking = true
             selection.insert(id)
             adjustments[id, default: [:]][host] = level

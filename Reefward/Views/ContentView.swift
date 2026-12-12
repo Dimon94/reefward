@@ -60,10 +60,7 @@ struct ContentView: View {
             get: { if case .library = model.magpieMigration { return false } else { return true } },
             set: { if !$0 { Task { await model.previewMagpie(.cancel) } } }
         )) {
-            MagpiePreview(model: model, chooseRoot: { showsMagpieImporter = true })
-                .fileImporter(isPresented: $showsMagpieImporter, allowedContentTypes: [.folder]) { result in
-                    if case .success(let url) = result { openMagpie(url) }
-                }
+            MagpiePreview(model: model, openRoot: openMagpie)
         }
         .onChange(of: { if case .library = model.magpieMigration { return true } else { return false } }()) { _, closed in
             if closed { releaseMagpieAccess() }
@@ -146,7 +143,6 @@ struct ContentView: View {
             .help(model.canStartCheckRun ? "检查全部来源仓库的更新" : model.checkRunDisabledReason)
         }
         Menu("添加来源", systemImage: "plus") {
-            Button("添加扫描范围…") { showsProjectRootImporter = true }
             Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
         }
         Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }

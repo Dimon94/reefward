@@ -17,6 +17,7 @@ struct SkillReadModel: Sendable {
     let issues: [ScanIssue]
     /// 整体扫描状态。
     let scanOutcome: ScanOutcome
+    let projectCheckouts: Set<String>
     /// Project Scan Root 主张的按序实时投影。
     let projectScanRoots: [ProjectScanRoot]
     var indexHealthByHost: [AgentHost: SkillIndexHealth]
@@ -50,6 +51,7 @@ struct SkillReadModel: Sendable {
         invalidMappings: [SourceMappingProjection] = [],
         issues: [ScanIssue],
         scanOutcome: ScanOutcome,
+        projectCheckouts: Set<String> = [],
         projectScanRoots: [ProjectScanRoot] = [],
         checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]] = [:],
         managedSkills: [ManagedSkillReadModel] = [],
@@ -64,6 +66,7 @@ struct SkillReadModel: Sendable {
         self.invalidMappings = invalidMappings
         self.issues = issues
         self.scanOutcome = scanOutcome
+        self.projectCheckouts = projectCheckouts
         self.projectScanRoots = projectScanRoots
         self.checkoutCardsBySource = checkoutCardsBySource
         self.managedSkills = managedSkills
@@ -362,7 +365,8 @@ extension ScanResult {
         }
         return Self(
             outcome: outcome, skills: skills + upstreams, issues: issues,
-            candidateSourceRoots: candidateSourceRoots.union(upstreams.compactMap(\.repositoryRootPath))
+            candidateSourceRoots: candidateSourceRoots.union(upstreams.compactMap(\.repositoryRootPath)),
+            projectCheckouts: projectCheckouts
         )
     }
 }

@@ -38,8 +38,10 @@ extension MagpieImportReader.Inventory {
             physical = try disk.resolve(slot)
         } catch {
             let failure = FS.reason(error, at: slot)
-            let destination = (try? disk.link(slot)).map { FS.url(FS.destination($0, at: slot)) }
-            let reason = MagpieImport.Reason(failure.kind, detail: failure.detail,
+            let link = try? disk.link(slot)
+            let destination = link.map { FS.url(FS.destination($0, at: slot)) }
+            let detail = failure.detail + (link.map { "。旧库位链接文本「\($0)」" } ?? "")
+            let reason = MagpieImport.Reason(failure.kind, detail: detail,
                                              locations: failure.locations + (destination.map { [$0] } ?? []))
             if failure.kind == .missing {
                 if hasUnverifiedOriginalHint(skill, slot: slot, missingTarget: destination?.path) {
@@ -53,13 +55,14 @@ extension MagpieImportReader.Inventory {
 
         do {
             let stored = FS.contains(physical, in: store)
-            let body = try disk.bytes(slot + "/SKILL.md")
+            let bodyPath = stored ? try disk.resolve(slot + "/SKILL.md") : try independentBodyPath(physical)
+            let body = try disk.bytes(bodyPath)
             guard !body.isEmpty else { throw FS.Failure.invalid }
             legacy = stored && !gaps.isEmpty ? .unknown(gaps[0]) : .known(stored)
             if !stored {
                 let link = try disk.link(slot)
                 if link == nil { gaps.append(note(.insufficientEvidence, "旧库技能根已重定向，待核对逐技能链接", at: slot)) }
-                let candidate = linkedOriginal(skill, physical: physical, slot: slot, body: body, hasLink: link != nil)
+                let candidate = linkedOriginal(skill, physical: physical, slot: slot, hasLink: link != nil)
                 candidates.append(candidate)
             } else if let mapping = scope.sourceMappings[physical], try disk.link(slot) == nil {
                 let mapped = mappedOriginals(mapping, body: body)
@@ -69,17 +72,17 @@ extension MagpieImportReader.Inventory {
             }
             if !duplicate, gaps.isEmpty, candidates.count == 1, let candidate = candidates.first,
                candidate.sourceMatches == .known(true), candidate.relativePathMatches == .known(true),
-               candidate.bodyMatches == .known(true), case .known = candidate.reference,
-               let text = String(data: body, encoding: .utf8) {
-                let lines = text.split(whereSeparator: \.isNewline)
-                if lines.first == "---" {
-                    let flags = lines.dropFirst().prefix(while: { $0 != "---" })
-                    if flags.contains("disable-model-invocation: true") {
-                        let explicit = flags.contains("user-invocable: true")
+               candidate.bodyMatches == .known(true), case .known = candidate.reference {
+                let url = FS.url(bodyPath)
+                if let text = String(data: body, encoding: .utf8), let markdown = try? SkillMarkdown(content: text, path: url) {
+                    if markdown.disablesModelInvocation {
+                        let explicit = markdown.userInvocable
                         rules.append(rule(.original, explicit ? .explicitManualOnly : .implicitDisabled,
                                           explicit ? "已核实原文明确仅允许用户调用" : "原文禁止隐式调用",
-                                          path: physical + "/SKILL.md"))
+                                          path: bodyPath))
                     }
+                } else {
+                    rules.append(rule(.original, .unresolved, "原文的调用限制无法核实", path: bodyPath, kind: .incomplete))
                 }
             }
         } catch {
@@ -100,54 +103,77 @@ extension MagpieImportReader.Inventory {
         return (!relative.isEmpty && !FS.relative(relative)) || FS.path(dir + "/" + relative) != missingTarget
     }
 
-    private func linkedOriginal(_ skill: Library.Skill, physical: String, slot: String, body: Data,
+    private func linkedOriginal(_ skill: Library.Skill, physical: String, slot: String,
                         hasLink: Bool) -> MagpieImport.OriginalCandidate {
         let unknown = note(.insufficientEvidence, "当前链接仍需核对来源、路径或正文", at: slot)
         let reference: MagpieImport.Finding<MagpieImport.OriginalCandidate.Reference> = hasLink
             ? .known(.libraryLink(target: FS.url(physical))) : .unknown(unknown)
-        let comparedBody = try? disk.bytes(physical + "/SKILL.md")
-        let bodyMatches: MagpieImport.Finding<Bool> = comparedBody.map { .known($0 == body) } ?? .unknown(unknown)
         if skill.source?.kind == "folder", let dir = skill.source?.dir, FS.absolute(dir) {
             let declared = try? disk.resolve(dir)
             let relative = skill.source?.path ?? ""
             let expected = relative.isEmpty ? declared : (FS.relative(relative) ? declared.map { $0 + "/" + relative } : nil)
             return .init(anchor: .folder(root: FS.url(declared ?? physical), skill: FS.url(physical)),
                          reference: reference, sourceMatches: declared.map { .known(FS.contains(physical, in: $0)) } ?? .unknown(unknown),
-                         relativePathMatches: expected.map { .known($0 == physical) } ?? .unknown(unknown), bodyMatches: bodyMatches)
+                         relativePathMatches: expected.map { .known($0 == physical) } ?? .unknown(unknown), bodyMatches: .known(true))
         }
         guard let (checkout, key) = checkout(for: physical) else {
             return .init(anchor: .folder(root: FS.url(physical), skill: FS.url(physical)), reference: reference,
-                         sourceMatches: .unknown(unknown), relativePathMatches: .unknown(unknown), bodyMatches: bodyMatches)
+                         sourceMatches: .unknown(unknown), relativePathMatches: .unknown(unknown), bodyMatches: .known(true))
         }
         let relative = physical == checkout ? "" : String(physical.dropFirst(checkout.count + 1))
         let expected = skill.source == nil ? nil : sourceHint(skill)
         return .init(anchor: .git(sourceKey: key, checkout: FS.url(checkout), relativePath: relative),
                      reference: reference, sourceMatches: expected.map { .known(key.displayString == $0.location) } ?? .unknown(unknown),
                      relativePathMatches: expected.map { .known(relative == ($0.relativePath ?? "")) } ?? .unknown(unknown),
-                     bodyMatches: bodyMatches)
+                     bodyMatches: .known(true))
+    }
+
+    private func independentBodyPath(_ directory: String) throws -> String {
+        let path = try disk.resolve(directory + "/SKILL.md")
+        guard !FS.contains(path, in: root) else { throw FS.Failure.legacyBody(path) }
+        return path
     }
 
     private func checkout(for path: String) -> (String, SkillSourceKey)? {
+        let registered = Set(scope.managedRecords.compactMap { record -> String? in
+            let checkout = FS.path(record.upstreamCheckoutCanonicalPath)
+            let original = FS.path(checkout + "/" + record.repositoryRelativePath)
+            return FS.contains(path, in: original) ? checkout : nil
+        })
         var dir = path
-        while disk.roots.contains(where: { FS.contains(dir, in: $0) }), dir != "/" {
-            if let config = try? disk.bytes(dir + "/.git/config") {
-                let sections = String(decoding: config, as: UTF8.self).components(separatedBy: "\n[")
-                let origins = sections.filter { $0.hasPrefix("remote \"origin\"]") || $0.hasPrefix("[remote \"origin\"]") }
-                let urls = origins.flatMap { section in
-                    section.split(whereSeparator: \.isNewline).dropFirst().compactMap { line -> String? in
-                        let fields = line.split(separator: "=", maxSplits: 1)
-                        guard fields.count == 2, fields[0].trimmingCharacters(in: .whitespaces) == "url" else { return nil }
-                        return fields[1].trimmingCharacters(in: .whitespaces)
-                    }
+        while dir != "/" {
+            if disk.roots.contains(where: { FS.contains(dir, in: $0) }) {
+                do {
+                    _ = try disk.resolve(dir + "/.git", followLeaf: false)
+                    return (dir, try checkoutKey(at: dir))
+                } catch FS.Failure.missing {
+                } catch {
+                    return nil
                 }
-                if urls.count == 1, let key = SkillSourceKey.normalize(remoteURL: urls[0]) { return (dir, key) }
-                if urls.isEmpty, !sections.contains(where: { $0.lowercased().contains("include") }) { return (dir, .localPath(dir)) }
-                return nil
+            } else if registered.contains(dir) {
+                guard let key = try? checkoutKey(at: dir) else { return nil }
+                return (dir, key)
             }
-            if (try? disk.resolve(dir + "/.git")) != nil { return nil }
             dir = FS.parent(dir)
         }
         return nil
+    }
+
+    private func checkoutKey(at directory: String) throws -> SkillSourceKey {
+        let path = directory + "/.git/config"
+        let config = try disk.bytes(path, within: path)
+        let sections = String(decoding: config, as: UTF8.self).components(separatedBy: "\n[")
+        let origins = sections.filter { $0.hasPrefix("remote \"origin\"]") || $0.hasPrefix("[remote \"origin\"]") }
+        let urls = origins.flatMap { section in
+            section.split(whereSeparator: \.isNewline).dropFirst().compactMap { line -> String? in
+                let fields = line.split(separator: "=", maxSplits: 1)
+                guard fields.count == 2, fields[0].trimmingCharacters(in: .whitespaces) == "url" else { return nil }
+                return fields[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        if urls.count == 1, let key = SkillSourceKey.normalize(remoteURL: urls[0]) { return key }
+        if urls.isEmpty, !sections.contains(where: { $0.lowercased().contains("include") }) { return .localPath(directory) }
+        throw FS.Failure.invalid
     }
 
     private func mappedOriginals(_ mapping: SourceMappingRecord, body: Data)
@@ -155,22 +181,26 @@ extension MagpieImportReader.Inventory {
         let relative = mapping.repositoryRelativePath
         guard relative.isEmpty || FS.relative(relative), let key = SkillSourceKey(registryValue: mapping.skillSourceKey) else { return ([], []) }
         let identity = SkillIdentity(sourceKey: key, repositoryRelativePath: relative)
-        let roots = (projectRoots + scope.registeredOriginals.map(\.path)).map(FS.path)
-        var failures: [MagpieImport.Reason] = []
-        let children = roots.flatMap { root -> [String] in
-            do { return try disk.names(root).filter { !$0.hasPrefix(".") }.map { root + "/" + $0 } }
-            catch { failures.append(FS.reason(error, at: root)); return [] }
+        let roots = projectRoots.map(FS.path)
+        let discovered = (scope.discoveredCheckouts ?? []).map(FS.path).filter { dir in
+            roots.contains { FS.contains(dir, in: $0) }
         }
-        let managed = scope.managedRecords.filter { $0.skillSourceKey == mapping.skillSourceKey }
-        let checkouts = Set(roots + children + managed.map(\.upstreamCheckoutCanonicalPath))
-        let candidates: [MagpieImport.OriginalCandidate] = checkouts.sorted().compactMap { dir in
-            guard !FS.contains(dir, in: root), let physical = try? disk.resolve(dir), physical == dir,
-                  let checkout = checkout(for: physical), checkout.0 == physical, checkout.1 == key else { return nil }
-            let expected = relative.isEmpty ? physical : physical + "/" + relative
+        let registered = scope.managedRecords.filter {
+            $0.skillSourceKey == mapping.skillSourceKey && $0.repositoryRelativePath == relative
+        }.map { FS.path($0.upstreamCheckoutCanonicalPath) }
+        var failures: [MagpieImport.Reason] = []
+        if !roots.isEmpty && scope.discoveredCheckouts == nil {
+            failures.append(note(.incomplete, "项目发现结果不完整。完成扫描后重新打开预览"))
+        }
+        let candidates: [MagpieImport.OriginalCandidate] = Set(discovered + registered).sorted().compactMap { dir in
+            guard !FS.contains(dir, in: root) else { return nil }
+            let expected = FS.path(dir + "/" + relative)
             do {
+                let actualKey = try checkoutKey(at: dir)
+                guard actualKey == key else { return nil }
                 let target = try disk.resolve(expected)
-                let bytes = try disk.bytes(target + "/SKILL.md")
-                return .init(anchor: .git(sourceKey: key, checkout: FS.url(physical), relativePath: relative),
+                let bytes = try disk.bytes(independentBodyPath(target))
+                return .init(anchor: .git(sourceKey: key, checkout: FS.url(dir), relativePath: relative),
                              reference: .known(.sourceMapping(target: identity)), sourceMatches: .known(true),
                              relativePathMatches: .known(expected == target), bodyMatches: .known(body == bytes))
             } catch {

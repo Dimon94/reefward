@@ -17,6 +17,7 @@ extension MagpiePreviewTests {
         try disk.link("old/library/skills/gone", "projects/source/gone")
         try disk.link("old/library/skills/external", "outside/remote")
         try disk.link("home/.agents/skills/reed", "old/library/skills/reed")
+        try disk.link("projects/source/.agents/skills/reed", "old/library/skills/reed")
         try disk.link("home/.codex/skills/stock", "old/library/skills/stock")
         try disk.write("home/.codex/skills/reefward-skill-index/catalog.tsv", "synthetic index")
         try disk.write("home/.gemini/GEMINI.md", "synthetic discovery rule")
@@ -28,7 +29,8 @@ extension MagpiePreviewTests {
                 ["name": "stock", "agents": ["codex"], "router": "unsupported"],
                 ["name": "gone"],
                 ["name": "external"]
-            ]
+            ],
+            "projects": [["dir": source.path, "skills": ["reed": ["codex"]], "placed": [".agents/skills/reed"]]]
         ])
         var registry = RegistryDocument.empty
         let scanRoot = (source.path as NSString).standardizingPath
@@ -54,7 +56,17 @@ extension MagpiePreviewTests {
         }
         XCTAssertEqual(kevent(queue, changes, Int32(changes.count), nil, 0, nil), 0)
 
+        await model.previewMagpie(.open(disk.root.appendingPathComponent("missing")))
+        _ = try await native.element("没有生成预览", in: native.sheet)
+        XCTAssertNil(native.sheet.flatMap { native.find("重新核实", in: $0) })
+        add(try native.attachment("production-read-failure", XCTUnwrap(native.sheet)))
+        _ = try await native.element("另选目录", in: native.sheet)
+        await model.previewMagpie(.recheck)
+        guard case .failed(.missingManifest) = model.magpieMigration else {
+            return XCTFail("失败页不允许原库重核")
+        }
         await model.previewMagpie(.open(disk.old))
+        _ = try await native.element("重新核实", in: native.sheet)
         let state = try preview(model)
         let reed = try XCTUnwrap(state.rows.values.first { $0.record.name == "reed" })
         let stock = try XCTUnwrap(state.rows.values.first { $0.record.name == "stock" })
@@ -71,10 +83,11 @@ extension MagpiePreviewTests {
         XCTAssertEqual(gone.original, .missing)
         guard case .unknown(let reason) = external.original else { return XCTFail("范围外原件应保持 Unknown") }
         XCTAssertEqual(reason.kind, .outsideScope)
-        let entry = try XCTUnwrap(reed.entries.first)
-        XCTAssertEqual(reed.entries.count, 1)
+        let entry = try XCTUnwrap(reed.entries.first { $0.location.scope == .personal })
+        XCTAssertEqual(Set(reed.entries.map(\.location.asFoundURL.path)),
+                       [disk.path("home/.agents/skills/reed"), disk.path("projects/source/.agents/skills/reed")])
         XCTAssertEqual(entry.location.asFoundURL.path, disk.path("home/.agents/skills/reed"))
-        XCTAssertEqual(entry.byHost[.codex]?.authority, .known(.magpie))
+        XCTAssertEqual(entry.hostsByRecord[reed.id]?[.codex]?.authority, .known(.magpie))
         guard case .coupled = entry.sharedConstraint else { return XCTFail("真实共享入口应保持联动") }
         for host in [AgentHost.pi, .antigravity] {
             XCTAssertEqual(reed.marks[host], .readerOnly)
@@ -85,6 +98,10 @@ extension MagpiePreviewTests {
         let ordinary = try await native.element("reed，，沿用原来的宿主。", in: native.sheet)
         XCTAssertEqual((ordinary as AnyObject).accessibilityPerformPress?(), true)
         _ = try await native.element("按需搜索", in: native.sheet)
+        _ = try await native.element("版本候选（不赋权）", in: native.sheet)
+        _ = try await native.element("版本候选 · Pi 1.9.1", in: native.sheet)
+        _ = try await native.element("仅版本候选，不参与调整。", in: native.sheet)
+        add(try native.attachment("production-project-candidate", XCTUnwrap(native.sheet)))
         let pending = try await native.element("原件待核实，3 项，已折叠", in: native.sheet)
         XCTAssertEqual((pending as AnyObject).accessibilityPerformPress?(), true)
         _ = try await native.element("stock，仅存旧库，只有旧库保留完整文件，需要另行迁出。", in: native.sheet)
@@ -106,7 +123,17 @@ extension MagpiePreviewTests {
         XCTAssertTrue(reopened.selection.isEmpty)
         XCTAssertFalse(reopened.isPicking)
         XCTAssertEqual(reopened.suggestion(stock.id, .codex), .ambiguous(.manualOnly))
+        let codexGroup = try await native.element("projects/source · Codex：已列名并启用", in: native.sheet)
+        XCTAssertEqual((codexGroup as AnyObject).accessibilityPerformPress?(), true)
+        let fact = "宿主档案归因"
+        _ = try await native.element(fact, in: NSApp.windows.compactMap(\.contentView).first { native.find(fact, in: $0) != nil })
+        _ = try await native.element("保留原建议。", in: NSApp.windows.compactMap(\.contentView)
+            .first { native.find("保留原建议。", in: $0) != nil })
         try await native.closePreview()
+        await model.previewMagpie(.open(disk.root.appendingPathComponent("missing")))
+        _ = try await native.element("没有生成预览", in: native.sheet)
+        try await native.closePreview()
+        guard case .library = model.magpieMigration else { return XCTFail("关闭失败页后应回到库") }
         XCTAssertEqual(before, try disk.inventory())
 
         var event = kevent()
