@@ -52,7 +52,7 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 
 LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因与版本候选，ManagedProjection 核实磁盘产物，LegacyResidue 提供宿主级历史线索。SkillReadModel 提供完整清单、交集筛选和三项独立观测。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillCards` 以交集筛选呈现匹配行，`SkillSurfaceSheet` 按所选范围展示详情，见 repo://Reefward/Views/AGENTS.md。
 
-LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限定撤回和登记读回。ManagedProjection 持有每次撤回的计划及逐项结果。Registry 一次提交接管关系和旧主张差异。Persistence 在退出首写前核对已知登记字节，直接读盘核实本次落盘结果。AppModel 保留结果及实际差异重查，主窗接入见 #103。隔离验收见 repo://ReefwardTests/ExitScenarioTests.swift，`python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 XCTest 并导出实际读回。
+LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限定撤回和登记读回。ManagedProjection 持有每次撤回的计划及逐项结果。Registry 一次提交接管关系和旧主张差异。Persistence 在退出首写前核对已知登记字节，直接读盘核实本次落盘结果。AppModel 保留结果及实际差异重查。主窗 `ExitDisclosure` 在列表级呈现预览与结果，三个退出入口共用确认；真实窗口观察嵌入对应 S 场景，`testLIB09Window` 另验隔离宿主目录、焦点与零写。隔离验收见 repo://ReefwardTests/ExitScenarioTests.swift，`python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 XCTest 并导出实际读回。
 
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |

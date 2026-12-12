@@ -14,6 +14,8 @@ struct SkillCards<Actions: View>: View {
     @State private var surface: SkillSurfaceSelection?
     @State private var lastSurface: SkillDirectoryNode?
     @FocusState private var focusedSurface: SkillDirectoryNode?
+    @State private var exitOrigin: ExitFocus?
+    @FocusState private var focusedExit: ExitFocus?
 
     private var data: SkillReadModel { model.readModel }
     private var query: String { model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -62,6 +64,9 @@ struct SkillCards<Actions: View>: View {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
                     if let error = model.projectionError {
                         Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.Status.error)
+                    }
+                    if let phase = model.exitPhase {
+                        ExitDisclosure(model: model, phase: phase, dismiss: dismissExit)
                     }
                     if data.isEmpty {
                         WelcomePanel(addProjectScanRoot: addScanRoot)
@@ -156,6 +161,16 @@ struct SkillCards<Actions: View>: View {
         statusChoice = .all
     }
 
+    private func beginExit(_ intent: ExitIntent, for id: SkillIdentity, from origin: ExitFocus) {
+        exitOrigin = origin
+        Task { await model.previewExit(intent, for: id) }
+    }
+
+    private func dismissExit() {
+        model.cancelExit()
+        focusedExit = exitOrigin
+    }
+
     private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
         Button("调用面") {
             lastSurface = node
@@ -201,7 +216,8 @@ struct SkillCards<Actions: View>: View {
             if !collapsed {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
-                    ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName)) {
+                    ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName),
+                               focusedExit: $focusedExit, beginExit: beginExit) {
                         open(.skill(skill.id), skill.displayName)
                     }
                 }
@@ -405,10 +421,17 @@ private struct DiscoveryRuleDisclosure: View {
     }
 }
 
+private enum ExitFocus: Hashable {
+    case release(SkillIdentity)
+    case host(SkillIdentity, AgentHost)
+}
+
 private struct ManagedRow<Surface: View>: View {
     @ObservedObject var model: AppModel
     let skill: ManagedSkillReadModel
     let surface: Surface
+    var focusedExit: FocusState<ExitFocus?>.Binding
+    let beginExit: (ExitIntent, SkillIdentity, ExitFocus) -> Void
     let open: () -> Void
     @State private var selectedHost: AgentHost?
 
@@ -431,6 +454,12 @@ private struct ManagedRow<Surface: View>: View {
                     hostChip(host)
                 }
                 surface
+                Button("解除管理…") { beginExit(.release, skill.id, .release(skill.id)) }
+                    .disabled(model.activeRun != nil)
+                    .focusable()
+                    .focused(focusedExit, equals: .release(skill.id))
+                    .accessibilityLabel("解除管理 \(skill.displayName)")
+                    .help("移除 Reefward 的接管记录与受管入口，原件和其他入口保持原样")
             }
             let retainedHosts = model.readModel.retainedEntryHosts(for: skill.id)
             if !retainedHosts.isEmpty {
@@ -449,7 +478,11 @@ private struct ManagedRow<Surface: View>: View {
                         }
                         Button(level == nil || level == .disabled ? "启用" : "停用此宿主") {
                             selectedHost = nil
-                            Task { _ = await model.toggleVerifiedHost(host, for: skill.id) }
+                            if level == nil || level == .disabled {
+                                Task { _ = await model.toggleVerifiedHost(host, for: skill.id) }
+                            } else {
+                                beginExit(.disable(host), skill.id, .host(skill.id, host))
+                            }
                         }.disabled(!canChange)
                     }
                     Spacer()
@@ -485,7 +518,14 @@ private struct ManagedRow<Surface: View>: View {
         HStack(spacing: DesignTokens.Space.tight) {
             ForEach(ExposureLevel.allCases, id: \.self) { level in
                 Button {
-                    if let host {
+                    if level == .disabled {
+                        selectedHost = nil
+                        if let host {
+                            beginExit(.disable(host), skill.id, .host(skill.id, host))
+                        } else {
+                            beginExit(.disableAll, skill.id, .release(skill.id))
+                        }
+                    } else if let host {
                         selectedHost = nil
                         Task { _ = await model.setExposureLevel(level, for: skill.id, host: host) }
                     } else {
@@ -540,6 +580,8 @@ private struct ManagedRow<Surface: View>: View {
             .background(DesignTokens.Surface.inset, in: Capsule())
         }
         .fixedSize().buttonStyle(.plain)
+        .focusable()
+        .focused(focusedExit, equals: .host(skill.id, host))
         .accessibilityLabel("\(host.displayName) · \(status)")
         .help(locked ? "\(status)。通过真实登录态验证后开放调控。" : "\(host.displayName) · \(status)，点击设置")
         .disabled(!locked && !canChange)

@@ -108,6 +108,12 @@ final class ControlPlaneE2ETests: XCTestCase {
         for (verified, level) in [(AgentHost.codex, ExposureLevel.direct), (.claude, .manualOnly), (.pi, .disabled)] {
             try await press("\(verified.displayName) · 按需搜索")
             try await press("\(verified.displayName) · \(level.displayName)")
+            if level == .disabled {
+                _ = try await element("停用 alpha 在 \(verified.displayName) 上的入口")
+                try await press("确认停用")
+                _ = try await element("已停用 alpha 在 \(verified.displayName) 上的入口。")
+                try await press("关闭")
+            }
             _ = try await element("\(verified.displayName) · \(level.displayName)", enabled: true)
             XCTAssertEqual(model.readModel.managedSkill(for: identity)?.levelsByHost[verified], level)
         }
@@ -116,6 +122,12 @@ final class ControlPlaneE2ETests: XCTestCase {
             try await press("Antigravity · \(before.displayName)")
             try await press("Antigravity · \(after.displayName)")
             if after == .indexed { try await press("确认切换") }
+            if after == .disabled {
+                try await press("确认停用")
+                _ = try await element("已停用 alpha 在 Antigravity 上的入口。")
+                try attach("LIB09-档位停用确认结果")
+                try await press("关闭")
+            }
             _ = try await element("Antigravity · \(after.displayName)", enabled: true)
             try assertProjection(after, host: .antigravity, identity: identity, in: fixture, model: model)
         }

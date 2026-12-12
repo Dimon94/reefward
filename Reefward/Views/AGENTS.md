@@ -10,7 +10,11 @@
 
 搜索、来源、宿主与状态筛选组成一个 `LibraryFilter`，列表只显示 `matches(_:)` 返回的技能行。状态在所选宿主内取交集，匹配数与总数采用相同技能行口径。失效映射与无身份入口缺口独立显示。已接管技能按来源聚合，逐检出显示更新资格和旧入口影响；未接管技能按身份或来源不明的安装组呈现。点击名称打开阅读器。每行「调用面」按当前宿主开启 `SkillSurfaceSheet`，关闭后保留筛选和原行焦点。来源不明的复制安装可按路径选定并绑定来源。
 
-行内接管确认逐项展示 `pendingTakeoverPreview` 的目标档位、路径与旧链接影响。取消只调用 `cancelTakeover()`。已接管行按读模型显示逐宿主档位、冲突与恢复路径。点击档位统一设置已验证宿主，点击宿主可单独设置。缺项显示「启用」。首次为 Antigravity 保存按需档位前，行内披露规则路径、指引与撤销方式。上游缺失或异源时禁用改档，显示对应原因与重试入口。旧版维护条仅在收到残留报告或操作错误时出现。
+行内接管确认逐项展示 `pendingTakeoverPreview` 的目标档位、路径与旧链接影响。取消只调用 `cancelTakeover()`。已接管行按读模型显示逐宿主档位、冲突与恢复路径。点击档位统一设置已验证宿主，点击宿主可单独设置。缺项显示「启用」。首次为 Antigravity 保存按需档位前，行内披露规则路径、指引与撤销方式。上游缺失或异源时禁用改档，显示对应原因与重试入口。宿主芯片与单宿主「停用」档位走 `.disable(host)`，统一「停用」走 `.disableAll`，「解除管理…」走 `.release`；三者都先经 `previewExit` 在列表顶部展示 `ExitDisclosure`，其他档位与首次短规则披露沿用原入口。解除入口只受在途运行约束，原件失联时仍可操作。旧版维护条仅在收到残留报告或操作错误时出现。
+
+## `ExitDisclosure.swift` 文件合同（L3）
+
+按 `exitPhase` 呈现退出预览、执行中、待处理和结果，不持有业务事实。预览列 `impact.scope.affected` 的全部关联入口与读者，候选单列且不计安装，不受列表筛选裁剪；展示原件失联、待结束的旧授权和逐宿主差异；取消、重查、确认只调用 `cancelExit()`、`recheckExit()`、`confirmExit()`。结果按 `registration` 一句话说明，残留读者、恢复动作、失联定位与 `handoffRecovery` 直接显示，档位、逐项撤回、宿主级旧线索和三项独立观测收在一个「详情」里。路径可选中、可复制。出现时读屏焦点落到标题；取消或关闭后焦点回到发起控件，Esc 等同取消或关闭。
 
 ## `SkillSurfaceSheet.swift` 文件合同（L3）
 
@@ -28,4 +32,4 @@
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls`、repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
