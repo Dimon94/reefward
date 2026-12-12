@@ -149,8 +149,9 @@ private struct SkillIndexSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsRequestImporter = false
     @State private var requestSelection: RequestSelection?
-    @State private var isReadingRequest = false
-    @State private var requestObservation: AntigravityRequestObservation?
+    @State private var requestResult: Result<AntigravityRequestObservation, AntigravityRequestFailure>?
+
+    private var isReadingRequest: Bool { requestSelection != nil && requestResult == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
@@ -179,14 +180,12 @@ private struct SkillIndexSheet: View {
         }
         .task(id: requestSelection?.id) {
             guard let capture = requestSelection?.file else { return }
-            isReadingRequest = true
-            requestObservation = nil
+            requestResult = nil
             let scoped = capture.startAccessingSecurityScopedResource()
             defer { if scoped { capture.stopAccessingSecurityScopedResource() } }
-            let observation = await model.inspectAntigravityRequest(at: capture)
+            let result = await model.inspectAntigravityRequestResult(at: capture)
             guard !Task.isCancelled else { return }
-            requestObservation = observation
-            isReadingRequest = false
+            requestResult = result
         }
     }
 
@@ -243,7 +242,8 @@ private struct SkillIndexSheet: View {
     private var antigravityRequest: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
             Text("宿主请求观测").font(DesignTokens.Fonts.heading)
-            if let observation = requestObservation {
+            switch requestResult {
+            case .success(let observation):
                 Text(observation.rulePresent ? "个人短规则已进入请求" : "个人短规则未进入请求")
                 switch observation.indexStatus {
                 case .included: Text("普通索引已进入技能段")
@@ -256,7 +256,9 @@ private struct SkillIndexSheet: View {
                     Text("请求时间未知")
                 }
                 Text("\(observation.source.path) · 请求 \(observation.requestIndex)").textSelection(.enabled)
-            } else {
+            case .failure(let failure):
+                Text(failure.localizedDescription).foregroundStyle(DesignTokens.Status.error)
+            case nil:
                 Text(isReadingRequest ? "正在读取所选请求…" : "尚无宿主观测").foregroundStyle(.secondary)
             }
             Button("选择 Antigravity 会话记录…") { showsRequestImporter = true }

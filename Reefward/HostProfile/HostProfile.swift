@@ -52,7 +52,7 @@ enum HostSkillScope: Hashable, Sendable {
     case project
 }
 
-enum HostReach: Equatable, Sendable {
+enum HostReach: Hashable, Sendable {
     case confirmed
     case candidate(runtime: String, version: String)
 }
@@ -98,28 +98,39 @@ struct HostProfile: Hashable, Sendable {
 
     func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] {
         let confirmed: [HostReach] = containsSkill(at: path, scope: scope) ? [.confirmed] : []
-        let probes: [(runtime: String, version: String, roots: [String])]
+        return confirmed + probes(in: scope).compactMap { probe in
+            Self.containsSkill(at: path, in: probe.roots)
+                ? .candidate(runtime: probe.runtime, version: probe.version) : nil
+        }
+    }
+
+    func projectWorkspace(at path: String) -> String? {
+        let roots = projectRootRelativePaths + probes(in: .project).flatMap(\.roots)
+        return roots.compactMap { root -> String? in
+            if path.hasSuffix("/\(root)") { return String(path.dropLast(root.count + 1)) }
+            guard let match = path.range(of: "/\(root)/", options: .backwards) else { return nil }
+            return String(path[..<match.lowerBound])
+        }.max(by: { $0.count < $1.count })
+    }
+
+    private func probes(in scope: HostSkillScope) -> [(runtime: String, version: String, roots: [String])] {
         switch (host, scope) {
         case (.pi, .project):
-            probes = [("Pi", "1.9.1", [".agents/skills", ".pi/skills"])]
+            return [("Pi", "1.9.1", [".agents/skills", ".pi/skills"])]
         case (.codex, .project):
-            probes = [("Codex", "0.177.0", [".codex/skills"])]
+            return [("Codex", "0.177.0", [".codex/skills"])]
         case (.antigravity, .personal):
-            probes = [
+            return [
                 ("Antigravity CLI", "1.5.25", [".gemini/antigravity-cli/skills", ".gemini/skills"]),
                 ("Antigravity ACP", "1.5.25", [".gemini/config/skills"]),
             ]
         case (.antigravity, .project):
-            probes = [
+            return [
                 ("Antigravity App", "2.39.0", [".agent/skills", "_agents/skills", "_agent/skills"]),
                 ("Antigravity ACP", "1.5.25", [".agents/skills"]),
             ]
         default:
-            return confirmed
-        }
-        return confirmed + probes.compactMap { probe in
-            Self.containsSkill(at: path, in: probe.roots)
-                ? .candidate(runtime: probe.runtime, version: probe.version) : nil
+            return []
         }
     }
 

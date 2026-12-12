@@ -177,12 +177,15 @@ final class AppModel: ObservableObject {
         updateRunFacts: CheckoutGitFacts? = nil,
         projectionRefresh: ProjectionRefresh? = nil
     ) async {
+        let isInvocationInspection = activeRun == .invocationInspection
         let managedRecords = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
         for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() {
+            if isInvocationInspection && Task.isCancelled { return }
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
         }
+        if isInvocationInspection && Task.isCancelled { return }
         let desired = DesiredManagedSkill.fromRegistry(
             records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath
         )
@@ -193,7 +196,8 @@ final class AppModel: ObservableObject {
         let projectScanRoots = await registry.projectScanRoots()
         let scanResult = Discovery.scanAll(
             personalRoots: personalRoots,
-            projectRoots: projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
+            projectRoots: projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath),
+            discoverMarkerCheckouts: !isInvocationInspection
         ).includingManagedUpstreams(desired)
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
@@ -286,7 +290,6 @@ final class AppModel: ObservableObject {
             }
             return (source.id, cards)
         })
-        let isInvocationInspection = activeRun == .invocationInspection
         if isInvocationInspection && Task.isCancelled { return }
         let legacy = isInvocationInspection ? legacyResidue.inspect(homeDirectory: homeDirectory) : legacyResidueReport
         let inspection = inspectProjectionEntries(modes, desired: desired)
@@ -304,7 +307,7 @@ final class AppModel: ObservableObject {
             unattributedInstallations: contents.unattributedInstallations,
             mappingTargets: contents.mappingTargets,
             invalidMappings: contents.invalidMappings,
-            issues: scanResult.issues,
+            issues: inventory.issues,
             scanOutcome: scanResult.outcome,
             projectScanRoots: projectScanRoots,
             checkoutCardsBySource: checkoutCardsBySource,

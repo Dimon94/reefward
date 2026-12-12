@@ -42,8 +42,8 @@ final class InvocationSurfaceContractTests: XCTestCase {
         XCTAssertEqual(impacts.first { $0.host == .pi }?.reach, .candidate(runtime: "Pi", version: "1.9.1"))
         XCTAssertEqual(impacts.first { $0.host == .pi }?.reachEvidence, [probe])
 
-        _ = HostProfiles.pi.entryImpact(at: path.asFoundPath, scope: .project)
-        _ = HostProfiles.pi.nativeCommand(name: discovered.name)
+        XCTAssertEqual(HostProfiles.pi.entryImpact(at: path.asFoundPath, scope: .project), [candidate.reach])
+        XCTAssertEqual(HostProfiles.pi.nativeCommand(name: discovered.name), "/skill:example")
     }
 
     @MainActor

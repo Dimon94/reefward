@@ -2,9 +2,21 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+    var skillSurfacePasteboard: NSPasteboard? {
+        get { self[SkillSurfacePasteboardKey.self] }
+        set { self[SkillSurfacePasteboardKey.self] = newValue }
+    }
+}
+
+private struct SkillSurfacePasteboardKey: EnvironmentKey {
+    static var defaultValue: NSPasteboard? { nil }
+}
+
 struct SkillSurfaceSelection: Identifiable {
     let node: SkillDirectoryNode
     let name: String
+    let host: AgentHost
     var id: SkillDirectoryNode { node }
 }
 
@@ -12,11 +24,19 @@ struct SkillSurfaceSheet: View {
     @ObservedObject var model: AppModel
     let selection: SkillSurfaceSelection
     @Environment(\.dismiss) private var dismiss
-    @State private var host: AgentHost = .codex
+    @Environment(\.skillSurfacePasteboard) private var pasteboard
+    @State private var host: AgentHost
     @State private var workspace = ""
+    @State private var inspection: Task<Void, Never>?
     @State private var showsRequestImporter = false
     @State private var requestFile: RequestFile?
     @State private var requestResult: Result<AntigravityRequestObservation, AntigravityRequestFailure>?
+
+    init(model: AppModel, selection: SkillSurfaceSelection) {
+        self.model = model
+        self.selection = selection
+        _host = State(initialValue: selection.host)
+    }
 
     private var data: SkillReadModel { model.readModel }
     private var scope: SurfaceScope {
@@ -29,9 +49,12 @@ struct SkillSurfaceSheet: View {
             HStack {
                 Text("调用面 · \(selection.name)").font(DesignTokens.Fonts.panelTitle)
                 Spacer()
-                Button("重查") { Task { await model.inspectInvocationSurface() } }
+                Button("重查", action: inspect)
                     .disabled(model.activeRun != nil || !model.registryReady)
-                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("关闭") {
+                    inspection?.cancel()
+                    dismiss()
+                }.keyboardShortcut(.cancelAction)
             }
             HStack {
                 Picker("宿主", selection: $host) {
@@ -40,8 +63,8 @@ struct SkillSurfaceSheet: View {
                 .fixedSize()
                 Picker("工作区", selection: $workspace) {
                     Text("仅个人范围").tag("")
-                    ForEach(data.projectScanRoots.filter(\.passesGuardrails)) { root in
-                        Text(root.asFoundPath).tag(root.canonicalPath)
+                    ForEach(data.invocationWorkspaces, id: \.self) { path in
+                        Text(path).tag(path)
                     }
                 }
                 .frame(maxWidth: 420)
@@ -57,6 +80,7 @@ struct SkillSurfaceSheet: View {
                     command(report)
                     originals(report)
                     entries(report)
+                    nameConflicts(report)
                     hostHints
                     if host == .antigravity { antigravityRequest }
                 }
@@ -67,7 +91,8 @@ struct SkillSurfaceSheet: View {
         .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 720, height: 600)
         .font(DesignTokens.Fonts.caption)
-        .task { await model.inspectInvocationSurface() }
+        .onAppear(perform: inspect)
+        .onDisappear { inspection?.cancel() }
         .onChange(of: host) { requestFile = nil; requestResult = nil }
         .onChange(of: workspace) { requestFile = nil; requestResult = nil }
         .fileImporter(isPresented: $showsRequestImporter, allowedContentTypes: [.data]) { result in
@@ -82,6 +107,10 @@ struct SkillSurfaceSheet: View {
             guard !Task.isCancelled else { return }
             requestResult = result
         }
+    }
+
+    private func inspect() {
+        inspection = Task { await model.inspectInvocationSurface() }
     }
 
     private func facts(_ report: SurfaceReport) -> some View {
@@ -99,6 +128,7 @@ struct SkillSurfaceSheet: View {
         }
         return section("磁盘与主张") {
             line("已发现", discovered)
+            line("宿主程序", "Unknown · 请核实 \(host.displayName) 是否已安装及其版本。")
             line("已安装", installed)
             line("可见性主张", claim)
             switch report.indexMembership {
@@ -114,19 +144,39 @@ struct SkillSurfaceSheet: View {
 
     private func observations(_ report: SurfaceReport) -> some View {
         section("宿主观测（三项独立）") {
-            observation("首请求注入", report.firstRequest, deviates: report.deviations.contains(.firstRequest))
-            observation("索引发现", report.indexDiscovery, deviates: report.deviations.contains(.indexDiscovery))
-            observation("原生点名", report.nativeCall, deviates: report.deviations.contains(.nativeCall))
+            observation("首请求注入", report.firstRequest, expected: report.expected?.contains(.firstRequest),
+                        deviates: report.deviations.contains(.firstRequest),
+                        recovery: "新开会话，查看首次请求在工具调用前是否已注入技能。")
+            observation("索引发现", report.indexDiscovery, expected: report.expected?.contains(.indexDiscovery),
+                        deviates: report.deviations.contains(.indexDiscovery),
+                        recovery: "另开会话，用不含技能名和路径的业务任务，核对索引命中和独有资源读取。")
+            observation("原生点名", report.nativeCall, expected: report.expected?.contains(.nativeCall),
+                        deviates: report.deviations.contains(.nativeCall),
+                        recovery: "另开会话，仅输入下方命令，核对实际路径和独有资源读取。")
         }
     }
 
-    private func observation(_ title: String, _ value: Observation, deviates: Bool) -> some View {
+    private func observation(_ title: String, _ value: Observation, expected: Bool?, deviates: Bool, recovery: String) -> some View {
+        let expectation = expected.map { $0 ? "期望 是" : "期望 否" } ?? "期望未设档"
         let text: String = switch value {
         case .yes(let ref): "是 · \(ref.sessionAlias) · \(ref.basis) · 实际目标 \(ref.matchedTarget ?? "Unknown")"
         case .no(let ref): "否 · \(ref.sessionAlias) · \(ref.basis) · 实际目标 \(ref.matchedTarget ?? "Unknown")"
-        case .unknown(let reason): "Unknown · \(reason)"
+        case .unknown(let reason): "Unknown · \(reason) \(recovery)"
         }
-        return line(title, deviates ? text + " · 与主张不符" : text)
+        return line(title, "\(expectation) · \(text)\(deviates ? " · 与主张不符" : "")")
+    }
+
+    @ViewBuilder
+    private func nameConflicts(_ report: SurfaceReport) -> some View {
+        if !report.nameConflicts.isEmpty {
+            section("同名入口") {
+                ForEach(report.nameConflicts, id: \.name) { conflict in
+                    Text(conflict.diagnostic.message).foregroundStyle(DesignTokens.Status.warning)
+                    ForEach(conflict.paths, id: \.self) { pathRow($0) }
+                    Text("请核对所选宿主实际读取的路径。")
+                }
+            }
+        }
     }
 
     private func command(_ report: SurfaceReport) -> some View {
@@ -176,8 +226,16 @@ struct SkillSurfaceSheet: View {
                 Text("实际去向 Unknown").foregroundStyle(DesignTokens.Status.warning)
             }
             if let checkout = entry.checkout { Text("检出 \(checkout)").foregroundStyle(.secondary) }
-            ForEach(entry.pathEvidence, id: \.location) { Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary) }
-            ForEach(entry.hostImpacts.sorted { $0.host < $1.host }, id: \.host) { impact in
+            if let identity = entry.identity {
+                Text("实际身份 \(identity.sourceKey.displayString) · \(identity.repositoryRelativePath)").foregroundStyle(.secondary)
+            }
+            ForEach(entry.registrations.indices, id: \.self) { index in
+                let registration = entry.registrations[index]
+                Text("登记 \(registration.identity.sourceKey.displayString) · \(registration.identity.repositoryRelativePath) · \(registration.checkout)")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(entry.pathEvidence, id: \.self) { Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary) }
+            ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
                 hostImpact(impact)
             }
             if let recovery = entry.recovery {
@@ -202,7 +260,7 @@ struct SkillSurfaceSheet: View {
         return VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
             Text("\(impact.host.displayName)\(selected ? "（所选）" : "（未选消费者）") · \(reach) · \(authority)")
                 .foregroundStyle(selected ? .primary : .secondary)
-            ForEach(impact.reachEvidence + impact.authorityEvidence, id: \.location) {
+            ForEach(impact.reachEvidence + impact.authorityEvidence, id: \.self) {
                 Text("　依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary)
             }
         }
@@ -270,8 +328,9 @@ struct SkillSurfaceSheet: View {
 
     private func copyButton(_ title: String, _ value: String) -> some View {
         Button(title, systemImage: "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(value, forType: .string)
+            let destination = pasteboard ?? .general
+            destination.clearContents()
+            destination.setString(value, forType: .string)
         }
         .labelStyle(.iconOnly).buttonStyle(.plain)
         .accessibilityLabel("\(title) \(value)")

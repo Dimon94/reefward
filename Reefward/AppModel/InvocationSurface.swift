@@ -9,6 +9,10 @@ struct EntryInventory: Sendable {
     let entryIssuesByHost: [AgentHost: ScanIssue]
     let indexes: [AgentHost: IndexInspection]
 
+    var unidentifiedGaps: [EntryImpact] {
+        entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
+    }
+
     init(
         outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
@@ -116,6 +120,12 @@ struct SurfaceObservation: Sendable {
 }
 
 struct SurfaceReport: Sendable {
+    struct NameConflict: Sendable {
+        let name: String
+        let diagnostic: CollisionDiagnostic
+        let paths: [String]
+    }
+
     enum IndexMembership: Equatable, Sendable {
         case included(SkillIndexMode, paths: [String])
         case notIncluded(SkillIndexMode)
@@ -129,9 +139,11 @@ struct SurfaceReport: Sendable {
     let claim: ExposureLevel?
     let impacts: [EntryImpact]
     let originals: [EntryInventory.Original]
+    let nameConflicts: [NameConflict]
     let installation: InstallationStatus
     let indexMembership: IndexMembership
     let nativeCommand: String
+    let expected: Set<SurfaceObservation.Dimension>?
     let deviations: Set<SurfaceObservation.Dimension>
     let firstRequest: Observation
     let indexDiscovery: Observation
@@ -139,11 +151,17 @@ struct SurfaceReport: Sendable {
 }
 
 extension SkillReadModel {
+    var invocationWorkspaces: [String] {
+        Set(projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath) + entryInventory.entries.compactMap(\.projectRoot)).sorted()
+    }
+
     func matches(_ filter: LibraryFilter) -> [SkillDirectoryNode] {
         let query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
         var nodes = directoryNodes(collapsedSources: []).filter {
-            if case .source = $0 { return false }
-            return true
+            switch $0 {
+            case .skill, .unattributedInstallation: true
+            case .source, .invalidMapping: false
+            }
         }
         let known = Set(nodes)
         nodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
@@ -161,8 +179,7 @@ extension SkillReadModel {
                 let name: String? = switch node {
                 case .skill(let id): skillEntry(for: id)?.displayName ?? managedSkill(for: id)?.displayName
                 case .unattributedInstallation(let id): unattributedItem(for: id)?.displayName
-                case .invalidMapping(let path): path
-                case .source: nil
+                case .source, .invalidMapping: nil
                 }
                 let directories = originals.map(\.path) + entries.filter(\.isInstallation).compactMap(\.canonicalTarget)
                 let texts = [name, description(for: node)].compactMap { $0 } + directories.compactMap { descriptionsByPath[$0] }
@@ -174,10 +191,9 @@ extension SkillReadModel {
             if case .sourceOnly = status {
                 return entryInventory.outcome == .complete && entryInventory.entryIssuesByHost.isEmpty &&
                     originals.contains(where: \.isAvailable) &&
-                    !hosts.contains { isInstalled(for: $0, in: entries) }
+                    !hosts.contains { isInstalled(for: $0, in: entries, node: node) }
             }
             if filter.host == nil && hosts.isEmpty {
-                if case .residueOrConflict = status, case .invalidMapping = node { return true }
                 if case .insufficientEvidence = status {
                     return entryInventory.outcome != .complete || originals.contains { !$0.isAvailable }
                 }
@@ -187,11 +203,14 @@ extension SkillReadModel {
                 let impacts = entries.flatMap(\.hostImpacts).filter { $0.host == host }
                 switch status {
                 case .sourceOnly: return false
-                case .installed: return isInstalled(for: host, in: entries)
+                case .installed: return isInstalled(for: host, in: entries, node: node)
                 case .unclaimed: return claim == nil
                 case .exposure(let level): return claim == level
                 case .residueOrConflict:
-                    return (claim == .disabled && (isInstalled(for: host, in: entries) || entries.contains {
+                    return retainedEntryHosts(in: entries, claims: claims).contains(host) ||
+                        ((claim == .manualOnly || claim == .disabled) &&
+                            !nameConflicts(for: node, host: host, workspace: filter.workspace).isEmpty) ||
+                        (claim == .disabled && (isInstalled(for: host, in: entries, node: node) || entries.contains {
                         if case .indexRow = $0.kind { return $0.hostImpacts.contains { $0.host == host } }
                         return false
                     })) || impacts.contains { if case .conflict = $0.authority { true } else { false } } ||
@@ -209,16 +228,27 @@ extension SkillReadModel {
         }
     }
 
+    func retainedEntryHosts(for identity: SkillIdentity) -> Set<AgentHost> {
+        let claims = visibilityClaims(for: identity)
+        return retainedEntryHosts(in: relatedEntries(for: .skill(identity), workspace: nil, claims: claims), claims: claims)
+    }
+
+    private func retainedEntryHosts(in entries: [EntryImpact], claims: [VisibilityClaim]) -> Set<AgentHost> {
+        guard claims.contains(where: { $0.exposureLevel == .manualOnly || $0.exposureLevel == .disabled }) else { return [] }
+        return Set(entries.filter { entry in
+            entry.isInstallation && entry.canonicalTarget != nil && entry.identity != nil && entry.registrations.isEmpty
+        }.flatMap(\.hostImpacts).filter { $0.reach == .confirmed }.map(\.host))
+    }
+
     func surface(
         for node: SkillDirectoryNode, in scope: SurfaceScope, observations: [SurfaceObservation]
     ) -> SurfaceReport {
         let claims = node.skillIdentity.map(visibilityClaims(for:)) ?? []
         let claim = claims.first { $0.host == scope.host }?.exposureLevel
         let entries = relatedEntries(for: node, workspace: scope.workspace, claims: claims)
-        let originals = originals(for: node)
-        let installed = isInstalled(for: scope.host, in: entries)
+        let originals = originals(for: node).map { $0.inWorkspace(scope.workspace) }
         let hostEntries = entries.filter { entry in
-            entry.isInstallation && entry.hostImpacts.contains { $0.host == scope.host && $0.reach == .confirmed }
+            isActualEntry(entry, for: node) && entry.isInstallation && hasInstallation(entry, for: scope.host)
         }
         let originalPaths = Set(originals.filter(\.isAvailable).map(\.path))
         let routes = Dictionary(hostEntries.flatMap { entry -> [(String, String)] in
@@ -234,20 +264,22 @@ extension SkillReadModel {
             paths: originalPaths.union(routes.keys), routes: routes, membership: membership,
             originalCount: max(originalPaths.count, unattributedItemPaths(for: node).count)
         )
-        let expected: Set<SurfaceObservation.Dimension> = switch claim {
+        let expected: Set<SurfaceObservation.Dimension>? = switch claim {
         case .direct: [.firstRequest, .nativeCall]
         case .indexed: [.indexDiscovery, .nativeCall]
         case .manualOnly: [.nativeCall]
-        case .disabled, nil: []
+        case .disabled: []
+        case nil: nil
         }
-        let deviations: Set<SurfaceObservation.Dimension> = claim == nil ? [] : Set(results.compactMap {
-            dimension, result -> SurfaceObservation.Dimension? in
-            switch result {
-            case .yes where !expected.contains(dimension), .no where expected.contains(dimension): dimension
-            default: nil
-            }
-        })
-        let installation: SurfaceReport.InstallationStatus = if installed {
+        let deviations = expected.map { dimensions in
+            Set(results.compactMap { dimension, result -> SurfaceObservation.Dimension? in
+                switch result {
+                case .yes where !dimensions.contains(dimension), .no where dimensions.contains(dimension): dimension
+                default: nil
+                }
+            })
+        } ?? []
+        let installation: SurfaceReport.InstallationStatus = if !hostEntries.isEmpty {
             .present
         } else if entryInventory.outcome == .complete && entryInventory.entryIssuesByHost[scope.host] == nil {
             .notFound
@@ -256,9 +288,10 @@ extension SkillReadModel {
         }
         return SurfaceReport(
             claim: claim, impacts: entries, originals: originals,
+            nameConflicts: nameConflicts(for: node, host: scope.host, workspace: scope.workspace),
             installation: installation,
             indexMembership: membership, nativeCommand: command,
-            deviations: deviations, firstRequest: results[.firstRequest]!, indexDiscovery: results[.indexDiscovery]!,
+            expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!, indexDiscovery: results[.indexDiscovery]!,
             nativeCall: results[.nativeCall]!
         )
     }
@@ -275,19 +308,16 @@ extension SkillReadModel {
     private func relatedEntries(
         for node: SkillDirectoryNode, workspace: String?, claims: [VisibilityClaim]
     ) -> [EntryImpact] {
-        let paths = unattributedItemPaths(for: node)
         let identity = node.skillIdentity
         let scoped = entryInventory.entries.filter { entry in
-            workspace.map { entry.isInWorkspace($0, projectRoots: projectScanRoots) } ?? true
+            workspace.map { entry.isInWorkspace($0) } ?? true
         }
-        let associated = scoped.filter { entry in
-            (identity != nil && entry.identity == identity) || (entry.identity == nil && entry.canonicalTarget.map(paths.contains) == true)
-        }
+        let associated = scoped.filter { isActualEntry($0, for: node) }
         let installationBodies = Set(associated.filter(\.isInstallation).map { Self.bodyPath($0.asFoundPath) })
         let indexedHosts = Set(claims.filter { $0.exposureLevel == .indexed }.map(\.host))
         return scoped.filter { entry in
             switch entry.kind {
-            case .installation: return associated.contains(entry)
+            case .installation: return associated.contains(entry) || entry.registrations.contains { $0.identity == identity }
             case .indexRow(let target): return associated.contains(entry) || installationBodies.contains(target)
             case .ruleSegment:
                 return entry.hostImpacts.contains { indexedHosts.contains($0.host) } ||
@@ -297,10 +327,40 @@ extension SkillReadModel {
         }
     }
 
-    private func isInstalled(for host: AgentHost, in entries: [EntryImpact]) -> Bool {
-        entries.contains { entry in
-            entry.isInstallation && entry.canonicalTarget != nil &&
-                entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
+    private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {
+        if let identity = node.skillIdentity { return entry.identity == identity }
+        return entry.identity == nil && entry.canonicalTarget.map(unattributedItemPaths(for: node).contains) == true
+    }
+
+    private func isInstalled(for host: AgentHost, in entries: [EntryImpact], node: SkillDirectoryNode) -> Bool {
+        entries.contains { $0.isInstallation && isActualEntry($0, for: node) && hasInstallation($0, for: host) }
+    }
+
+    private func hasInstallation(_ entry: EntryImpact, for host: AgentHost) -> Bool {
+        entry.canonicalTarget != nil && entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
+    }
+
+    private func nameConflicts(for node: SkillDirectoryNode, host: AgentHost, workspace: String?) -> [SurfaceReport.NameConflict] {
+        let routes = entryInventory.entries.compactMap { entry -> (id: String, target: String, entry: EntryImpact)? in
+            guard entry.isInstallation, let target = entry.canonicalTarget, hasInstallation(entry, for: host),
+                  workspace.map(entry.isInWorkspace) ?? true else { return nil }
+            let id = if let checkout = entry.checkout, let identity = entry.identity {
+                (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath)
+            } else { target }
+            return (id, target, entry)
+        }
+        let ownTargets = Set(routes.filter { isActualEntry($0.entry, for: node) }.map(\.id))
+        guard !ownTargets.isEmpty else { return [] }
+        let candidates = Dictionary(grouping: routes, by: \.id).map { id, matches in
+            NameCollisionCandidate(id: id, frontmatterName: matches.compactMap { verifiedNamesByPath[$0.target] }.first,
+                                   installationDirectoryName: (id as NSString).lastPathComponent,
+                                   locations: Set(matches.map { HostSkillLocation(host: host, scope: $0.entry.scope) }))
+        }
+        return NameCollisionEngine.groups(from: candidates).compactMap { group in
+            guard group.memberIDs.contains(where: ownTargets.contains), let diagnostic = group.diagnostics.first else { return nil }
+            return SurfaceReport.NameConflict(name: group.normalizedName, diagnostic: diagnostic,
+                                              paths: Set(routes.filter { group.memberIDs.contains($0.id) }
+                                                .map(\.entry.asFoundPath)).sorted())
         }
     }
 

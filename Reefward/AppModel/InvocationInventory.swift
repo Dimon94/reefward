@@ -2,12 +2,25 @@ import Foundation
 
 extension EntryInventory {
     struct Original: Equatable, Sendable {
+        struct DiscoveryPath: Equatable, Sendable {
+            let path: String
+            let workspace: String?
+        }
+
         let identity: SkillIdentity
         let checkout: String
         let path: String
-        let discoveredPaths: [String]
+        let discoveries: [DiscoveryPath]
         let isAvailable: Bool
         let isRegistered: Bool
+
+        var discoveredPaths: [String] { Set(discoveries.map(\.path)).sorted() }
+
+        func inWorkspace(_ workspace: String) -> Original {
+            Original(identity: identity, checkout: checkout, path: path,
+                     discoveries: discoveries.filter { $0.workspace == nil || $0.workspace == workspace },
+                     isAvailable: isAvailable, isRegistered: isRegistered)
+        }
 
         var recovery: String? {
             isAvailable ? nil : "请核对登记检出、来源键与原件路径后重查。"
@@ -24,8 +37,16 @@ extension EntryInventory {
         desired: [DesiredManagedSkill], projections: [AgentHost: ProjectionInspection],
         legacy: LegacyResidueReport, entryIssuesByHost: [AgentHost: ScanIssue], rejectedProjects: [ScanIssue]
     ) -> EntryInventory {
-        let pathsByTarget = Dictionary(grouping: scan.entryPaths.compactMap { path in
-            path.canonicalTarget.map { ($0, path.asFoundPath) }
+        let discoveries = scan.entryPaths.map { path in
+            (path: path, workspace: path.projectRoot.map { root in
+                HostProfiles.all.compactMap { $0.projectWorkspace(at: path.asFoundPath) }
+                    .max(by: { $0.count < $1.count }) ?? root
+            })
+        }
+        let pathsByTarget = Dictionary(grouping: discoveries.compactMap { discovery in
+            discovery.path.canonicalTarget.map {
+                ($0, Original.DiscoveryPath(path: discovery.path.asFoundPath, workspace: discovery.workspace))
+            }
         }, by: \.0)
         let registered = Dictionary(grouping: desired, by: \.upstreamSkillCanonicalPath)
         let available = contents.sources.flatMap { source in
@@ -36,7 +57,7 @@ extension EntryInventory {
                     let registration = registered[directory, default: []].first { $0.identity == identity }
                     return Original(
                         identity: identity, checkout: checkout.checkoutCanonicalPath, path: directory,
-                        discoveredPaths: Set(pathsByTarget[directory, default: []].map(\.1)).sorted(),
+                        discoveries: pathsByTarget[directory, default: []].map(\.1),
                         isAvailable: registration.map { $0.actualSourceKey == identity.sourceKey } ?? true,
                         isRegistered: registration != nil
                     )
@@ -49,7 +70,7 @@ extension EntryInventory {
             }) else { return nil }
             return Original(
                 identity: skill.identity, checkout: skill.upstreamCheckoutCanonicalPath, path: skill.upstreamSkillCanonicalPath,
-                discoveredPaths: [], isAvailable: false, isRegistered: true
+                discoveries: [], isAvailable: false, isRegistered: true
             )
         }
         let originals = available + unavailable
@@ -59,8 +80,9 @@ extension EntryInventory {
         let installationsByTarget = Dictionary(grouping: directoryInstallations, by: \.installation.canonicalPath)
         let originalsByPath = Dictionary(grouping: available, by: \.path)
         let skillsByPath = Dictionary(scan.skills.map { ($0.canonicalPath, $0) }, uniquingKeysWith: { first, _ in first })
-        let issuesByPath = Dictionary(grouping: scan.issues, by: \.path)
-        let discovered = scan.entryPaths.compactMap { path -> EntryImpact? in
+        let issues = scan.issues + scan.entryPathIssues
+        let issuesByPath = Dictionary(grouping: issues, by: \.path)
+        let discovered = discoveries.compactMap { path, workspace -> EntryImpact? in
             let scope: HostSkillScope = path.origin == .personalSkillRoot ? .personal : .project
             let rootEvidence = EntryEvidence(location: path.scanRoot, detail: "本轮扫描命中的根。")
             let impacts = HostProfiles.all.flatMap { profile in
@@ -77,10 +99,10 @@ extension EntryInventory {
                 }
             }
             guard !impacts.isEmpty else { return nil }
-            let target = path.canonicalTarget
+            let skill = path.canonicalTarget.flatMap { skillsByPath[$0] }
+            let target = skill?.canonicalPath
             let original = target.flatMap { originalsByPath[$0]?.first }
             let installation = target.flatMap { installationsByTarget[$0]?.first }
-            let skill = target.flatMap { skillsByPath[$0] }
             let type: ProjectionType = if path.linkTarget != nil { .symlink }
                 else if skill?.managedMarker != nil { .managed }
                 else if original != nil { .repositorySelf }
@@ -92,8 +114,8 @@ extension EntryInventory {
             } ?? []
             return EntryImpact(
                 kind: .installation(type), asFoundPath: path.asFoundPath, canonicalTarget: target,
-                scope: scope, projectRoot: path.projectRoot, identity: original?.identity ?? installation?.identity,
-                checkout: original?.checkout,
+                scope: scope, projectRoot: workspace, identity: original?.identity ?? installation?.identity,
+                checkout: original?.checkout ?? installation.flatMap { _ in skill?.managedMarker?.upstreamCheckoutCanonicalPath },
                 hostImpacts: impacts, pathEvidence: [rootEvidence] + linkEvidence + problems.map {
                     EntryEvidence(location: $0.path, detail: $0.reason)
                 },
@@ -103,9 +125,9 @@ extension EntryInventory {
         }
         let inspections = AgentHost.allCases.compactMap { projections[$0] }
         return EntryInventory(
-            outcome: scan.outcome == .complete && !rejectedProjects.isEmpty ? .partial : scan.outcome,
+            outcome: scan.outcome == .complete && (!rejectedProjects.isEmpty || !scan.entryPathIssues.isEmpty) ? .partial : scan.outcome,
             entries: merge(discovered + inspections.flatMap(\.entries) + legacyEntries(legacy)),
-            issues: scan.issues + rejectedProjects, originals: originals, conflicts: inspections.flatMap(\.conflicts),
+            issues: issues + rejectedProjects, originals: originals, conflicts: inspections.flatMap(\.conflicts),
             entryIssuesByHost: entryIssuesByHost,
             indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) }
         )
@@ -140,14 +162,20 @@ extension EntryInventory {
                 continue
             }
             let existing = merged[index]
+            let existingMatchesRegistration = existing.registrations.contains {
+                $0.identity == existing.identity && $0.checkout == existing.checkout
+            }
+            let incomingMatchesRegistration = entry.registrations.contains {
+                $0.identity == entry.identity && $0.checkout == entry.checkout
+            }
             var hosts = existing.hostImpacts
             for impact in entry.hostImpacts {
-                if let slot = hosts.firstIndex(where: { $0.host == impact.host && $0.reach == impact.reach }) {
+                if let slot = hosts.firstIndex(where: { $0.id == impact.id }) {
                     let previous = hosts[slot]
                     hosts[slot] = HostImpact(
                         host: impact.host, reach: impact.reach,
                         reachEvidence: unique(previous.reachEvidence + impact.reachEvidence),
-                        authority: impact.authority,
+                        authority: existingMatchesRegistration && !incomingMatchesRegistration ? previous.authority : impact.authority,
                         authorityEvidence: unique(previous.authorityEvidence + impact.authorityEvidence)
                     )
                 } else {
@@ -160,7 +188,8 @@ extension EntryInventory {
                 scope: entry.scope, projectRoot: existing.projectRoot ?? entry.projectRoot,
                 identity: entry.identity ?? existing.identity, checkout: entry.checkout ?? existing.checkout,
                 hostImpacts: hosts, pathEvidence: unique(existing.pathEvidence + entry.pathEvidence),
-                recovery: entry.recovery ?? existing.recovery
+                recovery: entry.recovery ?? existing.recovery,
+                registrations: existing.registrations + entry.registrations.filter { !existing.registrations.contains($0) }
             )
         }
         return merged
@@ -213,13 +242,5 @@ extension EntryImpact {
         return false
     }
 
-    func isInWorkspace(_ workspace: String, projectRoots: [ProjectScanRoot]) -> Bool {
-        if scope == .personal { return true }
-        return projectRoots.contains { $0.passesGuardrails && Self.isWithin(workspace, root: $0.canonicalPath) }
-            && Self.isWithin(asFoundPath, root: workspace)
-    }
-
-    private static func isWithin(_ path: String, root: String) -> Bool {
-        !root.isEmpty && (path == root || path.hasPrefix(root + "/"))
-    }
+    func isInWorkspace(_ workspace: String) -> Bool { scope == .personal || projectRoot == workspace }
 }

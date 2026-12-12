@@ -9,4 +9,5 @@
 - `HostProfiles.personalSkillRoots()` 派生个人扫描根，`hosts(for:scope:)` 按宿主档案归因。共享根只用于发现。
 - `HostVerificationStatus` 只为已验证宿主提供专属受管目标根。四个宿主已验证。Antigravity 的受管目标是 `~/.gemini/config/skills`，个人短规则落在 `~/.gemini/GEMINI.md`。项目根和共享个人根参与发现。
 - `HostProfile.entryImpact(at:scope:)` 接收当前范围内已见的原见路径。`confirmed` 沿用 `hosts(for:scope:)` 的宿主归因，`candidate` 给出待核实的运行形态和版本。Antigravity App 档案与 CLI、ACP 的版本依据分别使用 [#66 版本探针](https://github.com/Dimon94/reefward/issues/66#issuecomment-7610915609) 和 repo://docs/evidence/mmf-3-antigravity.md「证据适用范围」「Spec #84 · S3 专属个人根验收未通过」。候选只用于披露影响，安装归因、默认扫描根和受管写入资格沿用各自的入口。未覆盖的旧路由待核实。
+- `projectWorkspace(at:)` 从项目入口的宿主路由根确定工作区，沿用已核实与候选路由。父扫描根仅提供发现依据。
 - `nativeCommand(name:)` 用已核实名称生成宿主命令文本。名称未核实时传空值以显示格式。同名诊断使用 `NameCollisionEngine.groups(from:)`。核对调用时在同版本、同工作区的新会话检查宿主解析的目标路径与独有资源。命令提示和归因本身只提供复核线索。

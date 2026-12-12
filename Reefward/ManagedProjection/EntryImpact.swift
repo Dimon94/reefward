@@ -10,17 +10,24 @@ enum Authority: Equatable, Sendable {
     case conflict(String)
 }
 
-struct EntryEvidence: Equatable, Sendable {
+struct EntryEvidence: Hashable, Sendable {
     let location: String
     let detail: String
 }
 
-struct HostImpact: Equatable, Sendable {
+struct HostImpact: Equatable, Identifiable, Sendable {
+    struct ID: Hashable, Sendable {
+        let host: AgentHost
+        let reach: HostReach
+    }
+
     let host: AgentHost
     let reach: HostReach
     let reachEvidence: [EntryEvidence]
     let authority: Authority
     let authorityEvidence: [EntryEvidence]
+
+    var id: ID { ID(host: host, reach: reach) }
 }
 
 enum EntryKind: Equatable, Sendable {
@@ -31,6 +38,11 @@ enum EntryKind: Equatable, Sendable {
 }
 
 struct EntryImpact: Equatable, Sendable {
+    struct Registration: Equatable, Sendable {
+        let identity: SkillIdentity
+        let checkout: String
+    }
+
     let kind: EntryKind
     let asFoundPath: String
     let canonicalTarget: String?
@@ -41,4 +53,5 @@ struct EntryImpact: Equatable, Sendable {
     let hostImpacts: [HostImpact]
     let pathEvidence: [EntryEvidence]
     let recovery: String?
+    var registrations: [Registration] = []
 }

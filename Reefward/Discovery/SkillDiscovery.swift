@@ -96,19 +96,21 @@ struct ScanResult: Sendable {
     /// Discovery 只证明 `.git` 存在；remote 身份归后续 Git Fact seam。
     let candidateSourceRoots: Set<String>
     let entryPaths: [DiscoveredEntryPath]
+    let entryPathIssues: [ScanIssue]
 
     init(
         outcome: ScanOutcome,
         skills: [DiscoveredSkill],
         issues: [ScanIssue],
         candidateSourceRoots: Set<String> = [],
-        entryPaths: [DiscoveredEntryPath] = []
+        entryPaths: [DiscoveredEntryPath] = [], entryPathIssues: [ScanIssue] = []
     ) {
         self.outcome = outcome
         self.skills = skills
         self.issues = issues
         self.candidateSourceRoots = candidateSourceRoots
         self.entryPaths = entryPaths
+        self.entryPathIssues = entryPathIssues
     }
 }
 
@@ -124,14 +126,14 @@ enum Discovery {
         "build", "dist", "node_modules", "out", "target", "vendor", "venv",
     ]
 
-    static func scanPersonalRoots(_ roots: [String]) -> ScanResult {
-        let results = roots.map { scanRoot($0, origin: .personalSkillRoot) }
+    static func scanPersonalRoots(_ roots: [String], discoverMarkerCheckouts: Bool = true) -> ScanResult {
+        let results = roots.map { scanRoot($0, origin: .personalSkillRoot, discoverMarkerCheckouts: discoverMarkerCheckouts) }
         return ScanResult(
             outcome: results.contains { $0.outcome == .partial } ? .partial : .complete,
             skills: results.flatMap(\.skills),
             issues: results.flatMap(\.issues),
             candidateSourceRoots: Set(results.flatMap(\.candidateSourceRoots)),
-            entryPaths: results.flatMap(\.entryPaths)
+            entryPaths: results.flatMap(\.entryPaths), entryPathIssues: results.flatMap(\.entryPathIssues)
         )
     }
 
@@ -139,7 +141,7 @@ enum Discovery {
         scanRoot(root, origin: .projectScanRoot)
     }
 
-    private static func scanRoot(_ root: String, origin: DiscoveryOrigin) -> ScanResult {
+    private static func scanRoot(_ root: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool = true) -> ScanResult {
         let fileManager = FileManager.default
         let link = try? fileManager.destinationOfSymbolicLink(atPath: root)
         var isDirectory: ObjCBool = false
@@ -165,21 +167,23 @@ enum Discovery {
         }
 
         let canonical = resolveCanonical(root)
-        var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin)
+        var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin, discoverMarkerCheckouts: discoverMarkerCheckouts)
         scan.visit(root, canonical: canonical, depth: 0, linkTarget: link, contributesContent: true)
         return ScanResult(
             outcome: scan.partial ? .partial : .complete,
             skills: scan.skills,
             issues: scan.issues,
             candidateSourceRoots: scan.candidateSourceRoots.union(scan.skills.compactMap(\.repositoryRootPath)),
-            entryPaths: scan.entryPaths
+            entryPaths: scan.entryPaths, entryPathIssues: scan.entryPathIssues
         )
     }
 
     /// 一次完整 Discovery Scan：Personal Skill Root 与全部持久 Project Scan Root 共用同一产物。
-    static func scanAll(personalRoots: [String], projectRoots: [String]) -> ScanResult {
-        let personalResult = scanPersonalRoots(personalRoots)
-        let projectResults = projectRoots.map(scanProjectRoot)
+    static func scanAll(personalRoots: [String], projectRoots: [String], discoverMarkerCheckouts: Bool = true) -> ScanResult {
+        let personalResult = scanPersonalRoots(personalRoots, discoverMarkerCheckouts: discoverMarkerCheckouts)
+        let projectResults = projectRoots.map {
+            scanRoot($0, origin: .projectScanRoot, discoverMarkerCheckouts: discoverMarkerCheckouts)
+        }
         let results = [personalResult] + projectResults
         let hasIncompleteResult = results.contains { result in
             switch result.outcome {
@@ -196,13 +200,13 @@ enum Discovery {
             : (hasIncompleteResult ? .partial : .complete)
         let skills = results.flatMap(\.skills)
         let candidateRoots = Set(results.flatMap(\.candidateSourceRoots))
-        let upstreamSkills = managedUpstreamSkills(from: skills, candidateRoots: candidateRoots)
+        let upstreamSkills = discoverMarkerCheckouts ? managedUpstreamSkills(from: skills, candidateRoots: candidateRoots) : []
         return ScanResult(
             outcome: outcome,
             skills: skills + upstreamSkills,
             issues: results.flatMap(\.issues),
             candidateSourceRoots: candidateRoots,
-            entryPaths: results.flatMap(\.entryPaths)
+            entryPaths: results.flatMap(\.entryPaths), entryPathIssues: results.flatMap(\.entryPathIssues)
         )
     }
 
@@ -220,9 +224,11 @@ enum Discovery {
         let root: String
         let canonicalRoot: String
         let origin: DiscoveryOrigin
+        let discoverMarkerCheckouts: Bool
         var skills: [DiscoveredSkill] = []
         var entryPaths: [DiscoveredEntryPath] = []
         var issues: [ScanIssue] = []
+        var entryPathIssues: [ScanIssue] = []
         var candidateSourceRoots = Set<String>()
         var partial = false
 
@@ -231,10 +237,11 @@ enum Discovery {
         private var contentVisited = Set<String>()
         private var contentsByCanonical: [String: DirectoryContents] = [:]
 
-        init(root: String, canonicalRoot: String, origin: DiscoveryOrigin) {
+        init(root: String, canonicalRoot: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool) {
             self.root = root
             self.canonicalRoot = canonicalRoot
             self.origin = origin
+            self.discoverMarkerCheckouts = discoverMarkerCheckouts
         }
 
         mutating func visit(
@@ -261,7 +268,7 @@ enum Discovery {
             case .invalidMarker, .index:
                 recordEntry(at: path, canonical: canonical, linkTarget: linkTarget)
                 recordIssue(at: (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName),
-                            reason: "受管所有权标记无效或不可读。请恢复有效标记后重新扫描。")
+                            reason: "受管所有权标记无效或不可读。请恢复有效标记后重新扫描。", affectsContents: recordContent)
                 return
             default:
                 break
@@ -274,12 +281,13 @@ enum Discovery {
             switch contents {
             case .skill(let metadata, let marker):
                 recordEntry(at: path, canonical: canonical, linkTarget: linkTarget)
-                if recordContent, let upstream = marker?.upstreamCheckoutCanonicalPath,
+                if discoverMarkerCheckouts, recordContent, let upstream = marker?.upstreamCheckoutCanonicalPath,
                    fileManager.fileExists(atPath: (upstream as NSString).appendingPathComponent(".git")) {
                     candidateSourceRoots.insert(upstream)
                 }
                 guard let metadata else {
-                    recordIssue(at: path, reason: "SKILL.md 不可解析。请核对 frontmatter 的格式和描述后重新扫描。")
+                    recordIssue(at: path, reason: "SKILL.md 不可解析。请核对 frontmatter 的格式和描述后重新扫描。",
+                                affectsContents: recordContent)
                     return
                 }
                 guard recordContent else { return }
@@ -288,7 +296,8 @@ enum Discovery {
                 if marker == nil && repositoryRoot == nil {
                     fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: canonical)
                     if fingerprint == nil {
-                        recordIssue(at: path, reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合")
+                        recordIssue(at: path, reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合",
+                                    affectsContents: recordContent)
                     }
                 }
                 skills.append(DiscoveredSkill(
@@ -312,7 +321,7 @@ enum Discovery {
                     guard exists, isDirectory.boolValue else {
                         if !exists, let brokenLink = try? fileManager.destinationOfSymbolicLink(atPath: childPath) {
                             recordEntry(at: childPath, canonical: nil, linkTarget: brokenLink)
-                            recordIssue(at: childPath, reason: Self.brokenLinkReason)
+                            recordIssue(at: childPath, reason: Self.brokenLinkReason, affectsContents: recordContent)
                         }
                         continue
                     }
@@ -327,7 +336,8 @@ enum Discovery {
                         continue
                     }
                     if origin == .projectScanRoot, depth == Discovery.maximumProjectScanDepth {
-                        recordIssue(at: childPath, reason: "Project Scan Root 已达到 \(Discovery.maximumProjectScanDepth) 层深度上限")
+                        recordIssue(at: childPath, reason: "Project Scan Root 已达到 \(Discovery.maximumProjectScanDepth) 层深度上限",
+                                    affectsContents: recordContent && !contentVisited.contains(childCanonical))
                         continue
                     }
                     if child == ".git" { continue }
@@ -337,7 +347,7 @@ enum Discovery {
                           linkTarget: directLink ?? linkTarget, contributesContent: recordContent)
                 }
             case .unreadable(let reason):
-                recordIssue(at: path, reason: reason)
+                recordIssue(at: path, reason: reason, affectsContents: recordContent)
             case .index, .invalidMarker:
                 break
             }
@@ -371,9 +381,14 @@ enum Discovery {
             ))
         }
 
-        private mutating func recordIssue(at path: String, reason: String) {
-            issues.append(ScanIssue(path: path, reason: reason))
-            partial = true
+        private mutating func recordIssue(at path: String, reason: String, affectsContents: Bool) {
+            let issue = ScanIssue(path: path, reason: reason)
+            if affectsContents {
+                issues.append(issue)
+                partial = true
+            } else {
+                entryPathIssues.append(issue)
+            }
         }
     }
 

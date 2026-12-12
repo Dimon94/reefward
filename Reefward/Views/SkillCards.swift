@@ -97,6 +97,17 @@ struct SkillCards<Actions: View>: View {
                             _ = await model.deleteSourceMapping(installationCanonicalPath: mapping.installationCanonicalPath)
                         }
                     }
+                    if !data.entryInventory.unidentifiedGaps.isEmpty {
+                        Text("无身份入口缺口").font(DesignTokens.Fonts.heading)
+                        ForEach(data.entryInventory.unidentifiedGaps, id: \.asFoundPath) { entry in
+                            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                Text(entry.asFoundPath)
+                                Text("受影响宿主 \(Set(entry.hostImpacts.map(\.host)).sorted().map(\.displayName).joined(separator: "、"))")
+                                if let recovery = entry.recovery { Text(recovery) }
+                            }
+                            .font(DesignTokens.Fonts.caption).textSelection(.enabled)
+                        }
+                    }
                     ForEach(Array(data.issues.enumerated()), id: \.offset) { _, issue in
                         Label("\(issue.path) · \(issue.reason)", systemImage: "exclamationmark.triangle")
                             .font(DesignTokens.Fonts.caption).textSelection(.enabled)
@@ -148,7 +159,7 @@ struct SkillCards<Actions: View>: View {
     private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
         Button("调用面") {
             lastSurface = node
-            surface = SkillSurfaceSelection(node: node, name: name)
+            surface = SkillSurfaceSelection(node: node, name: name, host: hostChoice ?? .codex)
         }
         .focusable()
         .focused($focusedSurface, equals: node)
@@ -420,6 +431,11 @@ private struct ManagedRow<Surface: View>: View {
                     hostChip(host)
                 }
                 surface
+            }
+            let retainedHosts = model.readModel.retainedEntryHosts(for: skill.id)
+            if !retainedHosts.isEmpty {
+                Label("还有旧入口 · \(retainedHosts.sorted().map(\.displayName).joined(separator: "、"))", systemImage: "link")
+                    .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
             }
             if let host = selectedHost {
                 HStack {

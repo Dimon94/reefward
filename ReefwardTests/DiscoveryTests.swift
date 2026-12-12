@@ -423,8 +423,9 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertEqual(result.entryPaths.last?.canonicalTarget, skill.path)
         XCTAssertEqual(result.entryPaths.last?.linkTarget, "a-physical")
         XCTAssertEqual(result.entryPaths.last?.projectRoot, root.path)
-        XCTAssertEqual(Set(result.issues.map(\.path)), [denied.path, deepAlias.appendingPathComponent("skill").path])
-        XCTAssertEqual(result.outcome, .partial)
+        XCTAssertEqual(result.issues.map(\.path), [denied.path])
+        XCTAssertEqual(result.entryPathIssues.map(\.path), [deepAlias.appendingPathComponent("skill").path])
+        XCTAssertEqual(result.outcome, .complete)
     }
 
     func testHiddenDirectoriesRemainScannable() throws {

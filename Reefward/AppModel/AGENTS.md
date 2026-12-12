@@ -13,7 +13,7 @@
 - `activeRun` 串行化 Check Run、Update Run 和调和同步。更新成功后保留结果，立即使用最新检出调和，再发布发现。post-verify 事实仅在同次刷新且仍匹配实时 Git 身份与状态时使用。更新取消或失败后，目标检出须重新检查。Git 结果与投影冲突分别呈现。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
-- `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
+- `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 
@@ -29,9 +29,9 @@
 
 ## 调用面盘点合同（L3–L6）
 
-- `InvocationInventory.swift` 汇总未筛选的 `entryInventory`。同范围的原见路径与种类合并，保留各扫描根、索引完整目标路径和逐宿主、逐版本依据。原件列表保留同源的多个物理检出与失联登记锚点。旧配置与无身份条目在清单全局可查。LIB-04、LIB-09 消费同一份清单，执行前按各自合同复核。
-- `InvocationSurface.swift` 的 `matches(_:)` 返回命中的技能行。宿主与状态在同一宿主上取交集，候选影响可按宿主筛到。声明、候选、索引行和旧配置均不充当安装。筛选工作区为 `nil` 时查全部已登记范围，为 `""` 时查个人范围，项目传范围内的绝对路径。详情以与选择相符的范围保留各入口的全部消费者。
-- `surface(for:in:observations:)` 分列安装、可见性主张、磁盘索引收录和三项会话观测。磁盘收录须有完整索引与实际模式，用完整 `SKILL.md` 路径查找。实际名称缺证时显示宿主命令格式。导入来源缺证时显示 Unknown。
+- `InvocationInventory.swift` 汇总未筛选的 `entryInventory`。同范围的原见路径与种类合并，保留各扫描根、索引完整目标路径和逐宿主、逐版本依据。原件列表保留各物理检出，同路径冲突保留实际占位和全部登记锚点。缺正文时目标为空。别名入口的缺口只影响盘点完整度。旧配置与无身份条目在清单全局可查。LIB-04、LIB-09 消费同一份清单，执行前按各自合同复核。
+- `InvocationSurface.swift` 的 `matches(_:)` 返回命中的技能行。宿主与状态在同一宿主上取交集，跟行提示共用已核实的旧入口消费者。声明、候选、索引行和旧配置均不充当安装。筛选工作区为 `nil` 时查全部范围，为 `""` 时查个人范围，项目传 `invocationWorkspaces` 的绝对路径。详情按所选范围限制项目入口和原件发现路径，保留各入口的全部消费者。
+- `surface(for:in:observations:)` 分列有效安装、主张、磁盘收录、档位期望和三项会话观测。无主张时无档位期望。磁盘收录须有完整索引与实际模式，用完整 `SKILL.md` 路径查找。同名诊断使用当前宿主与范围内已确认的实际目标。实际名称缺证时显示宿主命令格式。导入来源缺证时显示 Unknown。
 - `SurfaceObservation` 只有在宿主、版本、工作区、模式、档位和精确目标匹配时才参与判断。调用方提供符合维度的 `EvidenceRef.Proof` 和独立会话别名。用 `validUntil` 标注已知有效期。冲突、跨探针复用、路径不明或缺证只影响相关格。调用方在切换范围时释放旧证据。
 - #87 的 AppModel 场景见 repo://ReefwardTests/InvocationInventoryE2ETests.swift。Antigravity 所选请求的只读样本见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testSelectedAntigravityNativeRequestSeparatesRuleAndTrimmedIndex`。详情和筛选界面由 #92 接入。
 

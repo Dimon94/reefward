@@ -7,24 +7,39 @@ extension ControlPlaneE2ETests {
     @MainActor
     func testSkillSurfaceWindowFiltersInspectsAndRestoresFocusWithoutWrites() async throws {
         let fixture = try makeFixture()
-        let project = fixture.directory.appendingPathComponent("project")
+        let projects = fixture.directory.appendingPathComponent("projects")
+        let project = projects.appendingPathComponent("project")
+        let sibling = projects.appendingPathComponent("sibling")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         try fixture.git(["init", "-b", "main"], at: project)
         try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: project.appendingPathComponent(".claude/skills/gamma"))
+        try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: project.appendingPathComponent(".agents/skills/gamma"))
+        try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: sibling.appendingPathComponent(".agents/skills/gamma"))
         let alpha = fixture.localIdentity("alpha")
         let beta = fixture.localIdentity("beta")
         let gamma = SkillDirectoryNode.skill(fixture.localIdentity("gamma"))
         try await seedInvocationRegistry(
             fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
-            roots: [project, fixture.checkout], checkout: fixture.checkout
+            roots: [projects], checkout: fixture.checkout,
+            sourceMappings: [fixture.home.appendingPathComponent(".codex/skills/stale").path:
+                                SourceMappingRecord(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: "alpha")]
         )
-        try fixture.link(fixture.checkout.appendingPathComponent("gamma"),
-                         at: fixture.home.appendingPathComponent(".agents/skills/gamma"))
+        let shared = fixture.home.appendingPathComponent(".agents/skills/gamma")
+        let broken = fixture.home.appendingPathComponent(".agents/skills/broken")
+        try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: shared)
+        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: fixture.home.appendingPathComponent(".agents/skills/old-alpha"))
 
-        let model = fixture.model()
-        let host = NSHostingView(rootView: ContentView(model: model).frame(width: 1060, height: 640))
+        let inspector = InvocationGitInspector()
+        let model = AppModel(homeDirectory: fixture.home,
+                             persistence: Persistence(directoryURL: fixture.registry.deletingLastPathComponent()),
+                             gitInspector: inspector)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let host = NSHostingView(rootView: ContentView(model: model)
+            .environment(\.skillSurfacePasteboard, pasteboard).frame(width: 1060, height: 640))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 640),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
         NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
         host.sizingOptions = []
         window.contentView = host
@@ -81,12 +96,37 @@ extension ControlPlaneE2ETests {
             while model.activeRun != nil { try await Task.sleep(for: .milliseconds(25)) }
             try await Task.sleep(for: .milliseconds(150))
         }
+        func waitForSheetToClose() async throws {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while window.attachedSheet != nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertNil(window.attachedSheet, "应关闭调用面")
+        }
+        func scrollDetail(to fraction: CGFloat) throws {
+            func findScroll(_ view: NSView) -> NSScrollView? {
+                (view as? NSScrollView) ?? view.subviews.lazy.compactMap(findScroll).first
+            }
+            let view = try XCTUnwrap(window.attachedSheet?.contentView)
+            let scroll = try XCTUnwrap(findScroll(view))
+            let clip = scroll.contentView
+            let height = try XCTUnwrap(scroll.documentView).frame.height - clip.bounds.height
+            clip.scroll(to: NSPoint(x: 0, y: max(height, 0) * fraction))
+            scroll.reflectScrolledClipView(clip)
+        }
         func attach(_ name: String) throws {
             let view = window.attachedSheet?.contentView ?? host
             view.display()
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: bitmap)
-            let attachment = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
+            let rendered = NSImage(size: view.bounds.size)
+            rendered.addRepresentation(bitmap)
+            let background = NSImage(size: view.bounds.size, flipped: false) { rect in
+                NSColor.white.setFill()
+                rect.fill()
+                rendered.draw(in: rect)
+                return true
+            }
+            let image = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(background.tiffRepresentation)))
+            let attachment = XCTAttachment(data: try XCTUnwrap(image.representation(using: .png, properties: [:])),
                                            uniformTypeIdentifier: "public.png")
             attachment.name = name
             attachment.lifetime = .keepAlways
@@ -96,10 +136,25 @@ extension ControlPlaneE2ETests {
 
         _ = try await element("调用面 gamma")
         try await settle()
-        let total = model.readModel.matches(LibraryFilter()).count
+        let total = 3
+        XCTAssertEqual(model.readModel.invalidMappings.count, 1)
+        XCTAssertEqual(model.readModel.matches(LibraryFilter()).count, total)
         _ = try await element("匹配 \(total) 个，共 \(total) 个")
+        _ = try await element("还有旧入口 · Antigravity、Codex、Pi")
         log.append("全集 匹配 \(total)/\(total)")
-        try attach("列表全集")
+        try attach("列表残留提示")
+
+        try choose("Pi", in: "全部宿主")
+        try choose("残留或冲突", in: "全部状态")
+        _ = try await element("匹配 1 个，共 \(total) 个")
+        try await press("调用面 alpha")
+        _ = try await element("/skill:alpha")
+        _ = try await element("Pi（所选）", exact: false)
+        try await press("关闭")
+        try await waitForSheetToClose()
+        try await settle()
+        try await press("清空筛选")
+        log.append("Pi 残留筛选命中 alpha；详情继承 Pi 并显示 /skill:alpha")
 
         try choose("Codex", in: "全部宿主")
         try choose("未设档", in: "全部状态")
@@ -114,28 +169,29 @@ extension ControlPlaneE2ETests {
         try await press("调用面 gamma")
         _ = try await element("调用面 · gamma")
         try await settle()
-        for cell in ["首请求注入", "索引发现", "原生点名"] {
+        for (cell, action) in [("首请求注入", "工具调用前"), ("索引发现", "业务任务"), ("原生点名", "输入下方命令")] {
             let text = label(of: try await element(cell, exact: false))
             XCTAssertTrue(text.contains("Unknown"), text)
+            XCTAssertTrue(text.contains("期望未设档"), text)
+            XCTAssertTrue(text.contains(action), text)
         }
+        let program = label(of: try await element("宿主程序", exact: false))
+        XCTAssertTrue(program.contains("Unknown"), program)
+        XCTAssertNil(find { $0.contains("发现于 \(project.path)") })
         let claim = label(of: try await element("可见性主张", exact: false))
         XCTAssertTrue(claim.contains("未设档"), claim)
         _ = try await element("已安装（Codex 已确认入口）", exact: false)
         _ = try await element("Codex（所选）", exact: false)
         _ = try await element("（未选消费者）", exact: false)
         log.append("Codex 范围：三项观测 Unknown；主张 未设档；逐宿主所选/未选消费者分列")
-        try attach("调用面 Codex 个人范围")
+        try attach("调用面程序状态与三格")
 
-        let pasteboard = NSPasteboard.general
-        let previous = pasteboard.string(forType: .string)
         try await press("复制命令 $gamma")
         XCTAssertEqual(pasteboard.string(forType: .string), "$gamma")
-        let sharedPath = fixture.home.appendingPathComponent(".agents/skills/gamma").path
+        let sharedPath = shared.path
         try await press("复制路径 \(sharedPath)")
         XCTAssertEqual(pasteboard.string(forType: .string), sharedPath)
-        pasteboard.clearContents()
-        if let previous { pasteboard.setString(previous, forType: .string) }
-        log.append("复制命令 $gamma 与入口路径成功，剪贴板已还原")
+        log.append("隔离命名剪贴板读回命令 $gamma 与入口路径")
 
         try choose(project.path, in: "仅个人范围")
         _ = try await element("项目 \(project.path)", exact: false)
@@ -143,8 +199,13 @@ extension ControlPlaneE2ETests {
         _ = try await element("Antigravity 选定记录 · 仅解释规则与裁剪")
         _ = try await element("尚未选择记录")
         _ = try await element("/gamma")
-        log.append("切到项目范围与 Antigravity：项目入口出现，选定记录区为空，命令 /gamma")
-        try attach("调用面 Antigravity 项目范围")
+        _ = try await element("Antigravity（所选） · 候选 Antigravity ACP 1.5.25", exact: false)
+        _ = try await element("Antigravity（所选） · 已确认可达", exact: false)
+        _ = try await element("发现于 \(project.path)/.agents/skills/gamma")
+        XCTAssertNil(find { $0.contains("发现于 \(sibling.path)") })
+        try scrollDetail(to: 0.68)
+        try attach("项目路径与宿主依据")
+        log.append("父扫描根下只显示所选项目；Antigravity confirmed 与 ACP candidate 分列，命令 /gamma")
 
         try await press("重查")
         try await settle()
@@ -158,9 +219,7 @@ extension ControlPlaneE2ETests {
             context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
         ))
         sheet.sendEvent(escape)
-        let deadline = ContinuousClock.now + .seconds(8)
-        while window.attachedSheet != nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
-        XCTAssertNil(window.attachedSheet, "Esc 应关闭调用面")
+        try await waitForSheetToClose()
         _ = try await element("匹配 1 个，共 \(total) 个")
         try await Task.sleep(for: .milliseconds(200))
         let focused = (try await element("调用面 gamma") as AnyObject).isAccessibilityFocused?() == true
@@ -173,6 +232,40 @@ extension ControlPlaneE2ETests {
         _ = try await element("匹配 \(total) 个，共 \(total) 个")
         log.append("清空筛选恢复全集")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
+
+        try await press("调用面 gamma")
+        _ = try await element("调用面 · gamma")
+        try await settle()
+        try FileManager.default.removeItem(at: shared)
+        try fixture.link(fixture.checkout.appendingPathComponent("missing"), at: broken)
+        await inspector.pauseNextInspection()
+        try await press("重查")
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !(await inspector.isPaused), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+        let paused = await inspector.isPaused
+        XCTAssertTrue(paused)
+        do {
+            try await press("关闭")
+            try await waitForSheetToClose()
+        } catch {
+            await inspector.resumeInspection()
+            throw error
+        }
+        await inspector.resumeInspection()
+        try await settle()
+        let wasCancelled = await inspector.wasCancelled
+        XCTAssertTrue(wasCancelled)
+        XCTAssertNil(model.activeRun)
+        XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+        try await press("调用面 gamma")
+        _ = try await element("调用面 · gamma")
+        try await settle()
+        XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
+        log.append("阻塞重查后关闭触发取消，旧结果保留且互斥释放；重开发布夹具新结果")
+        try await press("关闭")
+        try await waitForSheetToClose()
+        _ = try await element("无身份入口缺口")
+        _ = try await element("受影响宿主 Antigravity、Codex、Pi")
 
         if let output = ProcessInfo.processInfo.environment["REEFWARD_ISSUE92_LOG"] {
             let redacted = log.joined(separator: "\n")

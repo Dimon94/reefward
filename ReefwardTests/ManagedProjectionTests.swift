@@ -329,8 +329,9 @@ final class ManagedProjectionTests: XCTestCase {
         let entries = Dictionary(uniqueKeysWithValues: installations.map { ($0.asFoundPath, $0) })
         let missing = try XCTUnwrap(entries[fixture.target(host, "missing").path])
         XCTAssertNil(missing.canonicalTarget)
-        XCTAssertEqual(missing.identity, desired.first?.identity)
-        XCTAssertEqual(missing.checkout, fixture.checkout.path)
+        XCTAssertNil(missing.identity)
+        XCTAssertEqual(missing.registrations.first?.identity, desired.first?.identity)
+        XCTAssertEqual(missing.registrations.first?.checkout, fixture.checkout.path)
         XCTAssertTrue(missing.pathEvidence.contains { $0.location == missingBody.path })
         XCTAssertEqual(entries[fixture.target(host, "edited").path]?.canonicalTarget, fixture.target(host, "edited").path)
         XCTAssertTrue(entries[fixture.target(host, "edited").path]?.pathEvidence.contains { $0.location == editedBody.path } == true)
@@ -343,7 +344,7 @@ final class ManagedProjectionTests: XCTestCase {
                        expectedIssues)
         for name in expectedIssues.keys {
             let entry = try XCTUnwrap(entries[fixture.target(host, name).path])
-            XCTAssertEqual(entry.checkout, fixture.checkout.path)
+            XCTAssertEqual(entry.registrations.first?.checkout, fixture.checkout.path)
             XCTAssertNotNil(entry.recovery)
             let authority = try XCTUnwrap(entry.hostImpacts.first?.authority)
             switch (name, authority) {

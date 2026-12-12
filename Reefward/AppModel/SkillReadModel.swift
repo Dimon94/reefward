@@ -370,7 +370,7 @@ extension ScanResult {
         return Self(
             outcome: outcome, skills: skills + upstreams, issues: issues,
             candidateSourceRoots: candidateSourceRoots.union(upstreams.compactMap(\.repositoryRootPath)),
-            entryPaths: entryPaths
+            entryPaths: entryPaths, entryPathIssues: entryPathIssues
         )
     }
 }

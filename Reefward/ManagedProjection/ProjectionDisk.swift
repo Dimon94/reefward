@@ -599,12 +599,14 @@ extension ProjectionDisk {
         let marker = target.appendingPathComponent(ManagedOwnershipMarker.fileName)
         let body = target.appendingPathComponent("SKILL.md")
         let disabled = skill.levelsByHost[host] == .disabled
+        let registration = EntryImpact.Registration(identity: skill.identity, checkout: skill.upstreamCheckoutCanonicalPath)
         var pathEvidence = [
             EntryEvidence(location: skill.upstreamCheckoutCanonicalPath, detail: "接管登记的检出路径。"),
             EntryEvidence(location: skill.upstreamSkillCanonicalPath, detail: "接管登记的原件路径。")
         ]
         var ownership: [EntryEvidence] = []
         var canonicalTarget: String?
+        var observedSkill: DesiredManagedSkill?
         var kind = ProjectionType.managed
         var conflicts: [HostProjectionConflict] = []
         var authority = Authority.verified(.reefward)
@@ -623,9 +625,9 @@ extension ProjectionDisk {
             if type == nil, disabled {
                 let detail = "当前为停用，未见专属投影。"
                 let entry = personalEntry(
-                    .installation(.managed), at: target, canonicalTarget: nil, skill: skill, hosts: [host],
+                    .installation(.managed), at: target, canonicalTarget: nil, hosts: [host],
                     authority: .unknown(detail), evidence: pathEvidence + [EntryEvidence(location: target.path, detail: detail)],
-                    recovery: nil
+                    recovery: nil, registrations: [registration]
                 )
                 return (entry, [])
             }
@@ -651,6 +653,7 @@ extension ProjectionDisk {
                 let destination = try fm.destinationOfSymbolicLink(atPath: target.path)
                 if upstream?.reason != .upstreamMissing, Discovery.resolveCanonical(target.path) == source.path {
                     canonicalTarget = source.path
+                    if upstream == nil { observedSkill = skill }
                 }
                 targetIssue = (.unmanagedTargetExists, target, "当前路径为软链接，指向 \(destination)。")
             } else {
@@ -670,6 +673,7 @@ extension ProjectionDisk {
                     } else if bodyType != .typeRegular {
                         targetIssue = (.projectionModified, body, "投影的 SKILL.md 已变更为非常规文件。")
                     } else {
+                        observedSkill = skill
                         targetIssue = nil
                     }
                 } else {
@@ -715,8 +719,9 @@ extension ProjectionDisk {
             recovery = "请检查此路径与文件权限后重查。"
         }
         return (personalEntry(
-            .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: skill, hosts: [host],
-            authority: authority, evidence: pathEvidence, authorityEvidence: ownership, recovery: recovery
+            .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: observedSkill, hosts: [host],
+            authority: authority, evidence: pathEvidence, authorityEvidence: ownership, recovery: recovery,
+            registrations: [registration]
         ), conflicts)
     }
 
@@ -726,7 +731,8 @@ extension ProjectionDisk {
         try checkDirectoryPath(link.deletingLastPathComponent())
         guard let type = try itemType(link) else { return nil }
         let isLink = type == .typeSymbolicLink
-        let related = isLink && Discovery.resolveCanonical(link.path) == skill.upstreamSkillCanonicalPath
+        let related = try isLink && Discovery.resolveCanonical(link.path) == skill.upstreamSkillCanonicalPath
+            && itemType(link.appendingPathComponent("SKILL.md")) == .typeRegular
         let destination = isLink ? try fm.destinationOfSymbolicLink(atPath: link.path) : nil
         let sameLink = try isLink && sharedLink(at: link.path, pointingTo: skill.upstreamSkillCanonicalPath) == confirmation
         let detail = sameLink ? "当前软链接与历史接管记录一致。" : "当前实物与历史接管记录不同。"
@@ -735,8 +741,9 @@ extension ProjectionDisk {
         } ?? [])
         return personalEntry(
             .installation(isLink ? .symlink : .copy), at: link,
-            canonicalTarget: related && fm.fileExists(atPath: skill.upstreamSkillCanonicalPath) ? skill.upstreamSkillCanonicalPath : nil,
-            skill: related ? skill : nil, hosts: hosts, authority: .unknown("历史接管记录缺少当前分发方证据。"),
+            canonicalTarget: related ? skill.upstreamSkillCanonicalPath : nil,
+            skill: related && skill.actualSourceKey == skill.identity.sourceKey ? skill : nil,
+            hosts: hosts, authority: .unknown("历史接管记录缺少当前分发方证据。"),
             evidence: evidence, recovery: "请先核对共享路径的全部消费者和当前目标。"
         )
     }
@@ -821,7 +828,7 @@ extension ProjectionDisk {
     private func personalEntry(
         _ kind: EntryKind, at path: URL, canonicalTarget: String?, skill: DesiredManagedSkill? = nil,
         hosts: Set<AgentHost>, authority: Authority, evidence: [EntryEvidence],
-        authorityEvidence: [EntryEvidence] = [], recovery: String?
+        authorityEvidence: [EntryEvidence] = [], recovery: String?, registrations: [EntryImpact.Registration] = []
     ) -> EntryImpact {
         let reach = EntryEvidence(location: path.path, detail: "此路径属于宿主档案的个人范围。")
         return EntryImpact(
@@ -830,7 +837,7 @@ extension ProjectionDisk {
             hostImpacts: hosts.sorted().map {
                 HostImpact(host: $0, reach: .confirmed, reachEvidence: [reach], authority: authority, authorityEvidence: authorityEvidence)
             },
-            pathEvidence: evidence, recovery: recovery
+            pathEvidence: evidence, recovery: recovery, registrations: registrations
         )
     }
 
