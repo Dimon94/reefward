@@ -82,6 +82,8 @@ extension ControlPlaneE2ETests {
         try await driver.choose(project.path, in: "仅个人范围")
         _ = try await driver.element(installed, exact: false)
         _ = try await driver.element(pathLabel)
+        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("$alpha")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
         try fixture.writeSkill("alpha", description: description, body: "Edited body", at: body)
@@ -98,6 +100,23 @@ extension ControlPlaneE2ETests {
         XCTAssertNotNil(driver.find { $0 == pathLabel })
         XCTAssertEqual(try invocationTree(fixture.directory), edited)
 
+        try fixture.writeSkill("delta", description: description, body: "Edited body", at: body)
+        let renamed = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("同路径改名盘点结束") {
+            model.canInspectInvocationSurface && model.readModel.unattributedInstallations.first?.displayName == "delta" ? () : nil
+        }
+        let command = try await driver.element("$delta")
+        let title = try XCTUnwrap(driver.find { $0.hasPrefix("调用面 · ") })
+        print("LIB03 rename · 原路径 \(copy.path) · 标题 \(driver.label(of: title)) · 命令 \(driver.label(of: command))")
+        XCTAssertNotNil(driver.find { $0 == "调用面 · delta" })
+        XCTAssertNil(driver.find { $0 == "调用面 · alpha" || $0 == "$alpha" })
+        XCTAssertNotNil(driver.find { $0 == pathLabel })
+        try await driver.press("复制命令 $delta")
+        XCTAssertEqual(driver.pasteboard.string(forType: .string), "$delta")
+        try await attachSkillSurfaceWindow(driver, named: "rename-recheck")
+        XCTAssertEqual(try invocationTree(fixture.directory), renamed)
+
         let other = project.appendingPathComponent(".agents/skills/same-name")
         try FileManager.default.removeItem(at: copy)
         try fixture.writeSkill("alpha", description: description, at: other.appendingPathComponent("SKILL.md"))
@@ -111,7 +130,7 @@ extension ControlPlaneE2ETests {
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), removed)
-        print("LIB03 recheck · 原路径已移除，同名同旧指纹副本仍在 · 提示重新选择 · 两次重查零写")
+        print("LIB03 recheck · 原路径已移除，同名同旧指纹副本仍在 · 提示重新选择 · 三次重查零写")
     }
 
     @MainActor

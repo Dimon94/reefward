@@ -57,9 +57,15 @@ struct SkillSurfaceSheet: View {
     }
 
     var body: some View {
+        let node = selection.resolvedNode(in: data)
+        let currentName: String? = if case .unattributedInstallation(let id)? = node {
+            data.unattributedItem(for: id)?.displayName
+        } else {
+            nil
+        }
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack(spacing: DesignTokens.Space.block) {
-                Text("调用面 · \(selection.name)").font(DesignTokens.Fonts.panelTitle)
+                Text("调用面 · \(currentName ?? selection.name)").font(DesignTokens.Fonts.panelTitle)
                     .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
                 Spacer()
                 if model.activeRun == .invocationInspection {
@@ -88,7 +94,7 @@ struct SkillSurfaceSheet: View {
             .controlSize(.small)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-                    if let node = selection.resolvedNode(in: data) {
+                    if let node {
                         let report = data.surface(for: node, in: scope, observations: [])
                         summary(report)
                         facts(report)

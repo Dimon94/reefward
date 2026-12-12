@@ -12,6 +12,8 @@ extension ControlPlaneE2ETests {
         let second = fixture.directory.appendingPathComponent("other-checkout")
         let foreign = fixture.directory.appendingPathComponent("unrelated")
         let projectOnly = fixture.directory.appendingPathComponent("project-checkout")
+        try fixture.write("A-17", at: fixture.checkout.appendingPathComponent("alpha/fixture-resource.txt"))
+        try fixture.commit("Mark the registered original", at: fixture.checkout)
         try fixture.git(["remote", "add", "origin", remote], at: fixture.checkout)
         for (checkout, origin) in [(second, remote), (foreign, foreignRemote), (projectOnly, remote)] {
             try fixture.git(["clone", "--local", fixture.checkout.path, checkout.path], at: fixture.directory)
@@ -22,16 +24,65 @@ extension ControlPlaneE2ETests {
         let beta = SkillIdentity(sourceKey: source, repositoryRelativePath: "beta")
         let piLink = fixture.home.appendingPathComponent(".pi/agent/skills/from-second")
         let projectLink = project.appendingPathComponent(".agents/skills/from-project")
-        try fixture.link(projectOnly.appendingPathComponent("alpha"), at: projectLink)
+        let projectTarget = projectOnly.appendingPathComponent("alpha/SKILL.md").path
+        let projection = fixture.projection(.codex, "alpha")
+        let personalScope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: .catalog)
+        let selectedProject = SurfaceScope(host: .codex, version: "fixture", workspace: project.path, mode: .catalog)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
                                          roots: [project], checkout: fixture.checkout)
         let model = fixture.model()
         await model.start()
+        XCTAssertEqual(try fixture.text(projection.appendingPathComponent("fixture-resource.txt")), "A-17")
+        func negatives(in scope: SurfaceScope) -> [SurfaceObservation] {
+            let first = EvidenceRef(sessionAlias: "fixture-first", observedAt: Date(), location: "fixture://neutral/before-tools",
+                                    matchedTarget: nil, basis: "完整中性首请求含常驻正对照，未见目标", proof: .firstRequestExcludedWithControl)
+            let native = EvidenceRef(sessionAlias: "fixture-rejected", observedAt: Date(), location: "fixture://rejected",
+                                     matchedTarget: nil, basis: "裸命令被明确拒绝", proof: .nativeRejected)
+            return [
+                .init(target: .path(projectTarget), scope: scope, level: .manualOnly, dimension: .firstRequest, result: .no(first)),
+                .init(target: .path(projectTarget), scope: scope, level: .manualOnly, dimension: .nativeCall, result: .no(native)),
+            ]
+        }
+        let positive = EvidenceRef(sessionAlias: "fixture-read", observedAt: Date(), location: "fixture://read",
+                                   matchedTarget: projection.appendingPathComponent("SKILL.md").path,
+                                   basis: "裸命令命中个人投影并实读 A-17", proof: .nativeResourceRead)
+        func nodeRead(in scope: SurfaceScope) -> SurfaceReport {
+            model.readModel.surface(for: .skill(alpha), in: scope, observations: [
+                .init(target: .node(.skill(alpha)), scope: scope, level: .manualOnly, dimension: .nativeCall, result: .yes(positive)),
+            ])
+        }
+        for hasProjectTarget in [false, true] {
+            if hasProjectTarget {
+                try fixture.link(projectOnly.appendingPathComponent("alpha"), at: projectLink)
+                try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: fixture.projection(.pi, "anchor-alias"))
+            }
+            let before = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let readModel = model.readModel
+            let personal = readModel.surface(for: .skill(alpha), in: personalScope, observations: negatives(in: personalScope))
+            let read = nodeRead(in: personalScope)
+            print("LIB03 scoped · 有项目 B \(hasProjectTarget) · 个人首轮 \(personal.firstRequest) · 索引 \(personal.indexDiscovery) · 点名 \(personal.nativeCall) · 偏差 \(personal.deviations) · 个人条目正证 \(read.nativeCall)")
+            XCTAssertEqual(personal.installation, .present)
+            XCTAssertTrue([personal.firstRequest, personal.indexDiscovery, personal.nativeCall].allSatisfy(isUnknown))
+            XCTAssertTrue(personal.deviations.isEmpty)
+            XCTAssertEqual(read.nativeCall, .yes(positive))
+            if hasProjectTarget {
+                XCTAssertTrue(readModel.entryInventory.originals.contains { $0.checkout == projectOnly.path && $0.discoveredPaths == [projectLink.path] })
+                let samples = negatives(in: selectedProject)
+                let scoped = readModel.surface(for: .skill(alpha), in: selectedProject, observations: samples)
+                XCTAssertEqual(scoped.firstRequest, samples[0].result)
+                XCTAssertEqual(scoped.nativeCall, samples[1].result)
+                XCTAssertTrue(isUnknown(scoped.indexDiscovery))
+                XCTAssertEqual(scoped.deviations, [.nativeCall])
+                XCTAssertEqual(nodeRead(in: selectedProject).nativeCall, .unknown("此条目包含多个物理目标。请按确切路径复核。"))
+            }
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+        }
         try fixture.link(second.appendingPathComponent("alpha"), at: piLink)
         try fixture.link(foreign.appendingPathComponent("alpha"), at: fixture.home.appendingPathComponent(".pi/agent/skills/foreign"))
         let target = second.appendingPathComponent("alpha/SKILL.md").path
         let foreignTarget = foreign.appendingPathComponent("alpha/SKILL.md").path
-        let projectTarget = projectOnly.appendingPathComponent("alpha/SKILL.md").path
         let betaTarget = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path
         for mode in SkillIndexMode.allCases {
             await model.setIndexMode(mode, for: .codex)

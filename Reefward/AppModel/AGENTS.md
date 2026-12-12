@@ -28,10 +28,11 @@
 - 目录、来源映射、逐检出卡片和同名诊断来自发现与 Git 事实。受管状态、逐宿主档位和冲突来自 Registry 与调和报告。全部宿主停用时，Registry 锚点继续保活精确上游 Skill。上游缺失或来源变化时保留受管条目与恢复入口，并锁定改档和上游阅读。
 - `nameCollisionBadge(for:)` 按全库成员数提供同名共存组徽标。阅读器的同名详情复用该组和盘点中的 Claude Code 诊断。按个人范围和每个项目工作区分别判断，并汇总当前条目在这些范围内的诊断。同一诊断文案只显示一次。
 - `librarySources` 按来源键合并已发现来源与已接管条目，供主窗来源筛选及分组共用标题。
-- `unattributedNode(at:)` 用选中时的原见安装路径查询本轮来源不明清单。原见路径唯一匹配一个组时返回其当前节点。匹配零组或多组时返回空。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 
 ## 调用面盘点合同（L3–L6）
+
+- `InvocationSurface.swift` 的 `unattributedNode(at:)` 用选中时的原见安装路径查询本轮来源不明清单。原见路径唯一匹配一个组时返回其当前节点。匹配零组或多组时返回空。
 
 - 关闭调用面取消本轮只读检查。当前 Git 调用返回后不启动后续检出检查，丢弃取消的结果，并释放检查与更新互斥。
 - 每次盘点以本轮 `LegacyResidueReport.sharedConfigIssues` 替换旧配置检查缺口，和其他检查结果一起发布。完整清单单列宿主级缺口，入口、归属、安装与动作资格均按各自已核实的证据判断。
@@ -41,7 +42,7 @@
 - `InvocationSurface.swift` 的 `matches(_:)` 返回命中的技能行。宿主与状态在同一宿主上取交集，跟行提示共用已核实的旧入口消费者。有效安装需要 Discovery 已解析正文及已核实的宿主范围。声明、候选、索引行和旧配置均不充当安装。筛选和详情共用 HostProfile 的同名诊断。已确认的同名冲突和待核实的同名入口均匹配残留或冲突，含来源不明的候选副本。单独的候选入口没有同名证据时不匹配此条件。无宿主依据的可读纯原件在完整盘点下同时匹配仅来源、未设档和证据不足。限定宿主时须有该宿主的主张、入口或候选依据。列表未收到会话观测，符合来源、搜索和宿主条件的条目均可匹配证据不足，盘点缺口仍在详情单列。筛选工作区为 `nil` 时查全部范围，为 `""` 时查个人范围，项目传 `invocationWorkspaces` 的绝对路径。查全部范围时按个人和各项目分别判断同名冲突。详情按所选范围限制项目入口和原件发现路径，保留各入口的全部消费者。
 - `surface(for:in:observations:)` 分列有效安装、主张、磁盘收录、档位期望和三项会话观测。盘点不完整且当前宿主没有有效入口时，安装为 Unknown。无主张时无档位期望。无按需项且索引未生成时显示中性状态。索引读取失败保留可定位路径。同名分组在当前宿主与范围内从正文已解析的入口取名，缺 frontmatter 名称时用该入口的安装目录名。同名组按已解析正文的实际目标区分成员。同一 Claude Code 组可逐条返回同范围歧义及跨范围遮蔽，每条关联相应的原见入口及全部消费者。组内任一入口的详情保留本组全部诊断，筛选按相应入口命中。已确认入口用于诊断，有候选影响的入口在同名区保留待核实依据。实际名称缺证时显示宿主命令格式。导入来源缺证时显示 Unknown。
 - 磁盘收录须有完整索引与实际模式。按身份和完整 `SKILL.md` 路径关联原件行。原件须本轮可读，并有登记锚点或当前范围内的发现路径。各检出的真实路径及其在范围内核实的链接分别可匹配。行保留原始目标、逐宿主证据与分发归属。仅手动残留由详情和筛选共用。缺正文时，唯一登记只关联实际索引行，行的身份、归属及安装仍按实测证据分别判断。个人规则段接收同宿主按需主张或该宿主已关联的索引行目标，保留规则段的冲突及其他消费者。
-- `InvocationObservations.swift` 按维度验证读模型的会话证据。`SurfaceObservation` 只有在宿主、版本、工作区、模式、档位和精确目标匹配时才参与判断。索引正证接受本轮已核实的安装或原件路径，并要求完整检索和独有资源实读。跨宿主安装路径须由本宿主已关联的完整索引行指向，并匹配本轮解析的安装与条目。工具前完整首请求的平铺正证与有正对照的否证共用本宿主已收录且核实的索引行路径及解析目标。观测路径与匹配路径按同一物理目标核对。否证可以省略匹配路径。其余首轮证据和原生点名继续按各自的路由要求核对。磁盘收录独立于三项会话观测。调用方提供符合维度的 `EvidenceRef.Proof` 和独立会话别名。用 `validUntil` 标注已知有效期。过期、错范围或重复会话的证据不参与合并。合格正反证并存时，该格为 Unknown 并提示复核。`SurfaceReport.conflictingEvidence` 保留两方独立会话的目标和证据，`deviations` 仍标记其中与档位期望不符的格。调用方在切换范围时释放旧证据。
+- `InvocationObservations.swift` 按维度验证读模型的会话证据。`SurfaceObservation` 只有在宿主、版本、工作区、模式、档位和精确目标匹配时才参与判断。观测只纳入本轮可读且已登记或在当前工作区可见的原件。条目级消歧按这些原件的物理路径计数；来源不明组按当前工作区已解析的实际安装目标计数。同一物理路径的软链接别名只计一次。索引正证接受本轮已核实的安装或原件路径，并要求完整检索和独有资源实读。跨宿主安装路径须由本宿主已关联的完整索引行指向，并匹配本轮解析的安装与条目。工具前完整首请求的平铺正证与有正对照的否证共用本宿主已收录且核实的索引行路径及解析目标。观测路径与匹配路径按同一物理目标核对。否证可以省略匹配路径。其余首轮证据和原生点名继续按各自的路由要求核对。磁盘收录独立于三项会话观测。调用方提供符合维度的 `EvidenceRef.Proof` 和独立会话别名。用 `validUntil` 标注已知有效期。过期、错范围或重复会话的证据不参与合并。合格正反证并存时，该格为 Unknown 并提示复核。`SurfaceReport.conflictingEvidence` 保留两方独立会话的目标和证据，`deviations` 仍标记其中与档位期望不符的格。调用方在切换范围时释放旧证据。
 - #87 的 AppModel 场景见 repo://ReefwardTests/InvocationInventoryE2ETests.swift、repo://ReefwardTests/InvocationRecoveryE2ETests.swift 和 repo://ReefwardTests/InvocationIndexTargetsE2ETests.swift。Antigravity 所选请求的只读样本见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testSelectedAntigravityNativeRequestSeparatesRuleAndTrimmedIndex`。详情和筛选界面由 #92 接入。
 
 端到端验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift。既有发现、映射和运行入口见 repo://ReefwardTests/AppModelTests.swift、repo://ReefwardTests/AppModelCollisionTests.swift。

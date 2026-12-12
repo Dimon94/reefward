@@ -60,3 +60,44 @@ final class InvocationSurfaceContractTests: XCTestCase {
         return directory
     }
 }
+
+extension ControlPlaneE2ETests {
+    @MainActor
+    func testInvocationUnattributedObservationCountsPhysicalTargetsInScope() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("project")
+        let personal = fixture.projection(.codex, "loose")
+        let copy = project.appendingPathComponent(".agents/skills/loose")
+        let body = personal.appendingPathComponent("SKILL.md")
+        for directory in [personal, copy] {
+            try fixture.writeSkill("loose", body: "L-31", at: directory.appendingPathComponent("SKILL.md"))
+        }
+        let alias = fixture.home.appendingPathComponent(".agents/skills/loose-alias")
+        try fixture.link(personal, at: alias)
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let before = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        let data = model.readModel
+        let group = try XCTUnwrap(data.unattributedInstallations.first)
+        XCTAssertEqual(Set(group.installations.map(\.canonicalPath)), [personal.path, copy.path])
+        XCTAssertTrue(data.entryInventory.entries.contains { $0.asFoundPath == alias.path && $0.canonicalTarget == personal.path })
+        let node = SkillDirectoryNode.unattributedInstallation(group.id)
+        let evidence = EvidenceRef(sessionAlias: "fixture-loose", observedAt: Date(), location: "fixture://loose",
+                                   matchedTarget: body.path, basis: "裸命令实读 L-31", proof: .nativeResourceRead)
+        func native(in workspace: String, target: SurfaceObservation.Target) -> Observation {
+            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: workspace, mode: .catalog)
+            return data.surface(for: node, in: scope, observations: [
+                .init(target: target, scope: scope, level: nil, dimension: .nativeCall, result: .yes(evidence)),
+            ]).nativeCall
+        }
+        let personalRead = native(in: "", target: .node(node))
+        let projectRead = native(in: project.path, target: .node(node))
+        print("LIB03 scoped · 来源不明同指纹 · 个人 \(personalRead) · 项目 \(projectRead)")
+        XCTAssertEqual(personalRead, .yes(evidence))
+        XCTAssertEqual(projectRead, .unknown("此条目包含多个物理目标。请按确切路径复核。"))
+        XCTAssertEqual(native(in: project.path, target: .path(body.path)), .yes(evidence))
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+}

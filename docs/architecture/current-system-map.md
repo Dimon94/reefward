@@ -51,9 +51,9 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 
 ## 当前模块
 
-LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因、版本候选与同名诊断，ManagedProjection 核实磁盘产物，LegacyResidue 提供宿主级历史线索和配置检查缺口。SkillReadModel 提供完整清单、交集筛选和三项独立观测。同时保留同一 Claude Code 组的同范围歧义与跨范围遮蔽。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillCards` 以交集筛选呈现匹配行，`SkillSurfaceSheet` 按所选范围展示详情，见 repo://Reefward/Views/AGENTS.md。
+LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因、版本候选与同名诊断，ManagedProjection 核实磁盘产物，LegacyResidue 提供宿主级历史线索和配置检查缺口。SkillReadModel 提供完整清单、交集筛选和按宿主及工作区判定的三项独立观测。同时保留同一 Claude Code 组的同范围歧义与跨范围遮蔽。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillCards` 以交集筛选呈现匹配行，`SkillSurfaceSheet` 按所选范围展示详情，见 repo://Reefward/Views/AGENTS.md。
 
-Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的个人扫描根派生，随宿主选择单独显示。来源不明安装的详情由 SkillReadModel 用原见路径定位本轮节点。
+Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的个人扫描根派生，随宿主选择单独显示。来源不明安装的详情由 SkillReadModel 用原见路径定位本轮节点，标题和点名命令沿用该节点。
 
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |

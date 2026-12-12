@@ -127,6 +127,13 @@ extension SkillReadModel {
 
     private var allInvocationWorkspaces: [String] { [""] + invocationWorkspaces }
 
+    func unattributedNode(at paths: Set<String>) -> SkillDirectoryNode? {
+        let matches = unattributedInstallations.filter { item in
+            item.installations.contains { paths.contains($0.asFoundPath) }
+        }
+        return matches.count == 1 ? .unattributedInstallation(matches[0].id) : nil
+    }
+
     func matches(_ filter: LibraryFilter) -> [SkillDirectoryNode] {
         let query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
         var nodes = directoryNodes(collapsedSources: []).filter {
@@ -232,7 +239,12 @@ extension SkillReadModel {
         let hostEntries = entries.filter { entry in
             isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
         }
-        let originalPaths = Set(originals.filter(\.isAvailable).map(\.path))
+        let originalPaths = Set(originalRoutes.values)
+        let originalCount = if node.skillIdentity == nil {
+            Set(entries.compactMap(entryInventory.parsedInstallationTarget(for:))).count
+        } else {
+            originalPaths.count
+        }
         let routes = Dictionary(hostEntries.flatMap { entry -> [(String, String)] in
             guard let target = entry.canonicalTarget else { return [] }
             return [(entry.asFoundPath, target), (target, target)]
@@ -253,7 +265,7 @@ extension SkillReadModel {
         let results = observationsForSurface(
             observations, node: node, scope: scope, claim: claim,
             paths: originalPaths.union(routes.keys), routes: routes, indexRoutes: indexRoutes, membership: membership,
-            originalCount: max(originalPaths.count, unattributedItemPaths(for: node).count)
+            originalCount: originalCount
         )
         let expected: Set<SurfaceObservation.Dimension>? = switch claim {
         case .direct: [.firstRequest, .nativeCall]
