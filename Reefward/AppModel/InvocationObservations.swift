@@ -47,6 +47,12 @@ struct SurfaceObservation: Sendable {
         case nativeCall
     }
 
+    struct QualifiedEvidence: Sendable {
+        let target: Target
+        let positive: Bool
+        let reference: EvidenceRef
+    }
+
     let target: Target
     let scope: SurfaceScope
     let level: ExposureLevel?
@@ -59,25 +65,35 @@ extension SkillReadModel {
         _ observations: [SurfaceObservation], node: SkillDirectoryNode, scope: SurfaceScope,
         claim: ExposureLevel?, paths: Set<String>, routes: [String: String], indexRoutes: [String: String],
         membership: SurfaceReport.IndexMembership, originalCount: Int
-    ) -> [SurfaceObservation.Dimension: Observation] {
+    ) -> [SurfaceObservation.Dimension: (result: Observation, evidence: [SurfaceObservation.QualifiedEvidence])] {
         let dimensions = SurfaceObservation.Dimension.allCases
         guard let version = scope.version, !version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let mode = scope.mode else {
-            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, .unknown("请核实宿主版本与索引模式后复核。")) })
+            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, (.unknown("请核实宿主版本与索引模式后复核。"), [])) })
         }
         if let actual = entryInventory.indexes[scope.host]?.actualMode, actual != mode {
-            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, .unknown("观测模式与当前磁盘索引模式不同。")) })
+            return Dictionary(uniqueKeysWithValues: dimensions.map { ($0, (.unknown("观测模式与当前磁盘索引模式不同。"), [])) })
         }
 
         let now = Date()
         let matching = observations.filter { $0.scope == scope && $0.level == claim }
-        var results: [SurfaceObservation.Dimension: Observation] = [:]
-        var usedSessions: [String: Set<SurfaceObservation.Dimension>] = [:]
+        let indexPaths = Set(indexRoutes.keys)
+        let listedPaths: Set<String> = if case .included(_, let bodies) = membership {
+            Set(bodies.map(Self.observationDirectory))
+        } else { [] }
+        var candidates: [SurfaceObservation.Dimension: [SurfaceObservation.QualifiedEvidence]] = [:]
+        var missingReasons: [SurfaceObservation.Dimension: String] = [:]
+        var sessionUses: [String: Int] = [:]
         for dimension in dimensions {
-            let (probePaths, probeRoutes) = dimension == .indexDiscovery ? (Set(indexRoutes.keys), indexRoutes) : (paths, routes)
             var reason = "缺少当前宿主、版本、工作区、模式和档位的新会话证据。"
-            var verified: [(positive: Bool, reference: EvidenceRef)] = []
             for observation in matching where observation.dimension == dimension {
+                let useIndexRoutes: Bool = switch (dimension, observation.result) {
+                case (.indexDiscovery, _): true
+                case (.firstRequest, .yes(let reference)) where reference.proof == .firstRequestIndexedListExposed:
+                    reference.matchedTarget.map { listedPaths.contains(Self.observationDirectory($0)) } == true
+                default: false
+                }
+                let (probePaths, probeRoutes) = useIndexRoutes ? (indexPaths, indexRoutes) : (paths, routes)
                 switch observation.target {
                 case .node(let target) where target != node: continue
                 case .path(let path) where !probePaths.contains(Self.observationDirectory(path)): continue
@@ -106,23 +122,23 @@ extension SkillReadModel {
                     reason = "缺少完整对照、确切目标或独有资源的读取证据。"
                     continue
                 }
-                verified.append((positive, reference))
-                usedSessions[reference.sessionAlias, default: []].insert(dimension)
+                candidates[dimension, default: []].append(.init(target: observation.target, positive: positive, reference: reference))
+                sessionUses[reference.sessionAlias, default: 0] += 1
             }
+            missingReasons[dimension] = reason
+        }
+        return Dictionary(uniqueKeysWithValues: dimensions.map { dimension in
+            let samples = candidates[dimension, default: []]
+            let verified = samples.filter { sessionUses[$0.reference.sessionAlias] == 1 }
             guard let latest = verified.max(by: { $0.reference.observedAt < $1.reference.observedAt }) else {
-                results[dimension] = .unknown(reason)
-                continue
+                let reason = samples.isEmpty ? missingReasons[dimension]! : "会话证据重复。请分开使用新会话复核。"
+                return (dimension, (.unknown(reason), []))
             }
-            results[dimension] = verified.contains { $0.positive != latest.positive }
+            let result: Observation = verified.contains { $0.positive != latest.positive }
                 ? .unknown("同范围的观测互相矛盾。请用独立新会话复核。")
                 : (latest.positive ? .yes(latest.reference) : .no(latest.reference))
-        }
-        for dimensions in usedSessions.values where dimensions.count > 1 {
-            for dimension in dimensions {
-                results[dimension] = .unknown("多个探针引用了同一会话。请分开使用新会话复核。")
-            }
-        }
-        return results
+            return (dimension, (result, verified))
+        })
     }
 
     private static func proves(

@@ -136,13 +136,16 @@ extension SkillSurfaceSheet {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 observation("首请求注入", report.firstRequest, expected: report.expected?.contains(.firstRequest),
-                            deviates: report.deviations.contains(.firstRequest), short: "新会话看首请求",
+                            deviates: report.deviations.contains(.firstRequest), conflicts: report.conflictingEvidence[.firstRequest, default: []],
+                            short: "新会话看首请求",
                             recovery: "新开会话，查看首次请求在工具调用前是否已注入技能。")
                 observation("索引发现", report.indexDiscovery, expected: report.expected?.contains(.indexDiscovery),
-                            deviates: report.deviations.contains(.indexDiscovery), short: "不点名的业务任务",
+                            deviates: report.deviations.contains(.indexDiscovery), conflicts: report.conflictingEvidence[.indexDiscovery, default: []],
+                            short: "不点名的业务任务",
                             recovery: "另开会话，用不含技能名和路径的业务任务，核对索引命中和独有资源读取。")
                 observation("原生点名", report.nativeCall, expected: report.expected?.contains(.nativeCall),
-                            deviates: report.deviations.contains(.nativeCall), short: nameVerified(report) ? "只输入点名命令" : "先核实技能名",
+                            deviates: report.deviations.contains(.nativeCall), conflicts: report.conflictingEvidence[.nativeCall, default: []],
+                            short: nameVerified(report) ? "只输入点名命令" : "先核实技能名",
                             recovery: nameVerified(report)
                                 ? "另开会话，仅输入结论区的点名命令，核对实际路径和独有资源读取。"
                                 : "先核对真实技能名，另开会话按命令格式只输入点名，核对实际路径和独有资源读取。")
@@ -164,6 +167,7 @@ extension SkillSurfaceSheet {
     }
 
     private func observation(_ title: String, _ value: Observation, expected: Bool?, deviates: Bool,
+                             conflicts: [SurfaceObservation.QualifiedEvidence],
                              short: String, recovery: String) -> some View {
         let expectation = expected.map { $0 ? "期望 是" : "期望 否" } ?? "期望未设档"
         let (actual, detail): (String, String) = switch value {
@@ -171,15 +175,37 @@ extension SkillSurfaceSheet {
         case .no(let ref): ("否", "\(ref.sessionAlias) · \(ref.basis) · 实际目标 \(ref.matchedTarget ?? "Unknown")")
         case .unknown(let reason): ("Unknown", reason)
         }
-        return observationRow(
-            title, expected.map { $0 ? "是" : "否" } ?? "未设档",
-            Label(actual, systemImage: deviates ? "exclamationmark.triangle" : actual == "Unknown" ? "questionmark.circle" : "checkmark.circle")
-                .foregroundStyle(deviates ? DesignTokens.Status.warning : actual == "Unknown" ? .secondary : .primary)
-                .help(detail),
-            Text(short).foregroundStyle(.secondary).help(recovery)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title) · \(expectation) · \(actual) · \(detail) \(recovery)\(deviates ? " · 与主张不符" : "")")
+        return VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+            observationRow(
+                title, expected.map { $0 ? "是" : "否" } ?? "未设档",
+                Label(actual, systemImage: deviates ? "exclamationmark.triangle" : actual == "Unknown" ? "questionmark.circle" : "checkmark.circle")
+                    .foregroundStyle(deviates ? DesignTokens.Status.warning : actual == "Unknown" ? .secondary : .primary)
+                    .help(detail),
+                Text(short).foregroundStyle(.secondary).help(recovery)
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(title) · \(expectation) · \(actual) · \(detail) \(recovery)\(deviates ? " · 与主张不符" : "")")
+            ForEach(conflicts, id: \.reference.sessionAlias) { evidence in
+                Text(conflictDetail(evidence))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func conflictDetail(_ evidence: SurfaceObservation.QualifiedEvidence) -> String {
+        let reference = evidence.reference
+        let target: String = switch evidence.target {
+        case .path(let path): path
+        case .node: "当前条目"
+        }
+        let matched = reference.matchedTarget == target ? "" : " · 实际目标 \(reference.matchedTarget ?? "Unknown")"
+        return """
+        已核实 \(evidence.positive ? "是" : "否") · \(reference.sessionAlias) · \(reference.observedAt.formatted())
+        核实目标 \(target)\(matched)
+        \(reference.basis) · \(reference.location)
+        """
     }
 
     private func observationRow(_ title: String, _ expected: String, _ actual: some View, _ check: some View) -> some View {

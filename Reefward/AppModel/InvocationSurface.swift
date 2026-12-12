@@ -108,6 +108,7 @@ struct SurfaceReport: Sendable {
     let firstRequest: Observation
     let indexDiscovery: Observation
     let nativeCall: Observation
+    let conflictingEvidence: [SurfaceObservation.Dimension: [SurfaceObservation.QualifiedEvidence]]
 }
 
 extension SkillReadModel {
@@ -251,13 +252,15 @@ extension SkillReadModel {
         case nil: nil
         }
         let deviations = expected.map { dimensions in
-            Set(results.compactMap { dimension, result -> SurfaceObservation.Dimension? in
-                switch result {
-                case .yes where !dimensions.contains(dimension), .no where dimensions.contains(dimension): dimension
-                default: nil
-                }
+            Set(results.compactMap { dimension, assessment -> SurfaceObservation.Dimension? in
+                let expectedPositive = dimensions.contains(dimension)
+                return assessment.evidence.contains { $0.positive != expectedPositive } ? dimension : nil
             })
         } ?? []
+        let conflictingEvidence = results.compactMapValues { assessment -> [SurfaceObservation.QualifiedEvidence]? in
+            guard case .unknown = assessment.result, !assessment.evidence.isEmpty else { return nil }
+            return assessment.evidence
+        }
         let installation: SurfaceReport.InstallationStatus = if !hostEntries.isEmpty {
             .present
         } else if entryInventory.outcome == .complete && entryInventory.entryIssuesByHost[scope.host] == nil {
@@ -272,8 +275,9 @@ extension SkillReadModel {
             },
             installation: installation,
             indexMembership: membership, nativeCommand: command,
-            expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!, indexDiscovery: results[.indexDiscovery]!,
-            nativeCall: results[.nativeCall]!
+            expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!.result,
+            indexDiscovery: results[.indexDiscovery]!.result, nativeCall: results[.nativeCall]!.result,
+            conflictingEvidence: conflictingEvidence
         )
     }
 

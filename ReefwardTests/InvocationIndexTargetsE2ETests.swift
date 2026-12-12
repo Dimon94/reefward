@@ -159,6 +159,134 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testInvocationFirstRequestResolvesExactIndexedTargets() async throws {
+        let fixture = try makeFixture()
+        let original = fixture.checkout.appendingPathComponent("alpha/SKILL.md")
+        try fixture.writeSkill("alpha", description: "Fixture skill", body: "H-17", at: original)
+        try fixture.commit("Mark alpha for the neutral request", at: fixture.checkout)
+        let alpha = fixture.localIdentity("alpha")
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly, .pi: .indexed], beta: [.codex: .indexed]],
+                                         roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let codex = fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md")
+        let pi = fixture.projection(.pi, "alpha").appendingPathComponent("SKILL.md")
+        let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md")
+        for mode in SkillIndexMode.allCases {
+            await model.setIndexMode(mode, for: .codex)
+            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
+            let otherScope = SurfaceScope(host: .codex, version: "fixture", workspace: fixture.checkout.path, mode: mode)
+            func exposure(_ target: URL, proof: EvidenceRef.Proof? = .firstRequestIndexedListExposed,
+                          in selection: SurfaceScope? = nil) -> SurfaceObservation {
+                let evidence = EvidenceRef(sessionAlias: "first-alpha", observedAt: Date(), location: "fixture://neutral/before-tools",
+                                           matchedTarget: target.path, basis: "完整中性首请求平铺 alpha、Fixture skill 与 H-17", proof: proof)
+                return .init(target: .path(target.path), scope: selection ?? scope, level: .manualOnly,
+                             dimension: .firstRequest, result: .yes(evidence))
+            }
+            for (label, target) in [("Codex 投影", codex), ("登记原件", original), ("Pi 投影", pi)] {
+                XCTAssertTrue(try fixture.text(target).contains("H-17"))
+                try writeInvocationIndex([("beta", betaBody.path), ("alpha", target.path)], host: .codex, mode: mode, fixture: fixture)
+                let before = try invocationTree(fixture.directory)
+                await model.inspectInvocationSurface()
+                func report(_ observations: SurfaceObservation...) -> SurfaceReport {
+                    model.readModel.surface(for: .skill(alpha), in: scope, observations: observations)
+                }
+                let empty = report()
+                XCTAssertEqual(empty.indexMembership, .included(mode, paths: [target.path]))
+                XCTAssertTrue([empty.firstRequest, empty.indexDiscovery, empty.nativeCall].allSatisfy(isUnknown))
+                XCTAssertTrue(empty.deviations.isEmpty)
+                let sample = exposure(target)
+                let observed = report(sample)
+                print("LIB03 observed · \(mode) \(label)，首轮曝光 \(observed.firstRequest == sample.result)，仅首轮偏差 \(observed.deviations == [.firstRequest])")
+                XCTAssertEqual(observed.firstRequest, sample.result)
+                XCTAssertEqual(observed.deviations, [.firstRequest])
+                XCTAssertTrue([observed.indexDiscovery, observed.nativeCall].allSatisfy(isUnknown))
+                XCTAssertTrue(isUnknown(report(exposure(target, proof: nil)).firstRequest))
+                XCTAssertTrue(isUnknown(report(exposure(target, in: otherScope)).firstRequest))
+                for unlisted in [original, pi] where unlisted != target {
+                    XCTAssertTrue(isUnknown(report(exposure(unlisted)).firstRequest))
+                }
+                if target != codex {
+                    XCTAssertTrue(isUnknown(report(exposure(target, proof: .firstRequestInjected)).firstRequest))
+                }
+                XCTAssertEqual(observed.installation, empty.installation)
+                XCTAssertEqual(observed.impacts, empty.impacts)
+                XCTAssertEqual(try invocationTree(fixture.directory), before)
+            }
+        }
+    }
+
+    @MainActor
+    func testInvocationConflictsKeepQualifiedCounterexamples() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
+                                         roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let target = fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md").path
+        let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path
+        let cases: [(SurfaceObservation.Dimension, EvidenceRef.Proof, EvidenceRef.Proof)] = [
+            (.firstRequest, .firstRequestIndexedListExposed, .firstRequestExcludedWithControl),
+            (.indexDiscovery, .indexResourceRead, .indexCompleteMiss),
+            (.nativeCall, .nativeResourceRead, .nativeRejected)
+        ]
+        for mode in SkillIndexMode.allCases {
+            await model.setIndexMode(mode, for: .codex)
+            try writeInvocationIndex([("beta", betaBody), ("alpha", target)], host: .codex, mode: mode, fixture: fixture)
+            let before = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
+            let otherScope = SurfaceScope(host: .codex, version: "fixture", workspace: fixture.checkout.path, mode: mode)
+            let now = Date()
+            func report(_ samples: SurfaceObservation...) -> SurfaceReport {
+                model.readModel.surface(for: .skill(alpha), in: scope, observations: samples)
+            }
+            for (dimension, yesProof, noProof) in cases {
+                let positive = EvidenceRef(sessionAlias: "yes", observedAt: now, location: "fixture://complete/yes", matchedTarget: target,
+                                           basis: "新会话完整正证", proof: yesProof)
+                let yes = SurfaceObservation(target: .path(target), scope: scope, level: .manualOnly,
+                                             dimension: dimension, result: .yes(positive))
+                func denial(_ alias: String, in selection: SurfaceScope? = nil, validUntil: Date? = nil) -> SurfaceObservation {
+                    let evidence = EvidenceRef(sessionAlias: alias, observedAt: now.addingTimeInterval(1), location: "fixture://complete/no",
+                                               matchedTarget: target, basis: "独立新会话完整否证与对照", proof: noProof, validUntil: validUntil)
+                    return .init(target: .path(target), scope: selection ?? scope, level: .manualOnly,
+                                 dimension: dimension, result: .no(evidence))
+                }
+                let no = denial("no")
+                let conflict = report(yes, no)
+                print("LIB03 observed · \(mode) \(dimension) 冲突，保留偏差 \(conflict.deviations == [dimension])")
+                let cells = [conflict.firstRequest, conflict.indexDiscovery, conflict.nativeCall]
+                XCTAssertTrue(cells.allSatisfy(isUnknown))
+                XCTAssertEqual(cells.filter { if case .unknown(let reason) = $0 { reason.contains("互相矛盾") && reason.contains("复核") } else { false } }.count, 1)
+                XCTAssertEqual(conflict.deviations, [dimension])
+                let expired = denial("expired", validUntil: now)
+                let wrongScope = denial("wrong-scope", in: otherScope)
+                let duplicate = denial("duplicate")
+                let withNoise = report(yes, no, expired, wrongScope, duplicate, duplicate)
+                let evidence = try XCTUnwrap(withNoise.conflictingEvidence[dimension])
+                XCTAssertEqual(Set(withNoise.conflictingEvidence.keys), [dimension])
+                XCTAssertEqual(withNoise.deviations, [dimension])
+                XCTAssertEqual(evidence.count, 2)
+                XCTAssertTrue(evidence.allSatisfy { $0.target == .path(target) })
+                XCTAssertEqual(evidence.filter(\.positive).map(\.reference), [positive])
+                guard case .no(let negative) = no.result else { return XCTFail("夹具缺少否证") }
+                XCTAssertEqual(evidence.filter { !$0.positive }.map(\.reference), [negative])
+                let unqualified = report(yes, expired, wrongScope)
+                let surviving = [unqualified.firstRequest, unqualified.indexDiscovery, unqualified.nativeCall]
+                XCTAssertTrue(surviving.contains(yes.result))
+                XCTAssertTrue(unqualified.conflictingEvidence.isEmpty)
+                let reused = report(yes, denial("yes"))
+                XCTAssertTrue(reused.deviations.isEmpty)
+                XCTAssertTrue(reused.conflictingEvidence.isEmpty)
+            }
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+        }
+    }
+
+    @MainActor
     func testInvocationIndexShowsRuleConflictForManualOriginal() async throws {
         let host = AgentHost.antigravity
         for mode in SkillIndexMode.allCases {
