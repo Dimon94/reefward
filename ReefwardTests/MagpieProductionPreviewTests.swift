@@ -1,0 +1,116 @@
+import Darwin
+import XCTest
+@testable import Reefward
+
+extension MagpiePreviewTests {
+    @MainActor
+    func testProductionMainWindowPreviewJourney() async throws {
+        let disk = try MagpiePreviewFixtures.Disk()
+        defer { disk.remove() }
+        let source = disk.root.appendingPathComponent("projects/source")
+        let skill = source.appendingPathComponent("reed")
+        let history = disk.path("history/reed")
+        try disk.skill("projects/source/reed")
+        try disk.skill("outside/remote")
+        try disk.skill("old/library/skills/stock")
+        try disk.link("old/library/skills/reed", "projects/source/reed")
+        try disk.link("old/library/skills/gone", "projects/source/gone")
+        try disk.link("old/library/skills/external", "outside/remote")
+        try disk.link("home/.agents/skills/reed", "old/library/skills/reed")
+        try disk.link("home/.codex/skills/stock", "old/library/skills/stock")
+        try disk.write("home/.codex/skills/reefward-skill-index/catalog.tsv", "synthetic index")
+        try disk.write("home/.gemini/GEMINI.md", "synthetic discovery rule")
+        try disk.manifest([
+            "sharedSkills": true,
+            "skills": [
+                ["name": "reed", "agents": ["codex"], "home": ["dir": history],
+                 "source": ["kind": "folder", "dir": source.path, "path": "reed"]],
+                ["name": "stock", "agents": ["codex"], "router": "unsupported"],
+                ["name": "gone"],
+                ["name": "external"]
+            ]
+        ])
+        var registry = RegistryDocument.empty
+        let scanRoot = (source.path as NSString).standardizingPath
+        registry.projectScanRoots = [.init(canonicalPath: scanRoot, asFoundPath: scanRoot)]
+        try disk.write("data/registry.json", JSONEncoder().encode(registry))
+        try disk.write("data/audit-history.json", JSONEncoder().encode(AuditDocument.empty))
+        let model = AppModel(homeDirectory: disk.home, persistence: Persistence(directoryURL: disk.root.appendingPathComponent("data")))
+        let native = NativePreviewWindow(model: model)
+        defer { native.window.orderOut(nil) }
+        _ = try await native.element("添加来源", in: native.host)
+
+        let before = try disk.inventory()
+        let queue = kqueue()
+        guard queue >= 0 else { return XCTFail("无法创建文件事件队列") }
+        defer { close(queue) }
+        let descriptors = ([""] + before.keys.sorted()).map { open(disk.path($0), O_EVTONLY | O_SYMLINK) }
+        defer { for descriptor in descriptors where descriptor >= 0 { close(descriptor) } }
+        guard descriptors.allSatisfy({ $0 >= 0 }) else { return XCTFail("无法监听受保护对象") }
+        let changes = descriptors.map { descriptor in
+            kevent(ident: UInt(descriptor), filter: Int16(EVFILT_VNODE), flags: UInt16(EV_ADD | EV_CLEAR),
+                   fflags: UInt32(NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB | NOTE_LINK | NOTE_RENAME | NOTE_DELETE | NOTE_REVOKE),
+                   data: 0, udata: nil)
+        }
+        XCTAssertEqual(kevent(queue, changes, Int32(changes.count), nil, 0, nil), 0)
+
+        await model.previewMagpie(.open(disk.old))
+        let state = try preview(model)
+        let reed = try XCTUnwrap(state.rows.values.first { $0.record.name == "reed" })
+        let stock = try XCTUnwrap(state.rows.values.first { $0.record.name == "stock" })
+        let gone = try XCTUnwrap(state.rows.values.first { $0.record.name == "gone" })
+        let external = try XCTUnwrap(state.rows.values.first { $0.record.name == "external" })
+        XCTAssertEqual(state.groups.map(\.id), [.source(source.path), .pending])
+        XCTAssertEqual(state.groups.first?.recordIDs, [reed.id])
+        XCTAssertEqual(Set(state.groups.last?.recordIDs ?? []), [stock.id, gone.id, external.id])
+        XCTAssertEqual(reed.original, .verified(.folder(root: source, skill: skill)))
+        XCTAssertEqual(reed.record.historicalLocations.map(\.path), [history])
+        XCTAssertEqual(state.suggestion(reed.id, .codex), .ordinary(.indexed))
+        XCTAssertEqual(stock.original, .legacyOnly)
+        XCTAssertEqual(state.suggestion(stock.id, .codex), .ambiguous(.manualOnly))
+        XCTAssertEqual(gone.original, .missing)
+        guard case .unknown(let reason) = external.original else { return XCTFail("范围外原件应保持 Unknown") }
+        XCTAssertEqual(reason.kind, .outsideScope)
+        let entry = try XCTUnwrap(reed.entries.first)
+        XCTAssertEqual(reed.entries.count, 1)
+        XCTAssertEqual(entry.location.asFoundURL.path, disk.path("home/.agents/skills/reed"))
+        XCTAssertEqual(entry.byHost[.codex]?.authority, .known(.magpie))
+        guard case .coupled = entry.sharedConstraint else { return XCTFail("真实共享入口应保持联动") }
+        for host in [AgentHost.pi, .antigravity] {
+            XCTAssertEqual(reed.marks[host], .readerOnly)
+            XCTAssertNil(state.suggestion(reed.id, host))
+        }
+
+        _ = try await native.element("projects/source，1 项，已展开", in: native.sheet)
+        let ordinary = try await native.element("reed，，沿用原来的宿主。", in: native.sheet)
+        XCTAssertEqual((ordinary as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("按需搜索", in: native.sheet)
+        let pending = try await native.element("原件待核实，3 项，已折叠", in: native.sheet)
+        XCTAssertEqual((pending as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("stock，仅存旧库，只有旧库保留完整文件，需要另行迁出。", in: native.sheet)
+        _ = try await native.element("external，范围外，超出扫描范围 · 尚未读取原件", in: native.sheet)
+        let missing = try await native.element("gone，原件缺失，原件已不存在。找回原件后重新核实。", in: native.sheet)
+        XCTAssertEqual((missing as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("关闭详情", in: native.sheet)
+        add(try native.attachment("production-missing-original-internal", XCTUnwrap(native.sheet)))
+
+        await model.previewMagpie(.suggest(stock.id, .codex, .indexed))
+        XCTAssertEqual(try preview(model).selection, [stock.id])
+        XCTAssertEqual(try preview(model).suggestion(stock.id, .codex), .ambiguous(.indexed))
+        try await native.closePreview()
+        guard case .library = model.magpieMigration else { return XCTFail("关闭后应回到库") }
+        XCTAssertEqual(before, try disk.inventory())
+
+        await model.previewMagpie(.open(disk.old))
+        let reopened = try preview(model)
+        XCTAssertTrue(reopened.selection.isEmpty)
+        XCTAssertFalse(reopened.isPicking)
+        XCTAssertEqual(reopened.suggestion(stock.id, .codex), .ambiguous(.manualOnly))
+        try await native.closePreview()
+        XCTAssertEqual(before, try disk.inventory())
+
+        var event = kevent()
+        var immediate = timespec()
+        XCTAssertEqual(kevent(queue, nil, 0, &event, 1, &immediate), 0, "预览期间受保护对象须保持零写事件")
+    }
+}

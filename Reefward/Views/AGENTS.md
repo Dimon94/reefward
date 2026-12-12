@@ -4,7 +4,15 @@
 
 ## `MagpiePreview.swift` 文件合同（L3）
 
-预览以主窗口 sheet 呈现，入口为顶部「添加来源 → 预览 Magpie 迁移…」。页头单行显示库名、计数、只读标识与重核、关闭。四宿主列用系统图标加常显名称，列头只说明「检测到配置目录」，不声称已安装或启用；全部未检测到时提示仍可查看旧记录。图块实心为列名启用，橙色描边为状态不一或部分成员未出现，虚线为仅共读；图例常显在列表底部。来源组可折叠，组头数量、宿主小结和组选只计筛选后成员；「原件待核实」组只能逐条选择。点击图块弹出该宿主的逐入口证据；点击行打开详情：原件锚点与冲突候选给完整路径，每个物理入口列一次原见路径、范围、入口种类、目标或未核实链接文本、共享约束和恢复动作，再列各宿主名单、启用、分发归属、控制粒度、依据和未选影响；版本候选单列且不赋权；实际调用按宿主与个人或各项目工作区分列首轮曝光、索引发现、显式调用，无会话证据各标「未知」。默认浏览没有勾选框；矛盾项行内改档直接选中该项。「选择」进入选择模式，有选中行时底栏按宿主批调可见已选矛盾项，并提示被筛掉或折叠的已选数量。空库、全部记录不可读、读取错误、范围外、无搜索结果、无冲突、原件均已核实各有说明与恢复入口。重核或另选时清空搜索与详情。全部交互经 `AppModel.previewMagpie(_:)`。
+预览从顶部「添加来源 → 预览 Magpie 迁移…」打开主窗口 sheet。页头显示库名、计数、只读状态与重核、关闭。四宿主列报告是否检测到配置目录。重核或另选时清空搜索与详情。空库、全部记录不可读、读取错误与筛选空结果各有说明与恢复入口。全部交互经 `AppModel.previewMagpie(_:)`。
+
+## `MagpiePreviewRows.swift` 文件合同（L3）
+
+来源组可折叠。组内计数、宿主小结和组选采用筛选后的成员。「原件待核实」只能逐条选择。实心图块表示列名启用，橙色描边表示状态不一或未确认，虚线表示仅共读。默认浏览隐藏勾选框。矛盾项行内改档选中该项。「选择」开启批调，底栏显示可见、已选、对应宿主的矛盾项，另报被筛掉或折叠的已选数量。
+
+## `MagpiePreviewDetail.swift` 文件合同（L3）
+
+点击宿主图块查看逐入口证据。行详情保留原件锚点、缺失核实路径、冲突候选和旧位置线索。每个物理入口列一次路径、范围、种类、目标或未核实链接文本、共享约束和恢复动作。逐宿主列名单、启用、归属、控制粒度、依据和未选影响。版本候选单列。实际调用按宿主和工作区列出首轮曝光、索引发现与显式调用，各自缺证时显示「未知」。
 
 ## `ContentView.swift` 文件合同（L3）
 
@@ -28,4 +36,4 @@
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls`。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。Magpie 预览旅程见 repo://ReefwardTests/MagpiePreviewTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls`。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。

@@ -5,25 +5,20 @@
 ## 成员与调用合同（L3–L6）
 
 - `MagpieImport.swift` 提供 `MagpieReading.read(root:scope:) async throws -> MagpieImport.Facts`。单次读取的 `root` 指向用户选定的旧库，`Scope` 冻结本轮允许读取的个人根、项目根和已登记原件，以及 Registry 的来源映射和接管记录快照。选择旧库仅授权该库内的读取。范围外链接保留原见路径和链接文本，目标保持 Unknown。
-- `MagpieImportReader.swift` 读取所选库的 `library.json`、`library/skills` 和 `skill-router`。有效空库返回空清单。缺清单、不可读和格式错误分别抛出 `ReadProblem`。单个坏记录、重复库位、未知宿主和旧规则缺口进入 `Facts.gaps`，其余记录照常返回。
-- 逐路径核对读取范围。遇到软链接时先取得链接文本，再检查目标是否受本轮范围授权。历史位置、旧分发记录和项目放置规则只提供线索。当前入口与配置吻合时才记录 Magpie 分发归属。项目名单独立于个人本机关闭。版本候选只描述已见路径。
+- `MagpieImportReader.swift` 解码所选库的 `library.json`，编排库位、宿主入口和历史线索的盘点。有效空库返回空清单。缺清单、不可读和格式错误分别抛出 `ReadProblem`。单个坏记录、重复库位、未知宿主和旧规则缺口进入 `Facts.gaps`，其余记录照常返回。
+- `MagpieScopedDisk.swift` 在每次读取前核对范围。遇到软链接时先取得链接文本，再核对解析后路径。个人范围来自 `HostProfiles.personalSkillRoots`。
+- `MagpieImportEntries.swift` 核实现有入口与逐宿主分发归属。当前入口与配置吻合时才记录 Magpie 分发归属。项目名单独立于个人本机关闭。版本候选只描述已见路径。范围外的旧命令路径留在历史证据和范围缺口中。
 - `RecordID` 在一次库快照内唯一，连接旧记录、`OriginalEvidence.recordID` 和 `Entry.recordIDs`。显示名称、历史位置和来源线索均不建立 Skill Identity。
 - `Location` 保留原见路径、范围、重叠项目根、入口种类和行或段。相同位置的多个读者放入同一条 `Entry.byHost`。不同原见路径分别保留。整条入口的 `sharedConstraint` 包含受影响路径与依据，逐宿主的 `control` 仅表示已有名单的控制粒度。
-- `HostFact` 分别保留触达依据、原宿主标识、名单、启用、分发归属、控制粒度和证据。未列名可与共读同时成立。规则证据单独保存在 `Record.rules`。明确仅手动、单一禁隐式标志和直接分发分别表达。
-- `OriginalEvidence` 保留旧库存本、范围内候选和相关缺口。完整且独立位于旧库内的可读实体记 `legacyCopy.known(true)`，已核实不存在时记 `known(false)`，不能确认时记 `unknown`。候选保留观察到的物理锚点、当前库链接或来源映射，以及来源、相对路径和正文各自的核对结果。候选为空时用 `gaps` 区分已查清和证据不足。
+- `HostFact` 分别保留触达依据、原宿主标识、名单、启用、分发归属、控制粒度和证据。未列名可与共读同时成立。明确仅手动、单一禁隐式标志和直接分发分别保存在 `Record.rules`。单纯地址写入 `Record.historicalLocations`，只供查看。
+- `MagpieImportOriginals.swift` 生成旧库存本、范围内候选、缺口与已核实不存在的路径证据。完整且独立位于旧库内的可读实体记 `legacyCopy.known(true)`。确认库位或授权范围内的链接目标不存在，且没有其他缺口时，传 `known(false)`、空候选和空缺口。路径与原因在 `OriginalEvidence.absence`。未核实提示、部分文件、范围外或不可读继续保留证据缺口。候选保留物理锚点、引用，以及来源、相对路径和正文的核对结果。
 - 所有返回值只描述观察和缺口。读取与归因不得写旧库、原件、Reefward 持久库或宿主，不触发同步或停发。
 
-## LIB-05 后续写入与测试入口
+## LIB-05 测试入口
 
-应用和测试目标已登记下列文件。后续票复用现有 Xcode 登记。共享合同、合成样本和聚焦验收留在 #94。
-
-| 票 | 实现及文档归属 | 测试入口 | 父 Spec 场景 |
-| --- | --- | --- | --- |
-| #95 | `MagpieImportReader.swift`、本页的读取实现合同 | repo://ReefwardTests/MagpieImportReaderTests.swift | S1、S2、S3、S7、S9、S10、S11 |
-| #96 | repo://Reefward/Identity/OriginalEvidence.swift、repo://Reefward/Identity/AGENTS.md | repo://ReefwardTests/OriginalEvidenceTests.swift | S1、S2、S8、S10 |
-| #97 | repo://Reefward/AppModel/AppModel.swift、repo://Reefward/AppModel/MagpiePreviewState.swift、repo://Reefward/Views/ContentView.swift、repo://Reefward/Views/MagpiePreview.swift、对应模块合同、愿景和系统地图 | repo://ReefwardTests/MagpiePreviewTests.swift | S1–S11 |
-
-repo://ReefwardTests/MagpiePreviewFixtures.swift 的 `Reader(response:)` 实现同一读取合同。可以注入完成、延迟或失败的响应。默认 `reader` 返回一条共享入口，Codex 列名且启用，Pi 仅共读，原件证据有范围外缺口。repo://ReefwardTests/MagpieImportContractTests.swift 核对宿主事实和原件须保持 Unknown。
+- repo://ReefwardTests/MagpieImportReaderTests.swift 和 repo://ReefwardTests/OriginalEvidenceTests.swift 覆盖范围边界与原件裁决。
+- repo://ReefwardTests/MagpieProductionPreviewTests.swift 的 `testProductionMainWindowPreviewJourney` 从真实读取器走到原生预览，核对原件分组、逐宿主建议、关闭清空和受保护对象的文件事件。
+- repo://ReefwardTests/MagpiePreviewFixtures.swift 的 `Reader(response:)` 提供受控完成、延迟、失败和共享入口事实，供 repo://ReefwardTests/MagpiePreviewTests.swift 与 repo://ReefwardTests/MagpieImportContractTests.swift 使用。
 
 从工作树运行读取与共享合同的聚焦测试。测试宿主、构建结果和测试报告使用同一临时目录。
 
@@ -33,6 +28,8 @@ mkdir "$reefward_test_dir/home"
 CFFIXED_USER_HOME="$reefward_test_dir/home" TEST_RUNNER_CFFIXED_USER_HOME="$reefward_test_dir/home" \
   xcodebuild test -project Reefward.xcodeproj -scheme Reefward \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "$reefward_test_dir/DerivedData" \
+  -resultBundlePath "$reefward_test_dir/focused.xcresult" \
   CODE_SIGNING_ALLOWED=NO -only-testing:ReefwardTests/MagpieImportContractTests \
-  -only-testing:ReefwardTests/MagpieImportReaderTests
+  -only-testing:ReefwardTests/MagpieImportReaderTests -only-testing:ReefwardTests/OriginalEvidenceTests \
+  -only-testing:ReefwardTests/MagpiePreviewTests
 ```

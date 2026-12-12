@@ -98,7 +98,7 @@ enum MagpieImport {
     struct Reason: Equatable, Sendable {
         enum Kind: Equatable, Sendable {
             case observed, missing, outsideScope, unreadable, incomplete, conflict
-            case unsupported, insufficientEvidence, notImplemented
+            case unsupported, insufficientEvidence
         }
 
         let kind: Kind
@@ -141,6 +141,16 @@ enum MagpieImport {
         let legacyCopy: Finding<Bool>
         let candidates: [OriginalCandidate]
         let gaps: [Reason]
+        let absence: Reason?
+
+        init(recordID: RecordID, legacyCopy: Finding<Bool>, candidates: [OriginalCandidate],
+             gaps: [Reason], absence: Reason? = nil) {
+            self.recordID = recordID
+            self.legacyCopy = legacyCopy
+            self.candidates = candidates
+            self.gaps = gaps
+            self.absence = absence
+        }
     }
 
     struct OriginalCandidate: Sendable {

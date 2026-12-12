@@ -125,7 +125,7 @@ final class MagpiePreviewTests: XCTestCase {
     }
 
     @MainActor
-    private func preview(_ model: AppModel, file: StaticString = #filePath, line: UInt = #line) throws -> MigrationPreview {
+    func preview(_ model: AppModel, file: StaticString = #filePath, line: UInt = #line) throws -> MigrationPreview {
         guard case .preview(let preview) = model.magpieMigration else {
             XCTFail("未进入预览：\(model.magpieMigration)", file: file, line: line)
             throw CancellationError()
@@ -305,14 +305,75 @@ final class MagpiePreviewTests: XCTestCase {
     @MainActor
     func testMainWindowPreviewJourney() async throws {
         let model = makeModel()
-        let host = NSHostingView(rootView: ContentView(model: model).frame(width: 1100, height: 720))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
-        host.sizingOptions = []
-        window.contentView = host
-        window.makeKeyAndOrderFront(nil)
-        defer { window.orderOut(nil) }
+        let native = NativePreviewWindow(model: model)
+        defer { native.window.orderOut(nil) }
+
+        _ = try await native.element("添加来源", in: native.host)
+        await model.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        let panel = try XCTUnwrap(native.sheet)
+        XCTAssertNil(native.find("选择 beta", in: panel), "默认浏览无勾选框")
+        _ = try await native.element("Codex，检测到配置目录", in: native.sheet)
+        add(try native.attachment("overview", panel))
+
+        await model.previewMagpie(.suggest(Self.beta, .codex, .indexed))
+        _ = try await native.element("选择 beta", in: native.sheet)
+        _ = try await native.element("Codex · 1 项", in: native.sheet)
+        add(try native.attachment("single-adjust-selects", panel))
+
+        await model.previewMagpie(.select([Self.beta, Self.delta]))
+        await model.previewMagpie(.fold([.source(Self.notesKey.displayString)]))
+        _ = try await native.element("其中 1 项被筛掉或折叠，不会跟着调整", in: native.sheet)
+        _ = try await native.element("选择team/tools中当前可见的 2 项", in: native.sheet)
+        XCTAssertNil(native.find("选择原件待核实中当前可见的 2 项", in: panel), "待核实组只能逐条选择")
+        add(try native.attachment("batch-hidden-selection", panel))
+
+        await model.previewMagpie(.select([]))
+        let barGone = try await native.gone("退出选择", in: native.sheet)
+        XCTAssertTrue(barGone, "无选中行时收起批调栏")
+        await model.previewMagpie(.picking(false))
+        await model.previewMagpie(.fold([]))
+        await model.previewMagpie(.filter("不存在的名字", MigrationFilter()))
+        let showAll = try await native.element("显示全部", in: native.sheet)
+        add(try native.attachment("filter-empty", panel))
+        XCTAssertEqual((showAll as AnyObject).accessibilityPerformPress?(), true)
+        while try preview(model).isFiltering { try await Task.sleep(for: .milliseconds(25)) }
+
+        await model.previewMagpie(.filter("", MigrationFilter(host: nil, status: .unverified)))
+        let shared = try await native.element("sample，范围外，超出扫描范围 · 尚未读取原件", in: native.sheet)
+        XCTAssertEqual((shared as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("关闭详情", in: native.sheet)
+        add(try native.attachment("shared-detail", panel))
+
+        try await native.closePreview()
+        guard case .library = model.magpieMigration else { return XCTFail("关闭后应回到库") }
+    }
+
+    @MainActor
+    final class NativePreviewWindow {
+        let host: NSView
+        let window: NSWindow
+        var sheet: NSView? { window.attachedSheet?.contentView }
+
+        init(model: AppModel) {
+            let host = NSHostingView(rootView: ContentView(model: model).frame(width: 1100, height: 720))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720),
+                                  styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+            host.sizingOptions = []
+            window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            self.host = host
+            self.window = window
+        }
+
+        func closePreview() async throws {
+            let button = try await element("关闭", in: sheet)
+            XCTAssertEqual((button as AnyObject).accessibilityPerformPress?(), true)
+            let deadline = ContinuousClock.now + .seconds(8)
+            while sheet != nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(25)) }
+            XCTAssertNil(sheet)
+        }
 
         func find(_ label: String, in root: NSObject) -> NSObject? {
             let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
@@ -344,7 +405,7 @@ final class MagpiePreviewTests: XCTestCase {
             return false
         }
 
-        func attach(_ name: String, _ view: NSView) throws {
+        func attachment(_ name: String, _ view: NSView) throws -> XCTAttachment {
             view.display()
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -352,50 +413,7 @@ final class MagpiePreviewTests: XCTestCase {
                                            uniformTypeIdentifier: "public.png")
             attachment.name = name
             attachment.lifetime = .keepAlways
-            add(attachment)
+            return attachment
         }
-
-        _ = try await element("添加来源", in: host)
-        await model.previewMagpie(.open(MagpiePreviewFixtures.root))
-        let sheet = { window.attachedSheet?.contentView }
-        _ = try await element("Magpie 迁移预览", in: sheet())
-        let panel = try XCTUnwrap(sheet())
-        XCTAssertNil(find("选择 beta", in: panel), "默认浏览无勾选框")
-        _ = try await element("Codex，检测到配置目录", in: sheet())
-        try attach("overview", panel)
-
-        await model.previewMagpie(.suggest(Self.beta, .codex, .indexed))
-        _ = try await element("选择 beta", in: sheet())
-        _ = try await element("Codex · 1 项", in: sheet())
-        try attach("single-adjust-selects", panel)
-
-        await model.previewMagpie(.select([Self.beta, Self.delta]))
-        await model.previewMagpie(.fold([.source(Self.notesKey.displayString)]))
-        _ = try await element("其中 1 项被筛掉或折叠，不会跟着调整", in: sheet())
-        _ = try await element("选择team/tools中当前可见的 2 项", in: sheet())
-        XCTAssertNil(find("选择原件待核实中当前可见的 2 项", in: panel), "待核实组只能逐条选择")
-        try attach("batch-hidden-selection", panel)
-
-        await model.previewMagpie(.select([]))
-        let barGone = try await gone("退出选择", in: sheet())
-        XCTAssertTrue(barGone, "无选中行时收起批调栏")
-        await model.previewMagpie(.picking(false))
-        await model.previewMagpie(.fold([]))
-        await model.previewMagpie(.filter("不存在的名字", MigrationFilter()))
-        let showAll = try await element("显示全部", in: sheet())
-        try attach("filter-empty", panel)
-        XCTAssertEqual((showAll as AnyObject).accessibilityPerformPress?(), true)
-        while try preview(model).isFiltering { try await Task.sleep(for: .milliseconds(25)) }
-
-        await model.previewMagpie(.filter("", MigrationFilter(host: nil, status: .unverified)))
-        let shared = try await element("sample，范围外，超出扫描范围 · 尚未读取原件", in: sheet())
-        XCTAssertEqual((shared as AnyObject).accessibilityPerformPress?(), true)
-        _ = try await element("关闭详情", in: sheet())
-        try attach("shared-detail", panel)
-
-        let close = try await element("关闭", in: sheet())
-        XCTAssertEqual((close as AnyObject).accessibilityPerformPress?(), true)
-        while window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(25)) }
-        guard case .library = model.magpieMigration else { return XCTFail("关闭后应回到库") }
     }
 }

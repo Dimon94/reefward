@@ -75,4 +75,70 @@ enum MagpiePreviewFixtures {
     )
 
     static let reader = Reader { facts }
+
+    struct Disk: Sendable {
+        struct EntryState: Equatable {
+            let type: FileAttributeType?
+            let bytes: Data
+            let modified: Date?
+            let inode: NSNumber?
+        }
+
+        let root: URL = {
+            let path = FileManager.default.temporaryDirectory.path
+            let physical = path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
+            return URL(fileURLWithPath: physical, isDirectory: true).appendingPathComponent(UUID().uuidString)
+        }()
+        var fm: FileManager { .default }
+        var home: URL { root.appendingPathComponent("home") }
+        var old: URL { root.appendingPathComponent("old") }
+
+        init() throws { try fm.createDirectory(at: root, withIntermediateDirectories: false) }
+        func remove() { try? fm.removeItem(at: root) }
+        func path(_ relative: String) -> String { root.appendingPathComponent(relative).path }
+        func write(_ relative: String, _ text: String) throws { try write(relative, Data(text.utf8)) }
+        func write(_ relative: String, _ data: Data) throws {
+            let url = root.appendingPathComponent(relative)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+        func skill(_ relative: String, flags: String = "") throws {
+            try write(relative + "/SKILL.md", "---\nname: reed\ndescription: Synthetic\n\(flags)---\n\nExample body\n")
+        }
+        func link(_ relative: String, _ target: String) throws {
+            try fm.createDirectory(at: root.appendingPathComponent(relative).deletingLastPathComponent(),
+                                   withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: path(relative), withDestinationPath: path(target))
+        }
+        func manifest(_ document: [String: Any]) throws {
+            try write("old/library.json", JSONSerialization.data(withJSONObject: document))
+        }
+        func read(projects: [String] = [], mappings: [String: SourceMappingRecord] = [:],
+                  observe: @escaping @Sendable (URL) -> Void = { _ in }) async throws -> MagpieImport.Facts {
+            try await MagpieImportReader(observe: observe).read(root: old, scope: .init(
+                personalRoots: HostProfiles.personalSkillRoots(homeDirectory: home)
+                    .map { URL(fileURLWithPath: $0, isDirectory: true) },
+                projectRoots: projects.map { root.appendingPathComponent($0) },
+                registeredOriginals: [], sourceMappings: mappings, managedRecords: []
+            ))
+        }
+        func inventory() throws -> [String: EntryState] {
+            let paths = try fm.subpathsOfDirectory(atPath: root.path)
+            var result = [String: EntryState]()
+            for relative in paths {
+                let url = root.appendingPathComponent(relative)
+                let attrs = try fm.attributesOfItem(atPath: url.path)
+                let type = attrs[.type] as? FileAttributeType
+                let bytes: Data
+                switch type {
+                case .typeRegular: bytes = try Data(contentsOf: url)
+                case .typeSymbolicLink: bytes = Data(try fm.destinationOfSymbolicLink(atPath: url.path).utf8)
+                default: bytes = Data()
+                }
+                result[relative] = EntryState(type: type, bytes: bytes, modified: attrs[.modificationDate] as? Date,
+                                              inode: attrs[.systemFileNumber] as? NSNumber)
+            }
+            return result
+        }
+    }
 }

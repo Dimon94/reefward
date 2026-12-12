@@ -4,6 +4,8 @@ import XCTest
 
 @MainActor
 final class MagpieImportReaderTests: XCTestCase {
+    private typealias Fixture = MagpiePreviewFixtures.Disk
+
     func testOriginalsRetainRecordAndPhysicalEntryIdentity() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -13,6 +15,9 @@ final class MagpieImportReaderTests: XCTestCase {
         try fixture.link("old/library/skills/reed-two", "sources/two/reed")
         try fixture.skill("old/library/skills/stock")
         try fixture.link("old/library/skills/gone", "sources/one/gone")
+        try fixture.link("old/library/skills/pending", "sources/one/pending")
+        try fixture.write("old/library/skills/partial/README.md", "Synthetic partial copy")
+        try fixture.link("old/library/skills/other", "sources/one/other")
         try fixture.link("home/.agents/skills/reed-one", "old/library/skills/reed-one")
         try fixture.link("home/.codex/skills/reed-one", "old/library/skills/reed-one")
         try fixture.manifest([
@@ -21,14 +26,16 @@ final class MagpieImportReaderTests: XCTestCase {
                  "source": ["kind": "folder", "dir": fixture.path("sources/one/reed")]],
                 ["name": "reed-two", "called": "reed",
                  "source": ["kind": "folder", "dir": fixture.path("sources/two/reed")]],
-                ["name": "stock"], ["name": "gone"]
+                ["name": "stock"], ["name": "gone"], ["name": "pending", "missing": ["SKILL.md"]],
+                ["name": "partial"],
+                ["name": "other", "source": ["kind": "folder", "dir": fixture.path("outside/other")]]
             ],
             "sharedSkills": true
         ])
         let before = try fixture.inventory()
         let facts = try await fixture.read(projects: ["sources"])
         let first = facts.records[0], second = facts.records[1]
-        XCTAssertEqual(facts.records.map(\.name), ["reed", "reed", "stock", "gone"])
+        XCTAssertEqual(facts.records.map(\.name), ["reed", "reed", "stock", "gone", "pending", "partial", "other"])
         XCTAssertNotEqual(first.id, second.id)
         let one = try XCTUnwrap(first.originalEvidence.candidates.first)
         let two = try XCTUnwrap(second.originalEvidence.candidates.first)
@@ -42,9 +49,20 @@ final class MagpieImportReaderTests: XCTestCase {
         XCTAssertEqual(target.path, fixture.path("sources/one/reed"))
         XCTAssertEqual(facts.records[2].originalEvidence.legacyCopy, .known(true))
         XCTAssertEqual(facts.records[3].originalEvidence.legacyCopy, .known(false))
-        XCTAssertEqual(facts.records[3].originalEvidence.gaps.map(\.kind), [.missing])
-        XCTAssertEqual(facts.records[3].originalEvidence.gaps.first?.locations.map(\.path),
+        XCTAssertEqual(SkillDirectory.original(for: facts.records[3].originalEvidence), .missing)
+        XCTAssertTrue(facts.records[3].originalEvidence.gaps.isEmpty)
+        XCTAssertTrue(facts.records[3].originalEvidence.candidates.isEmpty)
+        XCTAssertEqual(facts.records[3].originalEvidence.absence?.kind, .missing)
+        XCTAssertEqual(facts.records[3].originalEvidence.absence?.locations.map(\.path),
                        [fixture.path("old/library/skills/gone"), fixture.path("sources/one/gone")])
+        guard case .unknown(let pending) = SkillDirectory.original(for: facts.records[4].originalEvidence),
+              case .unknown(let partial) = SkillDirectory.original(for: facts.records[5].originalEvidence),
+              case .unknown(let other) = SkillDirectory.original(for: facts.records[6].originalEvidence) else {
+            return XCTFail("存在缺文件提示、部分文件或未核实来源时仍待核实")
+        }
+        XCTAssertEqual(pending.kind, .incomplete)
+        XCTAssertEqual(partial.kind, .missing)
+        XCTAssertEqual(other.kind, .insufficientEvidence)
         XCTAssertEqual(facts.entries.filter { $0.recordIDs.contains(first.id) }.count, 2)
         XCTAssertEqual(before, try fixture.inventory())
     }
@@ -98,6 +116,7 @@ final class MagpieImportReaderTests: XCTestCase {
     func testPersonalAndProjectReadersKeepSeparateAssignmentAndRoutingEvidence() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
+        let seen = ReadLog()
         for name in ["reed", "local-off", "route", "copy"] { try fixture.skill("old/library/skills/\(name)") }
         try fixture.skill("project/original", flags: "disable-model-invocation: true\nuser-invocable: true\n")
         try fixture.link("old/library/skills/locked", "project/original")
@@ -128,7 +147,7 @@ final class MagpieImportReaderTests: XCTestCase {
             "projects": [["dir": fixture.path("project"), "skills": ["local-off": ["codex"], "reed": ["codex"]],
                           "placed": [".agents/skills/local-off"]]]
         ])
-        let facts = try await fixture.read(projects: ["project"])
+        let facts = try await fixture.read(projects: ["project"], observe: seen.add)
         let personal = try XCTUnwrap(facts.entries.first { $0.location.asFoundURL.path == fixture.path("home/.agents/skills/reed") })
         XCTAssertEqual(personal.byHost[.codex]?.authority, .known(.magpie))
         XCTAssertEqual(personal.byHost[.codex]?.enabled, .known(true))
@@ -156,7 +175,11 @@ final class MagpieImportReaderTests: XCTestCase {
         XCTAssertTrue(protected.byHost[.codex]?.evidence.contains { $0.kind == .conflict } == true)
         let route = facts.records[2]
         XCTAssertEqual(Set(facts.entries.filter { $0.recordIDs.contains(route.id) }.map { $0.location.kind }),
-                       [.routerMember, .namedEntry, .command])
+                       [.routerMember, .namedEntry])
+        let commandPath = fixture.path("home/.claude/commands/route.md")
+        XCTAssertTrue(route.rules.contains { $0.origin == .history && $0.evidence.locations.map(\.path) == [commandPath] })
+        XCTAssertTrue(facts.gaps.contains { $0.kind == .outsideScope && $0.locations.map(\.path) == [commandPath] })
+        XCTAssertFalse(seen.paths.contains { $0.hasPrefix(fixture.path("home/.claude/commands")) })
         XCTAssertTrue(route.rules.contains { $0.effect == .direct })
         XCTAssertTrue(route.rules.contains { $0.effect == .routed })
         XCTAssertFalse(route.rules.contains { $0.effect == .explicitManualOnly })
@@ -247,57 +270,5 @@ final class MagpieImportReaderTests: XCTestCase {
         private var storage: [String] = []
         func add(_ url: URL) { lock.withLock { storage.append(url.path) } }
         var paths: [String] { lock.withLock { storage } }
-    }
-
-    private struct Fixture: Sendable {
-        let root: URL = {
-            let path = FileManager.default.temporaryDirectory.path
-            let physical = path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
-            return URL(fileURLWithPath: physical, isDirectory: true).appendingPathComponent(UUID().uuidString)
-        }()
-        var fm: FileManager { .default }
-
-        init() throws { try fm.createDirectory(at: root, withIntermediateDirectories: false) }
-        func remove() { try? fm.removeItem(at: root) }
-        func path(_ relative: String) -> String { root.appendingPathComponent(relative).path }
-        func write(_ relative: String, _ text: String) throws { try write(relative, Data(text.utf8)) }
-        private func write(_ relative: String, _ data: Data) throws {
-            let url = root.appendingPathComponent(relative)
-            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url)
-        }
-        func skill(_ relative: String, flags: String = "") throws {
-            try write(relative + "/SKILL.md", "---\nname: reed\ndescription: Synthetic\n\(flags)---\n\nExample body\n")
-        }
-        func link(_ relative: String, _ target: String) throws {
-            try fm.createDirectory(at: root.appendingPathComponent(relative).deletingLastPathComponent(),
-                                   withIntermediateDirectories: true)
-            try fm.createSymbolicLink(atPath: path(relative), withDestinationPath: path(target))
-        }
-        func manifest(_ document: [String: Any]) throws {
-            try write("old/library.json", JSONSerialization.data(withJSONObject: document))
-        }
-        func read(projects: [String] = [], mappings: [String: SourceMappingRecord] = [:],
-                  observe: @escaping @Sendable (URL) -> Void = { _ in }) async throws -> MagpieImport.Facts {
-            try await MagpieImportReader(observe: observe).read(root: root.appendingPathComponent("old"), scope: .init(
-                personalRoots: [".agents/skills", ".codex/skills", ".claude"].map { root.appendingPathComponent("home/" + $0) },
-                projectRoots: projects.map { root.appendingPathComponent($0) },
-                registeredOriginals: [], sourceMappings: mappings, managedRecords: []
-            ))
-        }
-        func inventory() throws -> [String: Data] {
-            let paths = try fm.subpathsOfDirectory(atPath: root.path)
-            var result = [String: Data]()
-            for relative in paths {
-                let url = root.appendingPathComponent(relative)
-                let attrs = try fm.attributesOfItem(atPath: url.path)
-                switch attrs[.type] as? FileAttributeType {
-                case .typeRegular: result[relative] = try Data(contentsOf: url)
-                case .typeSymbolicLink: result[relative] = Data(try fm.destinationOfSymbolicLink(atPath: url.path).utf8)
-                default: result[relative] = Data()
-                }
-            }
-            return result
-        }
     }
 }
