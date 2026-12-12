@@ -38,6 +38,12 @@ enum EntryKind: Equatable, Sendable {
 }
 
 struct EntryImpact: Equatable, Sendable {
+    struct LocationID: Hashable, Sendable {
+        let scope: HostSkillScope
+        let projectRoot: String?
+        let path: String
+    }
+
     struct Registration: Equatable, Sendable {
         let identity: SkillIdentity
         let checkout: String
@@ -54,4 +60,6 @@ struct EntryImpact: Equatable, Sendable {
     let pathEvidence: [EntryEvidence]
     let recovery: String?
     var registrations: [Registration] = []
+
+    var locationID: LocationID { LocationID(scope: scope, projectRoot: projectRoot, path: asFoundPath) }
 }

@@ -1,7 +1,7 @@
 # HostProfile 模块合同（L2）
 
 - `HostProfile.swift` 定义四个 `AgentHost`、逐宿主 `SkillIndexMode`、四档 `ExposureLevel`、`HostVerificationStatus`、`HostSkillScope`、`HostProfile` 与 `HostProfiles`。宿主与档位 rawValue 是 Registry v3 的编码值。默认接管档位为 `indexed`。
-- `NameCollision.swift` 定义 `HostSkillLocation`、`NameCollisionCandidate`、`NameCollisionGroup`、`CollisionDiagnostic` 和 `NameCollisionEngine`。引擎按 trim 与大小写折叠后的名称聚合，缺名时使用原见入口的安装目录名。同一目标在组内只计一个成员，各入口的位置仍参与逐宿主诊断。确认有多个目标时，Claude Code 的个人技能遮蔽同名项目技能，同范围内报告歧义共存。其他三个宿主报告歧义共存。
+- `NameCollision.swift` 定义 `HostSkillLocation`、`NameCollisionCandidate`、`NameCollisionGroup`、`CollisionDiagnostic` 和 `NameCollisionEngine`。引擎按 trim 与大小写折叠后的名称聚合，缺名时使用原见入口的安装目录名。同一目标在组内只计一个成员，各入口的位置仍参与逐宿主诊断。Claude Code 分别判断个人和项目范围内的不同目标，按范围报告歧义。个人和项目之间有不同目标时另报遮蔽。同名组可同时有歧义和遮蔽。其他三个宿主报告歧义共存。
 - 测试见 repo://ReefwardTests/DiscoveryPiRootsTests.swift、repo://ReefwardTests/NameCollisionTests.swift 和 repo://ReefwardTests/IdentityTests.swift。
 
 ## `HostProfile.swift` 文件合同（L3）

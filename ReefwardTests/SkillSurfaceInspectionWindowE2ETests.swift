@@ -58,7 +58,7 @@ extension ControlPlaneE2ETests {
             if conflicts.isEmpty { try await driver.choose("已安装", in: "全部状态") }
 
             let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace, mode: nil)
-            let diagnostic = CollisionDiagnostic(host: .claude, kind: kind)
+            let diagnostic = CollisionDiagnostic(host: .claude, kind: kind, ambiguityScope: kind == .ambiguous ? scopes[0] : nil)
             for identity in identities {
                 let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == identity.sourceKey })
                 try await driver.choose(source.title, in: "全部来源")

@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EntryImpact {
+    var scopeTitle: String {
+        scope == .personal ? "个人范围" : "项目 \(projectRoot ?? "Unknown")"
+    }
+}
+
 extension EnvironmentValues {
     var skillSurfacePasteboard: NSPasteboard? {
         get { self[SkillSurfacePasteboardKey.self] }
@@ -136,13 +142,13 @@ struct SkillSurfaceSheet: View {
     private func nameConflicts(_ report: SurfaceReport) -> some View {
         if !report.nameConflicts.isEmpty {
             section("同名入口") {
-                ForEach(report.nameConflicts, id: \.name) { conflict in
+                ForEach(report.nameConflicts) { conflict in
                     if let diagnostic = conflict.diagnostic {
                         Text(diagnostic.message).foregroundStyle(DesignTokens.Status.warning)
                     } else {
                         Text("\(conflict.name) · 有待核实的同名入口").foregroundStyle(.secondary)
                     }
-                    ForEach(conflict.entries, id: \.asFoundPath) { entry in
+                    ForEach(conflict.entries, id: \.locationID) { entry in
                         if report.impacts.contains(entry) {
                             pathRow(entry.asFoundPath, display: short(entry.asFoundPath, root: entry.projectRoot))
                         } else {
@@ -182,9 +188,16 @@ struct SkillSurfaceSheet: View {
         return section("入口 \(report.impacts.count) 个\(subtitle)") {
             if report.impacts.isEmpty, case .unknown = report.installation {
                 let gaps = data.entryInventory.unidentifiedGaps.filter { $0.isInWorkspace(workspace) }
-                Text("入口盘点不完整，不能断言当前范围没有入口。\(gaps.isEmpty ? "核对上方问题后重查。" : "以下无身份缺口未关联本技能，修复后重查。")")
+                let guidance = if !gaps.isEmpty {
+                    "以下无身份缺口未关联本技能，修复后重查。"
+                } else if !data.entryInventory.issues.isEmpty {
+                    "关闭详情，在主窗查看扫描问题和路径。处理后重新打开调用面。"
+                } else {
+                    "核对上方问题后重查。"
+                }
+                Text("入口盘点不完整，不能断言当前范围没有入口。\(guidance)")
                     .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
-                ForEach(gaps, id: \.asFoundPath) { gap in
+                ForEach(gaps, id: \.locationID) { gap in
                     Divider()
                     entryView(gap)
                 }
@@ -201,7 +214,7 @@ struct SkillSurfaceSheet: View {
     private func entryView(_ entry: EntryImpact) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
             HStack(spacing: DesignTokens.Space.row) {
-                Text("\(kindName(entry.kind)) · \(entry.scope == .personal ? "个人" : "项目 \(entry.projectRoot ?? "Unknown")")")
+                Text("\(kindName(entry.kind)) · \(entry.scopeTitle)")
                     .font(DesignTokens.Fonts.heading).lineLimit(1).truncationMode(.middle)
                     .help(entry.projectRoot ?? "")
             }

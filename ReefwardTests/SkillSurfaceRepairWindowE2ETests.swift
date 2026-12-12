@@ -5,6 +5,205 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowKeepsClaudeAmbiguityAndShadowingInOneProject() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("project")
+        let checkouts = [fixture.checkout] + ["B", "C"].map { fixture.directory.appendingPathComponent($0) }
+        let targets = checkouts.map { $0.appendingPathComponent("alpha") }
+        let links = [fixture.home, fixture.home, project].enumerated().map {
+            $0.element.appendingPathComponent(".claude/skills/route-\($0.offset)")
+        }
+        for checkout in checkouts.dropFirst() {
+            try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+            try fixture.git(["init", "-b", "main"], at: checkout)
+            try fixture.writeSkill("alpha", body: checkout.lastPathComponent, at: checkout.appendingPathComponent("alpha/SKILL.md"))
+            try fixture.commit("Independent alpha", at: checkout)
+        }
+        for (target, link) in zip(targets, links) { try fixture.link(target, at: link) }
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        try await driver.choose("Claude Code", in: "全部宿主")
+        let before = try invocationTree(fixture.directory)
+        try await driver.choose("残留或冲突", in: "全部状态")
+        _ = try await driver.element("匹配 3 个，共 3 个")
+        try await attachSkillSurfaceWindow(driver, named: "claude-mixed-filter", main: true)
+
+        let nodes = checkouts.map { SkillDirectoryNode.skill(.init(sourceKey: .localPath($0.path), repositoryRelativePath: "alpha")) }
+        let scope = SurfaceScope(host: .claude, version: nil, workspace: project.path, mode: nil)
+        for (workspace, expected) in [("", Set(nodes.prefix(2))), (project.path, Set(nodes))] {
+            XCTAssertEqual(Set(model.readModel.matches(.init(host: .claude, status: .residueOrConflict, workspace: workspace))), expected)
+        }
+        try await driver.choose("checkout", in: "全部来源")
+        _ = try await driver.element("匹配 1 个，共 3 个")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("Claude Code 在项目 project", exact: false)
+
+        let report = model.readModel.surface(for: nodes[0], in: scope, observations: [])
+        let ambiguity = report.nameConflicts.first { $0.diagnostic?.kind == .ambiguous }
+        let shadowing = report.nameConflicts.first { $0.diagnostic?.kind == .shadowed }
+        print("LIB03 混合同名 · \(report.nameConflicts.map { ($0.diagnostic?.kind, $0.entries.map(\.asFoundPath)) })")
+        XCTAssertEqual(report.nameConflicts.count, 2)
+        XCTAssertEqual(Set(ambiguity?.entries.map(\.asFoundPath) ?? []), Set(links.prefix(2).map(\.path)))
+        XCTAssertEqual(Set(shadowing?.entries.map(\.asFoundPath) ?? []), Set(links.map(\.path)))
+        XCTAssertEqual(Set(report.nameConflicts.flatMap(\.entries).compactMap(\.canonicalTarget)), Set(targets.map(\.path)))
+        let projectReport = model.readModel.surface(for: nodes[2], in: scope, observations: [])
+        XCTAssertEqual(projectReport.nameConflicts.map(\.id), report.nameConflicts.map(\.id))
+        XCTAssertEqual(report.nativeCommand, "/alpha")
+        XCTAssertTrue(isUnknown(report.nativeCall))
+        let ambiguitySummary = driver.find { $0.contains("个人范围") && $0.contains("歧义共存") && $0.contains("恢复") }
+        let shadowingSummary = driver.find { $0.contains("Project Skill 被遮蔽") && $0.contains("恢复") }
+        XCTAssertNotNil(ambiguitySummary)
+        XCTAssertNotNil(shadowingSummary)
+        try await attachSkillSurfaceWindow(driver, named: "claude-mixed-summary")
+        try driver.scrollDetail(to: 1)
+        _ = try await driver.element("同名入口")
+        if let ambiguity { _ = try await driver.element(try XCTUnwrap(ambiguity.diagnostic).message) }
+        if let shadowing { _ = try await driver.element(try XCTUnwrap(shadowing.diagnostic).message) }
+        for link in links {
+            try await driver.press("复制路径 \(link.path)")
+            XCTAssertEqual(driver.pasteboard.string(forType: .string), link.path)
+        }
+        try await attachSkillSurfaceWindow(driver, named: "claude-mixed-paths")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.choose("C", in: "全部来源")
+        _ = try await driver.element("匹配 1 个，共 3 个")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("个人范围内多个同名 Skill 歧义共存", exact: false)
+        _ = try await driver.element("Project Skill 被遮蔽", exact: false)
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowDirectsDeepAliasGapToMainWindowScanIssue() async throws {
+        let fixture = try makeFixture()
+        let shallow = fixture.checkout.appendingPathComponent("b-wrapper")
+        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: shallow.appendingPathComponent("alpha"))
+        let deep = (1...9).reduce(fixture.checkout) { $0.appendingPathComponent("z-\($1)") }
+        let alias = deep.appendingPathComponent("alias")
+        let missed = alias.appendingPathComponent("alpha")
+        try fixture.link(shallow, at: alias)
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [fixture.checkout], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        _ = try await driver.element("调用面 beta")
+        let before = try invocationTree(fixture.directory)
+
+        try await driver.openSurface("调用面 beta", model: model)
+        try await driver.choose(fixture.checkout.path, in: "仅个人范围")
+        let inventory = model.readModel.entryInventory
+        XCTAssertEqual(model.readModel.scanOutcome, .complete)
+        XCTAssertEqual(inventory.outcome, .partial)
+        XCTAssertTrue(inventory.unidentifiedGaps.isEmpty)
+        let issue = try XCTUnwrap(inventory.issues.first { $0.path == missed.path })
+        let notice = try await driver.element("入口盘点不完整，不能断言当前范围没有入口。", exact: false)
+        let text = driver.label(of: notice)
+        print("LIB03 深别名 · \(text) · \(issue.path) · \(issue.reason)")
+        XCTAssertTrue(text.contains("关闭详情，在主窗查看扫描问题和路径"))
+        XCTAssertFalse(text.contains("核对上方问题"))
+        XCTAssertNil(driver.find { $0 == "当前范围没有入口" })
+        try await attachSkillSurfaceWindow(driver, named: "deep-alias-surface")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        _ = try await driver.element("\(issue.path) · \(issue.reason)")
+        try await attachSkillSurfaceWindow(driver, named: "deep-alias-main", main: true)
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowKeepsSameBrokenPathInBothScopes() async throws {
+        let fixture = try makeFixture()
+        let personalRoot = fixture.home.appendingPathComponent(".agents/skills")
+        let team = personalRoot.appendingPathComponent("team")
+        let broken = team.appendingPathComponent("alpha")
+        try fixture.link(fixture.directory.appendingPathComponent("missing/alpha"), at: broken)
+        try await seedInvocationRegistry(fixture, levels: [fixture.localIdentity("beta"): [:]], roots: [team], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        _ = try await driver.element("调用面 beta")
+        let before = try invocationTree(fixture.directory)
+        let gaps = model.readModel.entryInventory.unidentifiedGaps.filter { $0.asFoundPath == broken.path }
+        XCTAssertEqual(gaps.count, 2)
+        let personalGap = try XCTUnwrap(gaps.first { $0.scope == .personal })
+        let projectGap = try XCTUnwrap(gaps.first { $0.scope == .project })
+        let workspace = try XCTUnwrap(projectGap.projectRoot)
+        XCTAssertTrue(personalGap.pathEvidence.contains { $0.location == personalRoot.path })
+        XCTAssertTrue(projectGap.pathEvidence.contains { $0.location == team.path })
+        XCTAssertEqual(Set(personalGap.hostImpacts.map(\.host)), [.codex, .antigravity, .pi])
+        XCTAssertTrue(personalGap.hostImpacts.contains { $0.host == .pi && $0.reach == .confirmed })
+        XCTAssertTrue(projectGap.hostImpacts.contains { $0.host == .pi && $0.reach == .candidate(runtime: "Pi", version: "1.9.1") })
+        XCTAssertTrue(projectGap.hostImpacts.contains { $0.host == .antigravity && $0.reach == .candidate(runtime: "Antigravity ACP", version: "1.5.25") })
+        let labels = ["个人范围 · \(broken.path)", "项目 \(workspace) · \(broken.path)"]
+        print("LIB03 双范围断链 · \(gaps.map { ($0.scope, $0.pathEvidence.first?.location, $0.hostImpacts.map(\.reachDescription)) }) · 主窗 \(labels.map { label in driver.find { $0 == label } != nil })")
+        for label in labels { XCTAssertNotNil(driver.find { $0 == label }) }
+        _ = try await driver.element("Pi · 已确认可达")
+        _ = try await driver.element("Pi · 候选 Pi 1.9.1", exact: false)
+        try await attachSkillSurfaceWindow(driver, named: "dual-scope-gap-main", main: true)
+        try await driver.openSurface("调用面 beta", model: model)
+        try await driver.choose(workspace, in: "仅个人范围")
+        _ = try await driver.element("入口盘点不完整，不能断言当前范围没有入口。", exact: false)
+        _ = try await driver.element("Pi（未选消费者） · 已确认可达", exact: false)
+        _ = try await driver.element("Pi（未选消费者） · 候选 Pi 1.9.1", exact: false)
+        _ = try await driver.element("安装 · 软链接 · 个人范围")
+        _ = try await driver.element("安装 · 软链接 · 项目 \(workspace)")
+        try driver.scrollDetail(to: 1)
+        try await attachSkillSurfaceWindow(driver, named: "dual-scope-gap-surface")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
+    func testMainWindowDistinguishesSameTitleSourceFilters() async throws {
+        let fixture = try makeFixture()
+        let checkouts = ["a", "b"].map { fixture.directory.appendingPathComponent("\($0)/library") }
+        for (index, checkout) in checkouts.enumerated() {
+            try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+            try fixture.git(["init", "-b", "main"], at: checkout)
+            let name = ["first", "second"][index]
+            try fixture.writeSkill(name, at: checkout.appendingPathComponent("\(name)/SKILL.md"))
+            try fixture.commit("Local library", at: checkout)
+        }
+        let missing = fixture.directory.appendingPathComponent("gone/retired")
+        let registered = SkillIdentity(sourceKey: .localPath(missing.path), repositoryRelativePath: "retired-skill")
+        try await seedInvocationRegistry(fixture, levels: [registered: [:]], roots: checkouts + [fixture.checkout], checkout: missing)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        _ = try await driver.element("调用面 first")
+        let before = try invocationTree(fixture.directory)
+        let popup = try await driver.waitFor("来源菜单") { driver.popup(containing: "全部来源") }
+        let titles = popup.itemTitles
+        let choices = ["…/a/library", "…/b/library"]
+        print("LIB03 来源菜单 · \(titles)")
+        XCTAssertFalse(titles.contains("library"))
+        XCTAssertTrue(titles.contains("checkout"))
+        XCTAssertTrue(titles.contains("retired"))
+        for (index, title) in choices.enumerated() {
+            XCTAssertTrue(titles.contains(title))
+            if titles.contains(title) {
+                try await driver.choose(title, in: "全部来源")
+                _ = try await driver.element("匹配 1 个，共 6 个")
+                _ = try await driver.element("调用面 \(["first", "second"][index])")
+                XCTAssertNil(driver.find { $0 == "调用面 \(["second", "first"][index])" })
+                try await attachSkillSurfaceWindow(driver, named: "source-filter-\(index)", main: true)
+            }
+        }
+        try await driver.choose("retired", in: "全部来源")
+        _ = try await driver.element("匹配 1 个，共 6 个")
+        XCTAssertEqual(model.readModel.matches(.init(source: .source(registered.sourceKey))), [.skill(registered)])
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
     func testSkillSurfaceWindowShowsBrokenSharedLinkAsUnidentifiedGapUntilRepaired() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("project")

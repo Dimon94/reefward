@@ -1,13 +1,23 @@
 import SwiftUI
 
+func distinctPathLabel(_ path: String, among paths: Set<String>, minimumComponents: Int = 3) -> String {
+    let parts = (path as NSString).pathComponents
+    let otherParts = paths.subtracting([path]).map { ($0 as NSString).pathComponents }
+    var count = minimumComponents
+    while count < parts.count - 1 && otherParts.contains(where: { $0.suffix(count).elementsEqual(parts.suffix(count)) }) {
+        count += 1
+    }
+    return count < parts.count - 1 ? "…/" + parts.suffix(count).joined(separator: "/") : path
+}
+
 extension SkillSurfaceSheet {
     private struct Problem: Identifiable {
         enum ID: Hashable {
             case message(title: String, recovery: String)
             case indexRow(indexPath: String, target: String)
-            case entry(path: String, recovery: String)
-            case authority(host: AgentHost, path: String)
-            case nameConflict(name: String)
+            case entry(EntryImpact.LocationID, recovery: String)
+            case authority(host: AgentHost, location: EntryImpact.LocationID)
+            case nameConflict(SurfaceReport.NameConflict.ID)
         }
 
         let id: ID
@@ -48,17 +58,17 @@ extension SkillSurfaceSheet {
         for entry in report.impacts {
             if let recovery = entry.recovery {
                 if case .indexRow(let target) = entry.kind {
-                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctLabel(target, among: indexTargets))",
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctPathLabel(target, among: indexTargets))",
                                         recovery: recovery, id: .indexRow(indexPath: entry.asFoundPath, target: target)))
                 } else {
-                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
-                                        id: .entry(path: entry.asFoundPath, recovery: recovery)))
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
+                                        id: .entry(entry.locationID, recovery: recovery)))
                 }
             }
             for impact in entry.hostImpacts.sorted(by: { $0.host < $1.host }) {
                 if case .conflict(let reason) = impact.authority {
-                    list.append(Problem(title: "\(impact.host.displayName) 分发方冲突 · \(distinctLabel(entry.asFoundPath, among: entryPaths))", recovery: reason,
-                                        id: .authority(host: impact.host, path: entry.asFoundPath)))
+                    list.append(Problem(title: "\(impact.host.displayName) 分发方冲突 · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: reason,
+                                        id: .authority(host: impact.host, location: entry.locationID)))
                 }
             }
         }
@@ -66,24 +76,14 @@ extension SkillSurfaceSheet {
             list.append(Problem(title: "\(dimensionName(dimension)) 与主张不符", recovery: "核对可见性主张与该宿主实际入口后重查。"))
         }
         let diagnosedConflicts = report.nameConflicts.compactMap { conflict in
-            conflict.diagnostic.map { (name: conflict.name, diagnostic: $0) }
+            conflict.diagnostic.map { (conflict, $0) }
         }
-        for (name, diagnostic) in diagnosedConflicts {
-            let title = diagnosedConflicts.count > 1 ? "\(name) · \(diagnostic.message)" : diagnostic.message
+        for (conflict, diagnostic) in diagnosedConflicts {
+            let title = diagnosedConflicts.count > 1 ? "\(conflict.name) · \(diagnostic.message)" : diagnostic.message
             list.append(Problem(title: title, recovery: "在下方「同名入口」核对 \(host.displayName) 实际读取的路径。",
-                                id: .nameConflict(name: name)))
+                                id: .nameConflict(conflict.id)))
         }
         return list
-    }
-
-    private func distinctLabel(_ target: String, among targets: Set<String>) -> String {
-        let parts = (target as NSString).pathComponents
-        let otherParts = targets.subtracting([target]).map { ($0 as NSString).pathComponents }
-        var count = 3
-        while count < parts.count - 1 && otherParts.contains(where: { $0.suffix(count).elementsEqual(parts.suffix(count)) }) {
-            count += 1
-        }
-        return count < parts.count - 1 ? "…/" + parts.suffix(count).joined(separator: "/") : target
     }
 
     func summary(_ report: SurfaceReport) -> some View {

@@ -36,13 +36,25 @@ enum CollisionDiagnosticKind: Hashable, Sendable {
 struct CollisionDiagnostic: Hashable, Sendable {
     let host: AgentHost
     let kind: CollisionDiagnosticKind
+    let ambiguityScope: HostSkillScope?
+
+    init(host: AgentHost, kind: CollisionDiagnosticKind, ambiguityScope: HostSkillScope? = nil) {
+        self.host = host
+        self.kind = kind
+        self.ambiguityScope = ambiguityScope
+    }
 
     var message: String {
         switch kind {
         case .shadowed:
             return "\(host.displayName)：Personal Skill 覆盖同名 Project Skill；Project Skill 被遮蔽。"
         case .ambiguous:
-            return "\(host.displayName)：多个同名 Skill 歧义共存。"
+            let scope = switch ambiguityScope {
+            case .personal: "个人范围内"
+            case .project: "项目范围内"
+            case nil: ""
+            }
+            return "\(host.displayName)：\(scope)多个同名 Skill 歧义共存。"
         }
     }
 }
@@ -87,21 +99,25 @@ enum NameCollisionEngine {
     }
 
     private static func diagnostics(for candidates: [NameCollisionCandidate]) -> [CollisionDiagnostic] {
-        HostProfiles.all.compactMap { profile in
-            let hostCandidates = candidates.filter { candidate in
-                candidate.locations.contains { $0.host == profile.host }
+        HostProfiles.all.flatMap { profile -> [CollisionDiagnostic] in
+            let host = profile.host
+            let personal = HostSkillLocation(host: host, scope: .personal)
+            let project = HostSkillLocation(host: host, scope: .project)
+            let personalIDs = Set(candidates.filter { $0.locations.contains(personal) }.map(\.id))
+            let projectIDs = Set(candidates.filter { $0.locations.contains(project) }.map(\.id))
+            guard personalIDs.union(projectIDs).count > 1 else { return [] }
+            guard profile.nameCollisionRule == .personalShadowsProject else {
+                return [CollisionDiagnostic(host: host, kind: .ambiguous)]
             }
-            guard Set(hostCandidates.map(\.id)).count > 1 else { return nil }
 
-            if profile.nameCollisionRule == .personalShadowsProject {
-                let scopes = Set(hostCandidates.flatMap { candidate in
-                    candidate.locations.filter { $0.host == profile.host }.map(\.scope)
-                })
-                if scopes.contains(.personal), scopes.contains(.project) {
-                    return CollisionDiagnostic(host: profile.host, kind: .shadowed)
-                }
+            var findings: [CollisionDiagnostic] = []
+            if !personalIDs.isEmpty && !projectIDs.isEmpty {
+                findings.append(CollisionDiagnostic(host: host, kind: .shadowed))
             }
-            return CollisionDiagnostic(host: profile.host, kind: .ambiguous)
+            for (scope, targets) in [(HostSkillScope.personal, personalIDs), (.project, projectIDs)] where targets.count > 1 {
+                findings.append(CollisionDiagnostic(host: host, kind: .ambiguous, ambiguityScope: scope))
+            }
+            return findings
         }
     }
 }

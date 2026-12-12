@@ -103,8 +103,9 @@ struct SkillCards<Actions: View>: View {
                     }
                     if !data.entryInventory.unidentifiedGaps.isEmpty {
                         Label("无身份入口缺口", systemImage: "questionmark.folder").font(DesignTokens.Fonts.heading)
-                        ForEach(data.entryInventory.unidentifiedGaps, id: \.asFoundPath) { entry in
+                        ForEach(data.entryInventory.unidentifiedGaps, id: \.locationID) { entry in
                             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                Text(entry.scopeTitle).font(DesignTokens.Fonts.heading)
                                 Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).lineLimit(1).truncationMode(.middle).help(entry.asFoundPath)
                                 ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
                                     Text("\(impact.host.displayName) · \(impact.reachDescription)")
@@ -115,6 +116,8 @@ struct SkillCards<Actions: View>: View {
                                 if let recovery = entry.recovery { Text(recovery) }
                             }
                             .font(DesignTokens.Fonts.caption).textSelection(.enabled)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel("\(entry.scopeTitle) · \(entry.asFoundPath)")
                         }
                     }
                     ForEach(Array(data.issues.enumerated()), id: \.offset) { _, issue in
@@ -133,11 +136,14 @@ struct SkillCards<Actions: View>: View {
     }
 
     private func filterBar(sources: [(key: SkillSourceKey, title: String)], matched: Int, total: Int) -> some View {
-        HStack(spacing: DesignTokens.Space.block) {
+        let pathsByTitle = Dictionary(grouping: sources, by: \.title).mapValues { Set($0.map(\.key.displayString)) }
+        return HStack(spacing: DesignTokens.Space.block) {
             Picker("来源", selection: $sourceChoice) {
                 Text("全部来源").tag(SourceChoice.all)
                 ForEach(sources, id: \.key) { source in
-                    Text(source.title).tag(SourceChoice.source(source.key))
+                    let paths = pathsByTitle[source.title, default: []]
+                    let title = paths.count > 1 ? distinctPathLabel(source.key.displayString, among: paths, minimumComponents: 2) : source.title
+                    Text(title).tag(SourceChoice.source(source.key))
                 }
                 Text("来源不明").tag(SourceChoice.unattributed)
             }

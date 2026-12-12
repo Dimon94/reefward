@@ -74,10 +74,17 @@ struct SurfaceScope: Equatable, Sendable {
 }
 
 struct SurfaceReport: Sendable {
-    struct NameConflict: Sendable {
+    struct NameConflict: Identifiable, Sendable {
+        struct ID: Hashable, Sendable {
+            let name: String
+            let diagnostic: CollisionDiagnostic?
+        }
+
         let name: String
         let diagnostic: CollisionDiagnostic?
         let entries: [EntryImpact]
+
+        var id: ID { ID(name: name, diagnostic: diagnostic) }
     }
 
     enum IndexMembership: Equatable, Sendable {
@@ -268,11 +275,13 @@ extension SkillReadModel {
         } else {
             .unknown
         }
+        let conflicts = nameConflicts(for: scope.host, workspace: scope.workspace)
+        let relatedNames = Set(conflicts.filter { conflict in
+            conflict.entries.contains { isActualEntry($0, for: node) }
+        }.map(\.name))
         return SurfaceReport(
             claim: claim, impacts: entries, originals: originals,
-            nameConflicts: nameConflicts(for: scope.host, workspace: scope.workspace).filter { conflict in
-                conflict.entries.contains { isActualEntry($0, for: node) }
-            },
+            nameConflicts: conflicts.filter { relatedNames.contains($0.name) },
             installation: installation,
             indexMembership: membership, nativeCommand: command,
             expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!.result,
@@ -360,22 +369,33 @@ extension SkillReadModel {
             guard let target = entryInventory.parsedInstallationTarget(for: entry),
                   entry.hostImpacts.contains(where: { $0.host == host }),
                   entry.isInWorkspace(workspace) else { return nil }
-            let id = if let checkout = entry.checkout, let identity = entry.identity {
-                (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath)
-            } else { target }
             let candidate = NameCollisionCandidate(
-                id: id, frontmatterName: verifiedNamesByPath[target],
+                id: target, frontmatterName: verifiedNamesByPath[target],
                 installationDirectoryName: (entry.asFoundPath as NSString).lastPathComponent,
                 locations: hasInstallation(entry, for: host) ? [HostSkillLocation(host: host, scope: entry.scope)] : []
             )
             return (candidate, entry)
         }
-        return NameCollisionEngine.groups(from: routes.map(\.candidate)).compactMap { group in
-            let entries = routes.filter { $0.candidate.normalizedName == group.normalizedName }.map(\.entry)
-                .sorted { $0.asFoundPath < $1.asFoundPath }
-            let diagnostic = group.diagnostics.first
-            guard diagnostic != nil || entries.contains(where: { !hasInstallation($0, for: host) }) else { return nil }
-            return SurfaceReport.NameConflict(name: group.normalizedName, diagnostic: diagnostic, entries: entries)
+        return NameCollisionEngine.groups(from: routes.map(\.candidate)).flatMap { group -> [SurfaceReport.NameConflict] in
+            let members = routes.filter { $0.candidate.normalizedName == group.normalizedName }
+                .sorted { $0.entry.asFoundPath < $1.entry.asFoundPath }
+            let diagnostics = group.diagnostics.filter { $0.host == host }
+            if diagnostics.isEmpty {
+                guard members.contains(where: { $0.candidate.locations.isEmpty }) else { return [] }
+                return [.init(name: group.normalizedName, diagnostic: nil, entries: members.map(\.entry))]
+            }
+            return diagnostics.map { diagnostic in
+                let matching = members.filter { member in
+                    if let scope = diagnostic.ambiguityScope { return member.entry.scope == scope }
+                    if diagnostic.kind == .shadowed {
+                        return members.contains {
+                            $0.entry.scope != member.entry.scope && $0.candidate.id != member.candidate.id
+                        }
+                    }
+                    return true
+                }
+                return .init(name: group.normalizedName, diagnostic: diagnostic, entries: matching.map(\.entry))
+            }
         }
     }
 
