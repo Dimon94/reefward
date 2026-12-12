@@ -17,7 +17,7 @@
 - Discovery 跳过合法静态索引的整个目录，为合法受管投影保留 `managedMarker`。标记无效或不可读时跳过目录，记录 Scan Issue，并标记扫描为 partial。
 - `scanAll` 将受管投影锚定的有效 Git 工作树加入 `candidateSourceRoots`，只补查仍在该检出内的对应仓内路径。`.managedUpstream` 只提供来源事实。
 - `ScanResult.entryPaths` 保留每个扫描根下的原见入口。同目标的多个链接和目录别名各有一条记录。重叠根保留各自依据。汇总影响时，同一范围和原见路径的宿主只计一次。`skills` 与候选检出根沿用原有内容遍历口径。
-- `entryPathIssues` 表示只影响别名入口的缺口。`outcome` 继续表示内容扫描完整度，为来源映射和更新资格提供依据。只读调用面传 `discoverMarkerCheckouts: false`，在盘点入口内仅由扫描范围与登记原件确定检出。
+- `entryPathIssues` 保留只影响入口盘点的缺口，包括别名入口缺口和 Personal Skill Root 自身的断链。`outcome` 表示内容扫描完整度，为来源映射和更新资格提供依据。Project Scan Root 失效和内容遍历中的根内断链继续计入内容扫描结果。只读调用面传 `discoverMarkerCheckouts: false`，在盘点入口内仅由扫描范围与登记原件确定检出。
 - `linkTarget` 保存原见路径上最近一条已扫描软链接的原始文本。断链的 `canonicalTarget` 为空。无效标记的入口保留已核实的目录目标，`issues` 给出标记路径和原因。重查使用本轮文件系统事实。受管上游与合法静态索引走各自的来源和索引检查入口。
 
 ## `RootScan.visit` 遍历合同（L4、L6）

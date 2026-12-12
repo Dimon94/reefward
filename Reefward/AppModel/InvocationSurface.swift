@@ -229,10 +229,18 @@ extension SkillReadModel {
         let profile = HostProfiles.all.first { $0.host == scope.host }!
         let command = profile.nativeCommand(name: names.count == 1 ? names.first ?? "" : "")
         let membership = indexMembership(for: scope.host, entries: entries)
+        var indexRoutes = routes.merging(originalRoutes, uniquingKeysWith: { installed, _ in installed })
+        if case .included(_, let paths) = membership {
+            let indexedBodies = Set(paths)
+            for entry in entries where indexedBodies.contains(Self.bodyPath(entry.asFoundPath)) && isActualEntry(entry, for: node) {
+                guard let target = entryInventory.parsedInstallationTarget(for: entry) else { continue }
+                indexRoutes[entry.asFoundPath] = target
+                indexRoutes[target] = target
+            }
+        }
         let results = observationsForSurface(
             observations, node: node, scope: scope, claim: claim,
-            paths: originalPaths.union(routes.keys), routes: routes,
-            indexRoutes: routes.merging(originalRoutes, uniquingKeysWith: { installed, _ in installed }), membership: membership,
+            paths: originalPaths.union(routes.keys), routes: routes, indexRoutes: indexRoutes, membership: membership,
             originalCount: max(originalPaths.count, unattributedItemPaths(for: node).count)
         )
         let expected: Set<SurfaceObservation.Dimension>? = switch claim {

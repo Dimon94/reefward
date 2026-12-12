@@ -72,52 +72,89 @@ extension ControlPlaneE2ETests {
     @MainActor
     func testInvocationIndexObservationAcceptsExactOriginalWithoutNativeRoute() async throws {
         let fixture = try makeFixture()
+        try fixture.write("H-17", at: fixture.checkout.appendingPathComponent("alpha/fixture-resource.txt"))
+        try fixture.commit("Add discovery control resource", at: fixture.checkout)
         let alpha = fixture.localIdentity("alpha")
         let beta = fixture.localIdentity("beta")
-        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly, .pi: .indexed], beta: [.codex: .indexed]],
                                          roots: [], checkout: fixture.checkout)
         let model = fixture.model()
         await model.start()
         let original = fixture.checkout.appendingPathComponent("alpha/SKILL.md").path
         let projection = fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md").path
+        let piDirectory = fixture.projection(.pi, "alpha")
+        let piProjection = piDirectory.appendingPathComponent("SKILL.md").path
+        XCTAssertTrue(try fixture.text(piDirectory.appendingPathComponent("SKILL.md")).contains("Original body"))
+        XCTAssertEqual(try fixture.text(piDirectory.appendingPathComponent("fixture-resource.txt")), "H-17")
         let foreignCheckout = fixture.directory.appendingPathComponent("unrelated")
         try fixture.git(["clone", "--local", fixture.checkout.path, foreignCheckout.path], at: fixture.directory)
         try fixture.git(["remote", "remove", "origin"], at: foreignCheckout)
-        try fixture.link(foreignCheckout.appendingPathComponent("alpha"), at: fixture.home.appendingPathComponent(".pi/agent/skills/foreign"))
-        let foreign = foreignCheckout.appendingPathComponent("alpha/SKILL.md").path
+        let foreignLink = fixture.projection(.pi, "foreign")
+        try fixture.link(foreignCheckout.appendingPathComponent("alpha"), at: foreignLink)
+        let foreign = foreignLink.appendingPathComponent("SKILL.md").path
         let betaTarget = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path
         for mode in SkillIndexMode.allCases {
             await model.setIndexMode(mode, for: .codex)
+            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
+            let wrongScope = SurfaceScope(host: .codex, version: "fixture", workspace: fixture.checkout.path, mode: mode)
+            func observation(_ target: String, read: String, dimension: SurfaceObservation.Dimension = .indexDiscovery,
+                             proof: EvidenceRef.Proof?, in selection: SurfaceScope? = nil) -> (SurfaceObservation, EvidenceRef) {
+                let reference = EvidenceRef(sessionAlias: "fixture-query", observedAt: Date(), location: "fixture://query",
+                                            matchedTarget: read, basis: "独立业务查询命中后读取正文和独有资源", proof: proof)
+                return (.init(target: .path(target), scope: selection ?? scope, level: .manualOnly,
+                              dimension: dimension, result: .yes(reference)), reference)
+            }
+            let (piObservation, piReference) = observation(piProjection, read: piProjection, proof: .indexResourceRead)
             try writeInvocationIndex([("beta", betaTarget), ("alpha", original), ("alpha", projection)],
                                      host: .codex, mode: mode, fixture: fixture)
             let before = try invocationTree(fixture.directory)
             await model.inspectInvocationSurface()
-            let result = model.readModel
-            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
-            let wrongScope = SurfaceScope(host: .codex, version: "fixture", workspace: fixture.checkout.path, mode: mode)
-            func observe(_ target: String, read: String, dimension: SurfaceObservation.Dimension = .indexDiscovery,
-                         proof: EvidenceRef.Proof?, in selection: SurfaceScope? = nil) -> (SurfaceReport, EvidenceRef) {
-                let reference = EvidenceRef(sessionAlias: "fixture-query", observedAt: Date(), location: "fixture://query",
-                                            matchedTarget: read, basis: "完整查询与独有资源读取", proof: proof)
-                let observation = SurfaceObservation(target: .path(target), scope: selection ?? scope, level: .manualOnly,
-                                                     dimension: dimension, result: .yes(reference))
-                return (result.surface(for: .skill(alpha), in: scope, observations: [observation]), reference)
-            }
-            let empty = result.surface(for: .skill(alpha), in: scope, observations: [])
-            XCTAssertEqual(empty.indexMembership, .included(mode, paths: [original, projection].sorted()))
-            XCTAssertTrue(isUnknown(empty.indexDiscovery))
+            let withoutPiRow = model.readModel.surface(for: .skill(alpha), in: scope, observations: [piObservation])
+            XCTAssertEqual(withoutPiRow.indexMembership, .included(mode, paths: [original, projection].sorted()))
+            XCTAssertTrue(isUnknown(withoutPiRow.indexDiscovery))
             for path in [projection, original] {
-                let (report, reference) = observe(path, read: path, proof: .indexResourceRead)
-                print("LIB03 observed · \(mode) \(path == original ? "原件" : "投影") 索引正证 \(report.indexDiscovery == .yes(reference))，偏差 \(report.deviations == [.indexDiscovery])")
+                let (sample, reference) = observation(path, read: path, proof: .indexResourceRead)
+                let report = model.readModel.surface(for: .skill(alpha), in: scope, observations: [sample])
                 XCTAssertEqual(report.indexDiscovery, .yes(reference))
                 XCTAssertEqual(report.deviations, [.indexDiscovery])
-                XCTAssertTrue([report.firstRequest, report.nativeCall].allSatisfy(isUnknown))
             }
-            XCTAssertTrue(isUnknown(observe(original, read: original, proof: nil).0.indexDiscovery))
-            XCTAssertTrue(isUnknown(observe(original, read: foreign, proof: .indexResourceRead).0.indexDiscovery))
-            XCTAssertTrue(isUnknown(observe(original, read: original, proof: .indexResourceRead, in: wrongScope).0.indexDiscovery))
-            XCTAssertTrue(isUnknown(observe(original, read: original, dimension: .nativeCall, proof: .nativeResourceRead).0.nativeCall))
             XCTAssertEqual(try invocationTree(fixture.directory), before)
+
+            try writeInvocationIndex([("beta", betaTarget), ("alpha", piProjection), ("alpha", foreign)],
+                                     host: .codex, mode: mode, fixture: fixture)
+            let withPiRow = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let result = model.readModel
+            func report(_ samples: SurfaceObservation...) -> SurfaceReport {
+                result.surface(for: .skill(alpha), in: scope, observations: samples)
+            }
+            let empty = report()
+            XCTAssertEqual(empty.indexMembership, .included(mode, paths: [piProjection]))
+            XCTAssertTrue(isUnknown(empty.indexDiscovery))
+            let entry = try XCTUnwrap(empty.impacts.first { $0.asFoundPath == piDirectory.path })
+            XCTAssertEqual(entry.identity, alpha)
+            XCTAssertEqual(entry.checkout, fixture.checkout.path)
+            XCTAssertEqual(entry.canonicalTarget, piDirectory.path)
+            XCTAssertEqual(entry.hostImpacts.map(\.host), [.pi])
+            let row = try XCTUnwrap(empty.impacts.first { $0.kind == .indexRow(piProjection) })
+            XCTAssertEqual(row.hostImpacts.map(\.host), [.codex])
+            XCTAssertTrue(isUnknownAuthority(try XCTUnwrap(row.hostImpacts.first).authority))
+            XCTAssertTrue(row.registrations.isEmpty)
+            let observed = report(piObservation)
+            print("LIB03 observed · \(mode) Pi 投影已收录，索引正证 \(observed.indexDiscovery == .yes(piReference))，仅索引偏差 \(observed.deviations == [.indexDiscovery])")
+            XCTAssertEqual(observed.indexDiscovery, .yes(piReference))
+            XCTAssertEqual(observed.deviations, [.indexDiscovery])
+            XCTAssertTrue([observed.firstRequest, observed.nativeCall].allSatisfy(isUnknown))
+            XCTAssertTrue(isUnknown(report(observation(piProjection, read: piProjection, proof: nil).0).indexDiscovery))
+            XCTAssertTrue(isUnknown(report(observation(piProjection, read: foreign, proof: .indexResourceRead).0).indexDiscovery))
+            XCTAssertTrue(isUnknown(report(observation(foreign, read: foreign, proof: .indexResourceRead).0).indexDiscovery))
+            XCTAssertTrue(isUnknown(report(observation(piProjection, read: piProjection, proof: .indexResourceRead, in: wrongScope).0).indexDiscovery))
+            for path in [original, piProjection] {
+                XCTAssertTrue(isUnknown(report(observation(path, read: path, dimension: .nativeCall, proof: .nativeResourceRead).0).nativeCall))
+            }
+            let native = observation(projection, read: projection, dimension: .nativeCall, proof: .nativeResourceRead)
+            XCTAssertEqual(report(native.0).nativeCall, .yes(native.1))
+            XCTAssertEqual(try invocationTree(fixture.directory), withPiRow)
         }
     }
 

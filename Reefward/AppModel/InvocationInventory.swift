@@ -112,13 +112,16 @@ extension EntryInventory {
             let linkEvidence = path.linkTarget.map {
                 [EntryEvidence(location: path.asFoundPath, detail: "软链接目标：\($0)")]
             } ?? []
+            var pathEvidence = [rootEvidence] + linkEvidence
+            if skill == nil, let directory = path.canonicalTarget {
+                pathEvidence.append(EntryEvidence(location: directory, detail: "本轮扫描解析出的目录。"))
+            }
+            pathEvidence += problems.map { EntryEvidence(location: $0.path, detail: $0.reason) }
             return EntryImpact(
                 kind: .installation(type), asFoundPath: path.asFoundPath, canonicalTarget: target,
                 scope: scope, projectRoot: workspace, identity: original?.identity ?? installation?.identity,
                 checkout: original?.checkout ?? installation.flatMap { _ in skill?.managedMarker?.upstreamCheckoutCanonicalPath },
-                hostImpacts: impacts, pathEvidence: [rootEvidence] + linkEvidence + problems.map {
-                    EntryEvidence(location: $0.path, detail: $0.reason)
-                },
+                hostImpacts: impacts, pathEvidence: pathEvidence,
                 recovery: problems.first?.reason ?? (type == .symlink && impacts.count > 1
                     ? "请核对共享路径的实际目标和全部消费者。" : nil)
             )

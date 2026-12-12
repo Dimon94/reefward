@@ -235,6 +235,89 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testInvocationInventoryKeepsCheckAndUpdateAvailableWithBrokenPersonalRoot() async throws {
+        let fixture = try makeFixture()
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [fixture.checkout], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let sources = model.readModel.sources
+        XCTAssertEqual(sources.map(\.id), [fixture.localIdentity("alpha").sourceKey])
+        XCTAssertTrue(model.canStartCheckRun)
+        XCTAssertTrue(model.canStartUpdateRun)
+
+        let dangling = fixture.home.appendingPathComponent(".agents/skills")
+        let missing = fixture.directory.appendingPathComponent("missing")
+        try fixture.link(missing, at: dangling)
+        let before = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        let inventory = model.readModel.entryInventory
+        let entry = try XCTUnwrap(inventory.unidentifiedGaps.first { $0.asFoundPath == dangling.path })
+        let issue = try XCTUnwrap(inventory.issues.first { $0.path == dangling.path })
+        print("LIB03 personal root · 内容 \(model.readModel.scanOutcome)，入口 \(inventory.outcome)，检查 \(model.canStartCheckRun)，更新 \(model.canStartUpdateRun)")
+        XCTAssertEqual(inventory.outcome, .partial)
+        XCTAssertEqual(entry.recovery, issue.reason)
+        XCTAssertNil(entry.canonicalTarget)
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == dangling.path && $0.detail.contains(missing.path) })
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == issue.path && $0.detail == issue.reason })
+        XCTAssertEqual(Set(entry.hostImpacts.map(\.host)), [.codex, .pi, .antigravity])
+        XCTAssertEqual(model.readModel.scanOutcome, .complete)
+        XCTAssertEqual(model.readModel.sources, sources)
+        XCTAssertTrue(model.canStartCheckRun)
+        XCTAssertTrue(model.canStartUpdateRun)
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
+    func testInvocationInventoryKeepsResolvedDirectoryForUnregisteredInvalidMarker() async throws {
+        let fixture = try makeFixture()
+        let target = fixture.directory.appendingPathComponent("damaged")
+        try fixture.writeSkill("damaged", at: target.appendingPathComponent("SKILL.md"))
+        try fixture.write("{", at: target.appendingPathComponent(ManagedOwnershipMarker.fileName))
+        let alias = fixture.projection(.codex, "invalid-marker")
+        let dangling = fixture.projection(.codex, "dangling")
+        let noBody = fixture.projection(.codex, "no-body")
+        let unmarked = fixture.projection(.codex, "unmarked")
+        let fm = FileManager.default
+        try fm.createDirectory(at: alias.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: alias.path, withDestinationPath: "../../../damaged")
+        try fixture.link(fixture.directory.appendingPathComponent("nonexistent"), at: dangling)
+        try fm.createDirectory(at: noBody, withIntermediateDirectories: false)
+        try fixture.writeSkill("unmarked", at: unmarked.appendingPathComponent("SKILL.md"))
+        let model = fixture.model()
+        await model.start()
+        let before = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+
+        let result = model.readModel
+        let inventory = result.entryInventory
+        let entry = try XCTUnwrap(inventory.unidentifiedGaps.first { $0.asFoundPath == alias.path })
+        let issuePath = alias.appendingPathComponent(ManagedOwnershipMarker.fileName).path
+        let issue = try XCTUnwrap(inventory.issues.first { $0.path == issuePath })
+        let directoryPreserved = entry.pathEvidence.contains { $0.location == target.path }
+        print("LIB03 invalid marker · 相对链接原见路径和标记问题保留，目录依据 \(directoryPreserved)")
+        XCTAssertEqual(inventory.outcome, .partial)
+        XCTAssertTrue(directoryPreserved)
+        XCTAssertNil(entry.identity)
+        XCTAssertNil(entry.checkout)
+        XCTAssertNil(entry.canonicalTarget)
+        XCTAssertTrue(entry.registrations.isEmpty)
+        XCTAssertEqual(entry.recovery, issue.reason)
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == alias.path && $0.detail.contains("../../../damaged") })
+        XCTAssertTrue(entry.pathEvidence.contains { $0.location == issuePath && $0.detail == issue.reason })
+        XCTAssertTrue(isUnknownAuthority(try XCTUnwrap(entry.hostImpacts.first { $0.host == .codex }).authority))
+        XCTAssertTrue(result.matches(.init(query: "damaged")).isEmpty)
+        let broken = try XCTUnwrap(inventory.unidentifiedGaps.first { $0.asFoundPath == dangling.path })
+        XCTAssertNil(broken.canonicalTarget)
+        XCTAssertFalse(broken.pathEvidence.contains { $0.location == fixture.directory.appendingPathComponent("nonexistent").path })
+        XCTAssertFalse(inventory.entries.contains { $0.asFoundPath == noBody.path })
+        let plain = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == unmarked.path })
+        XCTAssertEqual(plain.canonicalTarget, unmarked.path)
+        XCTAssertTrue(isUnknownAuthority(try XCTUnwrap(plain.hostImpacts.first { $0.host == .codex }).authority))
+        XCTAssertEqual(result.matches(.init(query: "unmarked", host: .codex, status: .installed)).count, 1)
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
     func testInvocationInventoryS6KeepsThreeQualifiedObservationsIndependent() async throws {
         let fixture = try makeFixture()
         try fixture.writeSkill("alpha", at: fixture.checkout.appendingPathComponent("beta/SKILL.md"))

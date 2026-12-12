@@ -149,14 +149,16 @@ enum Discovery {
         guard exists, isDirectory.boolValue else {
             let isProject = origin == .projectScanRoot
             if !exists, let link {
+                let issue = ScanIssue(path: root, reason: RootScan.brokenLinkReason)
                 return ScanResult(
-                    outcome: isProject ? .failed : .partial,
+                    outcome: isProject ? .failed : .complete,
                     skills: [],
-                    issues: [ScanIssue(path: root, reason: RootScan.brokenLinkReason)],
+                    issues: isProject ? [issue] : [],
                     entryPaths: [DiscoveredEntryPath(
                         asFoundPath: root, canonicalTarget: nil, origin: origin,
                         scanRoot: root, projectRoot: isProject ? root : nil, linkTarget: link
-                    )]
+                    )],
+                    entryPathIssues: isProject ? [] : [issue]
                 )
             }
             return ScanResult(
