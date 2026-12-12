@@ -4,6 +4,94 @@ import XCTest
 
 extension MagpiePreviewTests {
     @MainActor
+    func testProductionPreviewLocksManualClaimForTheSameManagedOriginal() async throws {
+        let disk = try MagpiePreviewFixtures.Disk()
+        defer { disk.remove() }
+        let key = "github.com/demo/reef"
+        let checkout = disk.path("projects/managed")
+        let foreignCheckout = disk.path("projects/foreign")
+        for source in ["managed", "foreign"] {
+            try disk.skill("projects/\(source)/reed")
+            try disk.write("projects/\(source)/.git/config", "[remote \"origin\"]\nurl = https://\(key).git\n")
+        }
+        let registeredCheckout = (checkout as NSString).standardizingPath
+        for (slot, source) in [("matched", "managed"), ("closed", "managed"), ("unverified", "managed"), ("foreign", "foreign")] {
+            try disk.link("old/library/skills/\(slot)", "projects/\(source)/reed")
+        }
+        try disk.skill("home/.codex/skills/reed", flags: "disable-model-invocation: true\nuser-invocable: true\n")
+        let marker = ManagedOwnershipMarker(schemaVersion: 1, kind: .skillProjection, host: .codex,
+                                            skillSourceKey: key, repositoryRelativePath: "reed",
+                                            upstreamCheckoutCanonicalPath: registeredCheckout)
+        try disk.write("home/.codex/skills/reed/" + ManagedOwnershipMarker.fileName, JSONEncoder().encode(marker))
+        var registry = RegistryDocument.empty
+        let projects = (disk.path("projects") as NSString).standardizingPath
+        registry.projectScanRoots = [.init(canonicalPath: projects, asFoundPath: projects)]
+        registry.managedSkills = [.init(skillSourceKey: key, repositoryRelativePath: "reed",
+                                        upstreamCheckoutCanonicalPath: registeredCheckout, directorySlug: "reed")]
+        registry.visibilityClaims = [.init(skillSourceKey: key, repositoryRelativePath: "reed", host: .codex,
+                                            exposureLevel: .manualOnly)]
+        try disk.write("data/registry.json", JSONEncoder().encode(registry))
+        try disk.write("data/audit-history.json", JSONEncoder().encode(AuditDocument.empty))
+        let model = AppModel(homeDirectory: disk.home, persistence: Persistence(directoryURL: disk.root.appendingPathComponent("data")),
+                             projectionReconciler: ReadOnlyPreviewProjections())
+        await model.start()
+        guard model.registryReady else { return XCTFail("合成 Registry 未加载") }
+
+        func record(_ name: String, source: [String: String]? = nil, closed: Bool = false) -> [String: Any] {
+            var record: [String: Any] = ["name": name, "called": "reed", "agents": ["codex", "claude"],
+                                         "router": "unsupported", "offHere": closed, "home": ["dir": checkout + "/reed"]]
+            record["source"] = source
+            return record
+        }
+        let gitSource = ["kind": "github", "repo": "demo/reef", "path": "reed"]
+        let sourceKey = SkillSourceKey.remoteURL(key)
+        for kind in ["folder", "github"] {
+            let folder = kind == "folder"
+            let source = folder ? ["kind": "folder", "dir": checkout + "/reed"] : gitSource
+            let foreignSource = folder ? ["kind": "folder", "dir": foreignCheckout + "/reed"] : gitSource
+            try disk.manifest(["skills": [record("matched", source: source), record("foreign", source: foreignSource),
+                                           record("unverified"), record("closed", source: source, closed: true)]])
+            let before = try disk.inventory()
+            await model.previewMagpie(.open(disk.old))
+            let state = try preview(model)
+            let sorted = state.rows.values.sorted { $0.id.rawValue < $1.id.rawValue }
+            XCTAssertEqual(sorted.count, 4)
+            let matched = try XCTUnwrap(sorted.first)
+            let foreign = try XCTUnwrap(sorted.dropFirst().first)
+            let unverified = try XCTUnwrap(sorted.dropFirst(2).first)
+            let closed = try XCTUnwrap(sorted.last)
+            let skillURL = URL(fileURLWithPath: checkout + "/reed", isDirectory: false)
+            XCTAssertEqual(matched.original, .verified(folder ? .folder(root: skillURL, skill: skillURL)
+                : .git(sourceKey: sourceKey, checkout: URL(fileURLWithPath: checkout, isDirectory: false), relativePath: "reed")), kind)
+            XCTAssertFalse(matched.record.rules.contains { $0.origin == .original }, kind)
+            let fact = try XCTUnwrap(matched.entries.first?.hostsByRecord[matched.id]?[.codex])
+            XCTAssertEqual(fact.authority, .known(.reefward), kind)
+            XCTAssertTrue(fact.hasEnabledDistribution, kind)
+            XCTAssertEqual(matched.claims, [.codex: .manualOnly], kind)
+            XCTAssertEqual(state.suggestion(matched.id, .codex), .manualOnly, kind)
+            XCTAssertEqual(matched.marks[.claude], .partial, kind)
+            XCTAssertNil(foreign.claims, kind)
+            XCTAssertEqual(state.suggestion(foreign.id, .codex), .unknown, kind)
+            XCTAssertNil(unverified.claims, kind)
+            XCTAssertEqual(state.suggestion(unverified.id, .codex), .unknown, kind)
+            XCTAssertEqual(state.suggestion(closed.id, .codex), .inactive, kind)
+
+            await model.previewMagpie(.suggest(matched.id, .codex, .direct))
+            let inline = try preview(model)
+            XCTAssertTrue(inline.selection.isEmpty, kind)
+            XCTAssertEqual(inline.suggestion(matched.id, .codex), .manualOnly, kind)
+            await model.previewMagpie(.select(Set(state.rows.keys)))
+            XCTAssertTrue(try preview(model).adjustmentTargets.isEmpty, kind)
+            await model.previewMagpie(.adjust(.codex, .direct))
+            let batch = try preview(model)
+            XCTAssertTrue(batch.adjustments.isEmpty, kind)
+            XCTAssertEqual(batch.suggestion(matched.id, .codex), .manualOnly, kind)
+            await model.previewMagpie(.cancel)
+            XCTAssertEqual(try disk.inventory(), before, kind)
+        }
+    }
+
+    @MainActor
     func testProductionMainWindowPreviewJourney() async throws {
         let disk = try MagpiePreviewFixtures.Disk()
         defer { disk.remove() }
@@ -139,5 +227,28 @@ extension MagpiePreviewTests {
         var event = kevent()
         var immediate = timespec()
         XCTAssertEqual(kevent(queue, nil, 0, &event, 1, &immediate), 0, "预览期间受保护对象须保持零写事件")
+    }
+}
+
+private struct ReadOnlyPreviewProjections: ProjectionReconciling {
+    enum UnexpectedOperation: Error { case takeover }
+
+    func previewTakeover(entry: SkillDirectoryEntry, existingClaims: [VisibilityClaim], homeDirectory: URL) throws -> TakeoverPreview {
+        throw UnexpectedOperation.takeover
+    }
+
+    func executeTakeover(preview: TakeoverPreview, desiredSkills: [DesiredManagedSkill],
+                         indexModes: [AgentHost: SkillIndexMode], homeDirectory: URL) throws -> ReconciliationReport {
+        throw UnexpectedOperation.takeover
+    }
+
+    func reconcile(desiredSkills: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode],
+                   homeDirectory: URL, limitingTo host: AgentHost?) throws -> ReconciliationReport {
+        .init(writeOperationsCount: 0, indexedCountByHost: [:], conflicts: [])
+    }
+
+    func inspectIndex(for host: AgentHost, requested: SkillIndexMode, expectsIndex: Bool, homeDirectory: URL) throws -> SkillIndexHealth {
+        try FileSystemProjectionReconciler().inspectIndex(for: host, requested: requested, expectsIndex: expectsIndex,
+                                                         homeDirectory: homeDirectory)
     }
 }

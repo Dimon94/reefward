@@ -108,10 +108,10 @@ extension MagpieImportReader.Inventory {
                       legacyBodyDependency: legacyBodyDependency), rules)
     }
 
-    func managedSourceProblem(_ record: ManagedSkillRecord, original: MagpieImport.OriginalEvidence?,
-                              at path: String) -> MagpieImport.Reason? {
+    func managedOriginal(_ record: ManagedSkillRecord, original: MagpieImport.OriginalEvidence?,
+                         at path: String) -> MagpieImport.Finding<SourceAnchor> {
         let unknown = note(.insufficientEvidence, "尚未核实本条旧记录的独立原件。核对原件与受管投影的来源", at: path)
-        guard let original, case .verified(let anchor) = SkillDirectory.original(for: original) else { return unknown }
+        guard let original, case .verified(let anchor) = SkillDirectory.original(for: original) else { return .unknown(unknown) }
         let expectedCheckout = FS.path(record.upstreamCheckoutCanonicalPath)
         let relative = record.repositoryRelativePath
         let mismatch = note(.conflict, "受管投影与本条旧记录的来源、相对路径或检出不符。核对原件", at: path)
@@ -119,15 +119,16 @@ extension MagpieImportReader.Inventory {
         let source: SkillSourceKey
         switch anchor {
         case .git(let key, let checkout, let path):
-            guard path == relative else { return mismatch }
+            guard path == relative else { return .unknown(mismatch) }
             checkoutPath = checkout.path
             source = key
         case .folder(_, let skill):
-            guard skill.path == FS.path(expectedCheckout + "/" + relative) else { return mismatch }
-            guard let facts = checkout(for: skill.path) else { return unknown }
+            guard skill.path == FS.path(expectedCheckout + "/" + relative) else { return .unknown(mismatch) }
+            guard let facts = checkout(for: skill.path) else { return .unknown(unknown) }
             (checkoutPath, source) = facts
         }
-        return checkoutPath == expectedCheckout && source.registryValue == record.skillSourceKey ? nil : mismatch
+        guard checkoutPath == expectedCheckout, source.registryValue == record.skillSourceKey else { return .unknown(mismatch) }
+        return .known(.git(sourceKey: source, checkout: FS.url(checkoutPath), relativePath: relative))
     }
 
     private func hasUnverifiedOriginalHint(_ skill: Library.Skill, slot: String, missingTarget: String?) -> Bool {

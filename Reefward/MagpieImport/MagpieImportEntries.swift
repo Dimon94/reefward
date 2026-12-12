@@ -73,7 +73,7 @@ extension MagpieImportReader.Inventory {
         let isProject = placement.project != nil
         let candidate = isProject ? projectCandidate(placement.folder) : nil
         let managed = present && !isProject ? managedProjection(at: path, link: link) : nil
-        let managedProblem = managed.flatMap { managedSourceProblem($0.record, original: original, at: path) }
+        let originalMatch = managed.map { managedOriginal($0.record, original: original, at: path) }
         let supported = Set(placement.listed.compactMap(Self.host))
         let hostIDs = placement.readers.union(supported).union(candidate.map { [$0.0] } ?? [])
         let slotAvailability: MagpieImport.Finding<Bool>
@@ -110,12 +110,20 @@ extension MagpieImportReader.Inventory {
             let conflicted = managed != nil && exact
             let authority: MagpieImport.Finding<MagpieImport.Distributor>
             let basis: MagpieImport.Reason
+            var verifiedManagedOriginal: SourceAnchor?
             if conflicted {
                 basis = note(.conflict, "入口同时有两套分发归属证据，须人工核对", at: path)
                 authority = .unknown(basis)
-            } else if isManagedHost {
-                basis = managedProblem ?? note(.observed, "本条旧记录的已核实原件与受管投影吻合", at: path)
-                authority = managedProblem.map { .unknown($0) } ?? .known(.reefward)
+            } else if isManagedHost, let originalMatch {
+                switch originalMatch {
+                case .known(let anchor):
+                    verifiedManagedOriginal = anchor
+                    basis = note(.observed, "本条旧记录的已核实原件与受管投影吻合", at: path)
+                    authority = .known(.reefward)
+                case .unknown(let problem):
+                    basis = problem
+                    authority = .unknown(problem)
+                }
             } else {
                 basis = owns ? note(.observed, "名单、分发规则和当前入口吻合", at: path) : unknown
                 authority = owns ? .known(.magpie) : .unknown(unknown)
@@ -131,6 +139,7 @@ extension MagpieImportReader.Inventory {
                 : []
             return (host, .init(reach: reach, legacyHostNames: aliases, listed: .known(listed),
                                 enabled: reportedEnabled, authority: authority, physicalAuthority: isManagedHost ? .reefward : nil,
+                                verifiedManagedOriginal: verifiedManagedOriginal,
                                 control: control, evidence: evidence + physicalEvidence + [basis]))
         })
         let shared: MagpieImport.Constraint = placement.readers.count > 1 || placement.listed.contains { Self.host($0) == nil }

@@ -10,7 +10,7 @@
 - `MagpieImportEntries.swift` 核实现有入口与逐宿主分发归属。当前入口与配置吻合时才记录 Magpie 分发归属。Reefward 所有权标记、接管记录和宿主槽位吻合时保留物理归属与依据。逐条旧记录只有核实相同来源键、仓内路径与物理检出后才记录 Reefward 分发归属。异源时记录冲突，原件未核实时保留 Unknown。项目名单独立于个人本机关闭。版本候选只描述已见路径。范围外的旧命令路径留在历史证据和范围缺口中。
 - `RecordID` 在一次库快照内唯一，连接旧记录、`OriginalEvidence.recordID` 和 `Entry.recordIDs`。显示名称、历史位置和来源线索均不建立 Skill Identity。
 - `Location` 保留原见路径、范围、重叠项目根、入口种类和行或段。相同位置只保留一条物理入口。`Entry.hostsByRecord` 按记录和宿主保存名单、启用、归属和冲突。不同原见路径分别保留。整条入口的 `sharedConstraint` 保留共读和聚合路由的约束。路由成员保留共用路由和其他已见成员路径。逐宿主的 `control` 仅表示已有名单的控制粒度。
-- `HostFact` 分别保留触达依据、原宿主标识、名单、启用、分发归属、控制粒度和证据。`physicalAuthority` 保留已核实的 Reefward 入口所有权，`authority` 保留该记录的分发归属。`hasEnabledDistribution` 要求该记录的档案归因、名单、启用与分发归属均已核实，共读者只列影响。明确仅手动、单一禁隐式标志和直接分发分别保存在 `Record.rules`。单纯地址写入 `Record.historicalLocations`，只供查看。
+- `HostFact` 分别保留触达依据、原宿主标识、名单、启用、分发归属、控制粒度和证据。`physicalAuthority` 保留已核实的 Reefward 入口所有权，`authority` 保留该记录的分发归属。分发归属为 Reefward 时，`verifiedManagedOriginal` 携带匹配的来源键、仓内路径和物理检出，供预览关联已有主张。`hasEnabledDistribution` 要求该记录的档案归因、名单、启用与分发归属均已核实，共读者只列影响。明确仅手动、单一禁隐式标志和直接分发分别保存在 `Record.rules`。单纯地址写入 `Record.historicalLocations`，只供查看。
 - `MagpieImportOriginals.swift` 生成旧库存本、范围内候选、缺口与已核实不存在的路径证据。库位和可读正文均独立落在旧库内时才记 `legacyCopy.known(true)`。库位内正文指向范围内的库外文件时记 `legacyCopy.known(false)`，在 `legacyBodyDependency` 保留链接位置、正文落点与补证动作。来源映射独立复验。确认库位或授权范围内的链接目标不存在，且没有其他缺口时，传 `known(false)`、空候选和空缺口。路径与原因在 `OriginalEvidence.absence`。未核实提示、部分文件、范围外或不可读继续保留证据缺口。候选保留物理锚点、引用，以及来源、相对路径和正文的核对结果。来源映射复用当前完整 Discovery Scan 的项目检出集合，逐候选核实。扫描有缺口时保留 Unknown。正文最终指回旧库的路径保留为依赖证据。调用限制使用 Discovery 的根字段解析。
 - 所有返回值只描述观察和缺口。读取与归因不得写旧库、原件、Reefward 持久库或宿主，不触发同步或停发。
 
@@ -18,6 +18,7 @@
 
 - repo://ReefwardTests/MagpieImportReaderTests.swift 和 repo://ReefwardTests/OriginalEvidenceTests.swift 覆盖范围边界与原件裁决。
 - repo://ReefwardTests/MagpieProductionPreviewTests.swift 的 `testProductionMainWindowPreviewJourney` 从真实读取器走到原生预览，核对原件分组、逐宿主建议、关闭清空和受保护对象的文件事件。
+- 同文件的 `testProductionPreviewLocksManualClaimForTheSameManagedOriginal` 通过 `AppModel.previewMagpie(_:)` 对照目录和 Git 原件已有主张的锁定行为，以及其他物理检出的隔离。
 - repo://ReefwardTests/MagpiePreviewFixtures.swift 的 `Reader(response:)` 提供受控完成、延迟、失败和共享入口事实，供 repo://ReefwardTests/MagpiePreviewTests.swift 与 repo://ReefwardTests/MagpieImportContractTests.swift 使用。
 
 从工作树运行读取与共享合同的聚焦测试。测试宿主、构建结果和测试报告使用同一临时目录。

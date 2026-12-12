@@ -191,7 +191,7 @@ struct MigrationRow: Identifiable, Sendable {
             guard !targets.isEmpty else { continue }
             let rules = record.rules.filter { $0.host == nil || $0.host == host }
             var suggestion = Self.suggestion(targets, rules: rules, host: host)
-            if claims?[host] == .manualOnly, suggestion != .inactive { suggestion = .manualOnly }
+            if claims?[host] == .manualOnly, suggestion != .inactive, suggestion != .unknown { suggestion = .manualOnly }
             base[host] = suggestion
             let routed = rules.contains { $0.effect == .routed }
                 || entries.contains { $0.location.kind == .routerMember && $0.hostsByRecord[record.id]?[host] != nil }
@@ -272,10 +272,15 @@ struct MigrationPreview: Sendable {
         var rows: [MagpieImport.RecordID: MigrationRow] = [:]
         for record in facts.records {
             let verdict = original(record.originalEvidence)
+            let entries = facts.entries.filter { $0.hostsByRecord[record.id] != nil }
+            var claimOriginal = verdict
+            if case .verified(.folder) = verdict,
+               let managedOriginal = entries.lazy.flatMap({ $0.hostsByRecord[record.id, default: [:]].values })
+                   .compactMap(\.verifiedManagedOriginal).first {
+                claimOriginal = .verified(managedOriginal)
+            }
             rows[record.id] = MigrationRow(
-                record: record, original: verdict,
-                entries: facts.entries.filter { $0.recordIDs.contains(record.id) },
-                claims: claims(verdict)
+                record: record, original: verdict, entries: entries, claims: claims(claimOriginal)
             )
         }
         self.rows = rows
