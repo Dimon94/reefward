@@ -13,8 +13,10 @@
 - `activeRun` 串行化 Check Run、Update Run 和调和同步。更新成功后保留结果，立即使用最新检出调和，再发布发现。post-verify 事实仅在同次刷新且仍匹配实时 Git 身份与状态时使用。更新取消或失败后，目标检出须重新检查。Git 结果与投影冲突分别呈现。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
-- `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
-- `previewExit`、`cancelExit`、`confirmExit`、`recheckExit` 共用 `exitPhase`。`ExitPreview` 绑定原登记、旧主张、同轮完整 `EntryInventory` 和限定撤回计划。#99 发布阻断，确认和重查保留阻断，取消清除选择。#102 接入只读盘点和现有互斥。
+- `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。清单保留所见链接和标记，以便核对缺正文与专属根外的候选。取消时放弃发布。写入和调和意图继续走各自入口。
+- `previewExit`、`cancelExit`、`confirmExit`、`recheckExit` 共用 `exitPhase`。预览保留完整 `EntryInventory`、关联入口、全部旧主张、计划及精确交接差异。阻断附路径和恢复方向。取消使当前确认失效。
+- 退出与调和、索引、检查和更新共用 `activeRun`。确认在首写前重建同范围计划并核对登记字节。限定撤回全部读回通过才一次提交。失败保留逐项撤回与登记结果。重查重新披露现存差异。登记待核实时先读取确切结果，已落盘时只发布结果。
+- `ExitReport` 分列登记结果、档位、实物和只读清单。原件失联可披露原锚点及仅去登记的选择。保留入口及宿主级旧版线索来自清单。实际调用沿用 `surface(for:in:observations:)` 的独立观测。原行消失后仍可显示本次结果。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 

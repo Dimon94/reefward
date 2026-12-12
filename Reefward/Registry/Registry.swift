@@ -86,10 +86,6 @@ enum ManagementChange: Equatable, Sendable {
     case release
 }
 
-struct ManagementExitUnavailable: LocalizedError {
-    var errorDescription: String? { "当前版本无法提交退出操作。请保留当前接管关系与档位。" }
-}
-
 enum ManagementExitError: LocalizedError {
     case registrationChanged
     case selectionChanged
@@ -111,6 +107,7 @@ actor AppRegistry {
     private let personalRootAsFoundPaths: [String]
     private let personalRootCanonicalPaths: [String]
     private var document: RegistryDocument?
+    private var expectedExitDocument: RegistryDocument?
     private var mutationInProgress = false
     private var mutationWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -268,9 +265,14 @@ actor AppRegistry {
         try await saveManagedState(from: document, records: document.managedSkills, replacingClaims: claims)
     }
 
+    func checkExitRegistry() async throws {
+        try await persistence.checkExitRegistry()
+    }
+
     func commitExit(for expected: ManagedSkillRecord, claims: [VisibilityClaim], change: ManagementChange) async throws {
         await beginMutation()
         defer { endMutation() }
+        expectedExitDocument = nil
         guard var updated = document else { throw PersistenceError.notLoaded }
         let belongsToTarget: (VisibilityClaim) -> Bool = {
             $0.skillSourceKey == expected.skillSourceKey && $0.repositoryRelativePath == expected.repositoryRelativePath
@@ -306,8 +308,19 @@ actor AppRegistry {
             updated.managedSkills.remove(at: recordIndex)
             updated.visibilityClaims.removeAll(where: belongsToTarget)
         }
-        try await persistence.saveRegistry(updated)
+        expectedExitDocument = updated
+        try await persistence.saveRegistry(updated, committingExit: true)
         document = updated
+    }
+
+    func verifyExitCommit() async throws -> Bool {
+        await beginMutation()
+        defer { endMutation() }
+        guard let expectedExitDocument else { return false }
+        let committed = try await persistence.verifyExitSave(expectedExitDocument)
+        if committed { document = expectedExitDocument }
+        self.expectedExitDocument = nil
+        return committed
     }
 
     func sourceMappings() -> [String: SourceMappingRecord] {

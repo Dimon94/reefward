@@ -8,6 +8,8 @@ struct EntryInventory: Sendable {
     let conflicts: [HostProjectionConflict]
     let entryIssuesByHost: [AgentHost: ScanIssue]
     let indexes: [AgentHost: IndexInspection]
+    let discoveredLinks: [String: String]
+    let discoveredMarkers: [String: ManagedOwnershipMarker]
 
     var unidentifiedGaps: [EntryImpact] {
         entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
@@ -16,7 +18,8 @@ struct EntryInventory: Sendable {
     init(
         outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
-        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:]
+        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
+        discoveredLinks: [String: String] = [:], discoveredMarkers: [String: ManagedOwnershipMarker] = [:]
     ) {
         self.outcome = outcome
         self.entries = entries
@@ -25,6 +28,8 @@ struct EntryInventory: Sendable {
         self.conflicts = conflicts
         self.entryIssuesByHost = entryIssuesByHost
         self.indexes = indexes
+        self.discoveredLinks = discoveredLinks
+        self.discoveredMarkers = discoveredMarkers
     }
 }
 

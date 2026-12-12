@@ -129,7 +129,11 @@ extension EntryInventory {
             entries: merge(discovered + inspections.flatMap(\.entries) + legacyEntries(legacy)),
             issues: issues + rejectedProjects, originals: originals, conflicts: inspections.flatMap(\.conflicts),
             entryIssuesByHost: entryIssuesByHost,
-            indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) }
+            indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) },
+            discoveredLinks: Dictionary(scan.entryPaths.compactMap { entry in
+                entry.linkTarget.map { (entry.asFoundPath, $0) }
+            }, uniquingKeysWith: { first, _ in first }),
+            discoveredMarkers: skillsByPath.compactMapValues(\.managedMarker)
         )
     }
 

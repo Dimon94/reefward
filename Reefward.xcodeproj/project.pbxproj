@@ -61,6 +61,7 @@
 		D57000000000000000000009 /* RegistryV3Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5700000000000000000000A /* RegistryV3Tests.swift */; };
 		D5700000000000000000000B /* ControlPlaneE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5700000000000000000000C /* ControlPlaneE2ETests.swift */; };
 		D99000000000000000000001 /* ExitContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99000000000000000000002 /* ExitContractTests.swift */; };
+		D10200000000000000000001 /* ExitScenarioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10200000000000000000002 /* ExitScenarioTests.swift */; };
 		D80000000000000000000001 /* SkillSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* SkillSearch.swift */; };
 		D80000000000000000000003 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
 		D80000000000000000000005 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
@@ -164,6 +165,7 @@
 		D5700000000000000000000A /* RegistryV3Tests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RegistryV3Tests.swift; sourceTree = "<group>"; };
 		D5700000000000000000000C /* ControlPlaneE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ControlPlaneE2ETests.swift; sourceTree = "<group>"; };
 		D99000000000000000000002 /* ExitContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitContractTests.swift; sourceTree = "<group>"; };
+		D10200000000000000000002 /* ExitScenarioTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitScenarioTests.swift; sourceTree = "<group>"; };
 		D80000000000000000000002 /* SkillSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSearch.swift; path = CLI/SkillSearch.swift; sourceTree = "<group>"; };
 		D80000000000000000000004 /* SkillIndexRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillIndexRow.swift; path = ManagedProjection/SkillIndexRow.swift; sourceTree = "<group>"; };
 		D80000000000000000000007 /* reefward-skill-search */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "reefward-skill-search"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -288,6 +290,7 @@
 				D5700000000000000000000A /* RegistryV3Tests.swift */,
 				D5700000000000000000000C /* ControlPlaneE2ETests.swift */,
 				D99000000000000000000002 /* ExitContractTests.swift */,
+				D10200000000000000000002 /* ExitScenarioTests.swift */,
 				D88000000000000000000006 /* InvocationSurfaceContractTests.swift */,
 				D91000000000000000000006 /* InvocationInventoryE2ETests.swift */,
 				D92000000000000000000002 /* SkillSurfaceWindowE2ETests.swift */,
@@ -460,6 +463,7 @@
 				D57000000000000000000009 /* RegistryV3Tests.swift in Sources */,
 				D5700000000000000000000B /* ControlPlaneE2ETests.swift in Sources */,
 				D99000000000000000000001 /* ExitContractTests.swift in Sources */,
+				D10200000000000000000001 /* ExitScenarioTests.swift in Sources */,
 				D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */,
 				D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */,
 				D92000000000000000000001 /* SkillSurfaceWindowE2ETests.swift in Sources */,

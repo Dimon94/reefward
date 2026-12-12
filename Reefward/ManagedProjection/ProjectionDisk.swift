@@ -1112,7 +1112,16 @@ extension ProjectionDisk {
                 $0.entry.canonicalTarget == entry.canonicalTarget && entry.scope == .personal }
             if let own {
                 let selectedHosts = Set(basis.steps.compactMap { $0.value.contains(own) ? $0.key : nil })
-                if entry.hostImpacts.contains(where: { $0.reach != .confirmed || !selectedHosts.contains($0.host) }) {
+                let sameProjection = entry.kind == .installation(.managed) &&
+                    entry.identity == own.entry.identity && entry.checkout == own.entry.checkout &&
+                    entry.registrations.contains(.init(identity: skill.identity, checkout: skill.upstreamCheckoutCanonicalPath))
+                let confirmedOwners = Set(entry.hostImpacts.compactMap { impact in
+                    impact.reach == .confirmed && impact.authority == .verified(.reefward) ? impact.host : nil
+                })
+                if entry.hostImpacts.contains(where: { impact in
+                    !selectedHosts.contains(impact.host) || (impact.reach != .confirmed &&
+                        !(sameProjection && scope.selected.contains(impact.host) && confirmedOwners.contains(impact.host)))
+                }) {
                     items[host, default: []].append(blocked(path, "入口仍有其他读者或版本候选。请先分离该入口后重查。"))
                 }
                 continue
