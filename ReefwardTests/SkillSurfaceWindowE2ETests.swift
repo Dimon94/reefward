@@ -5,6 +5,135 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowFiltersByRegisteredSourceAfterCheckoutDisappears() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        try fixture.writeSkill("independent-copy", at: fixture.projection(.codex, "independent-copy").appendingPathComponent("SKILL.md"))
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [fixture.checkout], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let title = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let host = NSHostingView(rootView: ContentView(model: model)
+            .environment(\.skillSurfacePasteboard, pasteboard).frame(width: 1060, height: 640))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 640),
+                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+
+        func popups(_ view: NSView) -> [NSPopUpButton] {
+            (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
+        }
+        func popup(_ item: String) throws -> NSPopUpButton {
+            let menus = popups(host)
+            return try XCTUnwrap(menus.first { $0.itemTitles.contains(item) }, "\(item)；菜单 \(menus.map(\.itemTitles))")
+        }
+        func choose(_ item: String, from menu: NSPopUpButton) throws {
+            let index = menu.indexOfItem(withTitle: item)
+            XCTAssertGreaterThanOrEqual(index, 0, item)
+            try XCTUnwrap(menu.menu).performActionForItem(at: index)
+            XCTAssertEqual(menu.titleOfSelectedItem, item)
+        }
+        func contains(_ label: String, in node: NSObject) -> Bool {
+            if ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].contains(where: { key in
+                node.responds(to: NSSelectorFromString(key)) && node.value(forKey: key) as? String == label
+            }) { return true }
+            let count = node.accessibilityArrayAttributeCount(.children)
+            return node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count).contains {
+                ($0 as? NSObject).map { contains(label, in: $0) } ?? false
+            }
+        }
+        func waitFor(_ label: String, until condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while ContinuousClock.now < deadline {
+                if condition() { return }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            throw NSError(domain: "ReefwardWindow", code: 1, userInfo: [NSLocalizedDescriptionKey: label])
+        }
+        func waitFor(_ label: String) async throws {
+            try await waitFor(label) { contains(label, in: host) }
+        }
+        func attach(_ name: String) async throws {
+            for (label, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                window.appearance = NSAppearance(named: appearance)
+                await Task.yield()
+                host.layoutSubtreeIfNeeded()
+                host.display()
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let image = NSImage(size: host.bounds.size, flipped: false) { rect in
+                    let background = appearance == .aqua ? NSColor.white : NSColor.black
+                    background.setFill()
+                    rect.fill()
+                    bitmap.draw(in: rect)
+                    return true
+                }
+                let rep = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+                let attachment = XCTAttachment(data: try XCTUnwrap(rep.representation(using: .png, properties: [:])),
+                                               uniformTypeIdentifier: "public.png")
+                attachment.name = "\(name)-\(label)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+        }
+
+        try await waitFor("调用面 alpha")
+        try await waitFor("调用面 independent-copy")
+        try await waitFor("主窗启动结束") { model.activeRun == nil && !popups(host).isEmpty }
+        let moved = fixture.directory.appendingPathComponent("moved")
+        try FileManager.default.moveItem(at: fixture.checkout, to: moved)
+        let before = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        try await waitFor(title)
+        host.layoutSubtreeIfNeeded()
+        let result = model.readModel
+        XCTAssertNil(result.sourceItem(for: alpha.sourceKey))
+        XCTAssertTrue(result.mappingTargets.isEmpty)
+        XCTAssertTrue(result.checkoutCards(for: alpha.sourceKey).isEmpty)
+        XCTAssertEqual(result.managedSkill(for: alpha)?.isUpstreamAvailable, false)
+        let changed = await model.setExposureLevel(.disabled, for: alpha, host: .codex)
+        XCTAssertFalse(changed)
+        let registered = LibraryFilter(source: .source(alpha.sourceKey), host: .codex, status: .insufficientEvidence)
+        XCTAssertEqual(result.matches(registered), [.skill(alpha)])
+        let source = try popup("全部来源")
+        print("LIB03 source 失联分组 \(title)；来源菜单 \(source.itemTitles)；按登记键命中 \(result.matches(registered).count)")
+        XCTAssertEqual(source.itemTitles.filter { $0 == title }.count, 1)
+        try choose("Codex", from: popup("全部宿主"))
+        try choose("证据不足", from: popup("全部状态"))
+        try choose("来源不明", from: source)
+        try await waitFor("匹配 1 个，共 2 个")
+        try await waitFor("调用面 independent-copy")
+        XCTAssertFalse(contains("调用面 alpha", in: host))
+        if source.itemTitles.contains(title) {
+            try choose(title, from: source)
+            try await waitFor("调用面 alpha")
+            XCTAssertFalse(contains("调用面 independent-copy", in: host))
+            print("LIB03 source 已选 \(source.titleOfSelectedItem ?? "—") × Codex × 证据不足；仅 alpha；来源不明仅独立副本")
+        }
+        try await attach("lost-checkout")
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+
+        try choose("全部来源", from: source)
+        try FileManager.default.moveItem(at: moved, to: fixture.checkout)
+        let restored = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        try await waitFor("调用面 alpha")
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(try popup("全部来源").itemTitles.filter { $0 == title }.count, 1)
+        XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.isUpstreamAvailable, true)
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
+        print("LIB03 source 恢复后同键一项；两次盘点零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowFiltersInspectsAndRestoresFocusWithoutWrites() async throws {
         let fixture = try makeFixture()
         let projects = fixture.directory.appendingPathComponent("projects")

@@ -8,6 +8,7 @@ struct EntryInventory: Sendable {
     let conflicts: [HostProjectionConflict]
     let entryIssuesByHost: [AgentHost: ScanIssue]
     let indexes: [AgentHost: IndexInspection]
+    private let parsedSkillPaths: Set<String>
 
     var unidentifiedGaps: [EntryImpact] {
         entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
@@ -16,7 +17,8 @@ struct EntryInventory: Sendable {
     init(
         outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
-        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:]
+        entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
+        parsedSkillPaths: Set<String> = []
     ) {
         self.outcome = outcome
         self.entries = entries
@@ -25,6 +27,12 @@ struct EntryInventory: Sendable {
         self.conflicts = conflicts
         self.entryIssuesByHost = entryIssuesByHost
         self.indexes = indexes
+        self.parsedSkillPaths = parsedSkillPaths
+    }
+
+    func parsedInstallationTarget(for entry: EntryImpact) -> String? {
+        guard entry.isInstallation, let target = entry.canonicalTarget, parsedSkillPaths.contains(target) else { return nil }
+        return target
     }
 }
 
@@ -208,7 +216,7 @@ extension SkillReadModel {
         let entries = relatedEntries(for: node, workspace: scope.workspace, claims: claims)
         let originals = originals(for: node).map { $0.inWorkspace(scope.workspace) }
         let hostEntries = entries.filter { entry in
-            isActualEntry(entry, for: node) && entry.isInstallation && hasInstallation(entry, for: scope.host)
+            isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
         }
         let originalPaths = Set(originals.filter(\.isAvailable).map(\.path))
         let routes = Dictionary(hostEntries.flatMap { entry -> [(String, String)] in
@@ -304,16 +312,17 @@ extension SkillReadModel {
     }
 
     private func isInstalled(for host: AgentHost, in entries: [EntryImpact], node: SkillDirectoryNode) -> Bool {
-        entries.contains { $0.isInstallation && isActualEntry($0, for: node) && hasInstallation($0, for: host) }
+        entries.contains { isActualEntry($0, for: node) && hasInstallation($0, for: host) }
     }
 
     private func hasInstallation(_ entry: EntryImpact, for host: AgentHost) -> Bool {
-        entry.canonicalTarget != nil && entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
+        entryInventory.parsedInstallationTarget(for: entry) != nil &&
+            entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
     }
 
     private func nameConflicts(for host: AgentHost, workspace: String) -> [SurfaceReport.NameConflict] {
         let routes = entryInventory.entries.compactMap { entry -> (candidate: NameCollisionCandidate, entry: EntryImpact)? in
-            guard entry.isInstallation, let target = entry.canonicalTarget,
+            guard let target = entryInventory.parsedInstallationTarget(for: entry),
                   entry.hostImpacts.contains(where: { $0.host == host }),
                   entry.isInWorkspace(workspace) else { return nil }
             let id = if let checkout = entry.checkout, let identity = entry.identity {

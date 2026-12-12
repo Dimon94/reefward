@@ -142,6 +142,16 @@ struct SkillReadModel: Sendable {
 
     // MARK: - 选择解析（View 按节点查投影的唯一入口）
 
+    var librarySources: [(key: SkillSourceKey, title: String)] {
+        var titles = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0.displayName) })
+        for key in managedSkills.map(\.id.sourceKey) where titles[key] == nil {
+            titles[key] = (key.displayString as NSString).lastPathComponent
+        }
+        return titles.map { (key: $0.key, title: $0.value) }.sorted {
+            $0.title == $1.title ? $0.key.displayString < $1.key.displayString : $0.title < $1.title
+        }
+    }
+
     func sourceItem(for key: SkillSourceKey) -> SkillSourceItem? {
         sources.first { $0.id == key }
     }

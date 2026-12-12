@@ -27,6 +27,7 @@ struct SkillCards<Actions: View>: View {
     var body: some View {
         let matched = Set(data.matches(filter))
         let total = data.matches(LibraryFilter()).count
+        let sources = data.librarySources
         let attributed = data.sources.flatMap(\.skills).filter { $0.managedRecord == nil }
         let managed = data.managedSkills.filter { matched.contains(.skill($0.id)) }
         let groups = Dictionary(grouping: managed, by: { $0.id.sourceKey })
@@ -56,7 +57,7 @@ struct SkillCards<Actions: View>: View {
                 toolbarActions().fixedSize()
             }
             .padding(DesignTokens.Space.cardPadding)
-            filterBar(matched: managed.count + discovered.count + unknown.count, total: total)
+            filterBar(sources: sources, matched: managed.count + discovered.count + unknown.count, total: total)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
@@ -77,8 +78,8 @@ struct SkillCards<Actions: View>: View {
                     }
                     if !managed.isEmpty {
                         Text("已由 Reefward 接管").font(DesignTokens.Fonts.panelTitle)
-                        ForEach(groups.keys.sorted { $0.displayString < $1.displayString }, id: \.self) { key in
-                            managedGroup(key, skills: groups[key, default: []])
+                        ForEach(sources.filter { groups[$0.key] != nil }.sorted { $0.key.displayString < $1.key.displayString }, id: \.key) { source in
+                            managedGroup(source.key, title: source.title, skills: groups[source.key, default: []])
                         }
                     }
                     if !discovered.isEmpty || !unknown.isEmpty {
@@ -126,12 +127,12 @@ struct SkillCards<Actions: View>: View {
         }
     }
 
-    private func filterBar(matched: Int, total: Int) -> some View {
+    private func filterBar(sources: [(key: SkillSourceKey, title: String)], matched: Int, total: Int) -> some View {
         HStack(spacing: DesignTokens.Space.block) {
             Picker("来源", selection: $sourceChoice) {
                 Text("全部来源").tag(SourceChoice.all)
-                ForEach(data.sources) { source in
-                    Text(source.displayName).tag(SourceChoice.source(source.id))
+                ForEach(sources, id: \.key) { source in
+                    Text(source.title).tag(SourceChoice.source(source.key))
                 }
                 Text("来源不明").tag(SourceChoice.unattributed)
             }
@@ -178,7 +179,7 @@ struct SkillCards<Actions: View>: View {
         surface = SkillSurfaceSelection(node: node, name: name, host: host)
     }
 
-    private func managedGroup(_ key: SkillSourceKey, skills: [ManagedSkillReadModel]) -> some View {
+    private func managedGroup(_ key: SkillSourceKey, title: String, skills: [ManagedSkillReadModel]) -> some View {
         let source = data.sourceItem(for: key)
         let collapsed = model.collapsedSources.contains(key) && !isFiltering
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
@@ -186,8 +187,7 @@ struct SkillCards<Actions: View>: View {
                 Button {
                     model.toggleSourceCollapsed(key)
                 } label: {
-                    Label(source?.displayName ?? (key.displayString as NSString).lastPathComponent,
-                          systemImage: collapsed ? "chevron.right" : "chevron.down")
+                    Label(title, systemImage: collapsed ? "chevron.right" : "chevron.down")
                 }
                 .buttonStyle(.plain).font(DesignTokens.Fonts.heading).disabled(isFiltering)
                 Text("\(skills.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)

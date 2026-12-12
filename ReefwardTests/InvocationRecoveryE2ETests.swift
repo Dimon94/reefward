@@ -97,6 +97,86 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testInvocationInventoryRequiresParseableManagedBodyForInstallation() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let projection = fixture.projection(.codex, "alpha")
+        let body = projection.appendingPathComponent("SKILL.md")
+        let marker = projection.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        let index = fixture.index(.codex, "catalog.tsv")
+        let node = SkillDirectoryNode.skill(alpha)
+        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: .catalog)
+        let installed = LibraryFilter(host: .codex, status: .installed)
+        let conflicting = LibraryFilter(host: .codex, status: .residueOrConflict)
+        let membership = SurfaceReport.IndexMembership.included(.catalog, paths: [body.path])
+
+        func inspect() async throws -> SurfaceReport {
+            let before = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let report = model.readModel.surface(for: node, in: scope, observations: [])
+            XCTAssertEqual(report.indexMembership, membership)
+            XCTAssertEqual(report.claim, .indexed)
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+            return report
+        }
+
+        try fixture.write("用户正文", at: body)
+        let unreadable = try await inspect()
+        let result = model.readModel
+        print("LIB03 body 唯一入口改为用户正文；安装 \(unreadable.installation)，已安装筛选 \(result.matches(installed).contains(node))，保留磁盘索引行 \(unreadable.indexMembership == membership)")
+        XCTAssertEqual(result.entryInventory.outcome, .partial)
+        XCTAssertTrue(result.entryInventory.issues.contains { $0.path == projection.path })
+        XCTAssertEqual(unreadable.installation, .unknown)
+        XCTAssertFalse(result.matches(installed).contains(node))
+        XCTAssertTrue(result.matches(conflicting).contains(node))
+        XCTAssertTrue(result.matches(.init(host: .codex, status: .insufficientEvidence)).contains(node))
+        XCTAssertEqual(unreadable.nativeCommand, "$<name>")
+        let entry = try XCTUnwrap(unreadable.impacts.first { $0.isInstallation })
+        XCTAssertEqual(entry.asFoundPath, projection.path)
+        XCTAssertEqual(entry.canonicalTarget, projection.path)
+        XCTAssertEqual(entry.identity, alpha)
+        XCTAssertEqual(entry.checkout, fixture.checkout.path)
+        XCTAssertEqual(entry.registrations, [.init(identity: alpha, checkout: fixture.checkout.path)])
+        let codex = try XCTUnwrap(entry.hostImpacts.first { $0.host == .codex })
+        XCTAssertEqual(codex.reach, .confirmed)
+        guard case .conflict = codex.authority else { return XCTFail("缺少实物改动冲突") }
+        XCTAssertTrue(codex.authorityEvidence.contains { $0.location == marker.path })
+        let conflict = try XCTUnwrap(result.entryInventory.conflicts.first { $0.skillIdentity == alpha && $0.reason == .projectionModified })
+        XCTAssertEqual(conflict.targetPath, body.path)
+        XCTAssertFalse(conflict.recoverySuggestion.isEmpty)
+        XCTAssertTrue(unreadable.impacts.contains { $0.kind == .indexRow(body.path) && $0.asFoundPath == index.path })
+
+        let copy = fixture.home.appendingPathComponent(".agents/skills/alpha")
+        try fixture.writeSkill("alpha", body: "Independent copy", at: copy.appendingPathComponent("SKILL.md"))
+        let brokenWithNamesake = try await inspect()
+        print("LIB03 body 与另一个同名副本并存；本条同名诊断 \(brokenWithNamesake.nameConflicts.count)")
+        XCTAssertEqual(brokenWithNamesake.installation, .unknown)
+        XCTAssertTrue(brokenWithNamesake.nameConflicts.isEmpty)
+
+        let independent = fixture.home.appendingPathComponent(".agents/skills/alpha-independent")
+        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: independent)
+        let withIndependent = try await inspect()
+        XCTAssertEqual(withIndependent.installation, .present)
+        XCTAssertTrue(model.readModel.matches(installed).contains(node))
+        let namesake = try XCTUnwrap(withIndependent.nameConflicts.first)
+        XCTAssertEqual(namesake.diagnostic?.kind, .ambiguous)
+        XCTAssertEqual(Set(namesake.entries.map(\.asFoundPath)), [copy.path, independent.path])
+
+        try FileManager.default.removeItem(at: independent)
+        try fixture.writeSkill("alpha", body: "可解析的用户正文", at: body)
+        let parseable = try await inspect()
+        XCTAssertEqual(parseable.installation, .present)
+        XCTAssertTrue(model.readModel.matches(installed).contains(node))
+        XCTAssertTrue(model.readModel.matches(conflicting).contains(node))
+        XCTAssertEqual(parseable.nameConflicts.first?.diagnostic?.kind, .ambiguous)
+        XCTAssertTrue(parseable.nameConflicts.first?.entries.contains { $0.asFoundPath == projection.path } == true)
+        print("LIB03 body 独立入口与可解析的改动分别证明安装；保留不同目标的同名歧义；盘点零写")
+    }
+
+    @MainActor
     func testInvocationInventoryKeepsActualOccupantsAndEveryRegistration() async throws {
         let fixture = try makeFixture()
         let persistence = Persistence(directoryURL: fixture.registry.deletingLastPathComponent())
