@@ -13,4 +13,4 @@
 - `AppRegistry` 串行执行变更，持久化成功后才发布内存状态。来源映射保存后再调用 Audit 窄入口。
 - `upsertManagedSkill(_:initialClaims:)` 要求初始可见性主张属于本次显式接管的 Skill。首次接管同次保存接管记录与初始档位。更新接管记录时保留现有档位。
 - `setVisibilityClaims(_:)` 整批替换传入的 Skill × 宿主槽位，保留其余主张。
-- `commitExit(for:claims:change:)` 接收预览中的原登记、旧主张与一次 `ManagementChange`。#100 实施前沿现有变更通道明确失败，保留内存和磁盘关系。
+- `commitExit(for:claims:change:)` 核对完整原登记（含精确检出锚点）。`claims` 必须是目标身份的全部旧主张，含已停用槽位。停用只改已有的选中槽位，同次减去调用方已披露且核实的精确授权。解除同次移除登记和该身份的全部主张。沿现有串行变更通道保存一次，漂移或保存失败保留上次有效内存状态。
