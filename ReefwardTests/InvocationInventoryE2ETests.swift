@@ -483,30 +483,3 @@ extension ControlPlaneE2ETests {
         }
     }
 }
-
-actor InvocationGitInspector: GitInspecting {
-    private let git = GitClient()
-    private var checkoutToPause: String?
-    private var pending: CheckedContinuation<Void, Never>?
-    private(set) var visited: [String] = []
-    private(set) var wasCancelled = false
-
-    var isPaused: Bool { pending != nil }
-
-    func pauseInspection(at path: String) { checkoutToPause = path }
-
-    func resumeInspection() {
-        pending?.resume()
-        pending = nil
-    }
-
-    func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
-        visited.append(checkoutPath)
-        if checkoutToPause == checkoutPath {
-            checkoutToPause = nil
-            await withCheckedContinuation { pending = $0 }
-            wasCancelled = Task.isCancelled
-        }
-        return await git.inspectCheckout(at: checkoutPath, scope: scope)
-    }
-}
