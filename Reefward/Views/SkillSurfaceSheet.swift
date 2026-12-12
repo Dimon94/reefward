@@ -170,20 +170,31 @@ struct SkillSurfaceSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
             }
-            HStack(spacing: DesignTokens.Space.row) {
-                Text(found.isEmpty ? "下一步 · 在 \(host.displayName) 新开会话输入" : "处理后点「重查」；核实点名可输入")
+            if nameVerified(report) {
+                HStack(spacing: DesignTokens.Space.row) {
+                    Text(found.isEmpty ? "下一步 · 在 \(host.displayName) 新开会话输入" : "处理后点「重查」；核实点名可输入")
+                        .foregroundStyle(.secondary)
+                    Text(report.nativeCommand).font(DesignTokens.Fonts.evidence)
+                    copyButton("复制命令", report.nativeCommand)
+                    Spacer(minLength: 0)
+                }
+                .help("Reefward 不执行命令，结果不计入观测。")
+            } else {
+                Text("命令格式 \(report.nativeCommand) · 实际名称未核实，先核对真实技能名，再按格式输入")
                     .foregroundStyle(.secondary)
-                Text(report.nativeCommand).font(DesignTokens.Fonts.evidence)
-                copyButton("复制命令", report.nativeCommand)
-                Spacer(minLength: 0)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
             }
-            .help("Reefward 不执行命令，结果不计入观测。")
         }
         .padding(DesignTokens.Space.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("结论")
+    }
+
+    private func nameVerified(_ report: SurfaceReport) -> Bool {
+        report.nativeCommand != HostProfiles.all.first { $0.host == host }?.nativeCommand(name: "")
     }
 
     private var scopeName: String {
@@ -195,7 +206,7 @@ struct SkillSurfaceSheet: View {
         let discovered = report.originals.isEmpty ? "来源不明 · 无登记原件" : "\(available)/\(report.originals.count) 个可读"
         let installed = switch report.installation {
         case .present: "已安装（\(host.displayName) 已确认入口）"
-        case .notFound: "未安装"
+        case .notFound: "范围内未发现安装"
         case .unknown: "未知 · 入口盘点不完整"
         }
         let claim = switch report.claim {
@@ -231,8 +242,10 @@ struct SkillSurfaceSheet: View {
                             deviates: report.deviations.contains(.indexDiscovery), short: "不点名的业务任务",
                             recovery: "另开会话，用不含技能名和路径的业务任务，核对索引命中和独有资源读取。")
                 observation("原生点名", report.nativeCall, expected: report.expected?.contains(.nativeCall),
-                            deviates: report.deviations.contains(.nativeCall), short: "只输入点名命令",
-                            recovery: "另开会话，仅输入结论区的点名命令，核对实际路径和独有资源读取。")
+                            deviates: report.deviations.contains(.nativeCall), short: nameVerified(report) ? "只输入点名命令" : "先核实技能名",
+                            recovery: nameVerified(report)
+                                ? "另开会话，仅输入结论区的点名命令，核对实际路径和独有资源读取。"
+                                : "先核对真实技能名，另开会话按命令格式只输入点名，核对实际路径和独有资源读取。")
             }
             ForEach(reasons, id: \.self) { reason in
                 Text("Unknown 原因 · \(reason) 三项各自复核，未观测不计生效。").foregroundStyle(.secondary)
