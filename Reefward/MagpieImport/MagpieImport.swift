@@ -133,7 +133,7 @@ enum MagpieImport {
     }
 
     enum ReadProblem: Error, Equatable, Sendable {
-        case missingManifest, unreadableManifest, invalidManifest, notImplemented
+        case missingManifest, unreadableManifest, invalidManifest
     }
 
     struct OriginalEvidence: Sendable {
