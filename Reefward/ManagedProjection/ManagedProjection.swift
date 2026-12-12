@@ -42,6 +42,8 @@ struct HostProjectionConflict: Equatable, Sendable {
         case foreignManagedIdentity
         case projectionMissing
         case projectionModified
+        case projectionBodyModified
+        case projectionBodyUnverified
         case projectionRetained
         case projectionCheckoutMismatch
         case upstreamMissing
@@ -70,6 +72,10 @@ struct HostProjectionConflict: Equatable, Sendable {
             return "受管投影缺件。请按接管记录核对目标路径与原件。"
         case .projectionModified:
             return "投影实物与生成内容不一致。请核对变动路径并保留当前文件。"
+        case .projectionBodyModified:
+            return "投影正文已修改。请保留修改，再移出该投影或恢复可核实的正文后重查。"
+        case .projectionBodyUnverified:
+            return "无法核实投影正文。请保留当前文件，再核对上次生成记录或原件后重查。"
         case .projectionRetained:
             return "停用后仍有入口。请核对残留路径和其他消费者。"
         case .projectionCheckoutMismatch:
@@ -131,6 +137,7 @@ struct WithdrawalPlan: Equatable, Sendable {
     let scope: WithdrawalScope
     let endHandoffs: Set<ManagedSkillRecord.ConfirmedSharedLink>
     let hosts: [AgentHost: [WithdrawalItem]]
+    var diskBasis: ProjectionDisk.WithdrawalBasis? = nil
 }
 
 enum WithdrawalItem: Equatable, Sendable {
@@ -202,11 +209,13 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
     func planWithdrawal(
         in scope: WithdrawalScope, desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode], homeDirectory: URL
     ) throws -> WithdrawalPlan {
-        throw ManagementExitUnavailable()
+        try ProjectionDisk(home: homeDirectory, checkoutPaths: desired.map(\.upstreamCheckoutCanonicalPath))
+            .planWithdrawal(in: scope, desired: desired, modes: modes, bundle: bundle)
     }
 
     func withdraw(_ plan: WithdrawalPlan, homeDirectory: URL) throws -> WithdrawalReport {
-        throw ManagementExitUnavailable()
+        var disk = ProjectionDisk(home: homeDirectory, checkoutPaths: [plan.scope.record.upstreamCheckoutCanonicalPath])
+        return disk.withdraw(plan)
     }
 
     private enum TakeoverError: String, LocalizedError {
