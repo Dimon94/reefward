@@ -27,7 +27,6 @@ struct SkillReadModel: Sendable {
     let descriptionsByPath: [String: String]
     /// 按 Skill Source Key 保存逐检出卡片；卡片只投影实时事实与纯函数裁决。
     private let checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
-    /// 按 Skill/来源不明条目保存同名共存组徽标与逐宿主诊断。
     private let nameCollisionsByMemberID: [String: NameCollisionReadModel]
     /// 是否为空态（无任何 Skill 且无 Issue）。
     let isEmpty: Bool
@@ -245,11 +244,31 @@ struct SkillReadModel: Sendable {
     }
 
     func nameCollision(for identity: SkillIdentity) -> NameCollisionReadModel? {
-        nameCollisionsByMemberID[Self.skillCollisionMemberID(identity)]
+        nameCollision(for: .skill(identity))
     }
 
     func nameCollision(forUnattributedInstallationID id: String) -> NameCollisionReadModel? {
-        nameCollisionsByMemberID[Self.unattributedCollisionMemberID(id)]
+        nameCollision(for: .unattributedInstallation(id))
+    }
+
+    func nameCollisionBadge(for node: SkillDirectoryNode) -> String? {
+        libraryNameCollision(for: node)?.badgeText
+    }
+
+    private func nameCollision(for node: SkillDirectoryNode) -> NameCollisionReadModel? {
+        guard let group = libraryNameCollision(for: node) else { return nil }
+        return NameCollisionReadModel(
+            badgeText: group.badgeText,
+            diagnosticTexts: claudeNameDiagnostics(for: node).map(\.message) + group.diagnosticTexts
+        )
+    }
+
+    private func libraryNameCollision(for node: SkillDirectoryNode) -> NameCollisionReadModel? {
+        switch node {
+        case .skill(let id): nameCollisionsByMemberID[Self.skillCollisionMemberID(id)]
+        case .unattributedInstallation(let id): nameCollisionsByMemberID[Self.unattributedCollisionMemberID(id)]
+        case .source, .invalidMapping: nil
+        }
     }
 
     private static func makeNameCollisionPresentations(
@@ -290,7 +309,7 @@ struct SkillReadModel: Sendable {
         for installations: [SkillInstallation]
     ) -> Set<HostSkillLocation> {
         Set(installations.flatMap { installation in
-            installation.hosts.map { host in
+            installation.hosts.filter { $0 != .claude }.map { host in
                 HostSkillLocation(host: host, scope: installation.scope)
             }
         })

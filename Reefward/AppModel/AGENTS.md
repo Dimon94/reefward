@@ -25,6 +25,7 @@
 
 - `indexHealthByHost` 提供各宿主的所选模式、磁盘事实、未知或零值，以及锁定原因。
 - 目录、来源映射、逐检出卡片和同名诊断来自发现与 Git 事实。受管状态、逐宿主档位和冲突来自 Registry 与调和报告。全部宿主停用时，Registry 锚点继续保活精确上游 Skill。上游缺失或来源变化时保留受管条目与恢复入口，并锁定改档和上游阅读。
+- `nameCollisionBadge(for:)` 按全库成员数提供同名共存组徽标。阅读器的同名详情复用该组和盘点中的 Claude Code 诊断。按个人范围和每个项目工作区分别判断，并汇总当前条目在这些范围内的诊断。同一诊断文案只显示一次。
 - `librarySources` 按来源键合并已发现来源与已接管条目，供主窗来源筛选及分组共用标题。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 

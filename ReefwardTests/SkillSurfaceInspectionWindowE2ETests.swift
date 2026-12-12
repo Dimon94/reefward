@@ -83,6 +83,10 @@ extension ControlPlaneE2ETests {
                 }
                 try await driver.press("关闭")
                 try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+                try await driver.press("阅读 alpha")
+                try await driver.press("安装位置与维护详情")
+                _ = try await driver.element(diagnostic.message)
+                try await driver.press("关闭")
             }
 
             if scopes == [.project, .project] {
@@ -346,6 +350,8 @@ extension ControlPlaneE2ETests {
 
     @MainActor
     func attachSkillSurfaceWindow(_ driver: SkillSurfaceWindowDriver, named name: String, main: Bool = false) async throws {
+        if let names = ProcessInfo.processInfo.environment["REEFWARD_WINDOW_SHOTS"],
+           !names.split(separator: ",").contains(Substring(name)) { return }
         let window = main ? driver.window : try XCTUnwrap(driver.window.attachedSheet)
         let view = try XCTUnwrap(window.contentView)
         for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -385,9 +391,15 @@ final class SkillSurfaceWindowDriver {
     let host: NSHostingView<AnyView>
     let window: NSWindow
 
-    init(model: AppModel) {
+    init(model: AppModel, animated: Bool = true) {
         pasteboard = NSPasteboard.withUniqueName()
         host = NSHostingView(rootView: AnyView(ContentView(model: model)
+            .transaction {
+                if !animated {
+                    $0.animation = nil
+                    $0.disablesAnimations = true
+                }
+            }
             .environment(\.skillSurfacePasteboard, pasteboard).frame(width: 1060, height: 640)))
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 640),
                           styleMask: [.titled, .resizable], backing: .buffered, defer: false)

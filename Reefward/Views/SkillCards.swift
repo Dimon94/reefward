@@ -83,7 +83,7 @@ struct SkillCards<Actions: View>: View {
                         }
                     }
                     if !discovered.isEmpty || !unknown.isEmpty {
-                        Text("在宿主中发现 · 未接管").font(DesignTokens.Fonts.panelTitle)
+                        Text("未接管").font(DesignTokens.Fonts.panelTitle)
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(discovered) { entry in
                                 discoveredRow(entry).padding(DesignTokens.Space.cardPadding)
@@ -243,7 +243,7 @@ struct SkillCards<Actions: View>: View {
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
                 SkillNameButton(name: entry.displayName, detail: data.description(for: node),
-                                badge: data.nameCollision(for: entry.id)?.badgeText) { open(node, entry.displayName) }
+                                badge: data.nameCollisionBadge(for: node)) { open(node, entry.displayName) }
                 Spacer()
                 Text(data.sourceItem(for: entry.id.sourceKey)?.displayName ?? entry.id.sourceKey.displayString)
                     .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
@@ -270,7 +270,7 @@ struct SkillCards<Actions: View>: View {
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
                 SkillNameButton(name: item.displayName, detail: data.description(for: node),
-                                badge: data.nameCollision(forUnattributedInstallationID: item.id)?.badgeText) { open(node, item.displayName) }
+                                badge: data.nameCollisionBadge(for: node)) { open(node, item.displayName) }
                 Spacer()
                 Text("来源不明").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                     .help("来源不明 · 无法检查更新或接管；可先绑定来源")

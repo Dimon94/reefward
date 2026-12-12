@@ -32,7 +32,8 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
       -> 新鲜成功观察触发 after-successful-check inspection 并按固定 precedence 裁决
       -> Registry durable 来源映射/观察单槽 + Audit best-effort 映射与 Check Run terminal 证据
       -> HostProfile 纯函数按规范化名称产生同名共存组/逐宿主诊断，并提供调用面能力矩阵
-      -> Skill Read Model 同时发布同名共存组徽标/诊断、逐态目录短语与需要处理 → 可更新 → 尚未检查 → 无需更新 → 仅本地
+      -> Skill Read Model 发布全库同名共存组徽标和逐宿主诊断，Claude Code 阅读器诊断按工作区汇总
+      -> Skill Read Model 发布逐态目录短语与需要处理 → 可更新 → 尚未检查 → 无需更新 → 仅本地
       -> Update intent 当次选择 Eligible Checkout
       -> AppModel 获取 App 级单一 run 互斥；Check/Update 入口同步禁用并解释
       -> Runs fetch 重查 → ready/noop/blocked；确认前阻断或失败写 terminal-only failed
@@ -43,7 +44,7 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
       -> 成功时 AppModel 保留结果 → 调和受管投影与索引 → 完整 Discovery 刷新；post-verify facts 仅作为该次刷新一次性证据
       -> 一次性事实不写 Observation、不跨刷新保留；刷新失败独立呈现且不回滚
       -> WindowGroup + MenuBarExtra
-      -> ContentView 按来源聚合已接管技能，独立列出未接管技能
+      -> ContentView 按来源聚合已接管技能，「未接管」分组包含仅来源条目
       -> 技能索引 → 读取各宿主磁盘状态和已接管的按需主张 → 显式选择先保存，修复沿用偏好 → 调和目标专属根并读回
       -> 行内接管预览 → 取消清空预览 / 确认后保存接管记录与共享旧链授权并调和 → 刷新可见状态
       -> 技能名称 → 居中只读文件阅读器；MenuBarView 打开主窗口

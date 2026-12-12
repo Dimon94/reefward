@@ -123,6 +123,8 @@ extension SkillReadModel {
         Set(projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath) + entryInventory.entries.compactMap(\.projectRoot)).sorted()
     }
 
+    private var allInvocationWorkspaces: [String] { [""] + invocationWorkspaces }
+
     func matches(_ filter: LibraryFilter) -> [SkillDirectoryNode] {
         let query = filter.query.trimmingCharacters(in: .whitespacesAndNewlines)
         var nodes = directoryNodes(collapsedSources: []).filter {
@@ -135,7 +137,7 @@ extension SkillReadModel {
         nodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
         let conflictsByHost: [AgentHost: [SurfaceReport.NameConflict]]
         if case .residueOrConflict = filter.status {
-            let workspaces = filter.workspace.map { [$0] } ?? ([""] + invocationWorkspaces)
+            let workspaces = filter.workspace.map { [$0] } ?? allInvocationWorkspaces
             conflictsByHost = Dictionary(uniqueKeysWithValues: (filter.host.map { [$0] } ?? AgentHost.allCases).map { host in
                 (host, workspaces.flatMap { nameConflicts(for: host, workspace: $0) })
             })
@@ -275,13 +277,9 @@ extension SkillReadModel {
         } else {
             .unknown
         }
-        let conflicts = nameConflicts(for: scope.host, workspace: scope.workspace)
-        let relatedNames = Set(conflicts.filter { conflict in
-            conflict.entries.contains { isActualEntry($0, for: node) }
-        }.map(\.name))
         return SurfaceReport(
             claim: claim, impacts: entries, originals: originals,
-            nameConflicts: conflicts.filter { relatedNames.contains($0.name) },
+            nameConflicts: nameConflicts(for: node, host: scope.host, workspace: scope.workspace),
             installation: installation,
             indexMembership: membership, nativeCommand: command,
             expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!.result,
@@ -362,6 +360,21 @@ extension SkillReadModel {
     private func hasInstallation(_ entry: EntryImpact, for host: AgentHost) -> Bool {
         entryInventory.parsedInstallationTarget(for: entry) != nil &&
             entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
+    }
+
+    func claudeNameDiagnostics(for node: SkillDirectoryNode) -> [CollisionDiagnostic] {
+        var seen: Set<CollisionDiagnostic> = []
+        return allInvocationWorkspaces
+            .flatMap { nameConflicts(for: node, host: .claude, workspace: $0).compactMap(\.diagnostic) }
+            .filter { seen.insert($0).inserted }
+    }
+
+    private func nameConflicts(for node: SkillDirectoryNode, host: AgentHost, workspace: String) -> [SurfaceReport.NameConflict] {
+        let conflicts = nameConflicts(for: host, workspace: workspace)
+        let relatedNames = Set(conflicts.filter { conflict in
+            conflict.entries.contains { isActualEntry($0, for: node) }
+        }.map(\.name))
+        return conflicts.filter { relatedNames.contains($0.name) }
     }
 
     private func nameConflicts(for host: AgentHost, workspace: String) -> [SurfaceReport.NameConflict] {

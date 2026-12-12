@@ -5,6 +5,58 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testReaderKeepsClaudeProjectsSeparate() async throws {
+        let fixture = try makeFixture()
+        let other = fixture.directory.appendingPathComponent("other-source")
+        try fixture.writeSkill("alpha", body: "Other source", at: other.appendingPathComponent("alpha/SKILL.md"))
+        try fixture.git(["init", "-b", "main"], at: other)
+        try fixture.commit("Other source", at: other)
+        let checkouts = [fixture.checkout, other]
+        let projects = ["project", "sibling"].map { fixture.directory.appendingPathComponent($0) }
+        let links = projects.enumerated().map { $0.element.appendingPathComponent(".claude/skills/route-\($0.offset)") }
+        for (checkout, link) in zip(checkouts, links) { try fixture.link(checkout.appendingPathComponent("alpha"), at: link) }
+        try await seedInvocationRegistry(fixture, levels: [:], roots: projects, checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.choose("Claude Code", in: "全部宿主")
+        try await driver.choose("已安装", in: "全部状态")
+        let total = model.readModel.matches(.init()).count
+        _ = try await driver.element("匹配 2 个，共 \(total) 个")
+        let before = try invocationTree(fixture.directory)
+        try await driver.choose("残留或冲突", in: "全部状态")
+        _ = try await driver.element("匹配 0 个，共 \(total) 个")
+        try await driver.choose("已安装", in: "全部状态")
+
+        for (index, workspace) in projects.enumerated() {
+            let checkout = checkouts[index]
+            let identity = SkillIdentity(sourceKey: .localPath(checkout.path), repositoryRelativePath: "alpha")
+            try await driver.choose(checkout.lastPathComponent, in: "全部来源")
+            _ = try await driver.element("匹配 1 个，共 \(total) 个")
+            try await driver.openSurface("调用面 alpha", model: model)
+            try await driver.choose(workspace.path, in: "仅个人范围")
+            _ = try await driver.element("Claude Code 在项目 \(workspace.lastPathComponent)", exact: false)
+            let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace.path, mode: nil)
+            let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
+            XCTAssertEqual(report.installation, .present)
+            XCTAssertTrue(report.nameConflicts.isEmpty)
+            try await driver.press("关闭")
+            try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+
+            try await driver.press("阅读 alpha")
+            try await driver.press("安装位置与维护详情")
+            _ = try await driver.element(links[index].path)
+            _ = try await driver.element("同名共存组 · 2")
+            let ambiguity = driver.find { $0.contains("项目范围内多个同名 Skill 歧义共存") }
+            print("LIB03 跨项目阅读器 · \(workspace.lastPathComponent) · 已安装，冲突筛选 0，调用面诊断 0，阅读器歧义 \(ambiguity != nil)")
+            XCTAssertNil(ambiguity, workspace.lastPathComponent)
+            if index == 0 { try await attachSkillSurfaceWindow(driver, named: "claude-separate-reader", main: true) }
+            try await driver.press("关闭")
+        }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+    }
+
+    @MainActor
     func testSkillSurfaceWindowKeepsClaudeAmbiguityAndShadowingInOneProject() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("project")
@@ -77,6 +129,12 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("Project Skill 被遮蔽", exact: false)
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.press("阅读 alpha")
+        try await driver.press("安装位置与维护详情")
+        _ = try await driver.element(try XCTUnwrap(ambiguity?.diagnostic).message)
+        _ = try await driver.element(try XCTUnwrap(shadowing?.diagnostic).message)
+        print("LIB03 混合同名阅读器 · 项目 C 同时显示个人歧义和项目遮蔽")
+        try await driver.press("关闭")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
     }
 
@@ -195,6 +253,15 @@ extension ControlPlaneE2ETests {
                 _ = try await driver.element("调用面 \(["first", "second"][index])")
                 XCTAssertNil(driver.find { $0 == "调用面 \(["second", "first"][index])" })
                 try await attachSkillSurfaceWindow(driver, named: "source-filter-\(index)", main: true)
+                try await driver.choose("仅来源", in: "全部状态")
+                _ = try await driver.element("匹配 1 个，共 6 个")
+                _ = try await driver.element("调用面 \(["first", "second"][index])")
+                XCTAssertNil(driver.find { $0 == "调用面 \(["second", "first"][index])" })
+                let heading = driver.find { $0 == "未接管" }
+                print("LIB03 仅来源 · \(title) · 命中 \(["first", "second"][index]) 1/6 · 未接管标题 \(heading != nil)")
+                XCTAssertNotNil(heading)
+                try await attachSkillSurfaceWindow(driver, named: "source-only-\(index)", main: true)
+                try await driver.choose("全部状态", in: "全部状态")
             }
         }
         try await driver.choose("retired", in: "全部来源")

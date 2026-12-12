@@ -93,7 +93,7 @@ struct ManagedRow<Surface: View>: View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
                 SkillNameButton(name: skill.displayName, detail: model.readModel.description(for: .skill(skill.id)),
-                                badge: model.readModel.nameCollision(for: skill.id)?.badgeText, action: open)
+                                badge: model.readModel.nameCollisionBadge(for: .skill(skill.id)), action: open)
                 Spacer()
                 let levels = Set(skill.levelsByHost.values)
                 let allVerified = HostProfiles.all.filter { $0.verificationStatus.isWritable }

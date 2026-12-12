@@ -8,7 +8,7 @@
 
 ## `SkillCards.swift` 文件合同（L3）
 
-搜索、来源、宿主与状态筛选组成一个 `LibraryFilter`，列表只显示 `matches(_:)` 返回的技能行。来源菜单使用读模型的来源键和短标题，标题重复时用可区分的来源路径。已接管分组沿用短标题，唯一检出失联时仍可按来源键选择登记项。状态在所选宿主内取交集，匹配数与总数采用相同技能行口径；仅筛选生效时显示匹配数与「清空筛选」。失效映射与无身份入口缺口独立显示；缺口按范围、项目工作区和原见路径分别显示，逐宿主列已确认或候选版本可达、扫描根等依据和恢复提示，不计安装。已接管技能按来源聚合，逐检出显示更新资格和旧入口影响；未接管技能按身份或来源不明的安装组呈现。点击名称打开阅读器。每行「调用面」按当前宿主开启 `SkillSurfaceSheet`；旧入口提示的「查看」直接以残留宿主开启同一面板。关闭后保留筛选和原行焦点。来源不明的复制安装可按路径选定并绑定来源。
+搜索、来源、宿主与状态筛选组成一个 `LibraryFilter`，列表只显示 `matches(_:)` 返回的技能行。来源菜单使用读模型的来源键和短标题，标题重复时用可区分的来源路径。已接管分组沿用短标题，唯一检出失联时仍可按来源键选择登记项。状态在所选宿主内取交集，匹配数与总数采用相同技能行口径；仅筛选生效时显示匹配数与「清空筛选」。失效映射与无身份入口缺口独立显示；缺口按范围、项目工作区和原见路径分别显示，逐宿主列已确认或候选版本可达、扫描根等依据和恢复提示，不计安装。已接管技能按来源聚合，逐检出显示更新资格和旧入口影响。「未接管」按身份或来源不明的安装组呈现，包含仅来源条目。点击名称打开阅读器。每行「调用面」按当前宿主开启 `SkillSurfaceSheet`；旧入口提示的「查看」直接以残留宿主开启同一面板。关闭后保留筛选和原行焦点。来源不明的复制安装可按路径选定并绑定来源。
 
 行内接管确认逐项展示 `pendingTakeoverPreview` 的目标档位、路径与旧链接影响。取消只调用 `cancelTakeover()`。已接管行按读模型显示逐宿主档位、冲突与恢复路径；冲突身份取宿主、完整路径与原因，同一路径的多种冲突逐条显示。点击档位统一设置已验证宿主，点击宿主可单独设置。缺项显示「启用」。首次为 Antigravity 保存按需档位前，行内披露规则路径、指引与撤销方式。上游缺失或异源时禁用改档，显示对应原因与重试入口。旧版维护条仅在收到残留报告或操作错误时出现。
 
@@ -22,7 +22,7 @@
 
 ## `SkillFileReader.swift` 文件合同（L3）
 
-阅读器按所选身份调用 `skillFiles(for:)` 和 `readSkillFile(named:for:)`。以两列呈现 SKILL.md 文件头、完整来源与逐检出摘要，以排版正文呈现 Markdown。文件选择、复制路径与 Finder 使用同一份文件投影。维护详情提供安装位置、同名诊断、映射删除与逐检出事实。
+阅读器按所选身份调用 `skillFiles(for:)` 和 `readSkillFile(named:for:)`。以两列呈现 SKILL.md 文件头、完整来源与逐检出摘要，以排版正文呈现 Markdown。文件选择、复制路径与 Finder 使用同一份文件投影。维护详情提供安装位置、同名诊断、映射删除与逐检出事实。Claude Code 同名诊断由读模型按实际工作区汇总。徽标显示全库同名成员数。
 
 ## `DesignTokens.swift` 文件合同（L3）
 
@@ -32,4 +32,4 @@
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
