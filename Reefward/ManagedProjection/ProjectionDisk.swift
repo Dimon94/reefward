@@ -1108,6 +1108,10 @@ extension ProjectionDisk {
         for entry in scope.affected {
             let path = entry.asFoundPath
             let host = entry.hostImpacts.first(where: { hosts.contains($0.host) })?.host ?? entry.hostImpacts.first?.host ?? reportHost
+            if missing, entry.kind == .indexRow(body.path) {
+                items[host, default: []].append(blocked(path, "索引行仍指向失联原件 \(body.path)。请恢复同一原件或处理该索引行后重查。"))
+                continue
+            }
             let own = steps.first { $0.entry.asFoundPath == path && $0.entry.kind == entry.kind &&
                 $0.entry.canonicalTarget == entry.canonicalTarget && entry.scope == .personal }
             if let own {

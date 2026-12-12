@@ -595,6 +595,68 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(try invocationTree(fixture.home), before)
             XCTAssertEqual(try fixture.linkTarget(link), original.path)
         }
+
+        for mode in SkillIndexMode.allCases {
+            let fixture = try makeFixture()
+            let alpha = fixture.localIdentity("alpha")
+            let beta = fixture.localIdentity("beta")
+            let original = fixture.checkout.appendingPathComponent("alpha")
+            let target = original.appendingPathComponent("SKILL.md").path
+            let link = fixture.home.appendingPathComponent(".agents/skills/alpha")
+            try fixture.link(original, at: link)
+            try fm.moveItem(at: original, to: fixture.directory.appendingPathComponent("parked"))
+            try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .disabled], beta: [.codex: .indexed]],
+                                             roots: [], checkout: fixture.checkout)
+            let model = fixture.model()
+            await model.start()
+            if mode != .catalog { await model.setIndexMode(mode, for: .codex) }
+
+            let index = fixture.index(.codex, mode.dataFileName)
+            let betaRows = try SkillIndexArtifact(bytes: Data(contentsOf: index), mode: mode).rows
+            XCTAssertEqual(betaRows.map(\.skill_md_path), [fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md").path])
+            XCTAssertFalse(fixture.exists(fixture.projection(.codex, "alpha")))
+            let registry = try Data(contentsOf: fixture.registry)
+
+            for related in [false, true] {
+                if related {
+                    let row = SkillIndexRow(name: "alpha", description: "失联原件", skill_md_path: target)
+                    try SkillIndexArtifact.encode([row] + betaRows, as: mode).write(to: index)
+                }
+                let before = try invocationTree(fixture.home)
+                for recheck in [false, true] {
+                    let stage = "\(mode) · \(related ? "alpha + beta" : "beta") · \(recheck ? "重查" : "预览")"
+                    if recheck { await model.recheckExit() } else { await model.previewExit(.release, for: alpha) }
+
+                    let registryUnchanged = try Data(contentsOf: fixture.registry) == registry
+                    let homeUnchanged = try invocationTree(fixture.home) == before
+                    XCTAssertTrue(registryUnchanged && homeUnchanged, stage)
+                    let phase: String
+                    let inventory: EntryInventory
+                    switch model.exitPhase {
+                    case .review(let preview):
+                        XCTAssertFalse(related, "\(stage) · 关联索引行存在时须阻断")
+                        XCTAssertTrue(exitChanges(preview).isEmpty, stage)
+                        phase = "可确认 · 待撤 \(exitChanges(preview).count)"
+                        inventory = preview.inventory
+                    case .attention(let report):
+                        XCTAssertTrue(related, stage)
+                        XCTAssertEqual(report.registration, .unchanged, stage)
+                        let recovery = try XCTUnwrap(report.recovery)
+                        XCTAssertTrue(recovery.contains("索引") && recovery.contains(index.path) && recovery.contains(target), stage)
+                        XCTAssertTrue(recovery.contains("恢复同一原件") && recovery.contains("重查"), stage)
+                        phase = "阻断 · \(recovery.replacingOccurrences(of: fixture.directory.path, with: "<fixture>"))"
+                        inventory = report.inventory
+                    default:
+                        XCTFail("\(stage) · 缺少退出结果")
+                        continue
+                    }
+                    XCTAssertEqual(inventory.indexes[.codex]?.actualMode, mode, stage)
+                    XCTAssertEqual(inventory.entries.contains { $0.kind == .indexRow(target) && $0.asFoundPath == index.path }, related, stage)
+                    XCTAssertTrue(inventory.originals.contains { $0.path == original.path && $0.isRegistered && !$0.isAvailable }, stage)
+                    recordLIB09Readback("\(stage) · \(phase) · 登记保留 \(registryUnchanged) · 全表与宿主实物保留 \(homeUnchanged)")
+                }
+            }
+        }
     }
 
     @MainActor
