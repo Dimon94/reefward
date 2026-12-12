@@ -343,6 +343,18 @@ extension ControlPlaneE2ETests {
                         XCTAssertTrue(isUnknown(report(denial(unlistedLink, matchedTarget: matched.path)).firstRequest))
                     }
                     XCTAssertTrue(isUnknown(report(denial(unlistedLink, matchedTarget: nil)).firstRequest))
+                    for (direction, path, matched) in [("U/A", unlistedLink, original), ("A/U", original, unlistedLink)] {
+                        let query = EvidenceRef(sessionAlias: "query-unlisted", observedAt: Date(), location: "fixture://query",
+                                                matchedTarget: matched.path, basis: "实读原件资源 H-17",
+                                                proof: .indexResourceRead)
+                        let search = SurfaceObservation(target: .path(path.path), scope: scope, level: .manualOnly,
+                                                        dimension: .indexDiscovery, result: .yes(query))
+                        let result = report(search)
+                        let unknown = [result.firstRequest, result.indexDiscovery, result.nativeCall].allSatisfy(isUnknown)
+                        print("LIB03 index · \(mode) \(direction) 三格 Unknown \(unknown) · 偏差 \(result.deviations)")
+                        XCTAssertTrue(unknown, direction)
+                        XCTAssertTrue(result.deviations.isEmpty, direction)
+                    }
                 }
                 XCTAssertEqual(observed.installation, empty.installation)
                 XCTAssertEqual(observed.impacts, empty.impacts)

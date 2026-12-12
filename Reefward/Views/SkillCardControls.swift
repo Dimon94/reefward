@@ -90,6 +90,7 @@ struct ManagedRow<Surface: View>: View {
     }
 
     var body: some View {
+        let syncConflicts = Set(model.projectionConflicts.filter { $0.skillIdentity == skill.id })
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
                 SkillNameButton(name: skill.displayName, detail: model.readModel.description(for: .skill(skill.id)),
@@ -148,15 +149,17 @@ struct ManagedRow<Surface: View>: View {
                 }
             }
             if !skill.isUpstreamAvailable {
-                Text(sourceConflict?.recoverySuggestion ?? "上游目录未找到 · 保留现有投影")
+                Text(sourceConflict.map { syncConflicts.contains($0) ? $0.recoverySuggestion : $0.inspectionReview }
+                     ?? "上游目录未找到 · 保留现有投影")
                     .foregroundStyle(DesignTokens.Status.warning)
                 Text(skill.upstreamSkillCanonicalPath).font(DesignTokens.Fonts.evidence).textSelection(.enabled)
             }
             ForEach(skill.conflicts.filter { $0.reason != .upstreamMissing && $0.reason != .upstreamSourceMismatch }, id: \.self) { conflict in
-                Text("\(conflict.host.displayName) · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
+                let review = syncConflicts.contains(conflict) ? conflict.recoverySuggestion : conflict.inspectionReview
+                Text("\(conflict.host.displayName) · \(conflict.targetPath)\n\(review)")
                     .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning).textSelection(.enabled)
             }
-            if !skill.isUpstreamAvailable || skill.conflicts.contains(where: { $0.reason != .projectionLevelMismatch }) {
+            if !syncConflicts.isEmpty {
                 Button("重试同步") { Task { await model.rescan() } }.disabled(model.activeRun != nil)
             }
         }

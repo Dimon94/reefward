@@ -202,6 +202,8 @@ extension ManagedProjectionTests {
                                                          homeDirectory: fixture.home)
         let intactRule = try XCTUnwrap(initialCheck.entries.first { $0.kind == .ruleSegment })
         XCTAssertEqual(intactRule.hostImpacts.first?.authority, .verified(.reefward))
+        XCTAssertEqual(intactRule.canonicalTarget, fixture.target(host, "reefward-skill-index/SKILL.md").path)
+        XCTAssertNil(intactRule.recovery)
         XCTAssertTrue(intactRule.pathEvidence.contains { $0.location == rule.path && $0.detail.contains("段外") })
         XCTAssertEqual(try fixture.snapshot(fixture.dir), before)
 

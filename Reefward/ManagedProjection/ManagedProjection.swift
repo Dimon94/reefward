@@ -97,6 +97,31 @@ struct HostProjectionConflict: Hashable, Sendable {
             return "同步失败。\(detail) 请检查目标路径与权限后重试。"
         }
     }
+
+    var inspectionReview: String {
+        switch reason {
+        case .unmanagedTargetExists:
+            "目标路径已有安装。请保留该入口，核对实际目标和分发方。"
+        case .foreignManagedIdentity:
+            "目标路径属于其他受管技能。请核对标记和登记原件。"
+        case .projectionModified:
+            "\(recoverySuggestion) 请在「调用面」重查。"
+        case .upstreamMissing:
+            "上游目录未找到。请保留现有投影，核对登记原件后重查。"
+        case .upstreamSourceMismatch:
+            "上游来源与接管记录不一致或无法确认。请保留现有投影，核对登记来源后重查。"
+        case .invalidSlug:
+            "投影目录名无效。请核对接管记录后重查。"
+        case .indexUnavailable(let issue):
+            "\(issue.localizedDescription) 请在「技能索引」核对该宿主，再返回重查。"
+        case .discoveryRuleConflict:
+            "个人规则段有改动、链接或归属待核实。请保留规则文件，核对该段后重查。"
+        case .ioFailure(let detail):
+            "无法核实目标。\(detail) 请检查目标路径与读取权限后重查。"
+        default:
+            recoverySuggestion
+        }
+    }
 }
 
 struct ReconciliationReport: Equatable, Sendable {

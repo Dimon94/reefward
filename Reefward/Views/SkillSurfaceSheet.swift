@@ -58,9 +58,12 @@ struct SkillSurfaceSheet: View {
 
     var body: some View {
         let node = selection.resolvedNode(in: data)
-        let currentName: String? = if case .unattributedInstallation(let id)? = node {
+        let currentName: String? = switch node {
+        case .skill(let identity):
+            data.managedSkill(for: identity)?.displayName ?? data.skillEntry(for: identity)?.displayName
+        case .unattributedInstallation(let id):
             data.unattributedItem(for: id)?.displayName
-        } else {
+        default:
             nil
         }
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {

@@ -253,7 +253,8 @@ extension SkillReadModel {
         let profile = HostProfiles.all.first { $0.host == scope.host }!
         let command = profile.nativeCommand(name: names.count == 1 ? names.first ?? "" : "")
         let membership = indexMembership(for: scope.host, entries: entries)
-        var indexRoutes = routes.merging(originalRoutes, uniquingKeysWith: { installed, _ in installed })
+        var indexRoutes = routes
+        for original in originalPaths { indexRoutes[original] = original }
         if case .included(_, let paths) = membership {
             let indexedBodies = Set(paths)
             for entry in entries where indexedBodies.contains(Self.bodyPath(entry.asFoundPath)) && isActualEntry(entry, for: node) {

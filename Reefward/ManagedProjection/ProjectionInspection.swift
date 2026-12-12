@@ -163,7 +163,7 @@ extension ProjectionDisk {
         }
         if let profile = HostProfiles.all.first(where: { $0.host == host }),
            let rule = DiscoveryRuleImpact(profile: profile, home: home),
-           let observed = inspectRule(rule, host: host, expectsRule: !indexed.isEmpty, rowPaths: rowPaths, indexIssue: issue) {
+           let observed = inspectRule(rule, host: host, expectsRule: !indexed.isEmpty, rowPaths: rowPaths, coverage: coverage) {
             entries.append(observed.entry)
             if let error = observed.error {
                 conflicts += indexed.map { conflict($0, host, rule.file, error) }
@@ -203,7 +203,7 @@ extension ProjectionDisk {
         func record(_ reason: HostProjectionConflict.Reason, at path: URL, detail: String) {
             pathEvidence.append(EntryEvidence(location: path.path, detail: detail))
             let problem = conflict(skill, host, path, Blocked(reason: reason))
-            recovery = recovery ?? problem.recoverySuggestion
+            recovery = recovery ?? problem.inspectionReview
             conflicts.append(problem)
         }
 
@@ -384,7 +384,8 @@ extension ProjectionDisk {
     }
 
     private func inspectRule(
-        _ rule: DiscoveryRuleImpact, host: AgentHost, expectsRule: Bool, rowPaths: [String], indexIssue: SkillIndexIssue?
+        _ rule: DiscoveryRuleImpact, host: AgentHost, expectsRule: Bool, rowPaths: [String],
+        coverage: ProjectionInspection.IndexCoverage
     ) -> (entry: EntryImpact, error: (any Error)?)? {
         let authority: Authority
         let line: Int?
@@ -416,12 +417,19 @@ extension ProjectionDisk {
         }
         let segment = EntryEvidence(location: rule.file.path, detail: line.map { "第 \($0) 行。\(detail)" } ?? detail)
         let verified = authority == .verified(.reefward)
-        let index = EntryEvidence(location: rule.indexEntry.path, detail: verified ? "受管段指向的索引入口。" : "登记指引对应的索引入口。")
+        let index = EntryEvidence(location: rule.indexEntry.path, detail: "固定指引记录的预期索引入口。")
         let consumers = rowPaths.map { EntryEvidence(location: $0, detail: "当前索引行的目标。") }
+        let recovery: String? = switch (error, coverage) {
+        case (.some, _): "请核对个人规则段与仍依赖索引的条目。"
+        case (_, .notGenerated): "技能索引未生成。请保留规则文件，回到 \(host.displayName) 复核这段指引。"
+        case (_, .unknown(let issue, _)): issue.recoverySuggestion
+        case (_, .verified): nil
+        }
+        let target: String? = if verified, case .verified = coverage { rule.indexEntry.path } else { nil }
         let entry = personalEntry(
-            .ruleSegment, at: rule.file, canonicalTarget: verified && indexIssue == nil ? rule.indexEntry.path : nil,
+            .ruleSegment, at: rule.file, canonicalTarget: target,
             hosts: [host], authority: authority, evidence: [segment, index] + consumers, authorityEvidence: [segment],
-            recovery: error == nil ? indexIssue?.recoverySuggestion : "请核对个人规则段与仍依赖索引的条目。"
+            recovery: recovery
         )
         return (entry, error)
     }
