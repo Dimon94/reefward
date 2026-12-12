@@ -2,10 +2,22 @@ import SwiftUI
 
 extension SkillSurfaceSheet {
     private struct Problem: Identifiable {
+        enum ID: Hashable {
+            case message(title: String, recovery: String)
+            case indexRow(indexPath: String, target: String)
+        }
+
+        let id: ID
         let title: String
         let recovery: String
-        var path: String? = nil
-        var id: String { title + recovery }
+        let path: String?
+
+        init(title: String, recovery: String, path: String? = nil, id: ID? = nil) {
+            self.id = id ?? .message(title: title, recovery: recovery)
+            self.title = title
+            self.recovery = recovery
+            self.path = path
+        }
     }
 
     private func problems(_ report: SurfaceReport) -> [Problem] {
@@ -25,9 +37,18 @@ extension SkillSurfaceSheet {
                 list.append(Problem(title: "原件不可读 · \(short(original.path))", recovery: recovery))
             }
         }
+        let indexTargets = Set(report.impacts.compactMap { entry -> String? in
+            guard entry.recovery != nil, case .indexRow(let target) = entry.kind else { return nil }
+            return target
+        })
         for entry in report.impacts {
             if let recovery = entry.recovery {
-                list.append(Problem(title: "\(kindName(entry.kind)) · \(short(entry.asFoundPath, root: entry.projectRoot))", recovery: recovery))
+                if case .indexRow(let target) = entry.kind {
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(indexTargetLabel(target, among: indexTargets))",
+                                        recovery: recovery, id: .indexRow(indexPath: entry.asFoundPath, target: target)))
+                } else {
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(short(entry.asFoundPath, root: entry.projectRoot))", recovery: recovery))
+                }
             }
             for impact in entry.hostImpacts.sorted(by: { $0.host < $1.host }) {
                 if case .conflict(let reason) = impact.authority {
@@ -42,6 +63,16 @@ extension SkillSurfaceSheet {
             list.append(Problem(title: diagnostic.message, recovery: "在下方「同名入口」核对 \(host.displayName) 实际读取的路径。"))
         }
         return list
+    }
+
+    private func indexTargetLabel(_ target: String, among targets: Set<String>) -> String {
+        let parts = (target as NSString).pathComponents
+        let otherParts = targets.subtracting([target]).map { ($0 as NSString).pathComponents }
+        var count = 3
+        while count < parts.count - 1 && otherParts.contains(where: { $0.suffix(count).elementsEqual(parts.suffix(count)) }) {
+            count += 1
+        }
+        return count < parts.count - 1 ? "…/" + parts.suffix(count).joined(separator: "/") : target
     }
 
     func summary(_ report: SurfaceReport) -> some View {

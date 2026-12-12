@@ -139,6 +139,60 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testSkillSurfaceWindowDistinguishesCheckoutIndexRowsInSummary() async throws {
+        let fixture = try makeFixture()
+        let remote = "https://example.invalid/fixtures/library.git"
+        let project = fixture.directory.appendingPathComponent("project")
+        let second = fixture.directory.appendingPathComponent("other-checkout")
+        let projectOnly = fixture.directory.appendingPathComponent("project-checkout")
+        try fixture.git(["remote", "add", "origin", remote], at: fixture.checkout)
+        for checkout in [second, projectOnly] {
+            try fixture.git(["clone", "--local", fixture.checkout.path, checkout.path], at: fixture.directory)
+            try fixture.git(["remote", "set-url", "origin", remote], at: checkout)
+        }
+        let source = try XCTUnwrap(SkillSourceKey.normalize(remoteURL: remote))
+        let alpha = SkillIdentity(sourceKey: source, repositoryRelativePath: "alpha")
+        let beta = SkillIdentity(sourceKey: source, repositoryRelativePath: "beta")
+        try fixture.link(projectOnly.appendingPathComponent("alpha"), at: project.appendingPathComponent(".agents/skills/from-project"))
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
+                                         roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        _ = try await driver.element("调用面 alpha")
+        try await driver.waitFor("主窗启动结束") { model.activeRun == nil ? () : nil }
+        try fixture.link(second.appendingPathComponent("alpha"), at: fixture.home.appendingPathComponent(".pi/agent/skills/from-second"))
+        let catalog = fixture.index(.codex, "catalog.tsv")
+        let targets = [second, projectOnly].map { $0.appendingPathComponent("alpha/SKILL.md").path }
+        let rows = targets.map { "alpha\tOriginal description\t\($0)\n" }.joined()
+        try fixture.write(try fixture.text(catalog) + rows, at: catalog)
+        let before = try invocationTree(fixture.directory)
+        try driver.choose("Codex", in: "全部宿主")
+        try await driver.press("调用面 alpha")
+        _ = try await driver.element("Codex 技能索引仍收录仅手动技能", exact: false)
+        try driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("Codex 在项目 project", exact: false)
+
+        let scope = SurfaceScope(host: .codex, version: nil, workspace: project.path, mode: .catalog)
+        let report = model.readModel.surface(for: .skill(alpha), in: scope, observations: [])
+        XCTAssertEqual(report.indexMembership, .included(.catalog, paths: targets.sorted()))
+        for checkout in [second, projectOnly] {
+            let target = checkout.lastPathComponent + "/alpha/SKILL.md"
+            let summary = driver.find { $0.hasPrefix("索引行 · ") && $0.contains(target) }
+            print("LIB03 summary · 项目摘要 \(target) 可定位 \(summary != nil)")
+            XCTAssertNotNil(summary, target)
+        }
+        try await attachSkillSurfaceWindow(driver, named: "checkout-index-summary")
+        try await driver.press("完整路径、归属与依据")
+        for target in targets { _ = try await driver.element("复制路径 \(target)") }
+        _ = try await driver.element(catalog.path)
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        print("LIB03 summary · Codex → 调用面 alpha → 项目 → 展开依据 → 两个完整目标及索引路径 → 关闭；盘点零写")
+    }
+
+    @MainActor
     private func attachSkillSurfaceWindow(_ driver: SkillSurfaceWindowDriver, named name: String) async throws {
         let window = try XCTUnwrap(driver.window.attachedSheet)
         let view = try XCTUnwrap(window.contentView)

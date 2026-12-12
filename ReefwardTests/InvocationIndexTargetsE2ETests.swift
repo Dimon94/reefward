@@ -163,6 +163,7 @@ extension ControlPlaneE2ETests {
         let fixture = try makeFixture()
         let original = fixture.checkout.appendingPathComponent("alpha/SKILL.md")
         try fixture.writeSkill("alpha", description: "Fixture skill", body: "H-17", at: original)
+        try fixture.write("H-17", at: fixture.checkout.appendingPathComponent("alpha/fixture-resource.txt"))
         try fixture.commit("Mark alpha for the neutral request", at: fixture.checkout)
         let alpha = fixture.localIdentity("alpha")
         let beta = fixture.localIdentity("beta")
@@ -172,15 +173,24 @@ extension ControlPlaneE2ETests {
         await model.start()
         let codex = fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md")
         let pi = fixture.projection(.pi, "alpha").appendingPathComponent("SKILL.md")
+        let piLinkDirectory = fixture.projection(.pi, "from-checkout")
+        let unlistedDirectory = fixture.projection(.pi, "unlisted-link")
+        for directory in [piLinkDirectory, unlistedDirectory] {
+            try fixture.link(original.deletingLastPathComponent(), at: directory)
+        }
+        let piLink = piLinkDirectory.appendingPathComponent("SKILL.md")
+        let unlistedLink = unlistedDirectory.appendingPathComponent("SKILL.md")
+        XCTAssertEqual(try fixture.text(piLinkDirectory.appendingPathComponent("fixture-resource.txt")), "H-17")
         let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md")
         for mode in SkillIndexMode.allCases {
             await model.setIndexMode(mode, for: .codex)
             let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
             let otherScope = SurfaceScope(host: .codex, version: "fixture", workspace: fixture.checkout.path, mode: mode)
-            func exposure(_ target: URL, proof: EvidenceRef.Proof? = .firstRequestIndexedListExposed,
+            func exposure(_ target: URL, matchedTarget: URL? = nil, proof: EvidenceRef.Proof? = .firstRequestIndexedListExposed,
                           in selection: SurfaceScope? = nil) -> SurfaceObservation {
                 let evidence = EvidenceRef(sessionAlias: "first-alpha", observedAt: Date(), location: "fixture://neutral/before-tools",
-                                           matchedTarget: target.path, basis: "完整中性首请求平铺 alpha、Fixture skill 与 H-17", proof: proof)
+                                           matchedTarget: (matchedTarget ?? target).path,
+                                           basis: "完整中性首请求平铺 alpha、Fixture skill 与 H-17", proof: proof)
                 return .init(target: .path(target.path), scope: selection ?? scope, level: .manualOnly,
                              dimension: .firstRequest, result: .yes(evidence))
             }
@@ -191,7 +201,7 @@ extension ControlPlaneE2ETests {
                 return .init(target: .path(target.path), scope: selection ?? scope, level: .manualOnly,
                              dimension: .firstRequest, result: .no(evidence))
             }
-            for (label, target) in [("Codex 投影", codex), ("登记原件", original), ("Pi 投影", pi)] {
+            for (label, target) in [("Codex 投影", codex), ("登记原件", original), ("Pi 投影", pi), ("Pi 软链接", piLink)] {
                 XCTAssertTrue(try fixture.text(target).contains("H-17"))
                 try writeInvocationIndex([("beta", betaBody.path), ("alpha", target.path)], host: .codex, mode: mode, fixture: fixture)
                 let before = try invocationTree(fixture.directory)
@@ -235,7 +245,8 @@ extension ControlPlaneE2ETests {
                 XCTAssertTrue(isUnknown(report(denial(target, matchedTarget: nil, in: otherScope)).firstRequest))
                 XCTAssertTrue(isUnknown(report(denial(betaBody, matchedTarget: nil)).firstRequest))
                 XCTAssertTrue(isUnknown(report(denial(target, matchedTarget: betaBody.path)).firstRequest))
-                for unlisted in [original, pi] where unlisted != target {
+                let unlisted = target == piLink ? [pi] : [original, pi].filter { $0 != target }
+                for unlisted in unlisted {
                     XCTAssertTrue(isUnknown(report(exposure(unlisted)).firstRequest))
                 }
                 if target != pi {
@@ -243,6 +254,44 @@ extension ControlPlaneE2ETests {
                 }
                 if target != codex {
                     XCTAssertTrue(isUnknown(report(exposure(target, proof: .firstRequestInjected)).firstRequest))
+                }
+                if target == piLink {
+                    let link = try XCTUnwrap(empty.impacts.first { $0.asFoundPath == piLinkDirectory.path })
+                    XCTAssertEqual(link.canonicalTarget, original.deletingLastPathComponent().path)
+                    XCTAssertEqual(link.checkout, fixture.checkout.path)
+                    XCTAssertEqual(link.identity, alpha)
+                    XCTAssertEqual(link.hostImpacts.map(\.host), [.pi])
+                    XCTAssertEqual(empty.originals.filter(\.isRegistered).map(\.checkout), [fixture.checkout.path])
+                    for (direction, path, matched) in [("L/A", piLink, original), ("A/L", original, piLink)] {
+                        let yes = exposure(path, matchedTarget: matched)
+                        let no = denial(path, matchedTarget: matched.path)
+                        let positive = report(yes)
+                        let negative = report(no)
+                        let conflict = report(yes, no)
+                        let evidence = conflict.conflictingEvidence[.firstRequest, default: []]
+                        print("LIB03 alias · \(mode) \(direction)，正证 \(positive.firstRequest == yes.result)，否证 \(negative.firstRequest == no.result)，冲突依据 \(evidence.count)，偏差 \(conflict.deviations)")
+                        XCTAssertEqual(positive.firstRequest, yes.result)
+                        XCTAssertEqual(negative.firstRequest, no.result)
+                        XCTAssertTrue(negative.deviations.isEmpty)
+                        XCTAssertTrue([conflict.firstRequest, conflict.indexDiscovery, conflict.nativeCall].allSatisfy(isUnknown))
+                        XCTAssertEqual(Set(conflict.conflictingEvidence.keys), [.firstRequest])
+                        XCTAssertEqual(evidence.map(\.target), [.path(path.path), .path(path.path)])
+                        XCTAssertEqual(evidence.map { $0.positive ? .yes($0.reference) : .no($0.reference) }, [yes.result, no.result])
+                        XCTAssertEqual(conflict.deviations, [.firstRequest])
+                        XCTAssertEqual(conflict.installation, empty.installation)
+                        XCTAssertEqual(conflict.impacts, empty.impacts)
+                        let query = EvidenceRef(sessionAlias: "query-alpha", observedAt: Date(), location: "fixture://query",
+                                                matchedTarget: matched.path, basis: "独立检索命中并实读 fixture-resource.txt 的 H-17",
+                                                proof: .indexResourceRead)
+                        let search = SurfaceObservation(target: .path(path.path), scope: scope, level: .manualOnly,
+                                                        dimension: .indexDiscovery, result: .yes(query))
+                        XCTAssertEqual(report(search).indexDiscovery, .yes(query))
+                        XCTAssertTrue(isUnknown(report(exposure(path, matchedTarget: betaBody)).firstRequest))
+                        XCTAssertTrue(isUnknown(report(denial(path, matchedTarget: betaBody.path)).firstRequest))
+                        XCTAssertTrue(isUnknown(report(exposure(path, matchedTarget: unlistedLink)).firstRequest))
+                        XCTAssertTrue(isUnknown(report(denial(unlistedLink, matchedTarget: matched.path)).firstRequest))
+                    }
+                    XCTAssertTrue(isUnknown(report(denial(unlistedLink, matchedTarget: nil)).firstRequest))
                 }
                 XCTAssertEqual(observed.installation, empty.installation)
                 XCTAssertEqual(observed.impacts, empty.impacts)

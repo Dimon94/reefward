@@ -78,25 +78,31 @@ extension SkillReadModel {
         let now = Date()
         let matching = observations.filter { $0.scope == scope && $0.level == claim }
         let indexPaths = Set(indexRoutes.keys)
-        let listedPaths: Set<String> = if case .included(_, let bodies) = membership {
-            Set(bodies.map(Self.observationDirectory))
-        } else { [] }
+        var firstRequestRoutes = routes
+        if case .included(_, let bodies) = membership {
+            for body in bodies {
+                let path = Self.observationDirectory(body)
+                guard let target = indexRoutes[path] else { continue }
+                firstRequestRoutes[path] = target
+                firstRequestRoutes[target] = target
+            }
+        }
+        let firstRequestPaths = paths.union(firstRequestRoutes.keys)
         var candidates: [SurfaceObservation.Dimension: [SurfaceObservation.QualifiedEvidence]] = [:]
         var missingReasons: [SurfaceObservation.Dimension: String] = [:]
         var sessionUses: [String: Int] = [:]
         for dimension in dimensions {
             var reason = "缺少当前宿主、版本、工作区、模式和档位的新会话证据。"
             for observation in matching where observation.dimension == dimension {
-                let indexedFirstRequestTarget: String? = switch (dimension, observation.result) {
-                case (.firstRequest, .yes(let reference)) where reference.proof == .firstRequestIndexedListExposed:
-                    reference.matchedTarget
-                case (.firstRequest, .no(let reference)) where reference.proof == .firstRequestExcludedWithControl:
-                    if case .path(let path) = observation.target { path } else { reference.matchedTarget }
-                default: nil
+                let (probePaths, probeRoutes) = switch (dimension, observation.result) {
+                case (.indexDiscovery, _):
+                    (indexPaths, indexRoutes)
+                case (.firstRequest, .yes(let reference)) where reference.proof == .firstRequestIndexedListExposed,
+                     (.firstRequest, .no(let reference)) where reference.proof == .firstRequestExcludedWithControl:
+                    (firstRequestPaths, firstRequestRoutes)
+                default:
+                    (paths, routes)
                 }
-                let useIndexRoutes = dimension == .indexDiscovery ||
-                    indexedFirstRequestTarget.map { listedPaths.contains(Self.observationDirectory($0)) } == true
-                let (probePaths, probeRoutes) = useIndexRoutes ? (indexPaths, indexRoutes) : (paths, routes)
                 switch observation.target {
                 case .node(let target) where target != node: continue
                 case .path(let path) where !probePaths.contains(Self.observationDirectory(path)): continue
