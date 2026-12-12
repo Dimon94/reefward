@@ -57,7 +57,7 @@ struct SurfaceObservation: Sendable {
 extension SkillReadModel {
     func observationsForSurface(
         _ observations: [SurfaceObservation], node: SkillDirectoryNode, scope: SurfaceScope,
-        claim: ExposureLevel?, paths: Set<String>, routes: [String: String],
+        claim: ExposureLevel?, paths: Set<String>, routes: [String: String], indexRoutes: [String: String],
         membership: SurfaceReport.IndexMembership, originalCount: Int
     ) -> [SurfaceObservation.Dimension: Observation] {
         let dimensions = SurfaceObservation.Dimension.allCases
@@ -70,19 +70,19 @@ extension SkillReadModel {
         }
 
         let now = Date()
-        let matching = observations.filter { observation in
-            guard observation.scope == scope, observation.level == claim else { return false }
-            switch observation.target {
-            case .node(let target): return target == node
-            case .path(let path): return paths.contains(Self.observationDirectory(path))
-            }
-        }
+        let matching = observations.filter { $0.scope == scope && $0.level == claim }
         var results: [SurfaceObservation.Dimension: Observation] = [:]
         var usedSessions: [String: Set<SurfaceObservation.Dimension>] = [:]
         for dimension in dimensions {
+            let (probePaths, probeRoutes) = dimension == .indexDiscovery ? (Set(indexRoutes.keys), indexRoutes) : (paths, routes)
             var reason = "缺少当前宿主、版本、工作区、模式和档位的新会话证据。"
             var verified: [(positive: Bool, reference: EvidenceRef)] = []
             for observation in matching where observation.dimension == dimension {
+                switch observation.target {
+                case .node(let target) where target != node: continue
+                case .path(let path) where !probePaths.contains(Self.observationDirectory(path)): continue
+                default: break
+                }
                 let positive: Bool
                 let reference: EvidenceRef
                 switch observation.result {
@@ -99,9 +99,9 @@ extension SkillReadModel {
                     continue
                 }
                 guard !reference.sessionAlias.isEmpty, !reference.location.isEmpty, !reference.basis.isEmpty,
-                      !paths.isEmpty, Self.proves(
+                      !probePaths.isEmpty, Self.proves(
                         observation, positive: positive, reference: reference,
-                        paths: paths, routes: routes, canConfirmIndexExclusion: membership == .notIncluded(mode)
+                        paths: probePaths, routes: probeRoutes, canConfirmIndexExclusion: membership == .notIncluded(mode)
                       ) else {
                     reason = "缺少完整对照、确切目标或独有资源的读取证据。"
                     continue
