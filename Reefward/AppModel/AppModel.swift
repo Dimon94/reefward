@@ -911,14 +911,17 @@ final class AppModel: ObservableObject {
         guard case .reading(token) = magpieMigration else { return }
         switch outcome {
         case .success(let facts):
-            let managed = readModel.managedSkills
+            let readModel = readModel
             magpieMigration = .preview(MigrationPreview(
                 root: root, facts: facts, detectedHosts: detectedHosts(),
                 original: originalVerdict,
                 claims: { verdict in
-                    guard case .verified(.git(let key, _, let path)) = verdict else { return nil }
-                    return managed.first { $0.id == SkillIdentity(sourceKey: key, repositoryRelativePath: path) }?
-                        .levelsByHost ?? [:]
+                    guard case .verified(.git(let key, let checkout, let path)) = verdict else { return nil }
+                    let identity = SkillIdentity(sourceKey: key, repositoryRelativePath: path)
+                    let originalPath = ((checkout.path as NSString).appendingPathComponent(path) as NSString).standardizingPath
+                    guard let managed = readModel.managedSkill(for: identity),
+                          managed.upstreamSkillCanonicalPath == originalPath else { return nil }
+                    return managed.levelsByHost
                 }
             ))
         case .failure(let problem):

@@ -76,11 +76,13 @@ enum MagpieImport {
         let enabled: Finding<Bool>
         let authority: Finding<Distributor>
         let physicalAuthority: Distributor?
+        let verifiedManagedOriginal: SourceAnchor?
         let control: Control
         let evidence: [Reason]
 
         init(reach: Reach, legacyHostNames: Set<String>, listed: Finding<Bool>, enabled: Finding<Bool>,
-             authority: Finding<Distributor>, physicalAuthority: Distributor? = nil, control: Control,
+             authority: Finding<Distributor>, physicalAuthority: Distributor? = nil,
+             verifiedManagedOriginal: SourceAnchor? = nil, control: Control,
              evidence: [Reason]) {
             self.reach = reach
             self.legacyHostNames = legacyHostNames
@@ -88,6 +90,7 @@ enum MagpieImport {
             self.enabled = enabled
             self.authority = authority
             self.physicalAuthority = physicalAuthority
+            self.verifiedManagedOriginal = verifiedManagedOriginal
             self.control = control
             self.evidence = evidence
         }
