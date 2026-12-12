@@ -423,6 +423,7 @@ private struct DiscoveryRuleDisclosure: View {
 
 private enum ExitFocus: Hashable {
     case release(SkillIdentity)
+    case disableAll(SkillIdentity)
     case host(SkillIdentity, AgentHost)
 }
 
@@ -517,13 +518,13 @@ private struct ManagedRow<Surface: View>: View {
     private func levelButtons(selection: ExposureLevel?, host: AgentHost?) -> some View {
         HStack(spacing: DesignTokens.Space.tight) {
             ForEach(ExposureLevel.allCases, id: \.self) { level in
-                Button {
+                let button = Button {
                     if level == .disabled {
                         selectedHost = nil
                         if let host {
                             beginExit(.disable(host), skill.id, .host(skill.id, host))
                         } else {
-                            beginExit(.disableAll, skill.id, .release(skill.id))
+                            beginExit(.disableAll, skill.id, .disableAll(skill.id))
                         }
                     } else if let host {
                         selectedHost = nil
@@ -541,6 +542,11 @@ private struct ManagedRow<Surface: View>: View {
                 .accessibilityLabel("\(host?.displayName ?? "全部已验证宿主") · \(level.displayName)")
                 .accessibilityAddTraits(selection == level ? .isSelected : [])
                 .help("\(host?.displayName ?? "全部已验证宿主")：\(level.explanation)")
+                if host == nil, level == .disabled {
+                    button.focusable().focused(focusedExit, equals: .disableAll(skill.id))
+                } else {
+                    button
+                }
             }
         }
         .font(DesignTokens.Fonts.caption)

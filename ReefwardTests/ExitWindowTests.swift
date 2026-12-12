@@ -114,6 +114,10 @@ extension ControlPlaneE2ETests {
         return probe.text
     }
 
+    func exitNotes(_ ui: String, _ marks: [String]) -> String {
+        ui.split(separator: "\n").filter { line in marks.contains { line.contains($0) } }.joined(separator: " / ")
+    }
+
     func hostIsolationReadback() -> String {
         let env = ProcessInfo.processInfo.environment
         let account = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? ""
@@ -158,6 +162,8 @@ extension ControlPlaneE2ETests {
         try await probe.press("Codex · 按需搜索")
         try await probe.press("停用此宿主")
         _ = try await probe.element("停用 alpha 在 Codex 上的入口")
+        _ = try await probe.element("Codex · 撤回", exact: false)
+        try await probe.press("逐宿主差异与完整路径")
         _ = try await probe.element("关联入口", exact: false)
         _ = try await probe.element("\(shared.path)", exact: false)
         add(try probe.screenshot("LIB09-单宿主停用预览"))
@@ -179,7 +185,11 @@ extension ControlPlaneE2ETests {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(model.exitPhase, "Esc 取消预览")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
-        log.append("统一停用预览 → Esc 取消：零写 true")
+        let allFocused = try await probe.isFocused("全部已验证宿主 · 停用")
+        XCTAssertTrue(allFocused, "Esc 后焦点回到统一停用")
+        let releaseFocused = try await probe.isFocused("解除管理 alpha")
+        XCTAssertFalse(releaseFocused, "Esc 后焦点不落到解除管理")
+        log.append("统一停用预览 → Esc 取消：零写 true · 焦点回统一停用 \(allFocused)")
 
         try await probe.press("Codex · 按需搜索")
         try await probe.press("Codex · 停用")
@@ -190,20 +200,29 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(try invocationTree(fixture.directory), before, "重查零写")
         try await probe.press("确认停用")
         try await probe.settle(model)
-        _ = try await probe.element("已停用 alpha 在 Codex 上的入口。")
+        _ = try await probe.element("已撤回 alpha 在 Codex 上的受管入口，旧链仍可能被调用。")
+        _ = try await probe.element("仍可能经 1 个独立入口调用 alpha", exact: false)
+        _ = try await probe.element("仍接管 alpha。Antigravity 保持按需搜索；Claude Code、Pi 未设档。")
         try await probe.press("详情")
         _ = try await probe.element("登记 · 已保存停用档位")
         _ = try await probe.element("首轮隐式 Unknown", exact: false)
+        let projection = fixture.projection(.codex, "alpha").path
+        try await probe.press("复制 \(projection)")
+        let copied = probe.pasteboard.string(forType: .string) == projection
+        XCTAssertTrue(copied, "详情复制完整路径")
         add(try probe.screenshot("LIB09-单宿主停用结果"))
         XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.levelsByHost, [.codex: .disabled, .antigravity: .indexed])
         try await probe.press("关闭")
+        log.append("详情复制 Codex 投影完整路径读回一致 \(copied)")
         log.append("档位停用 → 重查零写 → 确认：\(String(describing: model.readModel.managedSkill(for: alpha)?.levelsByHost))")
 
         try await probe.press("解除管理 alpha")
         _ = try await probe.element("解除 alpha 的管理")
         try await probe.press("确认解除管理")
         try await probe.settle(model)
-        _ = try await probe.element("已解除 alpha 的管理。")
+        _ = try await probe.element("已解除 alpha 的管理，原件已保留。")
+        _ = try await probe.element("仍可能经 1 个独立入口调用 alpha", exact: false)
+        XCTAssertNil(probe.find { $0 == "重查" }, "解除成功无需再操作")
         XCTAssertNil(probe.find { $0 == "解除管理 alpha" }, "原行已离开受管列表")
         XCTAssertNil(model.readModel.managedSkill(for: alpha))
         XCTAssertNotNil(model.readModel.managedSkill(for: beta))

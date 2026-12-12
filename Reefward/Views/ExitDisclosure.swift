@@ -40,6 +40,98 @@ private extension ExitIntent {
     var confirmTitle: String { self == .release ? "确认解除管理" : "确认停用" }
 }
 
+private extension ExposureLevel? {
+    var keeping: String { self.map { "保持\($0.displayName)" } ?? "未设档" }
+}
+
+private func remainingScope(_ name: String, levels: [AgentHost: ExposureLevel], stopped: Set<AgentHost>) -> String {
+    let others = AgentHost.allCases.filter { !stopped.contains($0) }
+    let enabled = others.filter { levels[$0].map { $0 != .disabled } == true }
+    let unset = others.filter { levels[$0] == nil }
+    let parts = enabled.map { "\($0.displayName) \(levels[$0].keeping)" }
+        + (unset.isEmpty ? [] : ["\(unset.map(\.displayName).joined(separator: "、")) 未设档"])
+    let tail = enabled.isEmpty ? "已有主张均为停用，可从原启用入口重新设档" : parts.joined(separator: "；")
+    return enabled.isEmpty && !unset.isEmpty
+        ? "仍接管 \(name)。\(tail)；\(unset.map(\.displayName).joined(separator: "、")) 未设档。"
+        : "仍接管 \(name)。\(tail)。"
+}
+
+private enum ExitReader {
+    case independent(hosts: [AgentHost])
+    case candidate([String])
+    case otherCopy
+    case broken
+    case ownUnselected([AgentHost])
+    case own
+
+    init(_ entry: EntryImpact, identity: SkillIdentity, selected: Set<AgentHost>) {
+        let confirmed = Set(entry.hostImpacts.filter { $0.reach == .confirmed }.map(\.host)).sorted()
+        let candidates = entry.hostImpacts.compactMap { impact -> String? in
+            if case .candidate(let runtime, let version) = impact.reach { return "\(impact.host.displayName) \(runtime) \(version)" }
+            return nil
+        }
+        if entry.registrations.contains(where: { $0.identity == identity }) {
+            self = selected.isDisjoint(with: confirmed) ? .ownUnselected(confirmed) : .own
+        } else if entry.canonicalTarget == nil {
+            self = .broken
+        } else if entry.identity != identity {
+            self = .otherCopy
+        } else if confirmed.isEmpty {
+            self = .candidate(candidates)
+        } else {
+            self = .independent(hosts: confirmed)
+        }
+    }
+
+    func note(_ name: String, _ entry: EntryImpact) -> (String, Bool)? {
+        let candidates = entry.hostImpacts.compactMap { impact -> String? in
+            if case .candidate(let runtime, let version) = impact.reach { return "\(impact.host.displayName) \(runtime) \(version)" }
+            return nil
+        }
+        let extra = candidates.isEmpty ? "" : " · 候选（不计安装）\(candidates.joined(separator: "、"))"
+        switch self {
+        case .independent(let hosts):
+            return ("独立入口 · \(hosts.map(\.displayName).joined(separator: "、")) 仍可能调用 \(name) · 未改动\(extra)", true)
+        case .candidate(let list): return ("仅版本候选（不计安装）· \(list.joined(separator: "、"))", false)
+        case .otherCopy: return ("同名独立副本 · 不属于 \(name)，不计入残留", false)
+        case .broken: return ("断链 · 目标缺失，不可调用 · 保持原样", false)
+        case .ownUnselected(let hosts):
+            return ("\(hosts.map(\.displayName).joined(separator: "、")) 的受管入口 · 未选，正常保留", false)
+        case .own: return nil
+        }
+    }
+}
+
+private struct ExitReaderSummary {
+    let independent: [EntryImpact]
+    let hosts: [AgentHost]
+    let broken: [EntryImpact]
+    let lines: [(EntryImpact, String, Bool)]
+
+    init(entries: [EntryImpact], identity: SkillIdentity, name: String, selected: Set<AgentHost>) {
+        var independent: [EntryImpact] = [], hosts = Set<AgentHost>(), broken: [EntryImpact] = []
+        var lines: [(EntryImpact, String, Bool)] = []
+        for entry in entries where entry.isInstallation {
+            let reader = ExitReader(entry, identity: identity, selected: selected)
+            if case .independent(let readers) = reader { independent.append(entry); hosts.formUnion(readers) }
+            if case .broken = reader { broken.append(entry) }
+            if let (note, warning) = reader.note(name, entry) { lines.append((entry, note, warning)) }
+        }
+        self.independent = independent
+        self.hosts = hosts.sorted()
+        self.broken = broken
+        self.lines = lines
+    }
+
+    func warning(_ name: String, done: Bool) -> String? {
+        guard !independent.isEmpty else { return nil }
+        let readers = hosts.map(\.displayName).joined(separator: "、")
+        return done
+            ? "\(readers) 仍可能经 \(independent.count) 个独立入口调用 \(name)，不能确认实际停用。这些入口未改动，请核对原分发入口。"
+            : "\(readers) 仍可能经 \(independent.count) 个独立入口调用 \(name)。本次不改动它们，若要停用请核对原分发入口。"
+    }
+}
+
 private struct ExitReview: View {
     @ObservedObject var model: AppModel
     let preview: ExitPreview
@@ -47,21 +139,43 @@ private struct ExitReview: View {
     @AccessibilityFocusState private var announced: Bool
 
     var body: some View {
-        let items = preview.impact.hosts.values.joined()
-        let withdraw = items.filter { if case .withdraw = $0 { true } else { false } }.count
-        let retain = items.filter { if case .retain = $0 { true } else { false } }.count
+        let changing = Set(preview.impact.hosts.values.joined().compactMap { item -> String? in
+            if case .withdraw(let entry) = item { entry.asFoundPath } else { nil }
+        })
+        let selected = Set(preview.impact.scope.selected)
+        let readers = ExitReaderSummary(entries: preview.impact.scope.affected.filter { !changing.contains($0.asFoundPath) },
+                                        identity: preview.identity, name: preview.displayName, selected: selected)
         let lost = preview.inventory.originals.filter { $0.identity == preview.identity && !$0.isAvailable }
         Text(preview.intent.action(preview.displayName)).font(DesignTokens.Fonts.heading)
             .accessibilityFocused($announced)
-        Text(withdraw == 0
-             ? "没有待撤回的入口，确认后只更新登记。原件和其他入口保持原样。"
-             : "确认后撤回 \(withdraw) 个受管入口，保留 \(retain) 个其他入口。确认前不改动任何文件。")
-        ForEach(lost, id: \.path) { original in
-            Text("原件失联 · \(original.path)").foregroundStyle(DesignTokens.Status.warning)
+        if preview.intent == .release {
+            if lost.isEmpty {
+                Text("保留原件，不恢复旧链接。以后可重新接管。")
+            }
+            ForEach(lost, id: \.path) { original in
+                Text("确认后将失去 \(preview.displayName) 在 \(original.path) 的登记定位和自动维护。")
+                    .foregroundStyle(DesignTokens.Status.warning).textSelection(.enabled)
+            }
+            if !lost.isEmpty, readers.independent.count + readers.broken.count > 0 {
+                Text("\(readers.independent.count + readers.broken.count) 个独立旧入口保持原样，解除后 Reefward 不再跟踪或提示它们。")
+                    .foregroundStyle(DesignTokens.Status.warning)
+            }
+        } else {
+            let levels = model.readModel.managedSkill(for: preview.identity)?.levelsByHost ?? [:]
+            Text("保留库内条目和原件。" + remainingScope(preview.displayName, levels: levels, stopped: selected))
         }
-        ExitHandoffs(record: preview.record, ending: preview.impact.endHandoffs, stillRunning: [])
-        ExitReaders(entries: preview.impact.scope.affected)
+        ForEach(preview.impact.hosts.keys.sorted(), id: \.self) { host in
+            Text(hostLine(host, preview.impact.hosts[host, default: []]))
+        }
+        if changing.isEmpty {
+            Text("只待保存登记，本次不写宿主。")
+        }
+        if let warning = readers.warning(preview.displayName, done: false) {
+            Text(warning).foregroundStyle(DesignTokens.Status.warning)
+        }
+        ExitHandoffs(lines: Self.handoffs(preview))
         ExitDetailToggle(title: "逐宿主差异与完整路径") {
+            ExitEntries(entries: preview.impact.scope.affected)
             ExitPlanDetail(plan: preview.impact)
         }
         HStack {
@@ -72,6 +186,24 @@ private struct ExitReview: View {
                 .buttonStyle(.borderedProminent).disabled(model.activeRun != nil)
         }
         .onAppear { announced = true }
+    }
+
+    private func hostLine(_ host: AgentHost, _ items: [WithdrawalItem]) -> String {
+        let withdraw = items.filter { if case .withdraw = $0 { true } else { false } }.count
+        let retain = items.filter { if case .retain = $0 { true } else { false } }.count
+        let blocked = items.filter { if case .blocked = $0 { true } else { false } }.count
+        var parts: [String] = []
+        if withdraw > 0 { parts.append("撤回 \(withdraw) 项受管产物") }
+        if retain > 0 { parts.append("保留 \(retain) 个其他入口") }
+        if blocked > 0 { parts.append("\(blocked) 项阻断") }
+        return "\(host.displayName) · " + (parts.isEmpty ? "已核实无待撤产物" : parts.joined(separator: "，"))
+    }
+
+    static func handoffs(_ preview: ExitPreview) -> [(String, String, Bool)] {
+        let ending = preview.impact.endHandoffs
+        let kept = Set(preview.record.confirmedSharedLinks ?? []).subtracting(ending)
+        return ending.map(\.path).sorted().map { ($0, "将结束此链接的移除授权，链接本身保留", false) }
+            + kept.map(\.path).sorted().map { ($0, "此链接的移除授权保持不变", false) }
     }
 }
 
@@ -84,24 +216,36 @@ private struct ExitOutcome: View {
     var body: some View {
         let outcomes = report.withdrawal?.hosts.values.joined().map { $0 } ?? []
         let selected = Set(report.preview?.impact.scope.selected ?? [])
-        let residue = outcomes.compactMap { outcome -> EntryImpact? in
-            guard case .retained(let entry, _) = outcome,
-                  entry.hostImpacts.contains(where: { selected.contains($0.host) }) else { return nil }
-            return entry
+        let gone = Set(outcomes.compactMap { outcome -> String? in
+            switch outcome {
+            case .withdrawn(let entry): entry.asFoundPath
+            case .absent(let path): path
+            default: nil
+            }
+        })
+        let readers = ExitReaderSummary(
+            entries: finished ? (report.preview?.impact.scope.affected ?? []).filter { !gone.contains($0.asFoundPath) } : [],
+            identity: report.identity, name: report.displayName, selected: selected
+        )
+        let lost = (report.preview?.inventory ?? report.inventory).originals.filter { $0.identity == report.identity && !$0.isAvailable }
+        Text(headline(residue: !readers.independent.isEmpty, lost: !lost.isEmpty)).font(DesignTokens.Fonts.heading)
+        if case .disabled(let hosts) = report.registration {
+            Text(remainingScope(report.displayName, levels: report.levelsByHost, stopped: hosts))
         }
-        let residueHosts = Set(residue.flatMap(\.hostImpacts).map(\.host)).intersection(selected).sorted()
-        let lost = report.inventory.originals.filter { $0.identity == report.identity && !$0.isAvailable }
-        Text(headline).font(DesignTokens.Fonts.heading)
         if let recovery = report.recovery {
             Text(recovery).foregroundStyle(DesignTokens.Status.warning).textSelection(.enabled)
         }
-        if !residue.isEmpty {
-            Text("\(residueHosts.map(\.displayName).joined(separator: "、")) 仍可经 \(residue.count) 个独立入口读取 \(report.displayName)，这些入口未改动。")
-                .foregroundStyle(DesignTokens.Status.warning)
+        if let warning = readers.warning(report.displayName, done: true) {
+            Text(warning).foregroundStyle(DesignTokens.Status.warning)
         }
-        ForEach(lost, id: \.path) { original in
-            Text("原件失联 · \(original.path) · \(original.recovery ?? "")").foregroundStyle(DesignTokens.Status.warning)
-                .textSelection(.enabled)
+        if report.registration == .released, !lost.isEmpty {
+            Text("原件定位已移除" + (readers.broken.isEmpty ? "。" : "，\(readers.broken.count) 个旧入口仍断开。") + "请核对原分发入口。")
+                .foregroundStyle(DesignTokens.Status.warning)
+        } else if report.registration != .released {
+            ForEach(lost, id: \.path) { original in
+                Text("原件失联 · \(original.path) · \(original.recovery ?? "")").foregroundStyle(DesignTokens.Status.warning)
+                    .textSelection(.enabled)
+            }
         }
         if let handoff = report.handoffRecovery {
             Text(handoff).foregroundStyle(DesignTokens.Status.warning)
@@ -113,13 +257,22 @@ private struct ExitOutcome: View {
                     Text("档位 · " + report.levelsByHost.sorted { $0.key < $1.key }
                         .map { "\($0.key.displayName) \($0.value.displayName)" }.joined(separator: "、"))
                 }
-                ExitHandoffs(record: report.preview?.record, ending: [], stillRunning: report.handoffsMayStillRun)
+                ExitHandoffs(lines: handoffs)
                 ForEach(outcomes.indices, id: \.self) { index in ExitOutcomeLine(outcome: outcomes[index]) }
+                ForEach(readers.lines.indices, id: \.self) { index in
+                    let line = readers.lines[index]
+                    ExitPathLine(path: line.0.asFoundPath, note: line.1, warning: line.2)
+                }
+                if report.registration == .released {
+                    ForEach(lost, id: \.path) { original in
+                        ExitPathLine(path: original.path, note: "失联原件 · 登记定位已移除")
+                    }
+                }
                 if !finished, let plan = report.preview?.impact {
                     ExitPlanDetail(plan: plan)
                 }
                 ForEach(hints, id: \.asFoundPath) { hint in
-                    ExitPathLine(path: hint.asFoundPath, note: "宿主级旧版线索 · 不归属单个技能 · \(hint.recovery ?? "分发方 Unknown")")
+                    ExitPathLine(path: hint.asFoundPath, note: "宿主级旧线索 · \(hint.hostImpacts.map(\.host.displayName).joined(separator: "、")) · 不归属单个技能，不作为来源或写权 · \(hint.recovery ?? "分发方 Unknown")")
                 }
                 ExitObservations(model: model, report: report)
             }
@@ -133,11 +286,13 @@ private struct ExitOutcome: View {
         }
     }
 
-    private var headline: String {
+    private func headline(residue: Bool, lost: Bool) -> String {
         switch report.registration {
-        case .released: "已解除 \(report.displayName) 的管理。"
+        case .released: lost ? "已解除 \(report.displayName) 的管理，原件仍失联。" : "已解除 \(report.displayName) 的管理，原件已保留。"
         case .disabled(let hosts):
-            "已停用 \(report.displayName) 在 \(hosts.sorted().map(\.displayName).joined(separator: "、")) 上的入口。"
+            residue
+                ? "已撤回 \(report.displayName) 在 \(hosts.sorted().map(\.displayName).joined(separator: "、")) 上的受管入口，旧链仍可能被调用。"
+                : "已停用 \(report.displayName) 在 \(hosts.sorted().map(\.displayName).joined(separator: "、")) 上的入口。"
         case .unverified: "\(report.displayName) 的登记结果待核实。"
         case .unchanged: report.withdrawal == nil ? "未执行：\(report.intent.action(report.displayName))。" : "未完成：\(report.intent.action(report.displayName))。"
         }
@@ -152,11 +307,19 @@ private struct ExitOutcome: View {
         }
     }
 
-    private var hints: [EntryImpact] {
-        let hosts = Set(report.preview?.impact.scope.selected ?? [])
-        return report.inventory.entries.filter { entry in
-            entry.kind == .legacyHint && entry.hostImpacts.contains { hosts.contains($0.host) }
+    private var handoffs: [(String, String, Bool)] {
+        let still = report.handoffsMayStillRun
+        let ended: Set<ManagedSkillRecord.ConfirmedSharedLink> = switch report.registration {
+        case .released: Set(report.preview?.record.confirmedSharedLinks ?? [])
+        case .disabled: report.preview?.impact.endHandoffs ?? []
+        case .unchanged, .unverified: []
         }
+        return ended.subtracting(still).map(\.path).sorted().map { ($0, "已结束此链接的移除授权，链接本身保留", false) }
+            + still.map(\.path).sorted().map { ($0, "旧链接移除授权仍可能生效，启动或重扫可能移除此旧链", true) }
+    }
+
+    private var hints: [EntryImpact] {
+        report.inventory.entries.filter { $0.kind == .legacyHint }
     }
 }
 
@@ -202,22 +365,16 @@ private struct ExitObservations: View {
 }
 
 private struct ExitHandoffs: View {
-    let record: ManagedSkillRecord?
-    let ending: Set<ManagedSkillRecord.ConfirmedSharedLink>
-    let stillRunning: Set<ManagedSkillRecord.ConfirmedSharedLink>
+    let lines: [(String, String, Bool)]
 
     var body: some View {
-        let kept = Set(record?.confirmedSharedLinks ?? []).subtracting(ending)
-        ForEach(ending.map(\.path).sorted(), id: \.self) { path in
-            ExitPathLine(path: path, note: "结束旧链接移除授权，链接本身保留")
-        }
-        ForEach((stillRunning.isEmpty ? kept : stillRunning).map(\.path).sorted(), id: \.self) { path in
-            ExitPathLine(path: path, note: "旧链接移除授权仍可能生效，启动或重扫可能完成原交接", warning: true)
+        ForEach(lines.indices, id: \.self) { index in
+            ExitPathLine(path: lines[index].0, note: lines[index].1, warning: lines[index].2)
         }
     }
 }
 
-private struct ExitReaders: View {
+private struct ExitEntries: View {
     let entries: [EntryImpact]
 
     var body: some View {
@@ -232,15 +389,9 @@ private struct ExitReaders: View {
                     }
                     return nil
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).truncationMode(.middle).lineLimit(1)
-                        .help(entry.asFoundPath)
-                    Text("读者 \(confirmed.isEmpty ? "无已确认" : confirmed.map(\.displayName).joined(separator: "、"))")
-                    if !candidates.isEmpty {
-                        Text("候选（不计安装）\(candidates.joined(separator: "、"))").foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+                ExitPathLine(path: entry.asFoundPath,
+                             note: "读者 \(confirmed.isEmpty ? "无已确认" : confirmed.map(\.displayName).joined(separator: "、"))"
+                                + (candidates.isEmpty ? "" : " · 候选（不计安装）\(candidates.joined(separator: "、"))"))
             }
         }
     }

@@ -155,7 +155,8 @@ extension ControlPlaneE2ETests {
             await model.confirmExit()
             XCTAssertEqual(try exitResult(model).registration, .released)
             let ui = try await exitWindowText(model, "S4-解除结果-\(discovered ? "可发现" : "不可发现")")
-            XCTAssertTrue(ui.contains("已解除 alpha 的管理。") && ui.contains("登记 · 已移除接管记录和主张"), ui)
+            XCTAssertTrue(ui.contains("已解除 alpha 的管理，原件已保留。") && ui.contains("登记 · 已移除接管记录和主张"), ui)
+            XCTAssertFalse(ui.contains("重查") || ui.contains("仍可能经") || ui.contains("原件失联"), ui)
             let after = try await exitDocument(fixture)
             var expected = document
             expected.managedSkills.removeAll { $0.repositoryRelativePath == "alpha" }
@@ -171,7 +172,7 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(reboot.reconciliationWriteOperationsCount, 0)
             XCTAssertEqual(try invocationTree(fixture.checkout), original)
             let retainedResult = try exitResult(model)
-            recordLIB09Readback("受管结果 \(retainedResult.registration) · 重启重扫发现 \(found) · 剩余登记 \(after.managedSkills.map(\.directorySlug)) · 根 \(after.projectScanRoots.count) · 映射 \(after.sourceMappings.count) · 窗口 \(ui.split(separator: "\n").first ?? "")")
+            recordLIB09Readback("受管结果 \(retainedResult.registration) · 重启重扫发现 \(found) · 剩余登记 \(after.managedSkills.map(\.directorySlug)) · 根 \(after.projectScanRoots.count) · 映射 \(after.sourceMappings.count) · 窗口 \(exitNotes(ui, ["已解除", "收起详情", "登记 ·", "重查"]))")
         }
     }
 
@@ -253,8 +254,11 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(try fixture.linkTarget(shared), original.path)
             XCTAssertEqual(try invocationTree(project), before)
             let ui = try await exitWindowText(model, "S6-独立入口与旧线索-\(intent)")
-            XCTAssertTrue(ui.contains("仍可经") && ui.contains(shared.path) && ui.contains(workspace.path) && ui.contains(copy.path), ui)
-            XCTAssertTrue(ui.contains(unknown.path) && ui.contains("不归属单个技能") && !ui.contains(pi.path), ui)
+            let warning = exitNotes(ui, ["仍可能经"])
+            XCTAssertTrue(warning.contains("仍可能经 2 个独立入口调用 alpha") && !warning.contains("Pagugu"), ui)
+            XCTAssertTrue(ui.contains(shared.path) && ui.contains(workspace.path), ui)
+            XCTAssertTrue(ui.contains(copy.path) && ui.contains("同名独立副本 · 不属于 alpha"), ui)
+            XCTAssertTrue(ui.contains(unknown.path) && ui.contains(pi.path) && ui.contains("宿主级旧线索 · Pi"), ui)
             let piHint = try XCTUnwrap(result.inventory.entries.first { $0.asFoundPath == pi.path })
             XCTAssertNil(piHint.identity)
             XCTAssertEqual(piHint.hostImpacts.first?.authority, .verified(.external("Pagugu")))
@@ -266,7 +270,7 @@ extension ControlPlaneE2ETests {
             for observation in dimensions {
                 guard case .unknown = observation else { return XCTFail("未测调用面必须显示 Unknown") }
             }
-            recordLIB09Readback("\(intent) · 残留 \(retained.map(\.asFoundPath)) · Pi 旧扩展 \(String(describing: piHint.hostImpacts.first?.authority)) · 三项 \(dimensions) · 窗口 \(ui.split(separator: "\n").prefix(2).joined(separator: " / "))")
+            recordLIB09Readback("\(intent) · 残留 \(retained.map(\.asFoundPath)) · Pi 旧扩展 \(String(describing: piHint.hostImpacts.first?.authority)) · 三项 \(dimensions) · 窗口 \(exitNotes(ui, ["已停用", "已撤回", "已解除", "仍可能经", "同名独立副本", "宿主级旧线索"]))")
         }
     }
 
@@ -559,12 +563,14 @@ extension ControlPlaneE2ETests {
                 XCTAssertTrue(review.inventory.originals.contains { $0.path == original.path && !$0.isAvailable })
                 XCTAssertTrue(review.impact.scope.affected.contains { $0.asFoundPath == link.path })
                 let lostUI = try await exitWindowText(model, "S10-原件失联解除预览")
-                XCTAssertTrue(lostUI.contains("原件失联 · \(original.path)") && lostUI.contains("确认解除管理"), lostUI)
+                XCTAssertTrue(lostUI.contains("确认后将失去 alpha 在 \(original.path) 的登记定位和自动维护。") && lostUI.contains("确认解除管理"), lostUI)
+                XCTAssertTrue(lostUI.contains("1 个独立旧入口保持原样") && lostUI.contains(link.path), lostUI)
                 await model.confirmExit()
                 let result = try exitResult(model)
                 XCTAssertEqual(result.registration, .released)
                 let releasedUI = try await exitWindowText(model, "S10-原件失联解除结果")
-                XCTAssertTrue(releasedUI.contains("已解除 alpha 的管理。") && releasedUI.contains(link.path), releasedUI)
+                XCTAssertTrue(releasedUI.contains("已解除 alpha 的管理，原件仍失联。") && releasedUI.contains(link.path), releasedUI)
+                XCTAssertTrue(releasedUI.contains("1 个旧入口仍断开") && !releasedUI.contains("原件已保留"), releasedUI)
                 let document = try await exitDocument(fixture)
                 XCTAssertTrue(document.managedSkills.isEmpty)
                 XCTAssertTrue(document.visibilityClaims.isEmpty)
@@ -572,7 +578,7 @@ extension ControlPlaneE2ETests {
                 await reboot.start()
                 XCTAssertNil(reboot.readModel.managedSkill(for: identity))
                 XCTAssertEqual(reboot.reconciliationWriteOperationsCount, 0)
-                recordLIB09Readback("\(arm) · 原件 \(review.inventory.originals.map(\.path)) · 旧链 \(try fixture.linkTarget(link)) · \(result.registration) · 窗口失联定位与旧链路径可见")
+                recordLIB09Readback("\(arm) · 原件 \(review.inventory.originals.map(\.path)) · 旧链 \(try fixture.linkTarget(link)) · \(result.registration) · 预览 \(exitNotes(lostUI, ["将失去", "独立旧入口"])) · 结果 \(exitNotes(releasedUI, ["已解除", "断开"]))")
             } else {
                 let report = try exitAttention(model)
                 let blockedUI = try await exitWindowText(model, "S10-\(arm)")
@@ -584,7 +590,7 @@ extension ControlPlaneE2ETests {
                     XCTAssertTrue(fixture.exists(fixture.projection(.codex, "alpha").appendingPathComponent("SKILL.md")))
                     XCTAssertTrue(try fixture.text(fixture.index(.codex, "catalog.tsv")).contains("/alpha/SKILL.md"))
                 }
-                recordLIB09Readback("\(arm) · \(report.recovery ?? "") · \(report.registration)")
+                recordLIB09Readback("\(arm) · \(report.recovery ?? "") · \(report.registration) · 窗口恢复可见 \(blockedUI.contains(report.recovery ?? "-"))")
             }
             XCTAssertEqual(try invocationTree(fixture.home), before)
             XCTAssertEqual(try fixture.linkTarget(link), original.path)
@@ -788,6 +794,8 @@ extension ControlPlaneE2ETests {
                 if case .retain(let entry, _) = $0 { return entry.asFoundPath == shared.path && entry.hostImpacts.count == 3 }
                 return false
             })
+            let previewUI = try await exitWindowText(model, "S13-\(arm)预览")
+            XCTAssertTrue(previewUI.contains("将结束此链接的移除授权，链接本身保留") && previewUI.contains(shared.path), previewUI)
             await model.recheckExit()
             XCTAssertEqual(try invocationTree(fixture.directory), before)
             if arm == "未退出" {
@@ -795,6 +803,7 @@ extension ControlPlaneE2ETests {
             } else {
                 await model.confirmExit()
             }
+            var notes = exitNotes(previewUI, ["移除授权"])
             let durable = try await exitDocument(fixture)
             let oldA = try XCTUnwrap(durable.managedSkills.first { $0.directorySlug == "alpha" })
             let oldB = try XCTUnwrap(durable.managedSkills.first { $0.directorySlug == "beta" })
@@ -805,6 +814,8 @@ extension ControlPlaneE2ETests {
                 XCTAssertEqual(report.handoffsMayStillRun, [live])
                 let handoffUI = try await exitWindowText(model, "S13-拒写旧授权风险")
                 XCTAssertTrue(handoffUI.contains(try XCTUnwrap(report.handoffRecovery)), handoffUI)
+                XCTAssertTrue(handoffUI.contains("旧链接移除授权仍可能生效") && !handoffUI.contains("已结束此链接的移除授权"), handoffUI)
+                notes = exitNotes(handoffUI, ["旧链接移除授权", "未完成"])
                 let afterFailure = try invocationTree(fixture.directory)
                 await model.recheckExit()
                 XCTAssertEqual(try invocationTree(fixture.directory), afterFailure)
@@ -816,6 +827,9 @@ extension ControlPlaneE2ETests {
                 XCTAssertTrue(result.handoffsMayStillRun.isEmpty)
                 XCTAssertTrue(result.inventory.entries.contains { $0.asFoundPath == shared.path && $0.canonicalTarget == a.path })
                 XCTAssertTrue(oldA.confirmedSharedLinks?.isEmpty == true)
+                let resultUI = try await exitWindowText(model, "S13-\(arm)结果")
+                XCTAssertTrue(resultUI.contains("已结束此链接的移除授权") && !resultUI.contains("仍可能生效"), resultUI)
+                notes = exitNotes(resultUI, ["已停用", "已撤回", "移除授权", "仍可能经"])
             } else {
                 XCTAssertEqual(oldA, aRecord)
             }
@@ -824,7 +838,7 @@ extension ControlPlaneE2ETests {
             await reopened.rescan()
             let current = try disk.sharedLink(at: shared.path, pointingTo: a.path)
             XCTAssertEqual(current, success ? live : nil)
-            recordLIB09Readback("\(arm) · 读者 \(plan.impact.scope.affected.first { $0.asFoundPath == shared.path }?.hostImpacts.map(\.host) ?? []) · A/B 授权 \(oldA.confirmedSharedLinks?.count ?? 0)/\(oldB.confirmedSharedLinks?.count ?? 0) · 重启重扫同一实链 \(current == live)")
+            recordLIB09Readback("\(arm) · 读者 \(plan.impact.scope.affected.first { $0.asFoundPath == shared.path }?.hostImpacts.map(\.host) ?? []) · A/B 授权 \(oldA.confirmedSharedLinks?.count ?? 0)/\(oldB.confirmedSharedLinks?.count ?? 0) · 重启重扫同一实链 \(current == live) · 窗口 \(notes)")
         }
     }
 }
