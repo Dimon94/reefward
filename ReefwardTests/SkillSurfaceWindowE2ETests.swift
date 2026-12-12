@@ -162,90 +162,23 @@ extension ControlPlaneE2ETests {
         let model = AppModel(homeDirectory: fixture.home,
                              persistence: Persistence(directoryURL: fixture.registry.deletingLastPathComponent()),
                              gitInspector: inspector)
-        let pasteboard = NSPasteboard.withUniqueName()
-        defer { pasteboard.releaseGlobally() }
-        let host = NSHostingView(rootView: ContentView(model: model)
-            .environment(\.skillSurfacePasteboard, pasteboard).frame(width: 1060, height: 640))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 640),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: .aqua)
-        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
-        host.sizingOptions = []
-        window.contentView = host
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        defer { window.orderOut(nil) }
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        let window = driver.window
+        let host = driver.host
+        let pasteboard = driver.pasteboard
         var log: [String] = []
 
-        func roots() -> [NSObject] { (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host] }
-        func find(_ matches: (String) -> Bool) -> NSObject? {
-            func descend(_ node: NSObject) -> NSObject? {
-                let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
-                    node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
-                }
-                if values.contains(where: matches) { return node }
-                let count = node.accessibilityArrayAttributeCount(.children)
-                for case let child as NSObject in node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count) {
-                    if let match = descend(child) { return match }
-                }
-                return nil
-            }
-            for root in roots() { if let match = descend(root) { return match } }
-            return nil
-        }
-        func label(of node: NSObject) -> String {
-            ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
-                node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
-            }.joined(separator: " ")
-        }
-        func waitFor<Value>(_ description: String, _ read: () async -> Value?) async throws -> Value {
-            let deadline = ContinuousClock.now + .seconds(8)
-            while ContinuousClock.now < deadline {
-                if let value = await read() { return value }
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            throw NSError(domain: "ReefwardWindow", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
-        }
-        func element(_ text: String, exact: Bool = true) async throws -> NSObject {
-            try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
-        }
-        func press(_ text: String) async throws {
-            let control = try await element(text)
-            XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
-        }
         func expand(_ title: String) async throws {
-            let toggle = try await element(title, exact: false)
+            let toggle = try await driver.element(title, exact: false)
             XCTAssertEqual((toggle as AnyObject).accessibilityPerformPress?(), true, title)
             try await settle()
         }
-        func choose(_ title: String, in popupWith: String) throws {
-            func popups(_ view: NSView) -> [NSPopUpButton] {
-                (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
-            }
-            let views = (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host as NSView]
-            let popup = try XCTUnwrap(views.flatMap(popups).first { $0.itemTitles.contains(popupWith) }, popupWith)
-            let index = popup.indexOfItem(withTitle: title)
-            XCTAssertGreaterThanOrEqual(index, 0, title)
-            popup.menu?.performActionForItem(at: index)
-            XCTAssertEqual(popup.titleOfSelectedItem, title)
-        }
         func settle() async throws {
-            try await waitFor("盘点结束") { model.activeRun == nil ? () : nil }
+            try await driver.waitFor("盘点结束") { model.activeRun == nil ? () : nil }
         }
         func waitForSheetToClose() async throws {
-            try await waitFor("关闭调用面") { window.attachedSheet == nil ? () : nil }
-        }
-        func scrollDetail(to fraction: CGFloat) throws {
-            func findScroll(_ view: NSView) -> NSScrollView? {
-                (view as? NSScrollView) ?? view.subviews.lazy.compactMap(findScroll).first
-            }
-            let view = try XCTUnwrap(window.attachedSheet?.contentView)
-            let scroll = try XCTUnwrap(findScroll(view))
-            let clip = scroll.contentView
-            let height = try XCTUnwrap(scroll.documentView).frame.height - clip.bounds.height
-            clip.scroll(to: NSPoint(x: 0, y: max(height, 0) * fraction))
-            scroll.reflectScrolledClipView(clip)
+            try await driver.waitFor("关闭调用面") { window.attachedSheet == nil ? () : nil }
         }
         func attach(_ name: String) throws {
             let view = window.attachedSheet?.contentView ?? host
@@ -269,89 +202,89 @@ extension ControlPlaneE2ETests {
             log.append("截图 \(name)")
         }
 
-        _ = try await element("调用面 gamma")
+        _ = try await driver.element("调用面 gamma")
         try await settle()
         let total = 3
         XCTAssertEqual(model.readModel.invalidMappings.count, 1)
         XCTAssertEqual(model.readModel.matches(LibraryFilter()).count, total)
-        XCTAssertNil(find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") }, "未筛选时不显示清除与匹配数")
-        try await press("还有旧入口 · Antigravity、Codex、Pi")
-        _ = try await element("调用面 · alpha")
-        _ = try await element("Antigravity（所选）", exact: false)
-        try await press("关闭")
+        XCTAssertNil(driver.find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") }, "未筛选时不显示清除与匹配数")
+        try await driver.press("还有旧入口 · Antigravity、Codex、Pi")
+        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("Antigravity（所选）", exact: false)
+        try await driver.press("关闭")
         try await waitForSheetToClose()
         try await settle()
         log.append("全集 \(total) 个且无清除控件；残留提示一步打开 alpha 调用面并选中首个残留宿主")
         try attach("列表残留提示")
 
-        try choose("Pi", in: "全部宿主")
-        try choose("残留或冲突", in: "全部状态")
-        _ = try await element("匹配 1 个，共 \(total) 个")
-        try await press("调用面 alpha")
-        _ = try await element("/skill:alpha")
-        _ = try await element("Pi（所选）", exact: false)
-        try await press("关闭")
+        try driver.choose("Pi", in: "全部宿主")
+        try driver.choose("残留或冲突", in: "全部状态")
+        _ = try await driver.element("匹配 1 个，共 \(total) 个")
+        try await driver.press("调用面 alpha")
+        _ = try await driver.element("/skill:alpha")
+        _ = try await driver.element("Pi（所选）", exact: false)
+        try await driver.press("关闭")
         try await waitForSheetToClose()
         try await settle()
-        try await press("清空筛选")
+        try await driver.press("清空筛选")
         log.append("Pi 残留筛选命中 alpha；详情继承 Pi 并显示 /skill:alpha")
 
-        try choose("Codex", in: "全部宿主")
-        try choose("未设档", in: "全部状态")
+        try driver.choose("Codex", in: "全部宿主")
+        try driver.choose("未设档", in: "全部状态")
         let filtered = model.readModel.matches(LibraryFilter(host: .codex, status: .unclaimed))
         XCTAssertEqual(filtered, [gamma])
-        _ = try await element("匹配 1 个，共 \(total) 个")
-        XCTAssertNil(find { $0 == "调用面 alpha" }, "已设档技能不应出现在 Codex 未设档交集中")
+        _ = try await driver.element("匹配 1 个，共 \(total) 个")
+        XCTAssertNil(driver.find { $0 == "调用面 alpha" }, "已设档技能不应出现在 Codex 未设档交集中")
         log.append("Codex ∩ 未设档 → gamma，匹配 1/\(total)")
         try attach("宿主与状态交集")
 
         let before = try invocationTree(fixture.directory)
-        try await press("调用面 gamma")
-        _ = try await element("调用面 · gamma")
+        try await driver.press("调用面 gamma")
+        _ = try await driver.element("调用面 · gamma")
         try await settle()
         for (cell, action) in [("首请求注入", "工具调用前"), ("索引发现", "业务任务"), ("原生点名", "点名命令")] {
-            let text = label(of: try await element(cell, exact: false))
+            let text = driver.label(of: try await driver.element(cell, exact: false))
             XCTAssertTrue(text.contains("Unknown"), text)
             XCTAssertTrue(text.contains("期望未设档"), text)
             XCTAssertTrue(text.contains(action), text)
         }
-        let program = label(of: try await element("宿主程序", exact: false))
+        let program = driver.label(of: try await driver.element("宿主程序", exact: false))
         XCTAssertTrue(program.contains("Unknown"), program)
-        XCTAssertNil(find { $0.contains("发现于 \(project.path)") })
-        let claim = label(of: try await element("可见性主张", exact: false))
+        XCTAssertNil(driver.find { $0.contains("发现于 \(project.path)") })
+        let claim = driver.label(of: try await driver.element("可见性主张", exact: false))
         XCTAssertTrue(claim.contains("未设档"), claim)
-        _ = try await element("已安装（Codex 已确认入口）", exact: false)
-        _ = try await element("Codex（所选）", exact: false)
-        _ = try await element("（未选消费者）", exact: false)
+        _ = try await driver.element("已安装（Codex 已确认入口）", exact: false)
+        _ = try await driver.element("Codex（所选）", exact: false)
+        _ = try await driver.element("（未选消费者）", exact: false)
         log.append("Codex 范围：三项观测 Unknown；主张 未设档；逐宿主所选/未选消费者分列")
         try attach("调用面程序状态与三格")
 
-        try await press("复制命令 $gamma")
+        try await driver.press("复制命令 $gamma")
         XCTAssertEqual(pasteboard.string(forType: .string), "$gamma")
         let sharedPath = shared.path
-        try await press("复制路径 \(sharedPath)")
+        try await driver.press("复制路径 \(sharedPath)")
         XCTAssertEqual(pasteboard.string(forType: .string), sharedPath)
         log.append("隔离命名剪贴板读回命令 $gamma 与入口路径")
 
-        try choose(project.path, in: "仅个人范围")
-        _ = try await element("项目 \(project.path)", exact: false)
-        try choose("Antigravity", in: "Codex")
-        _ = try await element("Antigravity 选定记录 · 仅解释规则与裁剪")
-        _ = try await element("尚未选择记录")
-        _ = try await element("/gamma")
-        _ = try await element("Antigravity（所选） · 候选 Antigravity ACP 1.5.25", exact: false)
-        _ = try await element("Antigravity（所选） · 已确认可达", exact: false)
-        XCTAssertNil(find { $0 == "发现于 \(project.path)/.agents/skills/gamma" }, "发现位置默认收在一层展开内")
+        try driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("项目 \(project.path)", exact: false)
+        try driver.choose("Antigravity", in: "Codex")
+        _ = try await driver.element("Antigravity 选定记录 · 仅解释规则与裁剪")
+        _ = try await driver.element("尚未选择记录")
+        _ = try await driver.element("/gamma")
+        _ = try await driver.element("Antigravity（所选） · 候选 Antigravity ACP 1.5.25", exact: false)
+        _ = try await driver.element("Antigravity（所选） · 已确认可达", exact: false)
+        XCTAssertNil(driver.find { $0 == "发现于 \(project.path)/.agents/skills/gamma" }, "发现位置默认收在一层展开内")
         try await expand("检出与发现位置")
-        _ = try await element("发现于 \(project.path)/.agents/skills/gamma")
-        XCTAssertNil(find { $0.contains("发现于 \(sibling.path)") })
-        try scrollDetail(to: 0.68)
+        _ = try await driver.element("发现于 \(project.path)/.agents/skills/gamma")
+        XCTAssertNil(driver.find { $0.contains("发现于 \(sibling.path)") })
+        try driver.scrollDetail(to: 0.68)
         try attach("项目路径与宿主依据")
         log.append("父扫描根下只显示所选项目；Antigravity confirmed 与 ACP candidate 分列，命令 /gamma")
 
-        try await press("重查")
+        try await driver.press("重查")
         try await settle()
-        _ = try await element("调用面 · gamma")
+        _ = try await driver.element("调用面 · gamma")
         XCTAssertEqual(try invocationTree(fixture.directory), before, "打开、切换范围和重查不得写入")
         log.append("打开、切换、重查后夹具树逐字节、链接与修改时间不变")
 
@@ -362,19 +295,19 @@ extension ControlPlaneE2ETests {
         ))
         sheet.sendEvent(escape)
         try await waitForSheetToClose()
-        _ = try await element("匹配 1 个，共 \(total) 个")
-        try await waitFor("焦点回到调用面 gamma") { () -> Void? in
-            guard let button = find({ $0 == "调用面 gamma" }),
+        _ = try await driver.element("匹配 1 个，共 \(total) 个")
+        try await driver.waitFor("焦点回到调用面 gamma") { () -> Void? in
+            guard let button = driver.find({ $0 == "调用面 gamma" }),
                   (button as AnyObject).isAccessibilityFocused?() == true else { return nil }
             return ()
         }
         log.append("Esc 关闭；筛选保留 匹配 1/\(total)；焦点回到「调用面 gamma」")
-        _ = try await element("阅读 gamma")
+        _ = try await driver.element("阅读 gamma")
         try attach("关闭后筛选与焦点")
 
-        try await press("清空筛选")
-        for name in ["alpha", "beta", "gamma"] { _ = try await element("调用面 \(name)") }
-        XCTAssertNil(find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") })
+        try await driver.press("清空筛选")
+        for name in ["alpha", "beta", "gamma"] { _ = try await driver.element("调用面 \(name)") }
+        XCTAssertNil(driver.find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") })
         log.append("清空筛选恢复全集 \(total) 个，清除控件随之隐藏")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
@@ -394,9 +327,9 @@ extension ControlPlaneE2ETests {
             if !FileManager.default.fileExists(atPath: shared.path) {
                 try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: shared)
             }
-            try await press("调用面 gamma")
-            _ = try await element("调用面 · gamma")
-            try await waitFor("初始盘点发现共享入口") {
+            try await driver.press("调用面 gamma")
+            _ = try await driver.element("调用面 · gamma")
+            try await driver.waitFor("初始盘点发现共享入口") {
                 model.activeRun == nil && model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path } ? () : nil
             }
             try FileManager.default.removeItem(at: shared)
@@ -406,20 +339,20 @@ extension ControlPlaneE2ETests {
             let fixtureBefore = try invocationTree(fixture.directory)
             let visitedBefore = await inspector.visited.count
             await inspector.pauseInspection(at: candidates[0].path)
-            try await press("重查")
-            try await waitFor("首个候查检出暂停") { await inspector.isPaused ? () : nil }
+            try await driver.press("重查")
+            try await driver.waitFor("首个候查检出暂停") { await inspector.isPaused ? () : nil }
             do {
-                try await press("关闭")
+                try await driver.press("关闭")
                 try await waitForSheetToClose()
                 if timing != .afterRelease {
-                    try await press("调用面 gamma")
-                    _ = try await element("调用面 · gamma")
-                    _ = try await element("正在只读核实入口")
+                    try await driver.press("调用面 gamma")
+                    _ = try await driver.element("调用面 · gamma")
+                    _ = try await driver.element("正在只读核实入口")
                     let isPaused = await inspector.isPaused
                     XCTAssertTrue(isPaused)
                     XCTAssertEqual(model.activeRun, .invocationInspection)
                     if timing == .thenClose {
-                        try await press("关闭")
+                        try await driver.press("关闭")
                         try await waitForSheetToClose()
                     }
                 }
@@ -437,7 +370,7 @@ extension ControlPlaneE2ETests {
             await inspector.resumeInspection()
             if timing == .whilePaused {
                 do {
-                    try await waitFor("重开面板自动盘点进入原暂停点") { await inspector.isPaused ? () : nil }
+                    try await driver.waitFor("重开面板自动盘点进入原暂停点") { await inspector.isPaused ? () : nil }
                 } catch {
                     let actual = await inspector.visited.dropFirst(visitedBefore).filter { $0.hasPrefix(projects.path + "/") }
                     let stale = model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path }
@@ -460,8 +393,8 @@ extension ControlPlaneE2ETests {
                 XCTAssertTrue(model.canStartCheckRun && model.canStartUpdateRun)
                 XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
                 if timing == .afterRelease {
-                    try await press("调用面 gamma")
-                    _ = try await element("调用面 · gamma")
+                    try await driver.press("调用面 gamma")
+                    _ = try await driver.element("调用面 · gamma")
                     try await settle()
                 }
             }
@@ -479,12 +412,12 @@ extension ControlPlaneE2ETests {
             print("LIB03 window · \(trace)")
             log.append(trace)
             if !closed {
-                try await press("关闭")
+                try await driver.press("关闭")
                 try await waitForSheetToClose()
             }
             if timing == .afterRelease {
-                _ = try await element("无身份入口缺口")
-                _ = try await element("受影响宿主 Antigravity、Codex、Pi")
+                _ = try await driver.element("无身份入口缺口")
+                _ = try await driver.element("受影响宿主 Antigravity、Codex、Pi")
                 try FileManager.default.removeItem(at: broken)
             }
         }

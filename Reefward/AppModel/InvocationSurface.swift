@@ -284,6 +284,8 @@ extension SkillReadModel {
         }
         let associated = scoped.filter { isActualEntry($0, for: node) }
         let installationBodies = Set(associated.filter(\.isInstallation).map { Self.bodyPath($0.asFoundPath) })
+        let registeredOriginalBodies = Set(originals(for: node).filter { $0.isRegistered && $0.isAvailable }
+            .map { Self.bodyPath($0.path) })
         let missingRegisteredBodies = scoped.filter {
             $0.isInstallation && $0.canonicalTarget == nil && $0.registrations.count == 1 &&
                 $0.registrations.first?.identity == identity
@@ -294,6 +296,7 @@ extension SkillReadModel {
             case .installation: return associated.contains(entry) || entry.registrations.contains { $0.identity == identity }
             case .indexRow(let target):
                 return associated.contains(entry) || installationBodies.contains(target) ||
+                    (entry.identity == nil && registeredOriginalBodies.contains(target)) ||
                     missingRegisteredBodies.contains { projection in
                         Self.bodyPath(projection.asFoundPath) == target &&
                             projection.hostImpacts.contains { impact in entry.hostImpacts.contains { $0.host == impact.host } }

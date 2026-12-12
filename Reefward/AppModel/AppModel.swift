@@ -549,8 +549,10 @@ final class AppModel: ObservableObject {
         return DiscoveryRuleImpact(profile: profile, home: homeDirectory)
     }
 
+    var canInspectInvocationSurface: Bool { registryReady && activeRun == nil }
+
     func inspectInvocationSurface() async {
-        guard registryReady, activeRun == nil, !Task.isCancelled else { return }
+        guard canInspectInvocationSurface, !Task.isCancelled else { return }
         activeRun = .invocationInspection
         defer { activeRun = nil }
         await publishDiscovery()

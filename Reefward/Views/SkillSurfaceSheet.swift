@@ -56,7 +56,7 @@ struct SkillSurfaceSheet: View {
                     ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
                 }
                 Button("重查", systemImage: "arrow.clockwise", action: inspect)
-                    .disabled(model.activeRun != nil || !model.registryReady)
+                    .disabled(!model.canInspectInvocationSurface)
                 Button("关闭") {
                     cancelInspection()
                     dismiss()
@@ -95,8 +95,8 @@ struct SkillSurfaceSheet: View {
         .font(DesignTokens.Fonts.caption)
         .onAppear(perform: inspect)
         .onDisappear(perform: cancelInspection)
-        .onChange(of: model.activeRun) {
-            guard model.activeRun == nil, refreshAfterRun else { return }
+        .onChange(of: model.canInspectInvocationSurface) {
+            guard model.canInspectInvocationSurface, refreshAfterRun else { return }
             refreshAfterRun = false
             inspect()
         }
@@ -117,11 +117,14 @@ struct SkillSurfaceSheet: View {
     }
 
     private func inspect() {
-        if model.activeRun == .invocationInspection || model.activeRun == .check {
-            refreshAfterRun = true
-            return
+        inspection = Task {
+            guard !Task.isCancelled else { return }
+            guard model.canInspectInvocationSurface else {
+                refreshAfterRun = true
+                return
+            }
+            await model.inspectInvocationSurface()
         }
-        inspection = Task { await model.inspectInvocationSurface() }
     }
 
     private func cancelInspection() {
