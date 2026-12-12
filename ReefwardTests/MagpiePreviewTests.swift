@@ -414,17 +414,31 @@ final class MagpiePreviewTests: XCTestCase {
         XCTAssertTrue(state.isVisible(relic), "仅有旧规则的宿主可筛选")
         let row = try XCTUnwrap(state.rows[relic])
         XCTAssertNil(row.base[.codex], "无实体入口不授予调整资格")
-        let evidence = NSHostingView(rootView: MagpiePreview.HostEvidence(row: row, host: .codex, preview: state).padding().frame(width: 380))
-        evidence.frame = NSRect(x: 0, y: 0, width: 380, height: 520)
-        let card = NSWindow(contentRect: evidence.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        card.contentView = evidence
-        card.orderFront(nil)
-        defer { card.orderOut(nil) }
+        let evidence = card(MagpiePreview.HostEvidence(row: row, host: .codex, preview: state))
+        defer { evidence.window?.orderOut(nil) }
         _ = try await native.element("未知（仅有旧规则，没有已确认入口，不参与调整）", in: evidence)
         for cell in ["首轮曝光", "索引发现", "显式调用"] { _ = try await native.element(cell, in: evidence) }
         _ = try await native.element("未知（没有已确认入口，也没有会话证据）", in: evidence)
         XCTAssertNil(native.find("不在此宿主的目标中", in: evidence), "不得暗示已排除该宿主")
         add(try native.attachment("rule-only-host-unknown", evidence))
+
+        await model.previewMagpie(.filter("", MigrationFilter(host: .pi)))
+        let piState = try preview(model)
+        let shared = try XCTUnwrap(piState.rows[Self.sample])
+        XCTAssertEqual(shared.marks[.pi], .readerOnly)
+        XCTAssertNil(shared.base[.pi], "共读者不赋权")
+        let pending = try XCTUnwrap(piState.groups.first { $0.id == .pending })
+        let readerCards = [
+            ("reader-host-row", card(MagpiePreview.HostEvidence(row: shared, host: .pi, preview: piState))),
+            ("reader-host-group", card(MagpiePreview.GroupHostEvidence(host: .pi, members: piState.shownRows(in: pending), preview: piState))),
+        ]
+        defer { for (_, view) in readerCards { view.window?.orderOut(nil) } }
+        for (name, view) in readerCards {
+            _ = try await native.element("仅共读（不赋权，不参与调整）", in: view)
+            XCTAssertNil(native.find("未知（仅有旧规则，没有已确认入口，不参与调整）", in: view), "\(name) 有实体共读入口")
+            XCTAssertNil(native.find("没有该宿主的已确认入口。", in: view), "\(name) 有实体共读入口")
+            add(try native.attachment(name, view))
+        }
         try await native.closePreview()
 
         let empty = makeModel(MagpiePreviewFixtures.Reader { .init(records: [], entries: [], gaps: []) })
@@ -438,6 +452,18 @@ final class MagpiePreviewTests: XCTestCase {
         let other = MagpiePreviewFixtures.root.deletingLastPathComponent().appendingPathComponent("other")
         await empty.previewMagpie(.open(other))
         XCTAssertEqual(try preview(empty).root, other, "另选目录按新库重开")
+    }
+
+    @MainActor
+    private func card(_ content: some View) -> NSView {
+        let view = NSHostingView(rootView: ScrollView { content.padding() }
+            .frame(width: 380, height: 560)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        view.frame = NSRect(x: 0, y: 0, width: 380, height: 560)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        window.orderFront(nil)
+        return view
     }
 
     @MainActor
