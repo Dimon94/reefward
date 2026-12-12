@@ -58,9 +58,10 @@ enum HostMark: Equatable, Sendable {
     }
 
     static func combine(_ marks: [HostMark]) -> HostMark {
-        let seen = marks.filter { $0 != .none }
-        guard let first = seen.first else { return .none }
-        return seen.allSatisfy { $0 == first } ? first : .partial
+        let seen = Set(marks)
+        if seen.isEmpty || seen == [.none] { return .none }
+        if seen.subtracting([.none]) == [.readerOnly] { return .readerOnly }
+        return seen.count == 1 ? seen.first! : .partial
     }
 }
 
@@ -117,7 +118,7 @@ struct MigrationRow: Identifiable, Sendable {
         case .unknown(let reason): return reason.kind == .outsideScope ? .outsideScope : .originalUnknown
         case .verified:
             if !ambiguousHosts.isEmpty { return .ruleConflict }
-            return base.values.contains(.manualOnly) ? .locked : nil
+            return base.values.contains(.manualOnly) || !residue.isEmpty ? .locked : nil
         }
     }
 
@@ -133,7 +134,11 @@ struct MigrationRow: Identifiable, Sendable {
             if !ambiguous.isEmpty {
                 return ambiguous.map(\.displayName).joined(separator: "、") + " 的旧规则互相矛盾，默认仅手动。"
             }
-            if base.values.contains(.manualOnly) { return "原件要求手动调用。" }
+            if !residue.isEmpty {
+                return AgentHost.allCases.filter(residue.contains).map(\.displayName).joined(separator: "、")
+                    + " 锁定仅手动，但旧库仍有路由指向它。"
+            }
+            if base.values.contains(.manualOnly) { return "明确要求手动调用，已锁定。" }
             if base.values.contains(where: { if case .ordinary = $0 { return true } else { return false } }) {
                 return "沿用原来的宿主。"
             }
@@ -185,10 +190,12 @@ struct MigrationRow: Identifiable, Sendable {
             let targets = facts.filter { $0.reach == .profile && $0.listed == .known(true) && $0.control != .readerOnly }
             guard !targets.isEmpty else { continue }
             let rules = record.rules.filter { $0.host == nil || $0.host == host }
-            base[host] = Self.suggestion(targets, rules: rules, host: host)
-            if base[host] == .manualOnly, rules.contains(where: { $0.effect == .routed }) {
-                residue.insert(host)
-            }
+            var suggestion = Self.suggestion(targets, rules: rules, host: host)
+            if claims?[host] == .manualOnly, suggestion != .inactive { suggestion = .manualOnly }
+            base[host] = suggestion
+            let routed = rules.contains { $0.effect == .routed }
+                || entries.contains { $0.location.kind == .routerMember && $0.byHost[host] != nil }
+            if suggestion == .manualOnly, routed { residue.insert(host) }
         }
         self.marks = marks
         self.base = base
@@ -196,7 +203,7 @@ struct MigrationRow: Identifiable, Sendable {
         let factReasons = entries.flatMap { $0.byHost.values.flatMap(\.evidence) }
         let originalConflict: Bool
         if case .conflict = original { originalConflict = true } else { originalConflict = false }
-        hasConflict = originalConflict || base.values.contains { if case .ambiguous = $0 { return true } else { return false } }
+        hasConflict = originalConflict || !residue.isEmpty || base.values.contains { if case .ambiguous = $0 { return true } else { return false } }
             || factReasons.contains { $0.kind == .conflict }
     }
 
@@ -242,7 +249,7 @@ struct MigrationPreview: Sendable {
     let groups: [MigrationGroup]
     let rows: [MagpieImport.RecordID: MigrationRow]
     let gaps: [MagpieImport.Reason]
-    let installedHosts: Set<AgentHost>
+    let detectedHosts: Set<AgentHost>
 
     private(set) var query = ""
     private(set) var filter = MigrationFilter()
@@ -252,12 +259,12 @@ struct MigrationPreview: Sendable {
     private(set) var adjustments: [MagpieImport.RecordID: [AgentHost: ExposureLevel]] = [:]
 
     init(
-        root: URL, facts: MagpieImport.Facts, installedHosts: Set<AgentHost>,
+        root: URL, facts: MagpieImport.Facts, detectedHosts: Set<AgentHost>,
         original: (MagpieImport.OriginalEvidence) -> Original,
         claims: (Original) -> [AgentHost: ExposureLevel]?
     ) {
         self.root = root
-        self.installedHosts = installedHosts
+        self.detectedHosts = detectedHosts
         gaps = facts.gaps
         var rows: [MagpieImport.RecordID: MigrationRow] = [:]
         for record in facts.records {

@@ -907,7 +907,7 @@ final class AppModel: ObservableObject {
         case .success(let facts):
             let managed = readModel.managedSkills
             magpieMigration = .preview(MigrationPreview(
-                root: request.root, facts: facts, installedHosts: installedHosts(),
+                root: request.root, facts: facts, detectedHosts: detectedHosts(),
                 original: originalVerdict,
                 claims: { verdict in
                     guard case .verified(.git(let key, _, let path)) = verdict else { return nil }
@@ -933,7 +933,7 @@ final class AppModel: ObservableObject {
         )
     }
 
-    private func installedHosts() -> Set<AgentHost> {
+    private func detectedHosts() -> Set<AgentHost> {
         let shared = Set(HostProfiles.all.flatMap(\.personalRootRelativePaths).filter { path in
             HostProfiles.all.filter { $0.personalRootRelativePaths.contains(path) }.count > 1
         })

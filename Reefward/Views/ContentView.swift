@@ -147,7 +147,7 @@ struct ContentView: View {
         }
         Menu("添加来源", systemImage: "plus") {
             Button("添加扫描范围…") { showsProjectRootImporter = true }
-            Button("从 Magpie 迁移…") { showsMagpieImporter = true }
+            Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
         }
         Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }
         Button("技能索引", systemImage: "list.bullet.rectangle") { showsSkillIndex = true }

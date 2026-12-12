@@ -145,7 +145,7 @@ final class MagpiePreviewTests: XCTestCase {
         ])
         XCTAssertEqual(preview.groups.last?.recordIDs, [Self.legacy, Self.sample], "未核实记录逐项列出，不按名称合并")
         XCTAssertEqual(preview.folded, [.pending])
-        XCTAssertEqual(preview.installedHosts, [.codex])
+        XCTAssertEqual(preview.detectedHosts, [.codex])
 
         XCTAssertEqual(preview.suggestion(Self.alpha, .codex), .ordinary(.indexed))
         XCTAssertNil(preview.suggestion(Self.alpha, .claude), "版本候选不赋权")
@@ -163,6 +163,48 @@ final class MagpiePreviewTests: XCTestCase {
         XCTAssertNotNil(shared.recovery?.range(of: "扫描范围"))
         XCTAssertNil(shared.claims, "无法对应已接管身份时已有主张为 Unknown")
         XCTAssertEqual(preview.rows[Self.legacy]?.tag, .legacyOnly)
+    }
+
+
+    func testExistingManualClaimLocksAndKeepsOtherHostsIsolated() throws {
+        let epsilon = ID(rawValue: "epsilon")
+        let off = MagpieImport.HostFact(
+            reach: .profile, legacyHostNames: [], listed: .known(true), enabled: .known(false),
+            authority: .known(.magpie), control: .agentList, evidence: [Self.reason("名单停用")]
+        )
+        let reader = MagpieImport.HostFact(
+            reach: .profile, legacyHostNames: [], listed: .known(false), enabled: .known(true),
+            authority: .known(.magpie), control: .readerOnly, evidence: [Self.reason("共读")]
+        )
+        let facts = MagpieImport.Facts(
+            records: [Self.record(epsilon, [Self.rule(.routed), Self.rule(.implicitDisabled, host: nil)])],
+            entries: [Self.entry(epsilon, [.codex: Self.enabled(), .claude: Self.enabled(), .pi: reader, .antigravity: off])],
+            gaps: []
+        )
+        var preview = MigrationPreview(
+            root: MagpiePreviewFixtures.root, facts: facts, detectedHosts: [],
+            original: { _ in Self.anchor(Self.toolsKey, "epsilon") },
+            claims: { _ in [.codex: .manualOnly, .antigravity: .manualOnly] }
+        )
+        let row = try XCTUnwrap(preview.rows[epsilon])
+        XCTAssertEqual(row.base[.codex], .manualOnly, "已有明确仅手动主张锁定")
+        XCTAssertEqual(row.residue, [.codex], "路由残留保留提示")
+        XCTAssertTrue(row.hasConflict, "锁定但有路由残留可被冲突筛选命中")
+        XCTAssertEqual(row.base[.claude], .ambiguous(.manualOnly), "其他宿主不受该主张影响")
+        XCTAssertNil(row.base[.pi], "共读者不赋权")
+        XCTAssertEqual(row.base[.antigravity], .inactive, "原先关闭项保持停用")
+
+        preview.apply(.filter("", MigrationFilter(host: nil, status: .conflict)))
+        XCTAssertTrue(preview.isVisible(epsilon))
+        preview.apply(.select([epsilon]))
+        XCTAssertEqual(preview.adjustmentTargets.map(\.host), [.claude], "锁定宿主不进入批调")
+        preview.apply(.suggest(epsilon, .codex, .direct))
+        XCTAssertEqual(preview.suggestion(epsilon, .codex), .manualOnly)
+
+        XCTAssertEqual(HostMark.combine([.enabled, .none]), .partial, "已启用与未出现混合为部分")
+        XCTAssertEqual(HostMark.combine([.readerOnly, .none]), .readerOnly, "只有共读仍提示共读")
+        XCTAssertEqual(HostMark.combine([.enabled, .readerOnly]), .partial)
+        XCTAssertEqual(HostMark.combine([.none, .none]), .none)
     }
 
 
@@ -218,6 +260,13 @@ final class MagpiePreviewTests: XCTestCase {
         let empty = makeModel(MagpiePreviewFixtures.Reader { .init(records: [], entries: [], gaps: []) })
         await empty.previewMagpie(.open(MagpiePreviewFixtures.root))
         XCTAssertTrue(try preview(empty).rows.isEmpty)
+        XCTAssertTrue(try preview(empty).gaps.isEmpty, "有效空库")
+
+        let gapsOnly = makeModel(MagpiePreviewFixtures.Reader {
+            .init(records: [], entries: [], gaps: [.init(.unreadable, detail: "记录不可读")])
+        })
+        await gapsOnly.previewMagpie(.open(MagpiePreviewFixtures.root))
+        XCTAssertFalse(try preview(gapsOnly).gaps.isEmpty, "全部不可读不视为空库")
 
         let broken = makeModel(MagpiePreviewFixtures.Reader { throw MagpieImport.ReadProblem.missingManifest })
         await broken.previewMagpie(.open(MagpiePreviewFixtures.root))
@@ -286,6 +335,15 @@ final class MagpiePreviewTests: XCTestCase {
             throw NSError(domain: "MagpiePreview", code: 1, userInfo: [NSLocalizedDescriptionKey: "未出现「\(label)」"])
         }
 
+        func gone(_ label: String, in root: @autoclosure () -> NSObject?) async throws -> Bool {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while ContinuousClock.now < deadline {
+                if let root = root(), find(label, in: root) == nil { return true }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            return false
+        }
+
         func attach(_ name: String, _ view: NSView) throws {
             view.display()
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -303,6 +361,7 @@ final class MagpiePreviewTests: XCTestCase {
         _ = try await element("Magpie 迁移预览", in: sheet())
         let panel = try XCTUnwrap(sheet())
         XCTAssertNil(find("选择 beta", in: panel), "默认浏览无勾选框")
+        _ = try await element("Codex，检测到配置目录", in: sheet())
         try attach("overview", panel)
 
         await model.previewMagpie(.suggest(Self.beta, .codex, .indexed))
@@ -313,13 +372,26 @@ final class MagpiePreviewTests: XCTestCase {
         await model.previewMagpie(.select([Self.beta, Self.delta]))
         await model.previewMagpie(.fold([.source(Self.notesKey.displayString)]))
         _ = try await element("其中 1 项被筛掉或折叠，不会跟着调整", in: sheet())
-        try attach("selection-hidden", panel)
+        _ = try await element("选择team/tools中当前可见的 2 项", in: sheet())
+        XCTAssertNil(find("选择原件待核实中当前可见的 2 项", in: panel), "待核实组只能逐条选择")
+        try attach("batch-hidden-selection", panel)
 
+        await model.previewMagpie(.select([]))
+        let barGone = try await gone("退出选择", in: sheet())
+        XCTAssertTrue(barGone, "无选中行时收起批调栏")
         await model.previewMagpie(.picking(false))
         await model.previewMagpie(.fold([]))
+        await model.previewMagpie(.filter("不存在的名字", MigrationFilter()))
+        let showAll = try await element("显示全部", in: sheet())
+        try attach("filter-empty", panel)
+        XCTAssertEqual((showAll as AnyObject).accessibilityPerformPress?(), true)
+        while try preview(model).isFiltering { try await Task.sleep(for: .milliseconds(25)) }
+
         await model.previewMagpie(.filter("", MigrationFilter(host: nil, status: .unverified)))
-        _ = try await element("sample，范围外，超出扫描范围 · 尚未读取原件", in: sheet())
-        try attach("outside-scope", panel)
+        let shared = try await element("sample，范围外，超出扫描范围 · 尚未读取原件", in: sheet())
+        XCTAssertEqual((shared as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await element("关闭详情", in: sheet())
+        try attach("shared-detail", panel)
 
         let close = try await element("关闭", in: sheet())
         XCTAssertEqual((close as AnyObject).accessibilityPerformPress?(), true)
