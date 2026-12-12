@@ -38,6 +38,7 @@ extension SkillDirectory {
         case .unknown(let reason): return .unknown(reason)
         case .known(let hasCopy):
             if let anchor = matchedAnchors.first { return .verified(anchor) }
+            if let reason = evidence.legacyBodyDependency { return .unknown(reason) }
             return hasCopy ? .legacyOnly : .missing
         }
     }

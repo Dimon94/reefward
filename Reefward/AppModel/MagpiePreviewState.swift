@@ -228,9 +228,7 @@ struct MigrationRow: Identifiable, Sendable {
         _ targets: [MagpieImport.HostFact], rules: [MagpieImport.RuleEvidence], host: AgentHost
     ) -> Suggestion {
         if targets.allSatisfy({ $0.enabled == .known(false) }) { return .inactive }
-        guard targets.contains(where: {
-            $0.enabled == .known(true) && { if case .known = $0.authority { return true } else { return false } }($0)
-        }) else { return .unknown }
+        guard targets.contains(where: \.hasEnabledDistribution) else { return .unknown }
         let effects = Set(rules.map(\.effect))
         if rules.contains(where: { $0.effect == .explicitManualOnly && ($0.origin == .original || $0.host == host) }) {
             return .manualOnly
@@ -334,9 +332,9 @@ struct MigrationPreview: Sendable {
             return .readerOnly
         }
         let suggestion = suggestion(id, host)
-        if suggestion == .manualOnly { return .locked }
         if suggestion == .inactive { return .inactive }
         guard fact.hasEnabledDistribution else { return .unconfirmed }
+        if suggestion == .manualOnly { return .locked }
         guard case .ambiguous(let level) = suggestion else { return .unchanged }
         if !selection.contains(id) { return .unselected }
         if !isVisible(id) { return .hidden }

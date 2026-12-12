@@ -28,6 +28,7 @@ extension MagpieImportReader.Inventory {
         var candidates: [MagpieImport.OriginalCandidate] = []
         var rules: [MagpieImport.RuleEvidence] = []
         var legacy: MagpieImport.Finding<Bool> = .known(false)
+        var legacyBodyDependency: MagpieImport.Reason?
         if duplicate { gaps.append(note(.conflict, "库位被重复记录引用。核对原件", at: slot)) }
         if skill.pending == true || skill.missing?.isEmpty == false || skill.gone?.isEmpty == false {
             gaps.append(note(.incomplete, "旧库记录标注待取回、缺文件或原来源已移除", at: slot))
@@ -56,9 +57,14 @@ extension MagpieImportReader.Inventory {
         do {
             let stored = FS.contains(physical, in: store)
             let bodyPath = stored ? try disk.resolve(slot + "/SKILL.md") : try independentBodyPath(physical)
+            if stored, !FS.contains(bodyPath, in: root) {
+                legacyBodyDependency = .init(.insufficientEvidence, detail: "旧库正文依赖库外文件。核对独立原件后重新核实",
+                                             locations: [FS.url(slot + "/SKILL.md"), FS.url(bodyPath)])
+            }
             let body = try disk.bytes(bodyPath)
             guard !body.isEmpty else { throw FS.Failure.invalid }
-            legacy = stored && !gaps.isEmpty ? .unknown(gaps[0]) : .known(stored)
+            let hasLegacyCopy = stored && legacyBodyDependency == nil
+            legacy = hasLegacyCopy && !gaps.isEmpty ? .unknown(gaps[0]) : .known(hasLegacyCopy)
             if !stored {
                 let link = try disk.link(slot)
                 if link == nil { gaps.append(note(.insufficientEvidence, "旧库技能根已重定向，待核对逐技能链接", at: slot)) }
@@ -86,11 +92,42 @@ extension MagpieImportReader.Inventory {
                 }
             }
         } catch {
-            let reason = FS.reason(error, at: slot)
+            let failure = FS.reason(error, at: slot)
+            let body = physical + "/SKILL.md"
+            let reason: MagpieImport.Reason
+            if failure.kind == .outsideScope, FS.contains(physical, in: store), let link = try? disk.link(body) {
+                reason = .init(failure.kind, detail: failure.detail + "。旧库正文链接文本「\(link)」",
+                               locations: [FS.url(body), FS.url(FS.destination(link, at: body))])
+            } else {
+                reason = failure
+            }
             gaps.append(reason)
             legacy = .unknown(reason)
         }
-        return (.init(recordID: id, legacyCopy: legacy, candidates: candidates, gaps: gaps), rules)
+        return (.init(recordID: id, legacyCopy: legacy, candidates: candidates, gaps: gaps,
+                      legacyBodyDependency: legacyBodyDependency), rules)
+    }
+
+    func managedSourceProblem(_ record: ManagedSkillRecord, original: MagpieImport.OriginalEvidence?,
+                              at path: String) -> MagpieImport.Reason? {
+        let unknown = note(.insufficientEvidence, "尚未核实本条旧记录的独立原件。核对原件与受管投影的来源", at: path)
+        guard let original, case .verified(let anchor) = SkillDirectory.original(for: original) else { return unknown }
+        let expectedCheckout = FS.path(record.upstreamCheckoutCanonicalPath)
+        let relative = record.repositoryRelativePath
+        let mismatch = note(.conflict, "受管投影与本条旧记录的来源、相对路径或检出不符。核对原件", at: path)
+        let checkoutPath: String
+        let source: SkillSourceKey
+        switch anchor {
+        case .git(let key, let checkout, let path):
+            guard path == relative else { return mismatch }
+            checkoutPath = checkout.path
+            source = key
+        case .folder(_, let skill):
+            guard skill.path == FS.path(expectedCheckout + "/" + relative) else { return mismatch }
+            guard let facts = checkout(for: skill.path) else { return unknown }
+            (checkoutPath, source) = facts
+        }
+        return checkoutPath == expectedCheckout && source.registryValue == record.skillSourceKey ? nil : mismatch
     }
 
     private func hasUnverifiedOriginalHint(_ skill: Library.Skill, slot: String, missingTarget: String?) -> Bool {

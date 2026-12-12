@@ -14,7 +14,8 @@ extension MagpieImportReader.Inventory {
     }
 
     mutating func entry(_ placement: Placement, id: MagpieImport.RecordID, slot: String, skill: Library.Skill,
-                        duplicate: Bool, command: Library.Command? = nil) -> MagpieImport.Entry? {
+                        duplicate: Bool, original: MagpieImport.OriginalEvidence? = nil,
+                        command: Library.Command? = nil) -> MagpieImport.Entry? {
         let path = placement.path
         let link: String?
         do {
@@ -71,7 +72,8 @@ extension MagpieImportReader.Inventory {
         }
         let isProject = placement.project != nil
         let candidate = isProject ? projectCandidate(placement.folder) : nil
-        let matchedManagedHost = present && !isProject ? managedHost(at: path, link: link) : nil
+        let managed = present && !isProject ? managedProjection(at: path, link: link) : nil
+        let managedProblem = managed.flatMap { managedSourceProblem($0.record, original: original, at: path) }
         let supported = Set(placement.listed.compactMap(Self.host))
         let hostIDs = placement.readers.union(supported).union(candidate.map { [$0.0] } ?? [])
         let slotAvailability: MagpieImport.Finding<Bool>
@@ -104,17 +106,32 @@ extension MagpieImportReader.Inventory {
                 : .unknown(unknown)
             let owns = exact && listed && reach == .profile && placement.placed && projectMatch
                 && !duplicate && enabled == .known(true) && (isProject || modes.count == names.count) && (routed ? currentRoute : settingMatch)
-            let conflicted = matchedManagedHost != nil && exact
-            let authority: MagpieImport.Finding<MagpieImport.Distributor> = conflicted ? .unknown(unknown)
-                : matchedManagedHost == host ? .known(.reefward) : owns ? .known(.magpie) : .unknown(unknown)
-            let control: MagpieImport.Control = owns && matchedManagedHost == nil ? (isProject ? .projectList : .agentList)
-                : reach == .profile && !listed && matchedManagedHost != host ? .readerOnly : .unknown
+            let isManagedHost = managed?.host == host
+            let conflicted = managed != nil && exact
+            let authority: MagpieImport.Finding<MagpieImport.Distributor>
+            let basis: MagpieImport.Reason
+            if conflicted {
+                basis = note(.conflict, "入口同时有两套分发归属证据，须人工核对", at: path)
+                authority = .unknown(basis)
+            } else if isManagedHost {
+                basis = managedProblem ?? note(.observed, "本条旧记录的已核实原件与受管投影吻合", at: path)
+                authority = managedProblem.map { .unknown($0) } ?? .known(.reefward)
+            } else {
+                basis = owns ? note(.observed, "名单、分发规则和当前入口吻合", at: path) : unknown
+                authority = owns ? .known(.magpie) : .unknown(unknown)
+            }
+            let reportedEnabled = isManagedHost && listed && skill.offHere != true && authority != .known(.reefward)
+                ? .unknown(basis) : enabled
+            let control: MagpieImport.Control = owns && managed == nil ? (isProject ? .projectList : .agentList)
+                : reach == .profile && !listed && !isManagedHost ? .readerOnly : .unknown
             let aliases = Set(placement.listed.filter { Self.host($0) == host }
                 + (manifest.applied ?? [:]).keys.filter { Self.host($0) == host && manifest.applied?[$0]?.value?.skills?.contains(skill.name) == true })
-            let basis = conflicted ? note(.conflict, "入口同时有两套分发归属证据，须人工核对", at: path)
-                : owns ? note(.observed, "名单、分发规则和当前入口吻合", at: path) : unknown
+            let physicalEvidence = isManagedHost
+                ? [note(.observed, "Reefward 所有权标记与接管记录及宿主入口吻合", at: path + "/" + ManagedOwnershipMarker.fileName)]
+                : []
             return (host, .init(reach: reach, legacyHostNames: aliases, listed: .known(listed),
-                                enabled: enabled, authority: authority, control: control, evidence: evidence + [basis]))
+                                enabled: reportedEnabled, authority: authority, physicalAuthority: isManagedHost ? .reefward : nil,
+                                control: control, evidence: evidence + physicalEvidence + [basis]))
         })
         let shared: MagpieImport.Constraint = placement.readers.count > 1 || placement.listed.contains { Self.host($0) == nil }
             ? .coupled(note(.observed, "多个宿主共用同一入口。按宿主调整名单仍会保留共用路径", at: path))
@@ -134,19 +151,19 @@ extension MagpieImportReader.Inventory {
         return nil
     }
 
-    private func managedHost(at path: String, link: String?) -> AgentHost? {
+    private func managedProjection(at path: String, link: String?) -> (host: AgentHost, record: ManagedSkillRecord)? {
         guard link == nil, let bytes = try? disk.bytes(path + "/" + ManagedOwnershipMarker.fileName, within: path),
               let marker = try? JSONDecoder().decode(ManagedOwnershipMarker.self, from: bytes),
               marker.schemaVersion == 1, marker.kind == .skillProjection,
               let host = HostProfiles.all.first(where: { $0.host == marker.host }),
               let folder = host.verificationStatus.managedTargetRootRelativePath,
               FS.parent(path).hasSuffix("/" + folder),
-              scope.managedRecords.contains(where: { record in
+              let record = scope.managedRecords.first(where: { record in
                   record.skillSourceKey == marker.skillSourceKey && record.repositoryRelativePath == marker.repositoryRelativePath
                       && record.upstreamCheckoutCanonicalPath == marker.upstreamCheckoutCanonicalPath
                       && path.hasSuffix("/" + record.directorySlug)
               }) else { return nil }
-        return marker.host
+        return (marker.host, record)
     }
 
     mutating func add(_ entry: MagpieImport.Entry) {

@@ -324,6 +324,134 @@ final class MagpieImportReaderTests: XCTestCase {
         }
     }
 
+    func testManagedProjectionRequiresTheCurrentRecordsOriginal() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        for source in ["alpha", "beta"] {
+            try fixture.skill("sources/\(source)/x")
+            try fixture.link("old/library/skills/\(source)", "sources/\(source)/x")
+        }
+        let checkout = fixture.path("sources/other")
+        let key = "github.com/demo/other"
+        try fixture.skill("sources/other/x")
+        try fixture.write("sources/other/.git/config", "[remote \"origin\"]\nurl = https://\(key).git\n")
+        try fixture.write("home/.codex/skills/x/SKILL.md", "---\nname: x\ndescription: Projection\n---\n\nProjected body\n")
+        let marker = ManagedOwnershipMarker(schemaVersion: 1, kind: .skillProjection, host: .codex,
+                                            skillSourceKey: key, repositoryRelativePath: "x",
+                                            upstreamCheckoutCanonicalPath: checkout)
+        try fixture.write("home/.codex/skills/x/" + ManagedOwnershipMarker.fileName, JSONEncoder().encode(marker))
+        let managed = ManagedSkillRecord(skillSourceKey: key, repositoryRelativePath: "x",
+                                         upstreamCheckoutCanonicalPath: checkout, directorySlug: "x")
+        let foreign: [[String: Any]] = ["alpha", "beta"].map { source in
+            ["name": source, "called": "x", "agents": ["codex"], "router": "unsupported",
+             "source": ["kind": "folder", "dir": fixture.path("sources/\(source)/x")]]
+        }
+        try fixture.manifest(["skills": foreign])
+        let facts = try await fixture.read(projects: ["sources"], managed: [managed])
+        let entry = try XCTUnwrap(facts.entries.first)
+        XCTAssertEqual(facts.entries.count, 1)
+        XCTAssertEqual(entry.recordIDs.count, 2)
+        var preview = MigrationPreview(root: fixture.old, facts: facts, detectedHosts: [],
+                                       original: SkillDirectory.original(for:), claims: { _ in nil })
+        preview.apply(.select(entry.recordIDs))
+        XCTAssertEqual(preview.adjustmentTargets.map { $0.recordIDs.map(\.rawValue) }, [])
+        for row in facts.records {
+            let fact = try XCTUnwrap(entry.hostsByRecord[row.id]?[.codex])
+            XCTAssertEqual(fact.physicalAuthority, .reefward)
+            XCTAssertFalse(fact.hasEnabledDistribution)
+            XCTAssertEqual(preview.suggestion(row.id, .codex), .unknown)
+            XCTAssertTrue(fact.evidence.contains { $0.kind == .observed && $0.detail.contains("Reefward") })
+            guard case .unknown(let reason) = fact.authority,
+                  case .unconfirmed = preview.entryImpact(row.id, host: .codex, fact: fact, constraint: entry.sharedConstraint) else {
+                return XCTFail("异源记录的当前分发应待核实")
+            }
+            XCTAssertEqual(reason.kind, .conflict)
+        }
+        var inline = MigrationPreview(root: fixture.old, facts: facts, detectedHosts: [],
+                                      original: SkillDirectory.original(for:), claims: { _ in nil })
+        inline.apply(.suggest(facts.records[0].id, .codex, .indexed))
+        XCTAssertTrue(inline.selection.isEmpty)
+
+        try fixture.link("old/library/skills/matched", "sources/other/x")
+        try fixture.link("old/library/skills/unverified", "sources/other/x")
+        try fixture.manifest(["skills": foreign + [
+            ["name": "matched", "called": "x", "agents": ["codex"], "router": "unsupported",
+             "source": ["kind": "github", "repo": "demo/other", "path": "x"]],
+            ["name": "unverified", "called": "x", "agents": ["codex"], "router": "unsupported"]
+        ]])
+        let mixed = try await fixture.read(projects: ["sources"], managed: [managed])
+        let mixedEntry = try XCTUnwrap(mixed.entries.first)
+        let matched = mixed.records[2].id
+        let unverified = mixed.records[3].id
+        let match = try XCTUnwrap(mixedEntry.hostsByRecord[matched]?[.codex])
+        let unknown = try XCTUnwrap(mixedEntry.hostsByRecord[unverified]?[.codex])
+        XCTAssertEqual(match.authority, .known(.reefward))
+        XCTAssertTrue(match.hasEnabledDistribution)
+        XCTAssertFalse(unknown.hasEnabledDistribution)
+        var mixedPreview = MigrationPreview(root: fixture.old, facts: mixed, detectedHosts: [],
+                                            original: SkillDirectory.original(for:), claims: { _ in nil })
+        mixedPreview.apply(.select(mixedEntry.recordIDs))
+        XCTAssertEqual(mixedPreview.adjustmentTargets.map { $0.recordIDs.map(\.rawValue) }, [[matched.rawValue]])
+        XCTAssertEqual(mixedPreview.suggestion(matched, .codex), .ambiguous(.manualOnly))
+        XCTAssertEqual(mixedPreview.suggestion(unverified, .codex), .unknown)
+
+        try fixture.skill("sources/other/x", flags: "disable-model-invocation: true\nuser-invocable: true\n")
+        try fixture.manifest(["skills": foreign + [
+            ["name": "matched", "called": "x", "agents": ["codex"], "router": "unsupported",
+             "source": ["kind": "folder", "dir": fixture.path("sources/other/x")]]
+        ]])
+        let locked = try await fixture.read(projects: ["sources"], managed: [managed])
+        let lockedEntry = try XCTUnwrap(locked.entries.first)
+        var lockedPreview = MigrationPreview(root: fixture.old, facts: locked, detectedHosts: [],
+                                             original: SkillDirectory.original(for:), claims: { _ in nil })
+        lockedPreview.apply(.select(lockedEntry.recordIDs))
+        XCTAssertTrue(lockedEntry.hostsByRecord[matched]?[.codex]?.hasEnabledDistribution == true)
+        XCTAssertEqual(lockedPreview.suggestion(matched, .codex), .manualOnly)
+        XCTAssertTrue(lockedPreview.adjustmentTargets.isEmpty)
+    }
+
+    func testExternalBodyLinkIsNotAnIndependentLegacyCopy() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let seen = ReadLog()
+        try fixture.skill("sources/reverse")
+        try fixture.skill("sources/checkout/reed")
+        try fixture.write("sources/checkout/.git/config", "[remote \"origin\"]\nurl = git@github.com:fixtures/reef.git\n")
+        try fixture.skill("outside/reed")
+        try fixture.skill("old/library/skills/stock")
+        for slot in ["reverse", "mapped"] {
+            try fixture.link("old/library/skills/\(slot)/SKILL.md", "sources/reverse/SKILL.md")
+        }
+        try fixture.link("old/library/skills/outside/SKILL.md", "outside/reed/SKILL.md")
+        try fixture.manifest(["skills": [["name": "reverse"], ["name": "mapped"], ["name": "outside"], ["name": "stock"]]])
+        let mapping = SourceMappingRecord(skillSourceKey: "github.com/fixtures/reef", repositoryRelativePath: "reed")
+        let facts = try await fixture.read(projects: ["sources"], mappings: [fixture.path("old/library/skills/mapped"): mapping],
+                                           discoveredCheckouts: [fixture.path("sources/checkout")], observe: seen.add)
+        let originals = facts.records.map { SkillDirectory.original(for: $0.originalEvidence) }
+        XCTAssertEqual(facts.records[0].originalEvidence.legacyCopy, .known(false))
+        if case .unknown(let reason) = originals[0] {
+            XCTAssertEqual(reason.kind, .insufficientEvidence)
+            XCTAssertTrue(reason.locations.contains { $0.path == fixture.path("sources/reverse/SKILL.md") })
+            XCTAssertTrue(reason.detail.contains("重新核实"))
+        } else {
+            XCTFail("外部正文依赖应为 Unknown，实际为 \(originals[0])")
+        }
+        XCTAssertEqual(originals[1], .verified(.git(
+            sourceKey: try XCTUnwrap(SkillSourceKey(registryValue: mapping.skillSourceKey)),
+            checkout: URL(fileURLWithPath: fixture.path("sources/checkout"), isDirectory: false), relativePath: "reed"
+        )))
+        XCTAssertEqual(facts.records[1].originalEvidence.legacyBodyDependency?.locations.last?.path,
+                       fixture.path("sources/reverse/SKILL.md"))
+        if case .unknown(let reason) = originals[2] {
+            XCTAssertEqual(reason.kind, .outsideScope)
+            XCTAssertEqual(reason.locations.last?.path, fixture.path("outside/reed/SKILL.md"))
+        } else {
+            XCTFail("范围外正文应保持 Unknown")
+        }
+        XCTAssertFalse(seen.paths.contains { $0.hasPrefix(fixture.path("outside")) })
+        XCTAssertEqual(originals[3], .legacyOnly)
+    }
+
     func testManifestDistinguishesEmptyMissingUnreadableAndPartial() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

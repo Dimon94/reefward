@@ -148,7 +148,7 @@ extension MagpieImportReader {
                         let input = Placement(path: path, folder: folder.path, kind: kind, project: nil,
                                               listed: skill.agents ?? [], readers: candidates, forcedCopy: false,
                                               placed: shared ? manifest.sharedSkills == true : true)
-                        if let entry = entry(input, id: id, slot: slot, skill: skill, duplicate: duplicate) {
+                        if let entry = entry(input, id: id, slot: slot, skill: skill, duplicate: duplicate, original: original) {
                             add(entry)
                             if kind == .routerMember || kind == .namedEntry {
                                 rules += candidates.sorted().map { rule(.entry, .routed, "当前保留旧路由入口", host: $0, path: path) }

@@ -75,11 +75,26 @@ enum MagpieImport {
         let listed: Finding<Bool>
         let enabled: Finding<Bool>
         let authority: Finding<Distributor>
+        let physicalAuthority: Distributor?
         let control: Control
         let evidence: [Reason]
 
+        init(reach: Reach, legacyHostNames: Set<String>, listed: Finding<Bool>, enabled: Finding<Bool>,
+             authority: Finding<Distributor>, physicalAuthority: Distributor? = nil, control: Control,
+             evidence: [Reason]) {
+            self.reach = reach
+            self.legacyHostNames = legacyHostNames
+            self.listed = listed
+            self.enabled = enabled
+            self.authority = authority
+            self.physicalAuthority = physicalAuthority
+            self.control = control
+            self.evidence = evidence
+        }
+
         var hasEnabledDistribution: Bool {
-            guard reach == .profile, listed == .known(true), enabled == .known(true), case .known = authority else { return false }
+            guard reach == .profile, control != .readerOnly, listed == .known(true),
+                  enabled == .known(true), case .known = authority else { return false }
             return true
         }
     }
@@ -153,14 +168,16 @@ enum MagpieImport {
         let candidates: [OriginalCandidate]
         let gaps: [Reason]
         let absence: Reason?
+        let legacyBodyDependency: Reason?
 
         init(recordID: RecordID, legacyCopy: Finding<Bool>, candidates: [OriginalCandidate],
-             gaps: [Reason], absence: Reason? = nil) {
+             gaps: [Reason], absence: Reason? = nil, legacyBodyDependency: Reason? = nil) {
             self.recordID = recordID
             self.legacyCopy = legacyCopy
             self.candidates = candidates
             self.gaps = gaps
             self.absence = absence
+            self.legacyBodyDependency = legacyBodyDependency
         }
     }
 
