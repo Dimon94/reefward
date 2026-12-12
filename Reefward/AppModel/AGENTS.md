@@ -13,6 +13,7 @@
 - `activeRun` 串行化 Check Run、Update Run 和调和同步。更新成功后保留结果，立即使用最新检出调和，再发布发现。post-verify 事实仅在同次刷新且仍匹配实时 Git 身份与状态时使用。更新取消或失败后，目标检出须重新检查。Git 结果与投影冲突分别呈现。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
+- `inspectInvocationSurface()` 是只读重查入口。当前调用不发布新事实，#91 接入盘点。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 
@@ -24,5 +25,11 @@
 - `indexHealthByHost` 提供各宿主的所选模式、磁盘事实、未知或零值，以及锁定原因。
 - 目录、来源映射、逐检出卡片和同名诊断来自发现与 Git 事实。受管状态、逐宿主档位和冲突来自 Registry 与调和报告。全部宿主停用时，Registry 锚点继续保活精确上游 Skill。上游缺失或来源变化时保留受管条目与恢复入口，并锁定改档和上游阅读。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
+
+## `InvocationSurface.swift` 文件合同（L3）
+
+- `entryInventory` 提供未按界面筛选裁剪的只读值，供后续 LIB-04 和 LIB-09 复核。当前清单为部分结果，`matches(_:)` 留空。#91 接入盘点与筛选后才能用空结果判断匹配情况。
+- `surface(for:in:observations:)` 将可见性主张与首轮、索引发现、显式调用三格分列。每格以条目或路径、宿主、版本、工作区、索引模式和档位为证据范围。当前三格为 Unknown，#91 接入观测判定。会话证据仅随调用方传入。
+- LIB-03 场景分工见 #87。#89 负责入口事实 S2–S5 及命令提示，#90 负责磁盘检查 S2、S4–S6、S8，#91 负责应用只读判断 S1、S3–S8 及 S2 汇总，#92 负责界面 S1–S8。共享签名夹具见 repo://ReefwardTests/InvocationSurfaceContractTests.swift。
 
 端到端验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift。既有发现、映射和运行入口见 repo://ReefwardTests/AppModelTests.swift、repo://ReefwardTests/AppModelCollisionTests.swift。

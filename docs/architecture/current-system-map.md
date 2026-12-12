@@ -50,6 +50,8 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 
 ## 当前模块
 
+LIB-03 的只读 Interface 按 owner 放置。Discovery 提供 `ScanResult.entryPaths`，HostProfile 提供 `HostReach`，ManagedProjection 提供 `inspectEntries`，SkillReadModel 提供 `entryInventory`、`matches` 和 `surface`。当前只冻结签名，盘点和三项观测尚待接入。替换入口和场景归属见 repo://Reefward/AppModel/AGENTS.md「`InvocationSurface.swift` 文件合同」。
+
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |

@@ -76,6 +76,15 @@ struct DiscoveredSkill: Sendable, Equatable {
     }
 }
 
+struct DiscoveredEntryPath: Equatable, Sendable {
+    let asFoundPath: String
+    let canonicalTarget: String?
+    let origin: DiscoveryOrigin
+    let scanRoot: String
+    let projectRoot: String?
+    let linkTarget: String?
+}
+
 /// Discovery Scan 的完整产出。
 struct ScanResult: Sendable {
     let outcome: ScanOutcome
@@ -83,17 +92,20 @@ struct ScanResult: Sendable {
     let issues: [ScanIssue]
     /// Discovery 只证明 `.git` 存在；remote 身份归后续 Git Fact seam。
     let candidateSourceRoots: Set<String>
+    let entryPaths: [DiscoveredEntryPath]
 
     init(
         outcome: ScanOutcome,
         skills: [DiscoveredSkill],
         issues: [ScanIssue],
-        candidateSourceRoots: Set<String> = []
+        candidateSourceRoots: Set<String> = [],
+        entryPaths: [DiscoveredEntryPath] = []
     ) {
         self.outcome = outcome
         self.skills = skills
         self.issues = issues
         self.candidateSourceRoots = candidateSourceRoots
+        self.entryPaths = entryPaths
     }
 }
 

@@ -52,6 +52,11 @@ enum HostSkillScope: Hashable, Sendable {
     case project
 }
 
+enum HostReach: Equatable, Sendable {
+    case confirmed
+    case candidate(runtime: String, version: String)
+}
+
 /// 一个 Agent Host 对同名 Skill 的裁决规则。
 enum NameCollisionRule: Hashable, Sendable {
     case personalShadowsProject
@@ -80,6 +85,10 @@ struct HostProfile: Hashable, Sendable {
     let nameCollisionRule: NameCollisionRule
     let verificationStatus: HostVerificationStatus
     let discoveryRuleRelativePath: String?
+
+    func nativeCommand(name: String) -> String { "" }
+
+    func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] { [] }
 
     fileprivate func containsSkill(at path: String, scope: HostSkillScope) -> Bool {
         let supportedRoots = scope == .personal

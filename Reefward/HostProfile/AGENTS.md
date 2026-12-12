@@ -8,3 +8,4 @@
 
 - `HostProfiles.personalSkillRoots()` 派生个人扫描根，`hosts(for:scope:)` 按宿主档案归因。共享根只用于发现。
 - `HostVerificationStatus` 只为已验证宿主提供专属受管目标根。四个宿主已验证。Antigravity 的受管目标是 `~/.gemini/config/skills`，个人短规则落在 `~/.gemini/GEMINI.md`。项目根和共享个人根参与发现。
+- `HostProfile.entryImpact(at:scope:)` 以 `HostReach` 区分档案归因与带运行形态、版本的候选。两者都只提供读取影响。该入口与 `nativeCommand(name:)` 当前返回空结果，#89 接入归因与命令提示。

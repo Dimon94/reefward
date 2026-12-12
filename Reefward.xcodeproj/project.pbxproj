@@ -20,6 +20,7 @@
 		D21000000000000000000001 /* CheckRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000002 /* CheckRunTests.swift */; };
 		D21000000000000000000003 /* CheckRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000004 /* CheckRun.swift */; };
 		D15A00000000000000000051 /* SkillReadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000052 /* SkillReadModel.swift */; };
+		D88000000000000000000001 /* InvocationSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000002 /* InvocationSurface.swift */; };
 		D15A00000000000000000053 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000054 /* AppModel.swift */; };
 		D84000000000000000000003 /* AntigravityRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84000000000000000000004 /* AntigravityRequest.swift */; };
 		D15A00000000000000000041 /* SkillDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000042 /* SkillDirectory.swift */; };
@@ -47,6 +48,8 @@
 		D84000000000000000000001 /* DiscoveryRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84000000000000000000002 /* DiscoveryRule.swift */; };
 		D81000000000000000000003 /* SkillIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81000000000000000000004 /* SkillIndex.swift */; };
 		D57000000000000000000001 /* ManagedProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57000000000000000000002 /* ManagedProjection.swift */; };
+		D88000000000000000000003 /* EntryImpact.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000004 /* EntryImpact.swift */; };
+		D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000006 /* InvocationSurfaceContractTests.swift */; };
 		D57000000000000000000003 /* LegacyResidue.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57000000000000000000004 /* LegacyResidue.swift */; };
 		D81000000000000000000005 /* SkillIndexProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81000000000000000000006 /* SkillIndexProjectionTests.swift */; };
 		D57000000000000000000005 /* ManagedProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D57000000000000000000006 /* ManagedProjectionTests.swift */; };
@@ -105,6 +108,7 @@
 		D21000000000000000000002 /* CheckRunTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckRunTests.swift; sourceTree = "<group>"; };
 		D21000000000000000000004 /* CheckRun.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CheckRun.swift; path = Runs/CheckRun.swift; sourceTree = "<group>"; };
 		D15A00000000000000000052 /* SkillReadModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillReadModel.swift; path = AppModel/SkillReadModel.swift; sourceTree = "<group>"; };
+		D88000000000000000000002 /* InvocationSurface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationSurface.swift; path = AppModel/InvocationSurface.swift; sourceTree = "<group>"; };
 		D15A00000000000000000054 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppModel.swift; path = AppModel/AppModel.swift; sourceTree = "<group>"; };
 		D84000000000000000000004 /* AntigravityRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AntigravityRequest.swift; path = AppModel/AntigravityRequest.swift; sourceTree = "<group>"; };
 		D15A00000000000000000042 /* SkillDirectory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillDirectory.swift; path = Identity/SkillDirectory.swift; sourceTree = "<group>"; };
@@ -142,6 +146,8 @@
 		D84000000000000000000002 /* DiscoveryRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscoveryRule.swift; path = ManagedProjection/DiscoveryRule.swift; sourceTree = "<group>"; };
 		D81000000000000000000004 /* SkillIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillIndex.swift; path = ManagedProjection/SkillIndex.swift; sourceTree = "<group>"; };
 		D57000000000000000000002 /* ManagedProjection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ManagedProjection.swift; path = ManagedProjection/ManagedProjection.swift; sourceTree = "<group>"; };
+		D88000000000000000000004 /* EntryImpact.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EntryImpact.swift; path = ManagedProjection/EntryImpact.swift; sourceTree = "<group>"; };
+		D88000000000000000000006 /* InvocationSurfaceContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InvocationSurfaceContractTests.swift; sourceTree = "<group>"; };
 		D57000000000000000000004 /* LegacyResidue.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LegacyResidue.swift; path = LegacyResidue/LegacyResidue.swift; sourceTree = "<group>"; };
 		D81000000000000000000006 /* SkillIndexProjectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillIndexProjectionTests.swift; sourceTree = "<group>"; };
 		D57000000000000000000006 /* ManagedProjectionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ManagedProjectionTests.swift; sourceTree = "<group>"; };
@@ -228,6 +234,7 @@
 				D15A00000000000000000022 /* SkillDiscovery.swift */,
 				D15A00000000000000000032 /* HostProfile.swift */,
 				D57000000000000000000002 /* ManagedProjection.swift */,
+				D88000000000000000000004 /* EntryImpact.swift */,
 				D81000000000000000000004 /* SkillIndex.swift */,
 				D81000000000000000000002 /* ProjectionDisk.swift */,
 				D84000000000000000000002 /* DiscoveryRule.swift */,
@@ -238,6 +245,7 @@
 				D15A00000000000000000034 /* SkillDirectoryEntry.swift */,
 				D15A00000000000000000042 /* SkillDirectory.swift */,
 				D15A00000000000000000052 /* SkillReadModel.swift */,
+				D88000000000000000000002 /* InvocationSurface.swift */,
 				D15A00000000000000000054 /* AppModel.swift */,
 				D84000000000000000000004 /* AntigravityRequest.swift */,
 				D19000000000000000000004 /* GitClient.swift */,
@@ -267,6 +275,7 @@
 				D57000000000000000000008 /* LegacyResidueTests.swift */,
 				D5700000000000000000000A /* RegistryV3Tests.swift */,
 				D5700000000000000000000C /* ControlPlaneE2ETests.swift */,
+				D88000000000000000000006 /* InvocationSurfaceContractTests.swift */,
 				D80000000000000000000011 /* SkillSearchE2ETests.swift */,
 				D18000000000000000000002 /* RegistryTests.swift */,
 				D15A00000000000000000001 /* IdentityTests.swift */,
@@ -403,6 +412,7 @@
 				D15A00000000000000000021 /* SkillDiscovery.swift in Sources */,
 				D15A00000000000000000031 /* HostProfile.swift in Sources */,
 				D57000000000000000000001 /* ManagedProjection.swift in Sources */,
+				D88000000000000000000003 /* EntryImpact.swift in Sources */,
 				D81000000000000000000003 /* SkillIndex.swift in Sources */,
 				D81000000000000000000001 /* ProjectionDisk.swift in Sources */,
 				D84000000000000000000001 /* DiscoveryRule.swift in Sources */,
@@ -412,6 +422,7 @@
 				D15A00000000000000000033 /* SkillDirectoryEntry.swift in Sources */,
 				D15A00000000000000000041 /* SkillDirectory.swift in Sources */,
 				D15A00000000000000000051 /* SkillReadModel.swift in Sources */,
+				D88000000000000000000001 /* InvocationSurface.swift in Sources */,
 				D15A00000000000000000053 /* AppModel.swift in Sources */,
 				D84000000000000000000003 /* AntigravityRequest.swift in Sources */,
 				D19000000000000000000003 /* GitClient.swift in Sources */,
@@ -431,6 +442,7 @@
 				D57000000000000000000007 /* LegacyResidueTests.swift in Sources */,
 				D57000000000000000000009 /* RegistryV3Tests.swift in Sources */,
 				D5700000000000000000000B /* ControlPlaneE2ETests.swift in Sources */,
+				D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */,
 				D80000000000000000000010 /* SkillSearchE2ETests.swift in Sources */,
 				D18000000000000000000001 /* RegistryTests.swift in Sources */,
 				D15A00000000000000000002 /* IdentityTests.swift in Sources */,

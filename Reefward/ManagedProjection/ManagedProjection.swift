@@ -84,6 +84,18 @@ struct ReconciliationReport: Equatable, Sendable {
     let conflicts: [HostProjectionConflict]
 }
 
+struct ProjectionInspection: Sendable {
+    enum IndexCoverage: Equatable, Sendable {
+        case verified
+        case unknown(SkillIndexIssue)
+    }
+
+    let health: SkillIndexHealth
+    let indexCoverage: IndexCoverage
+    let entries: [EntryImpact]
+    let conflicts: [HostProjectionConflict]
+}
+
 protocol ProjectionReconciling: Sendable {
     func previewTakeover(
         entry: SkillDirectoryEntry,
@@ -107,6 +119,10 @@ protocol ProjectionReconciling: Sendable {
     func inspectIndex(
         for host: AgentHost, requested: SkillIndexMode, expectsIndex: Bool, homeDirectory: URL
     ) throws -> SkillIndexHealth
+
+    func inspectEntries(
+        for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, homeDirectory: URL
+    ) throws -> ProjectionInspection
 }
 
 extension ProjectionReconciling {
@@ -203,6 +219,16 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
     ) throws -> SkillIndexHealth {
         try ProjectionDisk(home: homeDirectory).inspectIndex(
             for: host, requested: requested, expectsIndex: expectsIndex, bundle: bundle
+        )
+    }
+
+    func inspectEntries(
+        for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, homeDirectory: URL
+    ) throws -> ProjectionInspection {
+        let issue = SkillIndexIssue.inspectionFailed("逐入口检查尚未实现。")
+        return ProjectionInspection(
+            health: SkillIndexHealth(requestedMode: requested, state: .unavailable(issue)),
+            indexCoverage: .unknown(issue), entries: [], conflicts: []
         )
     }
 }

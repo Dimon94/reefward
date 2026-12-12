@@ -8,6 +8,8 @@
 ## 文件合同（L3）
 
 - `ManagedProjection.swift` 定义接管、调和和检查入口及冲突报告。调和、确认接管都接收 `[AgentHost: SkillIndexMode]`，缺省的宿主项使用 `.catalog`。诊断动作以 `limitingTo` 限定目标专属根，其余宿主和共享旧链接留给完整调和。
+- `inspectEntries(for:desired:requested:homeDirectory:)` 接收该宿主的完整期望集。`ProjectionInspection` 使用 `SkillIndexHealth` 表达实际模式和健康度，以 `indexCoverage` 单列逐行核实状态。只有归属明确且完整解析的索引支持按目标路径判断收录。当前返回不可用和未知，#90 接入磁盘读取。
+- `EntryImpact.swift` 定义逐路径共享值。`EntryKind.indexRow` 携带行的目标路径。`HostImpact` 为每个宿主分别记录归因、分发归属与依据。所有字段只供盘点和执行前复核。
 - `ProjectionDisk.swift` 按目标标记和实际上游来源键裁决写入。同路径接管复核旧链接后原子交换。共享根只移除已确认且身份未变的旧链接。索引移除仅作用于当前宿主拥有的目录。相同文件字节、链接目标和目录成员对应零写入。
 - `SkillIndex.swift` 生成固定元技能名称与描述，按模式写出三列 `catalog.tsv` 或 `index.json`，原样写入合格的技能路径。诊断返回所选模式与磁盘实际模式、状态、CLI 健康、条数及分层估算。
 - `DiscoveryRule.swift` 从宿主档案派生规则路径和固定指引，按成对标记维护 Reefward 归属段。

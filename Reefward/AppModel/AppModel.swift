@@ -494,6 +494,8 @@ final class AppModel: ObservableObject {
         return DiscoveryRuleImpact(profile: profile, home: homeDirectory)
     }
 
+    func inspectInvocationSurface() async {}
+
     func inspectAntigravityRequest(at capture: URL) async -> AntigravityRequestObservation? {
         guard let impact = DiscoveryRuleImpact(profile: HostProfiles.antigravity, home: homeDirectory) else { return nil }
         return await Task.detached(priority: .userInitiated) {
