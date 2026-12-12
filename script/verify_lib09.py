@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -18,12 +19,21 @@ def read_scenario(scenario, directory):
     test_id = f"ControlPlaneE2ETests/testLIB09{scenario}"
     selector = f"ReefwardTests/{test_id}"
     bundle = directory / "Test.xcresult"
+    host_home = directory / "HostHome"
+    host_home.mkdir()
+    build_env = {
+        **os.environ,
+        "HOME": str(host_home),
+        "CFFIXED_USER_HOME": str(host_home),
+        "TEST_RUNNER_HOME": str(host_home),
+        "TEST_RUNNER_CFFIXED_USER_HOME": str(host_home),
+    }
     build = subprocess.run([
         "xcodebuild", "test", "-quiet", "-project", "Reefward.xcodeproj", "-scheme", "Reefward",
         "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(directory / "DerivedData"),
         "CODE_SIGNING_ALLOWED=NO", "-parallel-testing-enabled", "NO", "-resultBundlePath", str(bundle),
         f"-only-testing:{selector}",
-    ], stdout=sys.stderr)
+    ], env=build_env, stdout=sys.stderr)
     if not bundle.is_dir():
         return []
 
