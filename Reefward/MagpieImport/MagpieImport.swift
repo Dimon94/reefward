@@ -29,7 +29,19 @@ enum MagpieImport {
         let sourceHint: SourceHint?
         let historicalLocations: [URL]
         let originalEvidence: OriginalEvidence
+        let managedFolderOriginal: SourceAnchor?
         let rules: [RuleEvidence]
+
+        init(id: RecordID, name: String, sourceHint: SourceHint?, historicalLocations: [URL],
+             originalEvidence: OriginalEvidence, managedFolderOriginal: SourceAnchor? = nil, rules: [RuleEvidence]) {
+            self.id = id
+            self.name = name
+            self.sourceHint = sourceHint
+            self.historicalLocations = historicalLocations
+            self.originalEvidence = originalEvidence
+            self.managedFolderOriginal = managedFolderOriginal
+            self.rules = rules
+        }
     }
 
     struct SourceHint: Sendable {
@@ -76,13 +88,11 @@ enum MagpieImport {
         let enabled: Finding<Bool>
         let authority: Finding<Distributor>
         let physicalAuthority: Distributor?
-        let verifiedManagedOriginal: SourceAnchor?
         let control: Control
         let evidence: [Reason]
 
         init(reach: Reach, legacyHostNames: Set<String>, listed: Finding<Bool>, enabled: Finding<Bool>,
-             authority: Finding<Distributor>, physicalAuthority: Distributor? = nil,
-             verifiedManagedOriginal: SourceAnchor? = nil, control: Control,
+             authority: Finding<Distributor>, physicalAuthority: Distributor? = nil, control: Control,
              evidence: [Reason]) {
             self.reach = reach
             self.legacyHostNames = legacyHostNames
@@ -90,7 +100,6 @@ enum MagpieImport {
             self.enabled = enabled
             self.authority = authority
             self.physicalAuthority = physicalAuthority
-            self.verifiedManagedOriginal = verifiedManagedOriginal
             self.control = control
             self.evidence = evidence
         }

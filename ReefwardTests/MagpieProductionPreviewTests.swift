@@ -89,6 +89,54 @@ extension MagpiePreviewTests {
             await model.previewMagpie(.cancel)
             XCTAssertEqual(try disk.inventory(), before, kind)
         }
+
+        try disk.link("home/.codex/skills/tide", "old/library/skills/matched")
+        let folderSource = ["kind": "folder", "dir": checkout + "/reed"]
+        var alias = record("matched")
+        alias["called"] = "tide"
+        alias["agents"] = ["codex"]
+        for kind in ["folder", "github"] {
+            let folder = kind == "folder"
+            alias["source"] = folder ? folderSource : gitSource
+            try disk.manifest(["skills": [alias]])
+            let before = try disk.inventory()
+            await model.previewMagpie(.open(disk.old))
+            let state = try preview(model)
+            XCTAssertEqual(state.rows.count, 1, kind)
+            let row = try XCTUnwrap(state.rows.values.first)
+            let skillURL = URL(fileURLWithPath: checkout + "/reed", isDirectory: false)
+            XCTAssertEqual(row.original, .verified(folder ? .folder(root: skillURL, skill: skillURL)
+                : .git(sourceKey: sourceKey, checkout: URL(fileURLWithPath: checkout, isDirectory: false), relativePath: "reed")), kind)
+            XCTAssertEqual(row.entries.map(\.location.asFoundURL.path), [disk.path("home/.codex/skills/tide")], kind)
+            let fact = try XCTUnwrap(row.entries.first?.hostsByRecord[row.id]?[.codex])
+            XCTAssertEqual(fact.authority, .known(.magpie), kind)
+            XCTAssertTrue(fact.hasEnabledDistribution, kind)
+            XCTAssertEqual(row.claims, [.codex: .manualOnly], kind)
+            XCTAssertEqual(state.suggestion(row.id, .codex), .manualOnly, kind)
+
+            await model.previewMagpie(.suggest(row.id, .codex, .direct))
+            let inline = try preview(model)
+            XCTAssertTrue(inline.selection.isEmpty, kind)
+            XCTAssertEqual(inline.suggestion(row.id, .codex), .manualOnly, kind)
+            await model.previewMagpie(.select([row.id]))
+            XCTAssertTrue(try preview(model).adjustmentTargets.isEmpty, kind)
+            await model.previewMagpie(.adjust(.codex, .direct))
+            let batch = try preview(model)
+            XCTAssertTrue(batch.adjustments.isEmpty, kind)
+            XCTAssertEqual(batch.suggestion(row.id, .codex), .manualOnly, kind)
+            await model.previewMagpie(.cancel)
+            XCTAssertEqual(try disk.inventory(), before, kind)
+        }
+
+        try disk.write("projects/managed/.git/config", "[remote \"origin\"]\nurl = https://github.com/other/reef.git\n")
+        alias["source"] = folderSource
+        try disk.manifest(["skills": [alias]])
+        await model.previewMagpie(.open(disk.old))
+        let differentSource = try preview(model)
+        let row = try XCTUnwrap(differentSource.rows.values.first)
+        XCTAssertNil(row.claims)
+        XCTAssertEqual(differentSource.suggestion(row.id, .codex), .ambiguous(.manualOnly))
+        await model.previewMagpie(.cancel)
     }
 
     @MainActor

@@ -108,27 +108,39 @@ extension MagpieImportReader.Inventory {
                       legacyBodyDependency: legacyBodyDependency), rules)
     }
 
-    func managedOriginal(_ record: ManagedSkillRecord, original: MagpieImport.OriginalEvidence?,
-                         at path: String) -> MagpieImport.Finding<SourceAnchor> {
+    func folderCheckout(for original: Original) -> SourceAnchor? {
+        guard case .verified(.folder(_, let skill)) = original,
+              scope.managedRecords.contains(where: { matchesManagedPath(skill.path, record: $0) }),
+              let (checkout, source) = checkout(for: skill.path) else { return nil }
+        let relative = skill.path == checkout ? "" : String(skill.path.dropFirst(checkout.count + 1))
+        return .git(sourceKey: source, checkout: FS.url(checkout), relativePath: relative)
+    }
+
+    func matchesManagedOriginal(_ anchor: SourceAnchor, record: ManagedSkillRecord) -> Bool {
+        guard case .git(let source, let checkout, let relative) = anchor else { return false }
+        return source.registryValue == record.skillSourceKey && relative == record.repositoryRelativePath
+            && checkout.path == FS.path(record.upstreamCheckoutCanonicalPath)
+    }
+
+    private func matchesManagedPath(_ path: String, record: ManagedSkillRecord) -> Bool {
+        path == FS.path(record.upstreamCheckoutCanonicalPath + "/" + record.repositoryRelativePath)
+    }
+
+    func managedOriginalProblem(_ record: ManagedSkillRecord, original: Original?, folderCheckout: SourceAnchor?,
+                                at path: String) -> MagpieImport.Reason? {
         let unknown = note(.insufficientEvidence, "尚未核实本条旧记录的独立原件。核对原件与受管投影的来源", at: path)
-        guard let original, case .verified(let anchor) = SkillDirectory.original(for: original) else { return .unknown(unknown) }
-        let expectedCheckout = FS.path(record.upstreamCheckoutCanonicalPath)
-        let relative = record.repositoryRelativePath
+        guard case .verified(let anchor) = original else { return unknown }
         let mismatch = note(.conflict, "受管投影与本条旧记录的来源、相对路径或检出不符。核对原件", at: path)
-        let checkoutPath: String
-        let source: SkillSourceKey
+        let gitAnchor: SourceAnchor
         switch anchor {
-        case .git(let key, let checkout, let path):
-            guard path == relative else { return .unknown(mismatch) }
-            checkoutPath = checkout.path
-            source = key
+        case .git:
+            gitAnchor = anchor
         case .folder(_, let skill):
-            guard skill.path == FS.path(expectedCheckout + "/" + relative) else { return .unknown(mismatch) }
-            guard let facts = checkout(for: skill.path) else { return .unknown(unknown) }
-            (checkoutPath, source) = facts
+            guard matchesManagedPath(skill.path, record: record) else { return mismatch }
+            guard let folderCheckout else { return unknown }
+            gitAnchor = folderCheckout
         }
-        guard checkoutPath == expectedCheckout, source.registryValue == record.skillSourceKey else { return .unknown(mismatch) }
-        return .known(.git(sourceKey: source, checkout: FS.url(checkoutPath), relativePath: relative))
+        return matchesManagedOriginal(gitAnchor, record: record) ? nil : mismatch
     }
 
     private func hasUnverifiedOriginalHint(_ skill: Library.Skill, slot: String, missingTarget: String?) -> Bool {

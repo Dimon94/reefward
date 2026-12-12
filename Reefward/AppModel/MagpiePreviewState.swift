@@ -274,9 +274,7 @@ struct MigrationPreview: Sendable {
             let verdict = original(record.originalEvidence)
             let entries = facts.entries.filter { $0.hostsByRecord[record.id] != nil }
             var claimOriginal = verdict
-            if case .verified(.folder) = verdict,
-               let managedOriginal = entries.lazy.flatMap({ $0.hostsByRecord[record.id, default: [:]].values })
-                   .compactMap(\.verifiedManagedOriginal).first {
+            if case .verified(.folder) = verdict, let managedOriginal = record.managedFolderOriginal {
                 claimOriginal = .verified(managedOriginal)
             }
             rows[record.id] = MigrationRow(
