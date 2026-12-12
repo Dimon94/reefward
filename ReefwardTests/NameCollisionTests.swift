@@ -47,6 +47,8 @@ final class NameCollisionTests: XCTestCase {
         XCTAssertEqual(group.memberIDs, ["personal", "pi-fallback", "project"])
         XCTAssertEqual(group.diagnostics.map(\.host), [.claude, .codex, .pi, .antigravity])
         XCTAssertEqual(group.diagnostics.map(\.kind), [.shadowed, .ambiguous, .ambiguous, .ambiguous])
+        XCTAssertEqual(HostProfiles.all.map { $0.nativeCommand(name: "helper") }, ["/helper", "$helper", "/skill:helper", "/helper"])
+        XCTAssertEqual(HostProfiles.all.map { $0.nativeCommand(name: " \n") }, ["/<name>", "$<name>", "/skill:<name>", "/<name>"])
         XCTAssertEqual(
             group.diagnostics.map(\.message),
             [
@@ -56,5 +58,32 @@ final class NameCollisionTests: XCTestCase {
                 "Antigravity：多个同名 Skill 歧义共存。",
             ]
         )
+    }
+
+    func testVersionProbesOnlyDescribeCandidateReachInTheMatchingScope() {
+        let workspace = "/fixture/project"
+        for (profile, root, runtime, version) in [
+            (HostProfiles.pi, ".pi/skills", "Pi", "1.9.1"),
+            (HostProfiles.codex, ".codex/skills", "Codex", "0.177.0"),
+            (HostProfiles.antigravity, ".agent/skills", "Antigravity App", "2.39.0"),
+            (HostProfiles.antigravity, "_agents/skills", "Antigravity App", "2.39.0"),
+            (HostProfiles.antigravity, "_agent/skills", "Antigravity App", "2.39.0"),
+        ] {
+            let path = "\(workspace)/\(root)/helper"
+            XCTAssertEqual(profile.entryImpact(at: path, scope: .project), [.candidate(runtime: runtime, version: version)])
+            XCTAssertFalse(HostProfiles.hosts(for: path, scope: .project).contains(profile.host))
+        }
+        for root in [".gemini/antigravity-cli/skills", ".gemini/skills"] {
+            let path = "/fixture/home/\(root)/helper"
+            XCTAssertEqual(HostProfiles.antigravity.entryImpact(at: path, scope: .personal), [.candidate(runtime: "Antigravity CLI", version: "1.5.25")])
+            XCTAssertTrue(HostProfiles.antigravity.entryImpact(at: path, scope: .project).isEmpty)
+        }
+        XCTAssertEqual(HostProfiles.antigravity.entryImpact(at: "\(workspace)/.agents/skills/helper", scope: .project), [
+            .confirmed, .candidate(runtime: "Antigravity ACP", version: "1.5.25"),
+        ])
+        XCTAssertEqual(HostProfiles.antigravity.entryImpact(at: "/fixture/home/.gemini/config/skills/helper", scope: .personal), [
+            .confirmed, .candidate(runtime: "Antigravity ACP", version: "1.5.25"),
+        ])
+        XCTAssertTrue(HostProfiles.pi.entryImpact(at: "\(workspace)/.pi/skills-extra/helper", scope: .project).isEmpty)
     }
 }

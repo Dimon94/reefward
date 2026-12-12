@@ -86,14 +86,51 @@ struct HostProfile: Hashable, Sendable {
     let verificationStatus: HostVerificationStatus
     let discoveryRuleRelativePath: String?
 
-    func nativeCommand(name: String) -> String { "" }
+    func nativeCommand(name: String) -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let commandName = trimmedName.isEmpty ? "<name>" : trimmedName
+        switch host {
+        case .codex: return "$\(commandName)"
+        case .claude, .antigravity: return "/\(commandName)"
+        case .pi: return "/skill:\(commandName)"
+        }
+    }
 
-    func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] { [] }
+    func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] {
+        let confirmed: [HostReach] = containsSkill(at: path, scope: scope) ? [.confirmed] : []
+        let probes: [(runtime: String, version: String, roots: [String])]
+        switch (host, scope) {
+        case (.pi, .project):
+            probes = [("Pi", "1.9.1", [".agents/skills", ".pi/skills"])]
+        case (.codex, .project):
+            probes = [("Codex", "0.177.0", [".codex/skills"])]
+        case (.antigravity, .personal):
+            probes = [
+                ("Antigravity CLI", "1.5.25", [".gemini/antigravity-cli/skills", ".gemini/skills"]),
+                ("Antigravity ACP", "1.5.25", [".gemini/config/skills"]),
+            ]
+        case (.antigravity, .project):
+            probes = [
+                ("Antigravity App", "2.39.0", [".agent/skills", "_agents/skills", "_agent/skills"]),
+                ("Antigravity ACP", "1.5.25", [".agents/skills"]),
+            ]
+        default:
+            return confirmed
+        }
+        return confirmed + probes.compactMap { probe in
+            Self.containsSkill(at: path, in: probe.roots)
+                ? .candidate(runtime: probe.runtime, version: probe.version) : nil
+        }
+    }
 
     fileprivate func containsSkill(at path: String, scope: HostSkillScope) -> Bool {
         let supportedRoots = scope == .personal
             ? personalRootRelativePaths
             : projectRootRelativePaths
+        return Self.containsSkill(at: path, in: supportedRoots)
+    }
+
+    private static func containsSkill(at path: String, in supportedRoots: [String]) -> Bool {
         let expandedPath = (path as NSString).expandingTildeInPath
         return supportedRoots.contains { relativePath in
             let rootComponent = "/" + relativePath

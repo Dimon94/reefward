@@ -18,6 +18,9 @@ final class DiscoveryPiRootsTests: XCTestCase {
 
     func testDefaultPersonalRootsIncludePiAntigravityAndSharedAgentsRoots() {
         let roots = Set(Discovery.personalSkillRoots)
+        if let isolatedHome = ProcessInfo.processInfo.environment["REEFWARD_TEST_HOME"] {
+            XCTAssertTrue(roots.contains(isolatedHome + "/.agents/skills"))
+        }
 
         XCTAssertTrue(roots.contains(("~/.pi/agent/skills" as NSString).expandingTildeInPath))
         XCTAssertTrue(roots.contains(("~/.agents/skills" as NSString).expandingTildeInPath))
@@ -76,10 +79,26 @@ final class DiscoveryPiRootsTests: XCTestCase {
         let sourceBytes = try Data(contentsOf: sourceMarkdown)
         let projectCopy = project.appendingPathComponent(".agents/skills/example")
         try writeSkill(at: projectCopy, name: "example")
+        let shared = home.appendingPathComponent(".agents/skills")
+        let secondLink = shared.appendingPathComponent("second")
+        let alias = shared.appendingPathComponent("zz-alias")
+        try fileManager.createSymbolicLink(at: secondLink, withDestinationURL: upstream)
+        try fileManager.createSymbolicLink(at: alias, withDestinationURL: upstream.deletingLastPathComponent())
 
         let roots = HostProfiles.personalSkillRoots(homeDirectory: home)
         let result = Discovery.scanAll(personalRoots: roots, projectRoots: [project.path])
         XCTAssertEqual(result.outcome, .complete)
+        let sharedPaths = result.entryPaths.filter { $0.scanRoot == shared.path }
+        XCTAssertEqual(sharedPaths.map(\.asFoundPath), [
+            shared.appendingPathComponent("example").path,
+            secondLink.path,
+            alias.appendingPathComponent("example").path,
+        ])
+        XCTAssertEqual(Set(sharedPaths.compactMap(\.canonicalTarget)), [upstream.path])
+        for path in sharedPaths {
+            XCTAssertEqual(path.origin, .personalSkillRoot)
+            XCTAssertEqual(HostProfiles.all.filter { $0.entryImpact(at: path.asFoundPath, scope: .personal) == [.confirmed] }.map(\.host), [.codex, .pi, .antigravity])
+        }
         XCTAssertEqual(result.skills.first { $0.asFoundPath == copy.path }?.description, "Discovery test")
         let contents = SkillDirectory.contents(from: result)
         let entry = try XCTUnwrap(contents.sources.first?.skills.first)
@@ -98,6 +117,11 @@ final class DiscoveryPiRootsTests: XCTestCase {
         let projectInstallation = try XCTUnwrap(contents.unattributedInstallations
             .flatMap(\.installations).first { $0.asFoundPath == projectCopy.path })
         XCTAssertEqual(projectInstallation.hosts, [.codex, .antigravity])
+        let projectPath = try XCTUnwrap(result.entryPaths.first { $0.asFoundPath == projectCopy.path })
+        XCTAssertEqual(projectPath.projectRoot, project.path)
+        XCTAssertEqual(HostProfiles.codex.entryImpact(at: projectPath.asFoundPath, scope: .project), [.confirmed])
+        XCTAssertTrue(HostProfiles.antigravity.entryImpact(at: projectPath.asFoundPath, scope: .project).contains(.confirmed))
+        XCTAssertEqual(HostProfiles.pi.entryImpact(at: projectPath.asFoundPath, scope: .project), [.candidate(runtime: "Pi", version: "1.9.1")])
         let candidates = [entry.installations, [projectInstallation]].enumerated().map { index, installations in
             NameCollisionCandidate(
                 id: String(index),
@@ -133,6 +157,15 @@ final class DiscoveryPiRootsTests: XCTestCase {
                 upstream.path
             )
         }
+        XCTAssertEqual(try fileManager.destinationOfSymbolicLink(atPath: secondLink.path), upstream.path)
+        XCTAssertEqual(try fileManager.destinationOfSymbolicLink(atPath: alias.path), upstream.deletingLastPathComponent().path)
+
+        let nestedRoot = project.appendingPathComponent(".agents")
+        let withOverlap = Discovery.scanAll(personalRoots: roots, projectRoots: [project.path, nestedRoot.path])
+        let overlapping = withOverlap.entryPaths.filter { $0.asFoundPath == projectCopy.path }
+        XCTAssertEqual(overlapping.map(\.projectRoot), [project.path, nestedRoot.path])
+        XCTAssertEqual(Set(overlapping.map(\.asFoundPath)), [projectCopy.path])
+        XCTAssertEqual(Set(overlapping.compactMap(\.canonicalTarget)), [projectCopy.path])
     }
 
     func testVerifiedHostsExposeDedicatedManagedTargets() {
@@ -149,6 +182,38 @@ final class DiscoveryPiRootsTests: XCTestCase {
             profile.discoveryRuleRelativePath.map { (profile.host, $0) }
         }
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: rulePaths), [.antigravity: ".gemini/GEMINI.md"])
+    }
+
+    @MainActor
+    func testSharedLinksKeepPhysicalCheckoutsWithinEachSource() async throws {
+        let first = try makeCheckout(named: "first")
+        let second = try makeCheckout(named: "second")
+        let independent = try makeCheckout(named: "other", source: "other")
+        let root = temporaryDirectory.appendingPathComponent("home/.agents/skills")
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        let checkouts = [first, second, independent]
+        let links = try checkouts.map { checkout in
+            let link = root.appendingPathComponent(checkout.lastPathComponent)
+            try fileManager.createSymbolicLink(at: link, withDestinationURL: checkout.appendingPathComponent("skills/example"))
+            return link
+        }
+
+        let result = Discovery.scanAll(personalRoots: [root.path], projectRoots: [])
+        XCTAssertEqual(result.outcome, .complete)
+        XCTAssertEqual(Set(result.entryPaths.map(\.asFoundPath)), Set(links.map(\.path)))
+        for (checkout, link) in zip(checkouts, links) {
+            XCTAssertEqual(result.entryPaths.first { $0.asFoundPath == link.path }?.canonicalTarget,
+                           checkout.appendingPathComponent("skills/example").path)
+        }
+        var factsByCheckout: [String: CheckoutGitFacts] = [:]
+        for checkout in checkouts {
+            let facts = await GitClient().inspectCheckout(at: checkout.path, scope: .localOnly)
+            XCTAssertNil(facts.inspectionFailure)
+            factsByCheckout[checkout.path] = facts
+        }
+        let contents = SkillDirectory.contents(from: result, gitFactsByCheckoutPath: factsByCheckout)
+        XCTAssertEqual(contents.sources.map { $0.skills.map(\.displayName) }, [["example"], ["example"]])
+        XCTAssertEqual(Set(contents.sources.map { $0.checkouts.count }), [1, 2])
     }
 
     @MainActor
@@ -179,6 +244,7 @@ final class DiscoveryPiRootsTests: XCTestCase {
         )
         XCTAssertEqual(result.outcome, .complete)
         XCTAssertEqual(result.candidateSourceRoots, [checkoutPath])
+        XCTAssertEqual(Set(result.entryPaths.map(\.asFoundPath)), [projection.path, unownedIndex.path])
         XCTAssertEqual(result.skills.first { $0.asFoundPath == projection.path }?.managedMarker, marker)
         XCTAssertFalse(result.skills.contains { $0.asFoundPath == index.path })
         XCTAssertTrue(result.skills.contains { $0.asFoundPath == unownedIndex.path })
@@ -244,15 +310,22 @@ final class DiscoveryPiRootsTests: XCTestCase {
         XCTAssertEqual(Set(result.issues.map(\.path)), [
             invalidJSONMarker.path, incompleteMarker.appendingPathComponent(ManagedOwnershipMarker.fileName).path,
         ])
+        XCTAssertEqual(Set(result.entryPaths.map(\.asFoundPath)), [invalidJSON.path, incompleteMarker.path])
+        XCTAssertEqual(Set(result.entryPaths.compactMap(\.canonicalTarget)), [invalidJSON.path, incompleteMarker.path])
         XCTAssertTrue(result.skills.isEmpty)
         XCTAssertTrue(SkillDirectory.contents(from: result).unattributedInstallations.isEmpty)
+
+        try fileManager.removeItem(at: invalidJSONMarker)
+        let rescanned = Discovery.scanAll(personalRoots: [root.path], projectRoots: [])
+        XCTAssertEqual(rescanned.skills.map(\.asFoundPath), [invalidJSON.path])
+        XCTAssertEqual(rescanned.issues.map(\.path), [incompleteMarker.appendingPathComponent(ManagedOwnershipMarker.fileName).path])
     }
 
-    private func makeCheckout() throws -> URL {
-        let checkout = temporaryDirectory.appendingPathComponent("checkout")
+    private func makeCheckout(named name: String = "checkout", source: String = "skills") throws -> URL {
+        let checkout = temporaryDirectory.appendingPathComponent(name)
         try writeSkill(at: checkout.appendingPathComponent("skills/example"), name: "example")
         try git(["init", "--quiet"], at: checkout)
-        try git(["remote", "add", "origin", "https://github.com/fixture/skills.git"], at: checkout)
+        try git(["remote", "add", "origin", "https://github.com/fixture/\(source).git"], at: checkout)
         try git(["add", "skills/example/SKILL.md"], at: checkout)
         try git([
             "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",

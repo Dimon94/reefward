@@ -16,4 +16,9 @@
 - `scanAll` 接收 Personal Skill Root 与 Project Scan Root 列表，返回 Skill、候选检出根、Scan Issue 和扫描完整度。`SkillMarkdown` 为发现与静态索引解析同一份 `SKILL.md` frontmatter，展开多行描述。受管投影用同一解析结果设置指定 frontmatter 键。
 - Discovery 跳过合法静态索引的整个目录，为合法受管投影保留 `managedMarker`。标记无效或不可读时跳过目录，记录 Scan Issue，并标记扫描为 partial。
 - `scanAll` 将受管投影锚定的有效 Git 工作树加入 `candidateSourceRoots`，只补查仍在该检出内的对应仓内路径。`.managedUpstream` 只提供来源事实。
-- `ScanResult.entryPaths` 单列原见路径、发现根、项目范围、可读链接文本与已核实目标。当前扫描留空，#89 接入入口采集。空值只表示尚未采集。现有 `skills` 继续按 Canonical Path 在同根去重和防环。
+- `ScanResult.entryPaths` 保留每个扫描根下的原见入口。同目标的多个链接和目录别名各有一条记录。重叠根保留各自依据。汇总影响时，同一范围和原见路径的宿主只计一次。`skills` 与候选检出根沿用原有内容遍历口径。
+- `linkTarget` 保存原见路径上最近一条已扫描软链接的原始文本。断链的 `canonicalTarget` 为空。无效标记的入口保留已核实的目录目标，`issues` 给出标记路径和原因。重查使用本轮文件系统事实。受管上游与合法静态索引走各自的来源和索引检查入口。
+
+## `RootScan.visit` 遍历合同（L4、L6）
+
+- 别名复用本轮读到的相对目录成员，从各自原见扫描根计算深度，分别套用原见路径和 Canonical Path 的排除规则。祖先 Canonical Path 阻止环展开，首次经过 Canonical Path 的内容路径继续决定 `skills` 和候选检出根。测试见 repo://ReefwardTests/DiscoveryTests.swift 的 `testProjectDirectoryAliasesObserveTheirOwnDepthAndExclusions`。

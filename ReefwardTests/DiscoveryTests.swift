@@ -85,6 +85,16 @@ final class DiscoveryTests: XCTestCase {
         let result = Discovery.scanPersonalRoots([root.path])
         XCTAssertEqual(result.skills.count, 1, "same-root symlink should dedup by canonical path")
         XCTAssertEqual(result.skills.first?.canonicalPath, real.path)
+        XCTAssertEqual(result.entryPaths, [
+            DiscoveredEntryPath(
+                asFoundPath: link.path, canonicalTarget: real.path, origin: .personalSkillRoot,
+                scanRoot: root.path, projectRoot: nil, linkTarget: real.path
+            ),
+            DiscoveredEntryPath(
+                asFoundPath: real.path, canonicalTarget: real.path, origin: .personalSkillRoot,
+                scanRoot: root.path, projectRoot: nil, linkTarget: nil
+            ),
+        ])
     }
 
     func testSymlinkAcrossRootsProducesSeparateInstallations() throws {
@@ -115,6 +125,7 @@ final class DiscoveryTests: XCTestCase {
         let result = Discovery.scanProjectRoot(root.path)
 
         XCTAssertTrue(result.skills.isEmpty)
+        XCTAssertTrue(result.entryPaths.isEmpty)
         XCTAssertTrue(result.issues.isEmpty)
         if case .complete = result.outcome {
             // 预期结果
@@ -132,17 +143,29 @@ final class DiscoveryTests: XCTestCase {
             withDestinationURL: root.appendingPathComponent("missing-target")
         )
 
-        let result = Discovery.scanPersonalRoots([root.path])
+        let result = Discovery.scanAll(personalRoots: [root.path], projectRoots: [])
 
         XCTAssertEqual(result.skills.map(\.name), ["healthy"], "其余完好目录仍应正常扫描")
         XCTAssertEqual(result.issues.count, 1, "断链不能静默跳过")
         XCTAssertEqual(result.issues.first?.path, dangling.path, "Scan Issue 保留 as-found 路径")
         XCTAssertTrue(result.issues.first?.reason.contains("软链接") == true, "Scan Issue 应说明断链原因")
+        XCTAssertEqual(result.entryPaths.first { $0.asFoundPath == dangling.path }, DiscoveredEntryPath(
+            asFoundPath: dangling.path, canonicalTarget: nil, origin: .personalSkillRoot,
+            scanRoot: root.path, projectRoot: nil, linkTarget: root.appendingPathComponent("missing-target").path
+        ))
+        XCTAssertTrue(result.entryPaths.contains { $0.asFoundPath == root.appendingPathComponent("healthy-skill").path })
         if case .partial = result.outcome {
             // 预期结果
         } else {
             XCTFail("断链应使其余成功的扫描结果标记为 partial")
         }
+
+        let target = root.appendingPathComponent("missing-target")
+        try writeSkill(at: target, name: "restored")
+        let recovered = Discovery.scanAll(personalRoots: [root.path], projectRoots: [])
+        XCTAssertEqual(recovered.outcome, .complete)
+        XCTAssertTrue(recovered.issues.isEmpty)
+        XCTAssertEqual(recovered.entryPaths.first { $0.asFoundPath == dangling.path }?.canonicalTarget, target.path)
     }
 
     // MARK: - 不可解析 SKILL.md = Scan Issue
@@ -378,6 +401,30 @@ final class DiscoveryTests: XCTestCase {
         } else {
             XCTFail("达到深度上限后不能把扫描伪装成完整")
         }
+    }
+
+    func testProjectDirectoryAliasesObserveTheirOwnDepthAndExclusions() throws {
+        let root = tmp.appendingPathComponent("project")
+        let physical = root.appendingPathComponent("a-physical")
+        let skill = physical.appendingPathComponent("skill")
+        try writeSkill(at: skill)
+        try fm.createSymbolicLink(atPath: physical.appendingPathComponent("back").path, withDestinationPath: "..")
+        try fm.createSymbolicLink(atPath: root.appendingPathComponent("b-alias").path, withDestinationPath: "a-physical")
+        let denied = root.appendingPathComponent("vendor")
+        try fm.createSymbolicLink(at: denied, withDestinationURL: physical)
+        let deepParent = (1...9).reduce(root) { path, level in path.appendingPathComponent("deep-\(level)") }
+        try fm.createDirectory(at: deepParent, withIntermediateDirectories: true)
+        let deepAlias = deepParent.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: deepAlias, withDestinationURL: physical)
+
+        let result = Discovery.scanProjectRoot(root.path)
+        XCTAssertEqual(result.skills.map(\.asFoundPath), [skill.path])
+        XCTAssertEqual(result.entryPaths.map(\.asFoundPath), [skill.path, root.appendingPathComponent("b-alias/skill").path])
+        XCTAssertEqual(result.entryPaths.last?.canonicalTarget, skill.path)
+        XCTAssertEqual(result.entryPaths.last?.linkTarget, "a-physical")
+        XCTAssertEqual(result.entryPaths.last?.projectRoot, root.path)
+        XCTAssertEqual(Set(result.issues.map(\.path)), [denied.path, deepAlias.appendingPathComponent("skill").path])
+        XCTAssertEqual(result.outcome, .partial)
     }
 
     func testHiddenDirectoriesRemainScannable() throws {

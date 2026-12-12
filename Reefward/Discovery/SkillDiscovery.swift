@@ -121,80 +121,55 @@ enum Discovery {
         "build", "dist", "node_modules", "out", "target", "vendor", "venv",
     ]
 
-    /// 扫描指定 Personal Skill Root 列表，产出完整 ScanResult。
-    /// Root 不存在时视为正常空态（#3 resolution §8）；其他错误记 Scan Issue 并标记 partial。
-    /// Canonical Path 去重仅在同一 root 内防环；跨 root 的同一 Skill 由 Identity 层聚合（ADR-0001 §3）。
     static func scanPersonalRoots(_ roots: [String]) -> ScanResult {
-        var skills: [DiscoveredSkill] = []
-        var issues: [ScanIssue] = []
-        var candidateSourceRoots = Set<String>()
-        var hasPartial = false
-
-        for root in roots {
-            var canonicals = Set<String>()
-            let fm = FileManager.default
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: root, isDirectory: &isDir), isDir.boolValue else {
-                // 不存在 = 正常空态，不记 Issue
-                continue
-            }
-            scanDirectory(
-                root,
-                canonicalRoot: resolveCanonical(root),
-                origin: .personalSkillRoot,
-                depth: 0,
-                canonicals: &canonicals,
-                skills: &skills,
-                issues: &issues,
-                candidateSourceRoots: &candidateSourceRoots,
-                partial: &hasPartial
-            )
-        }
-
-        let outcome: ScanOutcome = hasPartial ? .partial : .complete
+        let results = roots.map { scanRoot($0, origin: .personalSkillRoot) }
         return ScanResult(
-            outcome: outcome,
-            skills: skills,
-            issues: issues,
-            candidateSourceRoots: candidateSourceRoots.union(skills.compactMap(\.repositoryRootPath))
+            outcome: results.contains { $0.outcome == .partial } ? .partial : .complete,
+            skills: results.flatMap(\.skills),
+            issues: results.flatMap(\.issues),
+            candidateSourceRoots: Set(results.flatMap(\.candidateSourceRoots)),
+            entryPaths: results.flatMap(\.entryPaths)
         )
     }
 
-    /// 扫描单个 Project Scan Root。
-    /// Canonical Path 去重仅在本次扫描内防环；跨 root 的同一 Skill 由 Identity 层聚合（ADR-0001 §3）。
     static func scanProjectRoot(_ root: String) -> ScanResult {
-        let fm = FileManager.default
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: root, isDirectory: &isDir), isDir.boolValue else {
-            return ScanResult(outcome: .failed, skills: [], issues: [
-                ScanIssue(path: root, reason: "目录不存在或不可读")
-            ])
+        scanRoot(root, origin: .projectScanRoot)
+    }
+
+    private static func scanRoot(_ root: String, origin: DiscoveryOrigin) -> ScanResult {
+        let fileManager = FileManager.default
+        let link = try? fileManager.destinationOfSymbolicLink(atPath: root)
+        var isDirectory: ObjCBool = false
+        let exists = fileManager.fileExists(atPath: root, isDirectory: &isDirectory)
+        guard exists, isDirectory.boolValue else {
+            let isProject = origin == .projectScanRoot
+            if !exists, let link {
+                return ScanResult(
+                    outcome: isProject ? .failed : .partial,
+                    skills: [],
+                    issues: [ScanIssue(path: root, reason: RootScan.brokenLinkReason)],
+                    entryPaths: [DiscoveredEntryPath(
+                        asFoundPath: root, canonicalTarget: nil, origin: origin,
+                        scanRoot: root, projectRoot: isProject ? root : nil, linkTarget: link
+                    )]
+                )
+            }
+            return ScanResult(
+                outcome: isProject ? .failed : .complete,
+                skills: [],
+                issues: isProject ? [ScanIssue(path: root, reason: "目录不存在或不可读")] : []
+            )
         }
 
-        var skills: [DiscoveredSkill] = []
-        var issues: [ScanIssue] = []
-        var canonicals = Set<String>()
-        var candidateSourceRoots = Set<String>()
-        var hasPartial = false
-
-        scanDirectory(
-            root,
-            canonicalRoot: resolveCanonical(root),
-            origin: .projectScanRoot,
-            depth: 0,
-            canonicals: &canonicals,
-            skills: &skills,
-            issues: &issues,
-            candidateSourceRoots: &candidateSourceRoots,
-            partial: &hasPartial
-        )
-
-        let outcome: ScanOutcome = hasPartial ? .partial : .complete
+        let canonical = resolveCanonical(root)
+        var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin)
+        scan.visit(root, canonical: canonical, depth: 0, linkTarget: link, contributesContent: true)
         return ScanResult(
-            outcome: outcome,
-            skills: skills,
-            issues: issues,
-            candidateSourceRoots: candidateSourceRoots.union(skills.compactMap(\.repositoryRootPath))
+            outcome: scan.partial ? .partial : .complete,
+            skills: scan.skills,
+            issues: scan.issues,
+            candidateSourceRoots: scan.candidateSourceRoots.union(scan.skills.compactMap(\.repositoryRootPath)),
+            entryPaths: scan.entryPaths
         )
     }
 
@@ -223,154 +198,183 @@ enum Discovery {
             outcome: outcome,
             skills: skills + upstreamSkills,
             issues: results.flatMap(\.issues),
-            candidateSourceRoots: candidateRoots
+            candidateSourceRoots: candidateRoots,
+            entryPaths: results.flatMap(\.entryPaths)
         )
     }
 
-    // MARK: - 递归遍历
+    private struct RootScan {
+        static let brokenLinkReason = "软链接目标不存在或不可访问。请核对目标或修复链接后重新扫描。"
 
-    /// L4 IN: `depth` 以当前 as-found root 为 0；origin 决定扫描几何；canonicalRoot 用于识别软链接目标。
-    /// OUT: 追加发现事实；Project Scan Root 命中 denylist 时追加 Scan Issue，第 11 层另标记 partial。
-    /// INVARIANT: Project Scan Root 只扫描 0...10 层，as-found 与 canonical 遍历路径均不能绕过 denylist；
-    ///            Personal Skill Root 不套用该策略；两者都保持命中 Skill 后叶子停止与 Canonical Path 防环。
-    /// TEST: repo://ReefwardTests/DiscoveryTests.swift（denylist、软链接别名、深度 10 边界、隐藏目录与防环）。
-    private static func scanDirectory(
-        _ path: String,
-        canonicalRoot: String,
-        origin: DiscoveryOrigin,
-        depth: Int,
-        canonicals: inout Set<String>,
-        skills: inout [DiscoveredSkill],
-        issues: inout [ScanIssue],
-        candidateSourceRoots: inout Set<String>,
-        partial: inout Bool
-    ) {
-        let fm = FileManager.default
-        let canonical = resolveCanonical(path)
-        guard canonicals.insert(canonical).inserted else {
-            return
+        enum DirectoryContents {
+            case skill(metadata: (name: String?, description: String)?, marker: ManagedOwnershipMarker?)
+            case children([String])
+            case index
+            case invalidMarker
+            case unreadable(String)
         }
-        let markerPath = (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName)
-        let marker: ManagedOwnershipMarker?
-        do {
-            marker = try readManagedMarker(at: markerPath, directoryName: (path as NSString).lastPathComponent)
-        } catch {
-            issues.append(ScanIssue(path: markerPath, reason: "受管所有权标记无效或不可读。请恢复有效标记后重新扫描。"))
-            partial = true
-            return
-        }
-        if marker?.kind == .skillIndex { return }
 
-        if let upstream = marker?.upstreamCheckoutCanonicalPath,
-           fm.fileExists(atPath: (upstream as NSString).appendingPathComponent(".git")) {
-            candidateSourceRoots.insert(upstream)
-        }
-        if fm.fileExists(atPath: (path as NSString).appendingPathComponent(".git")) {
-            candidateSourceRoots.insert(canonical)
-        }
-        let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
+        let root: String
+        let canonicalRoot: String
+        let origin: DiscoveryOrigin
+        var skills: [DiscoveredSkill] = []
+        var entryPaths: [DiscoveredEntryPath] = []
+        var issues: [ScanIssue] = []
+        var candidateSourceRoots = Set<String>()
+        var partial = false
 
-        if marker != nil || fm.fileExists(atPath: skillMD) {
-            guard let metadata = parseSkillMD(at: skillMD, asFoundPath: path) else {
-                issues.append(ScanIssue(path: path, reason: "SKILL.md 不可解析（frontmatter 缺失或格式错误）"))
-                partial = true
+        private let fileManager = FileManager.default
+        private var ancestors = Set<String>()
+        private var contentVisited = Set<String>()
+        private var contentsByCanonical: [String: DirectoryContents] = [:]
+
+        init(root: String, canonicalRoot: String, origin: DiscoveryOrigin) {
+            self.root = root
+            self.canonicalRoot = canonicalRoot
+            self.origin = origin
+        }
+
+        mutating func visit(
+            _ path: String,
+            canonical: String,
+            depth: Int,
+            linkTarget: String?,
+            contributesContent: Bool
+        ) {
+            ancestors.insert(canonical)
+            defer { ancestors.remove(canonical) }
+            let recordContent = contributesContent && contentVisited.insert(canonical).inserted
+            let contents: DirectoryContents
+            if let cached = contentsByCanonical[canonical] {
+                contents = cached
+            } else {
+                contents = readDirectory(at: path)
+                contentsByCanonical[canonical] = contents
+            }
+
+            switch contents {
+            case .index where (path as NSString).lastPathComponent == ManagedOwnershipMarker.skillIndexDirectoryName:
                 return
+            case .invalidMarker, .index:
+                recordEntry(at: path, canonical: canonical, linkTarget: linkTarget)
+                recordIssue(at: (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName),
+                            reason: "受管所有权标记无效或不可读。请恢复有效标记后重新扫描。")
+                return
+            default:
+                break
             }
-            let repositoryRoot = marker == nil ? enclosingWorkTreeRoot(of: canonical) : nil
-            var fingerprint: String?
-            if marker == nil && repositoryRoot == nil {
-                fingerprint = contentFingerprint(ofSkillAtCanonicalPath: canonical)
-                if fingerprint == nil {
-                    issues.append(ScanIssue(
-                        path: path,
-                        reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合"
-                    ))
-                    partial = true
+
+            if recordContent, fileManager.fileExists(atPath: (path as NSString).appendingPathComponent(".git")) {
+                candidateSourceRoots.insert(canonical)
+            }
+
+            switch contents {
+            case .skill(let metadata, let marker):
+                recordEntry(at: path, canonical: canonical, linkTarget: linkTarget)
+                if recordContent, let upstream = marker?.upstreamCheckoutCanonicalPath,
+                   fileManager.fileExists(atPath: (upstream as NSString).appendingPathComponent(".git")) {
+                    candidateSourceRoots.insert(upstream)
                 }
+                guard let metadata else {
+                    recordIssue(at: path, reason: "SKILL.md 不可解析。请核对 frontmatter 的格式和描述后重新扫描。")
+                    return
+                }
+                guard recordContent else { return }
+                let repositoryRoot = marker == nil ? Discovery.enclosingWorkTreeRoot(of: canonical) : nil
+                var fingerprint: String?
+                if marker == nil && repositoryRoot == nil {
+                    fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: canonical)
+                    if fingerprint == nil {
+                        recordIssue(at: path, reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合")
+                    }
+                }
+                skills.append(DiscoveredSkill(
+                    asFoundPath: path,
+                    canonicalPath: canonical,
+                    name: metadata.name ?? (path as NSString).lastPathComponent,
+                    description: metadata.description,
+                    origin: origin,
+                    repositoryRootPath: repositoryRoot,
+                    contentFingerprint: fingerprint,
+                    managedMarker: marker
+                ))
+            case .children(let children):
+                for child in children {
+                    let childPath = (path as NSString).appendingPathComponent(child)
+                    let childCanonical = Discovery.resolveCanonical(childPath)
+                    guard !ancestors.contains(childCanonical) else { continue }
+
+                    var isDirectory: ObjCBool = false
+                    let exists = fileManager.fileExists(atPath: childPath, isDirectory: &isDirectory)
+                    guard exists, isDirectory.boolValue else {
+                        if !exists, let brokenLink = try? fileManager.destinationOfSymbolicLink(atPath: childPath) {
+                            recordEntry(at: childPath, canonical: nil, linkTarget: brokenLink)
+                            recordIssue(at: childPath, reason: Self.brokenLinkReason)
+                        }
+                        continue
+                    }
+
+                    if origin == .projectScanRoot,
+                       let deniedName = Discovery.deniedProjectDirectoryName(
+                           asFoundName: child, canonicalPath: childCanonical, canonicalRoot: canonicalRoot
+                       ) {
+                        issues.append(ScanIssue(
+                            path: childPath, reason: "Project Scan Root denylist 已跳过目录：\(deniedName)"
+                        ))
+                        continue
+                    }
+                    if origin == .projectScanRoot, depth == Discovery.maximumProjectScanDepth {
+                        recordIssue(at: childPath, reason: "Project Scan Root 已达到 \(Discovery.maximumProjectScanDepth) 层深度上限")
+                        continue
+                    }
+                    if child == ".git" { continue }
+
+                    let directLink = try? fileManager.destinationOfSymbolicLink(atPath: childPath)
+                    visit(childPath, canonical: childCanonical, depth: depth + 1,
+                          linkTarget: directLink ?? linkTarget, contributesContent: recordContent)
+                }
+            case .unreadable(let reason):
+                recordIssue(at: path, reason: reason)
+            case .index, .invalidMarker:
+                break
             }
-            skills.append(DiscoveredSkill(
-                asFoundPath: path,
-                canonicalPath: canonical,
-                name: metadata.name,
-                description: metadata.description,
-                origin: origin,
-                repositoryRootPath: repositoryRoot,
-                contentFingerprint: fingerprint,
-                managedMarker: marker
+        }
+
+        private func readDirectory(at path: String) -> DirectoryContents {
+            let markerPath = (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName)
+            let marker: ManagedOwnershipMarker?
+            do {
+                marker = try Discovery.readManagedMarker(at: markerPath)
+            } catch {
+                return .invalidMarker
+            }
+            if marker?.kind == .skillIndex { return .index }
+
+            let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
+            if marker != nil || fileManager.fileExists(atPath: skillMD) {
+                return .skill(metadata: Discovery.readSkillMetadata(at: skillMD), marker: marker)
+            }
+            do {
+                return .children(try fileManager.contentsOfDirectory(atPath: path).sorted())
+            } catch {
+                return .unreadable("目录不可读：\(error.localizedDescription)")
+            }
+        }
+
+        private mutating func recordEntry(at path: String, canonical: String?, linkTarget: String?) {
+            entryPaths.append(DiscoveredEntryPath(
+                asFoundPath: path, canonicalTarget: canonical, origin: origin,
+                scanRoot: root, projectRoot: origin == .projectScanRoot ? root : nil, linkTarget: linkTarget
             ))
-            return // 命中 Skill 后叶子停止
         }
 
-        // 非 Skill 目录：继续递归子目录
-        let children: [String]
-        do {
-            children = try fm.contentsOfDirectory(atPath: path)
-        } catch {
-            issues.append(ScanIssue(path: path, reason: "目录不可读：\(error.localizedDescription)"))
+        private mutating func recordIssue(at path: String, reason: String) {
+            issues.append(ScanIssue(path: path, reason: reason))
             partial = true
-            return
-        }
-
-        for child in children.sorted() {
-            let childPath = (path as NSString).appendingPathComponent(child)
-
-            // 跟随软链接后的 canonical 路径用于防环
-            let canonical = resolveCanonical(childPath)
-            if canonicals.contains(canonical) {
-                continue // 环或重复，跳过
-            }
-
-            var isDir: ObjCBool = false
-            let exists = fm.fileExists(atPath: childPath, isDirectory: &isDir)
-            guard exists, isDir.boolValue else {
-                if !exists, (try? fm.destinationOfSymbolicLink(atPath: childPath)) != nil {
-                    issues.append(ScanIssue(path: childPath, reason: "软链接目标不存在或不可访问"))
-                    partial = true
-                }
-                continue // 跳过非目录条目
-            }
-
-            if origin == .projectScanRoot,
-               let deniedName = deniedProjectDirectoryName(
-                   asFoundName: child,
-                   canonicalPath: canonical,
-                   canonicalRoot: canonicalRoot
-               ) {
-                issues.append(ScanIssue(
-                    path: childPath,
-                    reason: "Project Scan Root denylist 已跳过目录：\(deniedName)"
-                ))
-                // denylist 定义可信扫描几何；Issue 让排除可见，但不把预期排除误判为不完整。
-                continue
-            }
-
-            let childDepth = depth + 1
-            if origin == .projectScanRoot, childDepth > maximumProjectScanDepth {
-                issues.append(ScanIssue(
-                    path: childPath,
-                    reason: "Project Scan Root 已达到 \(maximumProjectScanDepth) 层深度上限"
-                ))
-                partial = true
-                continue
-            }
-            // Personal Skill Root 仍只跳过 Git 内部目录，不套用 Project Scan Root denylist 或深度上限。
-            if child == ".git" { continue }
-
-            scanDirectory(
-                childPath,
-                canonicalRoot: canonicalRoot,
-                origin: origin,
-                depth: childDepth,
-                canonicals: &canonicals,
-                skills: &skills,
-                issues: &issues,
-                candidateSourceRoots: &candidateSourceRoots,
-                partial: &partial
-            )
         }
     }
 
-    private static func readManagedMarker(at path: String, directoryName: String) throws -> ManagedOwnershipMarker? {
+    private static func readManagedMarker(at path: String) throws -> ManagedOwnershipMarker? {
         let attributes: [FileAttributeKey: Any]
         do {
             attributes = try FileManager.default.attributesOfItem(atPath: path)
@@ -387,8 +391,7 @@ enum Discovery {
         guard marker.schemaVersion == 1 else { throw CocoaError(.fileReadCorruptFile) }
         switch marker.kind {
         case .skillIndex:
-            guard directoryName == ManagedOwnershipMarker.skillIndexDirectoryName,
-                  marker.skillSourceKey == nil, marker.repositoryRelativePath == nil,
+            guard marker.skillSourceKey == nil, marker.repositoryRelativePath == nil,
                   marker.upstreamCheckoutCanonicalPath == nil else { throw CocoaError(.fileReadCorruptFile) }
         case .skillProjection:
             guard let sourceKey = marker.skillSourceKey,
@@ -416,15 +419,14 @@ enum Discovery {
             let path = (checkout as NSString).appendingPathComponent(relative)
             guard !discoveredPaths.contains(path), resolveCanonical(path) == path,
                   enclosingWorkTreeRoot(of: path) == checkout,
-                  let metadata = parseSkillMD(
-                    at: (path as NSString).appendingPathComponent("SKILL.md"), asFoundPath: path
-                  ) else {
+                  let metadata = readSkillMetadata(at: (path as NSString).appendingPathComponent("SKILL.md")) else {
                 return nil
             }
             discoveredPaths.insert(path)
             return DiscoveredSkill(
                 asFoundPath: path, canonicalPath: path,
-                name: metadata.name, description: metadata.description,
+                name: metadata.name ?? (path as NSString).lastPathComponent,
+                description: metadata.description,
                 origin: .managedUpstream, repositoryRootPath: checkout
             )
         }
@@ -548,15 +550,9 @@ enum Discovery {
 
     // MARK: - SKILL.md frontmatter 解析
 
-    /// 解析顶层精确 `SKILL.md`：要求 frontmatter 起止分隔符完整且 `description` 非空白。
-    /// 展示名优先取 frontmatter `name`；缺失或空白时回退 as-found 安装目录名。
-    /// 其余不合格候选由扫描入口记为 Scan Issue，不进入 Skill 列表。
-    private static func parseSkillMD(at path: String, asFoundPath: String) -> (name: String, description: String)? {
+    private static func readSkillMetadata(at path: String) -> (name: String?, description: String)? {
         guard let markdown = try? SkillMarkdown(at: URL(fileURLWithPath: path)) else { return nil }
-        let installationDirectoryName = (asFoundPath as NSString).lastPathComponent
-        let displayName = markdown.name.flatMap { $0.isEmpty ? nil : $0 } ?? installationDirectoryName
-        guard !displayName.isEmpty else { return nil }
-        return (displayName, markdown.description)
+        return (markdown.name.flatMap { $0.isEmpty ? nil : $0 }, markdown.description)
     }
 }
 
