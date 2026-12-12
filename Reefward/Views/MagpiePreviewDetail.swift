@@ -235,6 +235,9 @@ extension MagpiePreview {
                 Text("\(host.displayName) 实际调用证据").font(DesignTokens.Fonts.caption.bold())
                 if workspaces.isEmpty {
                     Text("没有该宿主的已确认入口。").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    Fact("首轮曝光", "未知（没有已确认入口，也没有会话证据）")
+                    Fact("索引发现", "未知（没有已确认入口，也没有会话证据）")
+                    Fact("显式调用", "未知（没有已确认入口，也没有会话证据）")
                 }
                 ForEach(workspaces, id: \.self) { workspace in
                     Text(workspace).font(DesignTokens.Fonts.caption)
@@ -258,7 +261,9 @@ extension MagpiePreview {
                     HostTile(host: host, mark: row.marks[host, default: .none])
                     Text("\(row.record.name) · \(host.displayName)").font(DesignTokens.Fonts.heading)
                 }
-                Fact("预览建议", Describe.suggestion(preview.suggestion(row.id, host)))
+                Fact("预览建议", row.base[host] == nil && row.marks[host, default: .none] != .none
+                     ? "未知（仅有旧规则，没有已确认入口，不参与调整）"
+                     : Describe.suggestion(preview.suggestion(row.id, host)))
                 if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
                 Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到 Reefward 已接管身份）")
                 if showsEntries {
