@@ -395,10 +395,13 @@ final class SkillIndexProjectionTests: XCTestCase {
         let nonOwned = fixture.target(.codex, "second")
         try fm.removeItem(at: nonOwned.appendingPathComponent(".reefward-managed.json"))
         let nonOwnedBefore = try fixture.snapshot(nonOwned)
+        let indexBefore = try fixture.snapshot(directory)
         let removed = try reconcile([blocked(desired[0], level: .manualOnly), blocked(second, level: .indexed)], modes: cli, in: fixture)
-        XCTAssertEqual(removed.conflicts.map(\.reason), [.upstreamSourceMismatch, .upstreamSourceMismatch])
+        XCTAssertEqual(removed.conflicts.map(\.reason), [
+            .upstreamSourceMismatch, .upstreamSourceMismatch, .indexUnavailable(.invalidData(.cliTop5))
+        ])
         XCTAssertEqual(removed.indexedCountByHost[.codex], 0)
-        XCTAssertFalse(fm.fileExists(atPath: directory.path))
+        XCTAssertEqual(try fixture.snapshot(directory), indexBefore)
         XCTAssertEqual(try fixture.snapshot(projection), original)
         XCTAssertEqual(try fixture.snapshot(nonOwned), nonOwnedBefore)
     }

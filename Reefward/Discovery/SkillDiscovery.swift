@@ -35,6 +35,7 @@ struct ManagedOwnershipMarker: Codable, Equatable, Hashable, Sendable {
     let skillSourceKey: String?
     let repositoryRelativePath: String?
     let upstreamCheckoutCanonicalPath: String?
+    var generatedBodySHA256: String? = nil
 }
 
 /// Discovery Scan 发现的一个候选 Skill（未归因，只产出事实）。

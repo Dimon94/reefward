@@ -112,6 +112,23 @@ enum DiscoveryRule {
         }
     }
 
+    static func withdrawnContents(_ impact: DiscoveryRuleImpact) throws -> Data? {
+        guard let stamp = try Stamp.at(impact.file) else { throw Conflict() }
+        let input = try openRule(impact.file, matching: stamp)
+        defer { try? input.close() }
+        let bytes = try input.readToEnd() ?? Data()
+        guard case .managed(let origin, let range) = segment(in: bytes, impact: impact) else { throw Conflict() }
+        return removingSegment(from: bytes, origin: origin, range: range)
+    }
+
+    private static func removingSegment(from bytes: Data, origin: Origin, range: Range<Data.Index>) -> Data? {
+        var body = bytes
+        let start = range.lowerBound - origin.managedSeparatorLength(in: bytes[..<range.lowerBound])
+        body.removeSubrange(start..<range.upperBound)
+        if case .created = origin, body.isEmpty { return nil }
+        return body
+    }
+
     static func reconcile(_ impact: DiscoveryRuleImpact, wantsRule: Bool) throws -> Bool {
         let file = impact.file
         let stamp = try Stamp.at(file)
@@ -125,14 +142,7 @@ enum DiscoveryRule {
                 guard try Stamp.at(file) == stamp else { throw Conflict() }
                 return false
             }
-            var body = original
-            let start = range.lowerBound - origin.managedSeparatorLength(in: original[..<range.lowerBound])
-            body.removeSubrange(start..<range.upperBound)
-            if case .created = origin, body.isEmpty {
-                replacement = nil
-            } else {
-                replacement = body
-            }
+            replacement = removingSegment(from: original, origin: origin, range: range)
         case .modified, .unmarked:
             throw Conflict()
         case .absent:
