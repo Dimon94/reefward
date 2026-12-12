@@ -53,7 +53,7 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |
-| ContentView | 搜索与来源分组卡片、接管披露、分宿主切档、旧版维护、只读文件阅读、更新、映射、扫描范围、审计历史与受限恢复 | 状态裁决与 IO | SwiftUI `View` | SwiftUI、AppKit、AppModel、DesignTokens | `ControlPlaneE2ETests.swift`、`ReefwardTests.swift` |
+| ContentView | 搜索与来源分组卡片、「添加来源」菜单与 Magpie 迁移预览 sheet、接管披露、分宿主切档、旧版维护、只读文件阅读、更新、映射、扫描范围、审计历史与受限恢复 | 状态裁决与 IO | SwiftUI `View` | SwiftUI、AppKit、AppModel、DesignTokens | `ControlPlaneE2ETests.swift`、`ReefwardTests.swift` |
 | MenuBarView | 状态栏窗口内的打开主窗口与退出动作 | 更新状态和后台调度 | SwiftUI `View` | SwiftUI、AppKit、DesignTokens | App build + launch |
 | DesignTokens | app-owned 界面视觉令牌（品牌与系统明暗画布、间距、圆角、尺寸、字号、语义状态色、表面材质、按压反馈） | 业务状态裁决、ChunUI、IA 语义 | `DesignTokens` enum、`PressFeedbackButtonStyle` | SwiftUI | `ReefwardTests` 令牌不变量 |
 | AppIdentity | 产品展示名、Bundle ID、主窗口 ID | 用户配置 | 静态常量 | Swift 标准库 | `ReefwardTests.testProductIdentity` |
@@ -70,7 +70,7 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 | Persistence | Registry v3 与 Audit v1 物理 IO、主张校验、v1/v2 迁移与受限恢复、双 fsync 原子写、quarantine、外部修改检测 | 主张语义、宿主投影、Git 和扫描 | Registry load/save/reset、Audit load/append/clear | Foundation、Darwin、HostProfile | `PersistenceTests.swift` |
 | Audit | 来源映射、Check Run terminal 与 Update Run started/success/cancelled/failed terminal 的窄 append 语义入口；写入/读取失败 fail-open；呈现投影派生（两段折叠、孤儿 interrupted-unknown、「历史不可用」） | 文件 IO、当前主张、恢复、执行许可 | `recordSourceMapping(...)`、`recordCheckRun(...)`、`recordUpdateStarted(...)`、`recordUpdateSucceeded(...)`、`recordUpdateCancelled(...)`、`recordUpdateFailed(...)`、`history()`、`clearHistory()`、`AuditPresentation.project(_:)` | Persistence、Foundation | `ReefwardTests/RegistryTests.swift`、`CheckRunTests.swift`、`AppModelTests.swift` |
 | Runs | Check Run 编排；Update Run fetch 重查、精确计划、确认取消、漂移比对、ff-only、post-verify、九类失败归一化与 terminal 审计；run 瞬态 | Git/观察物理 IO、UI 投影、第二把互斥锁 | `CheckRunner.startCheck(scope:)`、`UpdateRunner.prepareUpdate(request:)`、`cancelPrepared(_:)`、`executeConfirmed(_:)` | Git、Eligibility、Registry、Audit | `ReefwardTests/CheckRunTests.swift` |
-| AppModel | @MainActor composition root，发布发现、接管和改档预览、宿主档位、索引选择与磁盘健康度、投影冲突、旧残留和运行结果，编排互斥检查、更新与调和 | 业务裁决与物理 IO | 启动/重扫、接管、切档、卸载、文件阅读、检查/更新、映射、扫描根和审计 intent | Discovery、Identity、HostProfile、ManagedProjection、LegacyResidue、Registry、Git、Eligibility、Runs、Audit | `AppModelTests.swift`、`AppModelCollisionTests.swift` |
+| AppModel | @MainActor composition root，发布发现、接管和改档预览、Magpie 迁移只读预览（`previewMagpie(_:)`，本轮内存态）、宿主档位、索引选择与磁盘健康度、投影冲突、旧残留和运行结果，编排互斥检查、更新与调和 | 业务裁决与物理 IO | 启动/重扫、接管、切档、卸载、文件阅读、检查/更新、映射、扫描根和审计 intent | Discovery、Identity、HostProfile、ManagedProjection、LegacyResidue、Registry、Git、Eligibility、Runs、Audit | `AppModelTests.swift`、`AppModelCollisionTests.swift` |
 | build_and_run.sh | kill、build、launch、进程验证 | 签名、公证、发布 | `run|--debug|--logs|--telemetry|--verify` | `xcodebuild`、macOS CLI | `--verify` |
 
 ## 产品不变量

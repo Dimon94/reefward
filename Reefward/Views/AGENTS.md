@@ -2,11 +2,13 @@
 
 主窗口通过 AppModel 浏览、接管和调控技能。Skill Read Model 提供身份、安装、检出与宿主事实。视图持有选择、展开和阅读状态。磁盘、Git 和 Registry 的操作由 AppModel 编排。
 
-`MagpiePreview.swift` 已登记为 #97 的预览呈现入口。当前读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
+## `MagpiePreview.swift` 文件合同（L3）
+
+预览以主窗口 sheet 呈现，入口为顶部「添加来源 → 从 Magpie 迁移…」。来源组可折叠，组头与行右侧是对齐的四宿主图块列：实心为列名启用，描边加底线为状态不一，虚线为仅共读。点击图块弹出逐入口证据；点击行打开详情，分列预览建议、已有主张、实际调用（无证为 Unknown）、旧规则和不赋权的版本候选。默认浏览没有勾选框；矛盾项行内改档直接选中该项。「选择」进入选择模式，底栏按宿主批调可见已选矛盾项，并提示被筛掉或折叠的已选数量。空库、读取错误和范围外各有说明与恢复入口。全部交互经 `AppModel.previewMagpie(_:)`。
 
 ## `ContentView.swift` 文件合同（L3）
 
-主窗口承载分组卡片、阅读器、扫描范围、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选会话的请求观测。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新入口绑定用户选定的检出，确认页展示精确版本与受影响的技能。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
+主窗口承载分组卡片、阅读器、「添加来源」菜单（添加扫描范围、从 Magpie 迁移）、扫描范围、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选会话的请求观测。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新入口绑定用户选定的检出，确认页展示精确版本与受影响的技能。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
 
 ## `SkillCards.swift` 文件合同（L3）
 
@@ -26,4 +28,4 @@
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls`。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls`。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。Magpie 预览旅程见 repo://ReefwardTests/MagpiePreviewTests.swift。
