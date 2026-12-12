@@ -52,11 +52,17 @@ extension MagpiePreview {
             ZStack {
                 switch mark {
                 case .enabled: shape.fill(Color.primary)
-                case .partial: shape.strokeBorder(DesignTokens.Status.warning, lineWidth: 1.5)
+                case .partial: shape.strokeBorder(.quaternary, lineWidth: 1).overlay(alignment: .bottom) { Underline() }
                 case .readerOnly: shape.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                 case .none: shape.strokeBorder(.quaternary, lineWidth: 1)
                 }
             }
+        }
+    }
+
+    private struct Underline: View {
+        var body: some View {
+            Capsule().fill(.secondary).frame(width: 11, height: 3).offset(y: 3)
         }
     }
 
@@ -74,10 +80,10 @@ extension MagpiePreview {
                 .overlay {
                     switch mark {
                     case .readerOnly: shape.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-                    case .partial: shape.strokeBorder(DesignTokens.Status.warning, lineWidth: 1.5)
-                    case .none, .enabled: EmptyView()
+                    case .none, .enabled, .partial: EmptyView()
                     }
                 }
+                .overlay(alignment: .bottom) { if mark == .partial { Underline() } }
                 .opacity(mark == .none ? 0.15 : 1)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(host.displayName)：\(mark.meaning)")
@@ -171,6 +177,8 @@ extension MagpiePreview {
         let send: (PreviewIntent) -> Void
         let open: () -> Void
 
+        private var isLocked: Bool { row.base.values.contains(.manualOnly) }
+
         var body: some View {
             HStack(spacing: DesignTokens.Space.block) {
                 if preview.isPicking {
@@ -189,6 +197,7 @@ extension MagpiePreview {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                         HStack(spacing: DesignTokens.Space.row) {
                             Text(row.record.name).font(DesignTokens.Fonts.rowTitle)
+                            if isLocked { Image(systemName: "lock.fill").font(DesignTokens.Fonts.captionSmall).foregroundStyle(.secondary) }
                             if let tag = row.tag { TagChip(tag: tag) }
                         }
                         Text(row.summary).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -197,7 +206,7 @@ extension MagpiePreview {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(row.record.name)，\(row.tag?.title ?? "")，\(row.summary)")
+                .accessibilityLabel("\(row.record.name)，\(isLocked ? "已锁定仅手动，" : "")\(row.tag?.title ?? "")，\(row.summary)")
                 .accessibilityHint("查看详情")
                 ForEach(row.ambiguousHosts, id: \.self) { host in
                     if preview.isPicking {

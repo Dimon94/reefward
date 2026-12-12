@@ -376,6 +376,97 @@ final class MagpiePreviewTests: XCTestCase {
     }
 
     @MainActor
+    func testComboEmptyRuleOnlyHostLocksAndEmptyLibraryRepick() async throws {
+        let relic = ID(rawValue: "relic")
+        let omega = ID(rawValue: "omega")
+        let facts = MagpieImport.Facts(
+            records: Self.facts.records + [
+                Self.record(relic, [Self.rule(.direct)]),
+                Self.record(omega, [Self.rule(.explicitManualOnly), Self.rule(.implicitDisabled, host: .pi)]),
+            ],
+            entries: Self.facts.entries + [Self.entry(omega, [.codex: Self.enabled(), .pi: Self.enabled()])],
+            gaps: []
+        )
+        let model = makeModel(MagpiePreviewFixtures.Reader { facts })
+        let native = NativePreviewWindow(model: model)
+        defer { native.window.orderOut(nil) }
+        _ = try await native.element("添加来源", in: native.host)
+        await model.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        let panel = try XCTUnwrap(native.sheet)
+        await model.previewMagpie(.fold([]))
+
+        _ = try await native.element("omega，已锁定仅手动，原件缺失，原件已不存在。找回原件后重新核实。", in: native.sheet)
+        _ = try await native.element("gamma，已锁定仅手动，仅手动，明确要求手动调用，已锁定。", in: native.sheet)
+        _ = try await native.element("beta，规则冲突，Codex 的旧规则互相矛盾，默认仅手动。", in: native.sheet)
+        add(try native.attachment("locks-and-underline", panel))
+
+        await model.previewMagpie(.filter("", MigrationFilter(host: .claude, status: .unverified)))
+        _ = try await native.element("Claude Code + 原件待核实：当前组合没有匹配项。", in: native.sheet)
+        XCTAssertNil(native.find("所有原件均已核实。", in: panel), "宿主组合为空不得得出全库已核实")
+        _ = try await native.element("显示全部", in: native.sheet)
+        add(try native.attachment("combo-empty", panel))
+        await model.previewMagpie(.filter("", MigrationFilter(host: nil, status: .unverified)))
+        _ = try await native.element("relic，原件缺失，原件已不存在。找回原件后重新核实。", in: native.sheet)
+
+        await model.previewMagpie(.filter("", MigrationFilter(host: .codex)))
+        let state = try preview(model)
+        XCTAssertTrue(state.isVisible(relic), "仅有旧规则的宿主可筛选")
+        let row = try XCTUnwrap(state.rows[relic])
+        XCTAssertNil(row.base[.codex], "无实体入口不授予调整资格")
+        let evidence = card(MagpiePreview.HostEvidence(row: row, host: .codex, preview: state))
+        defer { evidence.window?.orderOut(nil) }
+        _ = try await native.element("未知（仅有旧规则，没有已确认入口，不参与调整）", in: evidence)
+        for cell in ["首轮曝光", "索引发现", "显式调用"] { _ = try await native.element(cell, in: evidence) }
+        _ = try await native.element("未知（没有已确认入口，也没有会话证据）", in: evidence)
+        XCTAssertNil(native.find("不在此宿主的目标中", in: evidence), "不得暗示已排除该宿主")
+        add(try native.attachment("rule-only-host-unknown", evidence))
+
+        await model.previewMagpie(.filter("", MigrationFilter(host: .pi)))
+        let piState = try preview(model)
+        let shared = try XCTUnwrap(piState.rows[Self.sample])
+        XCTAssertEqual(shared.marks[.pi], .readerOnly)
+        XCTAssertNil(shared.base[.pi], "共读者不赋权")
+        let pending = try XCTUnwrap(piState.groups.first { $0.id == .pending })
+        let readerCards = [
+            ("reader-host-row", card(MagpiePreview.HostEvidence(row: shared, host: .pi, preview: piState))),
+            ("reader-host-group", card(MagpiePreview.GroupHostEvidence(host: .pi, members: piState.shownRows(in: pending), preview: piState))),
+        ]
+        defer { for (_, view) in readerCards { view.window?.orderOut(nil) } }
+        for (name, view) in readerCards {
+            _ = try await native.element("仅共读（不赋权，不参与调整）", in: view)
+            XCTAssertNil(native.find("未知（仅有旧规则，没有已确认入口，不参与调整）", in: view), "\(name) 有实体共读入口")
+            XCTAssertNil(native.find("没有该宿主的已确认入口。", in: view), "\(name) 有实体共读入口")
+            add(try native.attachment(name, view))
+        }
+        try await native.closePreview()
+
+        let empty = makeModel(MagpiePreviewFixtures.Reader { .init(records: [], entries: [], gaps: []) })
+        let emptyWindow = NativePreviewWindow(model: empty)
+        defer { emptyWindow.window.orderOut(nil) }
+        _ = try await emptyWindow.element("添加来源", in: emptyWindow.host)
+        await empty.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await emptyWindow.element("库里没有 Skill", in: emptyWindow.sheet)
+        _ = try await emptyWindow.element("另选目录", in: emptyWindow.sheet)
+        add(try emptyWindow.attachment("empty-library-repick", XCTUnwrap(emptyWindow.sheet)))
+        let other = MagpiePreviewFixtures.root.deletingLastPathComponent().appendingPathComponent("other")
+        await empty.previewMagpie(.open(other))
+        XCTAssertEqual(try preview(empty).root, other, "另选目录按新库重开")
+    }
+
+    @MainActor
+    private func card(_ content: some View) -> NSView {
+        let view = NSHostingView(rootView: ScrollView { content.padding() }
+            .frame(width: 380, height: 560)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        view.frame = NSRect(x: 0, y: 0, width: 380, height: 560)
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        window.orderFront(nil)
+        return view
+    }
+
+    @MainActor
     final class NativePreviewWindow {
         let host: NSView
         let window: NSWindow

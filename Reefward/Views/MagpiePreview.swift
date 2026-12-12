@@ -107,7 +107,9 @@ struct MagpiePreview: View {
         ContentUnavailableView {
             Label("库里没有 Skill", systemImage: "tray")
         } description: {
-            Text("这个 Magpie 库没有记录任何 Skill，无需迁移。")
+            Text("这个 Magpie 库没有记录任何 Skill，无需迁移。可以另选其他 Magpie 库。")
+        } actions: {
+            Button("另选目录") { choosingRoot = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -245,6 +247,8 @@ struct MagpiePreview: View {
         let message: String
         if !preview.query.trimmingCharacters(in: .whitespaces).isEmpty {
             message = "没有符合「\(preview.query)」的项。"
+        } else if let host = preview.filter.host, preview.filter.status != .all {
+            message = "\(host.displayName) + \(preview.filter.status.title)：当前组合没有匹配项。"
         } else if preview.filter.status == .conflict {
             message = "没有冲突项。"
         } else if preview.filter.status == .unverified {
