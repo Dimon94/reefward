@@ -64,6 +64,30 @@ struct ExposureChangePreview {
     let discoveryRule: DiscoveryRuleImpact
 }
 
+struct ExitPreview: Sendable {
+    let record: ManagedSkillRecord
+    let intent: ExitIntent
+    let claims: [VisibilityClaim]
+    let inventory: EntryInventory
+    let impact: WithdrawalPlan
+}
+
+struct ExitReport: Sendable {
+    enum Registration: Equatable, Sendable {
+        case unchanged, disabled(Set<AgentHost>), released, unverified
+    }
+
+    let identity: SkillIdentity
+    let intent: ExitIntent
+    let withdrawal: WithdrawalReport?
+    let registration: Registration
+    let recovery: String?
+}
+
+enum ExitPhase: Sendable {
+    case review(ExitPreview), applying, attention(ExitReport), finished(ExitReport)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
 
@@ -83,6 +107,7 @@ final class AppModel: ObservableObject {
     @Published var searchQuery = ""
     @Published private(set) var pendingTakeoverPreview: TakeoverPreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
+    @Published private(set) var exitPhase: ExitPhase?
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
     @Published private(set) var projectionError: String?
     @Published private(set) var legacyResidueReport = LegacyResidueReport(
@@ -129,7 +154,7 @@ final class AppModel: ObservableObject {
         terminateApplication: @escaping () -> Void = {}
     ) {
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
-        let registry = AppRegistry(persistence: persistence, personalRoots: personalRoots)
+        let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
         self.homeDirectory = homeDirectory
         self.projectionReconciler = projectionReconciler
@@ -552,6 +577,19 @@ final class AppModel: ObservableObject {
         defer { activeRun = nil }
         await publishDiscovery()
     }
+
+    func previewExit(_ intent: ExitIntent, for id: SkillIdentity) async {
+        exitPhase = .attention(ExitReport(
+            identity: id, intent: intent, withdrawal: nil, registration: .unchanged,
+            recovery: ManagementExitUnavailable().errorDescription
+        ))
+    }
+
+    func cancelExit() { exitPhase = nil }
+
+    func confirmExit() async {}
+
+    func recheckExit() async {}
 
     func inspectAntigravityRequest(at capture: URL) async -> AntigravityRequestObservation? {
         try? await inspectAntigravityRequestResult(at: capture).get()

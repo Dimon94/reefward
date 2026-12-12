@@ -843,6 +843,13 @@ final class ControlPlaneE2ETests: XCTestCase {
         return fixture
     }
 
+    func recordLIB09Readback(_ seen: String) {
+        let attachment = XCTAttachment(string: seen)
+        attachment.name = "LIB09-readback"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     struct Fixture {
         static let hosts: [AgentHost] = [.claude, .codex, .pi, .antigravity]
         let directory: URL

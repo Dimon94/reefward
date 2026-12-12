@@ -114,6 +114,39 @@ struct ProjectionInspection: Sendable {
     let conflicts: [HostProjectionConflict]
 }
 
+enum ExitIntent: Equatable, Sendable {
+    case disable(AgentHost), disableAll, release
+}
+
+struct WithdrawalScope: Equatable, Sendable {
+    let record: ManagedSkillRecord
+    let intent: ExitIntent
+    let claims: [VisibilityClaim]
+    let selected: Set<AgentHost>
+    let affected: [EntryImpact]
+    let coverage: [AgentHost: ProjectionInspection.IndexCoverage]
+}
+
+struct WithdrawalPlan: Equatable, Sendable {
+    let scope: WithdrawalScope
+    let endHandoffs: Set<ManagedSkillRecord.ConfirmedSharedLink>
+    let hosts: [AgentHost: [WithdrawalItem]]
+}
+
+enum WithdrawalItem: Equatable, Sendable {
+    case withdraw(EntryImpact), retain(EntryImpact, reason: String)
+    case absent(String), blocked(path: String, recovery: String)
+}
+
+struct WithdrawalReport: Equatable, Sendable {
+    enum Outcome: Equatable, Sendable {
+        case withdrawn(EntryImpact), retained(EntryImpact, reason: String), absent(String)
+        case failed(path: String, recovery: String), notExecuted(WithdrawalItem)
+    }
+
+    let hosts: [AgentHost: [Outcome]]
+}
+
 protocol ProjectionReconciling: Sendable {
     func previewTakeover(
         entry: SkillDirectoryEntry,
@@ -141,6 +174,12 @@ protocol ProjectionReconciling: Sendable {
     func inspectEntries(
         for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, homeDirectory: URL
     ) throws -> ProjectionInspection
+
+    func planWithdrawal(
+        in scope: WithdrawalScope, desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode], homeDirectory: URL
+    ) throws -> WithdrawalPlan
+
+    func withdraw(_ plan: WithdrawalPlan, homeDirectory: URL) throws -> WithdrawalReport
 }
 
 extension ProjectionReconciling {
@@ -158,6 +197,16 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
 
     init(bundle: Bundle = .main) {
         self.bundle = bundle
+    }
+
+    func planWithdrawal(
+        in scope: WithdrawalScope, desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode], homeDirectory: URL
+    ) throws -> WithdrawalPlan {
+        throw ManagementExitUnavailable()
+    }
+
+    func withdraw(_ plan: WithdrawalPlan, homeDirectory: URL) throws -> WithdrawalReport {
+        throw ManagementExitUnavailable()
     }
 
     private enum TakeoverError: String, LocalizedError {

@@ -52,6 +52,8 @@ Status: 四宿主发现、同名诊断、安全更新与来源映射可运行。
 
 LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因与版本候选，ManagedProjection 核实磁盘产物，LegacyResidue 提供宿主级历史线索。SkillReadModel 提供完整清单、交集筛选和三项独立观测。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillCards` 以交集筛选呈现匹配行，`SkillSurfaceSheet` 按所选范围展示详情，见 repo://Reefward/Views/AGENTS.md。
 
+LIB-09 冻结退出接口。AppModel 持有一次选择及阶段，复用完整调用面清单。ManagedProjection 持有限定撤回计划与逐项结果。Registry 持有接管关系与主张的统一提交入口。#99 的入口仅报告阻断和取消。隔离验收见 `ControlPlaneE2ETests.testLIB09Contract`。场景入口 `python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 `testLIB09S*`，从 XCTest 结果包读回 `recordLIB09Readback` 附件。
+
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |

@@ -14,6 +14,7 @@
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
 - `inspectInvocationSurface()` 在 Registry 就绪后占用 `activeRun`，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。写入和调和意图继续走各自入口。
+- `previewExit`、`cancelExit`、`confirmExit`、`recheckExit` 共用 `exitPhase`。`ExitPreview` 绑定原登记、旧主张、同轮完整 `EntryInventory` 和限定撤回计划。#99 发布阻断，确认和重查保留阻断，取消清除选择。#102 接入只读盘点和现有互斥。
 
 ## `AntigravityRequest.swift` 文件合同（L3–L6）
 

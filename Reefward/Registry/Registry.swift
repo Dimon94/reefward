@@ -81,6 +81,15 @@ enum SourceMappingError: Error, Equatable, Sendable {
     }
 }
 
+enum ManagementChange: Equatable, Sendable {
+    case disable(Set<AgentHost>, ending: Set<ManagedSkillRecord.ConfirmedSharedLink>)
+    case release
+}
+
+struct ManagementExitUnavailable: LocalizedError {
+    var errorDescription: String? { "当前版本无法提交退出操作。请保留当前接管关系与档位。" }
+}
+
 actor AppRegistry {
     private let persistence: Persistence
     private let audit: AuditEvidence
@@ -243,6 +252,12 @@ actor AppRegistry {
         defer { endMutation() }
         guard let document else { throw PersistenceError.notLoaded }
         try await saveManagedState(from: document, records: document.managedSkills, replacingClaims: claims)
+    }
+
+    func commitExit(for expected: ManagedSkillRecord, claims: [VisibilityClaim], change: ManagementChange) async throws {
+        await beginMutation()
+        defer { endMutation() }
+        throw ManagementExitUnavailable()
     }
 
     func sourceMappings() -> [String: SourceMappingRecord] {
