@@ -79,7 +79,7 @@ LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Disc
 - Skill Source 的 canonical owner 是 Git 仓库；Skill Installation 只是投影。
 - 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。一次更新只作用于一个明确选定的物理工作树，禁止自动同步全部 clone 与 worktree。
 - 其余 11 个 Checkout Git State（inspection-failed、no-remote、detached、no-upstream、upstream-mismatch、sibling-conflict、check-unknown、dirty、diverged、ahead-only、up-to-date），以及 Unattributed Installation、失效映射与不完整 Scan Result，必须 fail closed，各配人工恢复方向；同一 Skill Source Key 下其他检出的状态本身不阻断更新。
-- 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。
+- 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，同范围的不同目标报告歧义共存。Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。
 - Reefward 不直接覆盖未知所有权的安装目录。
 - UI、缓存、日志和 App Registry 均不能成为 Skill 内容或 Git 状态的第二真相；Checkout Git State 由实时 Git Fact 确定性派生，上次观察结果不充当当前 Git 事实。
 - 审计证据（Audit Evidence）是 append-only 历史证据集合，只记录用户发起的 Update Run、Check Run 与来源映射维护动作及其终态结果；它永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可、自动恢复、自动重试或回滚依据（repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md）。

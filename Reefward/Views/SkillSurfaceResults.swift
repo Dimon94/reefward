@@ -5,6 +5,7 @@ extension SkillSurfaceSheet {
         enum ID: Hashable {
             case message(title: String, recovery: String)
             case indexRow(indexPath: String, target: String)
+            case nameConflict(name: String)
         }
 
         let id: ID
@@ -59,8 +60,13 @@ extension SkillSurfaceSheet {
         for dimension in SurfaceObservation.Dimension.allCases where report.deviations.contains(dimension) {
             list.append(Problem(title: "\(dimensionName(dimension)) 与主张不符", recovery: "核对可见性主张与该宿主实际入口后重查。"))
         }
-        for diagnostic in report.nameConflicts.compactMap(\.diagnostic) {
-            list.append(Problem(title: diagnostic.message, recovery: "在下方「同名入口」核对 \(host.displayName) 实际读取的路径。"))
+        let diagnosedConflicts = report.nameConflicts.compactMap { conflict in
+            conflict.diagnostic.map { (name: conflict.name, diagnostic: $0) }
+        }
+        for (name, diagnostic) in diagnosedConflicts {
+            let title = diagnosedConflicts.count > 1 ? "\(name) · \(diagnostic.message)" : diagnostic.message
+            list.append(Problem(title: title, recovery: "在下方「同名入口」核对 \(host.displayName) 实际读取的路径。",
+                                id: .nameConflict(name: name)))
         }
         return list
     }

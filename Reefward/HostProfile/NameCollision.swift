@@ -93,16 +93,15 @@ enum NameCollisionEngine {
             }
             guard Set(hostCandidates.map(\.id)).count > 1 else { return nil }
 
-            switch profile.nameCollisionRule {
-            case .personalShadowsProject:
+            if profile.nameCollisionRule == .personalShadowsProject {
                 let scopes = Set(hostCandidates.flatMap { candidate in
                     candidate.locations.filter { $0.host == profile.host }.map(\.scope)
                 })
-                guard scopes.contains(.personal), scopes.contains(.project) else { return nil }
-                return CollisionDiagnostic(host: profile.host, kind: .shadowed)
-            case .ambiguousCoexistence:
-                return CollisionDiagnostic(host: profile.host, kind: .ambiguous)
+                if scopes.contains(.personal), scopes.contains(.project) {
+                    return CollisionDiagnostic(host: profile.host, kind: .shadowed)
+                }
             }
+            return CollisionDiagnostic(host: profile.host, kind: .ambiguous)
         }
     }
 }

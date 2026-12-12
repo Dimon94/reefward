@@ -6,6 +6,161 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowFindsBothClaudeNameConflicts() async throws {
+        let cases: [(String, [HostSkillScope], CollisionDiagnosticKind)] = [
+            ("个人两条", [.personal, .personal], .ambiguous),
+            ("同项目两条", [.project, .project], .ambiguous),
+            ("个人与项目各一条", [.personal, .project], .shadowed),
+        ]
+        for (layout, scopes, kind) in cases {
+            let fixture = try makeFixture()
+            let other = fixture.directory.appendingPathComponent("other-source")
+            let project = fixture.directory.appendingPathComponent("project")
+            let sibling = fixture.directory.appendingPathComponent("sibling")
+            for root in [other, project, sibling] {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            }
+            try fixture.git(["init", "-b", "main"], at: other)
+            try fixture.writeSkill("alpha", body: "Other source", at: other.appendingPathComponent("alpha/SKILL.md"))
+            try fixture.commit("Other source", at: other)
+            let checkouts = [fixture.checkout, other]
+            let identities = checkouts.map { SkillIdentity(sourceKey: .localPath($0.path), repositoryRelativePath: "alpha") }
+            let targets = checkouts.map { $0.appendingPathComponent("alpha") }
+            let links = scopes.enumerated().map { offset, scope in
+                (scope == .personal ? fixture.home : project).appendingPathComponent(".claude/skills/route-\(offset)")
+            }
+            for (target, link) in zip(targets, links) { try fixture.link(target, at: link) }
+            if scopes == [.project, .project] {
+                for alias in ["one", "two"] {
+                    try fixture.link(targets[0], at: sibling.appendingPathComponent(".claude/skills/\(alias)"))
+                }
+            }
+            try await seedInvocationRegistry(fixture, levels: [:], roots: [project, sibling], checkout: fixture.checkout)
+            let model = fixture.model()
+            let driver = SkillSurfaceWindowDriver(model: model)
+            defer { driver.close() }
+            try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+
+            let workspace = scopes.contains(.project) ? project.path : ""
+            let nodes = Set(identities.map(SkillDirectoryNode.skill))
+            let total = model.readModel.matches(.init()).count
+            let before = try invocationTree(fixture.directory)
+            _ = try await driver.waitFor("主窗宿主筛选") { driver.popup(containing: "全部宿主") }
+            try driver.choose("Claude Code", in: "全部宿主")
+            try driver.choose("已安装", in: "全部状态")
+            _ = try await driver.element("匹配 2 个，共 \(total) 个")
+            XCTAssertEqual(Set(model.readModel.matches(.init(host: .claude, status: .installed, workspace: workspace))), nodes)
+            try driver.choose("残留或冲突", in: "全部状态")
+            let conflicts = model.readModel.matches(.init(host: .claude, status: .residueOrConflict, workspace: workspace))
+            let count = "匹配 \(conflicts.count) 个，共 \(total) 个"
+            _ = try await driver.element(count)
+            print("LIB03 Claude · \(layout) · 已安装 2；残留或冲突 · \(count)")
+            XCTAssertEqual(Set(conflicts), nodes, layout)
+            if conflicts.isEmpty { try driver.choose("已安装", in: "全部状态") }
+
+            let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace, mode: nil)
+            let diagnostic = CollisionDiagnostic(host: .claude, kind: kind)
+            for identity in identities {
+                let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == identity.sourceKey })
+                try driver.choose(source.title, in: "全部来源")
+                _ = try await driver.element("匹配 1 个，共 \(total) 个")
+                try await driver.press("调用面 alpha")
+                _ = try await driver.element("Claude Code 在个人范围", exact: false)
+                if !workspace.isEmpty { try driver.choose(workspace, in: "仅个人范围") }
+                try await driver.waitFor("调用面盘点结束") { model.canInspectInvocationSurface ? () : nil }
+                if !workspace.isEmpty { _ = try await driver.element("Claude Code 在项目 project", exact: false) }
+                let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
+                let summary = driver.find { $0.contains(diagnostic.message) && $0.contains("恢复") }
+                print("LIB03 Claude · \(layout) · \(source.title) · \(report.nativeCommand) · 诊断 \(report.nameConflicts.compactMap(\.diagnostic).map(\.kind)) · 摘要 \(summary != nil)")
+                XCTAssertEqual(report.nativeCommand, "/alpha")
+                XCTAssertTrue(isUnknown(report.nativeCall))
+                XCTAssertEqual(report.nameConflicts.map(\.name), ["alpha"])
+                XCTAssertEqual(report.nameConflicts.compactMap(\.diagnostic), [diagnostic])
+                XCTAssertEqual(Set(report.nameConflicts.flatMap(\.entries).compactMap(\.canonicalTarget)), Set(targets.map(\.path)))
+                XCTAssertNotNil(summary, layout)
+                if summary != nil {
+                    try driver.scrollDetail(to: 1)
+                    _ = try await driver.element("同名入口")
+                    for link in links { _ = try await driver.element("复制路径 \(link.path)") }
+                }
+                try await driver.press("关闭")
+                try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+            }
+
+            if scopes == [.project, .project] {
+                let aliasScope = SurfaceScope(host: .claude, version: nil, workspace: sibling.path, mode: nil)
+                let report = model.readModel.surface(for: .skill(identities[0]), in: aliasScope, observations: [])
+                XCTAssertEqual(report.impacts.filter(\.isInstallation).count, 2)
+                XCTAssertEqual(Set(report.impacts.compactMap(\.canonicalTarget)), [targets[0].path])
+                XCTAssertTrue(report.nameConflicts.isEmpty)
+                XCTAssertTrue(model.readModel.matches(.init(host: .claude, status: .residueOrConflict, workspace: sibling.path)).isEmpty)
+                print("LIB03 Claude · 隔离工作区同目标的两个别名保留为两条入口，冲突 0")
+            }
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+        }
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowDistinguishesNameConflictSummaries() async throws {
+        let fixture = try makeFixture()
+        let upstream = fixture.checkout.appendingPathComponent("alpha")
+        try fixture.write("---\ndescription: 无名原件\n---\n# Skill\n", at: upstream.appendingPathComponent("SKILL.md"))
+        try fixture.commit("Skill without a declared name", at: fixture.checkout)
+        let names = ["one", "two"]
+        let shared = names.map { fixture.home.appendingPathComponent(".agents/skills/\($0)") }
+        let dedicated = names.map { fixture.projection(.codex, $0) }
+        for (offset, name) in names.enumerated() {
+            try fixture.link(upstream, at: shared[offset])
+            try fixture.writeSkill(name, at: dedicated[offset].appendingPathComponent("SKILL.md"))
+        }
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let identity = fixture.localIdentity("alpha")
+        let displayName = try XCTUnwrap(model.readModel.skillEntry(for: identity)?.displayName)
+        let before = try invocationTree(fixture.directory)
+        try await driver.press("调用面 \(displayName)")
+        try await driver.waitFor("调用面盘点结束") { model.canInspectInvocationSurface ? () : nil }
+        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
+        let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
+        let diagnostic = CollisionDiagnostic(host: .codex, kind: .ambiguous)
+        XCTAssertEqual(report.nameConflicts.map(\.name), names)
+        XCTAssertEqual(report.nameConflicts.compactMap(\.diagnostic), [diagnostic, diagnostic])
+        let summary = try await driver.element(diagnostic.message, exact: false)
+        print("LIB03 同名摘要 · 窗口读回 \(driver.label(of: summary))")
+        for (index, conflict) in report.nameConflicts.enumerated() {
+            XCTAssertEqual(Set(conflict.entries.map(\.asFoundPath)), [shared[index].path, dedicated[index].path])
+            let title = "\(conflict.name) · \(diagnostic.message)"
+            let row = driver.find { $0.contains(title) && $0.contains("恢复") }
+            print("LIB03 同名摘要 · 组 \(conflict.name) · \(row.map(driver.label(of:)) ?? "未找到具名摘要")")
+            XCTAssertNotNil(row, title)
+        }
+        try await attachSkillSurfaceWindow(driver, named: "name-conflict-summary")
+        try driver.scrollDetail(to: 1)
+        _ = try await driver.element("同名入口")
+        for link in shared + dedicated {
+            try await driver.press("复制路径 \(link.path)")
+            XCTAssertEqual(driver.pasteboard.string(forType: .string), link.path)
+        }
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        let singleName = try XCTUnwrap(names.first { $0 != displayName })
+        try await driver.press("调用面 \(singleName)")
+        _ = try await driver.element("调用面 · \(singleName)")
+        let single = try await driver.waitFor("单组冲突摘要") {
+            driver.find { $0.contains(diagnostic.message) && $0.contains("恢复") }
+        }
+        XCTAssertTrue(driver.label(of: single).hasPrefix(diagnostic.message))
+        print("LIB03 同名单组 · \(driver.label(of: single))")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        print("LIB03 同名摘要 · 两组各有两个入口，完整路径逐条读回，关闭后盘点零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowProjectionSyncRefreshesOnlyWhileOpen() async throws {
         for closeBeforeRelease in [true, false] {
             let fixture = try makeFixture()
@@ -294,12 +449,16 @@ final class SkillSurfaceWindowDriver {
         XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
     }
 
-    func choose(_ title: String, in popupWith: String) throws {
+    func popup(containing title: String) -> NSPopUpButton? {
         func popups(_ view: NSView) -> [NSPopUpButton] {
             (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
         }
         let views = (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host as NSView]
-        let popup = try XCTUnwrap(views.flatMap(popups).first { $0.itemTitles.contains(popupWith) }, popupWith)
+        return views.flatMap(popups).first { $0.itemTitles.contains(title) }
+    }
+
+    func choose(_ title: String, in popupWith: String) throws {
+        let popup = try XCTUnwrap(popup(containing: popupWith), popupWith)
         let index = popup.indexOfItem(withTitle: title)
         XCTAssertGreaterThanOrEqual(index, 0, title)
         popup.menu?.performActionForItem(at: index)
