@@ -65,8 +65,7 @@ struct MagpiePreview: View {
         let message: String = switch problem {
         case .missingManifest: "所选目录不是 Magpie 库：没有找到清单。"
         case .unreadableManifest: "无法读取 Magpie 清单。检查权限后重新核实。"
-        case .invalidManifest: "Magpie 清单格式无法识别。"
-        case .notImplemented: "当前版本尚不能读取 Magpie 库。"
+        default: "Magpie 清单格式无法识别。"
         }
         return ContentUnavailableView {
             Label("没有生成预览", systemImage: "exclamationmark.triangle")
