@@ -369,6 +369,8 @@ final class MagpiePreviewTests: XCTestCase {
         let shared = try await native.element("sample，范围外，超出扫描范围 · 尚未读取原件", in: native.sheet)
         XCTAssertEqual((shared as AnyObject).accessibilityPerformPress?(), true)
         _ = try await native.element("关闭详情", in: native.sheet)
+        _ = try await native.element("仅共读（不赋权，不参与调整）", in: native.sheet)
+        XCTAssertNil(native.find("不在此宿主的目标中", in: panel), "Pi 有实体共读入口，技能详情不得写成已排除")
         add(try native.attachment("shared-detail", panel))
 
         try await native.closePreview()
@@ -421,6 +423,13 @@ final class MagpiePreviewTests: XCTestCase {
         _ = try await native.element("未知（没有已确认入口，也没有会话证据）", in: evidence)
         XCTAssertNil(native.find("不在此宿主的目标中", in: evidence), "不得暗示已排除该宿主")
         add(try native.attachment("rule-only-host-unknown", evidence))
+        let relicName = try await native.element("relic，原件缺失，原件已不存在。找回原件后重新核实。", in: native.sheet)
+        XCTAssertEqual((relicName as AnyObject).accessibilityPerformPress?(), true)
+        let closeRelic = try await native.element("关闭详情", in: native.sheet)
+        _ = try await native.element("未知（仅有旧规则，没有已确认入口，不参与调整）", in: native.sheet)
+        XCTAssertNil(native.find("不在此宿主的目标中", in: panel), "技能详情不得暗示已排除该宿主")
+        add(try native.attachment("rule-only-detail", panel))
+        XCTAssertEqual((closeRelic as AnyObject).accessibilityPerformPress?(), true)
 
         await model.previewMagpie(.filter("", MigrationFilter(host: .pi)))
         let piState = try preview(model)
@@ -452,6 +461,66 @@ final class MagpiePreviewTests: XCTestCase {
         let other = MagpiePreviewFixtures.root.deletingLastPathComponent().appendingPathComponent("other")
         await empty.previewMagpie(.open(other))
         XCTAssertEqual(try preview(empty).root, other, "另选目录按新库重开")
+    }
+
+    @MainActor
+    func testRuleOnlyFactsStayUnknownAndKeepReaderAcrossDetailAndCards() async throws {
+        let trace = ID(rawValue: "trace")
+        let listedOnly = MagpieImport.HostFact(
+            reach: .ruleOnly, legacyHostNames: ["legacy"], listed: .known(true), enabled: .unknown(Self.reason("无实体入口")),
+            authority: .known(.magpie), control: .agentList, evidence: [Self.reason("旧名单列出")]
+        )
+        let readerURL = URL(fileURLWithPath: "/reefward-97/personal/shared/trace")
+        let reader = MagpieImport.Entry(
+            location: .init(scope: .personal, projectRoots: [], asFoundURL: readerURL, kind: .link, position: nil),
+            target: .known(readerURL), linkDestination: nil, sharedConstraint: .independent,
+            hostsByRecord: [trace: [.pi: .init(
+                reach: .profile, legacyHostNames: [], listed: .known(false), enabled: .unknown(Self.reason("共读不赋权")),
+                authority: .unknown(Self.reason("共读不赋权")), control: .readerOnly, evidence: [Self.reason("共读目录")]
+            )]]
+        )
+        let facts = MagpieImport.Facts(
+            records: [Self.record(trace, [])],
+            entries: [Self.entry(trace, [.claude: Self.enabled(), .codex: listedOnly, .pi: listedOnly]), reader],
+            gaps: []
+        )
+        let model = makeModel(MagpiePreviewFixtures.Reader { facts })
+        let native = NativePreviewWindow(model: model)
+        defer { native.window.orderOut(nil) }
+        _ = try await native.element("添加来源", in: native.host)
+        await model.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        let panel = try XCTUnwrap(native.sheet)
+        let state = try preview(model)
+        let row = try XCTUnwrap(state.rows[trace])
+        XCTAssertNil(row.base[.codex], "旧名单线索不授予调整资格")
+        XCTAssertNil(row.base[.pi], "共读者不赋权")
+        let pending = try XCTUnwrap(state.groups.first { $0.id == .pending })
+        let cards: [(String, AgentHost, String, NSView)] = [
+            ("rule-only-fact-row", .codex, "未知（仅有旧规则，没有已确认入口，不参与调整）",
+             card(MagpiePreview.HostEvidence(row: row, host: .codex, preview: state))),
+            ("rule-only-fact-group", .codex, "未知（仅有旧规则，没有已确认入口，不参与调整）",
+             card(MagpiePreview.GroupHostEvidence(host: .codex, members: state.shownRows(in: pending), preview: state))),
+            ("reader-with-rule-row", .pi, "仅共读（不赋权，不参与调整）",
+             card(MagpiePreview.HostEvidence(row: row, host: .pi, preview: state))),
+            ("reader-with-rule-group", .pi, "仅共读（不赋权，不参与调整）",
+             card(MagpiePreview.GroupHostEvidence(host: .pi, members: state.shownRows(in: pending), preview: state))),
+        ]
+        defer { for card in cards { card.3.window?.orderOut(nil) } }
+        for (name, host, text, view) in cards {
+            _ = try await native.element(text, in: view)
+            XCTAssertNil(native.find("不在此宿主的目标中", in: view), "\(name) 不得暗示已排除 \(host.displayName)")
+            add(try native.attachment(name, view))
+        }
+
+        let name = try await native.element("trace，原件缺失，原件已不存在。找回原件后重新核实。", in: native.sheet)
+        XCTAssertEqual((name as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("关闭详情", in: native.sheet)
+        _ = try await native.element("未知（仅有旧规则，没有已确认入口，不参与调整）", in: native.sheet)
+        _ = try await native.element("仅共读（不赋权，不参与调整）", in: native.sheet)
+        XCTAssertNil(native.find("不在此宿主的目标中", in: panel), "技能详情与宿主卡片同一说明")
+        add(try native.attachment("rule-only-fact-detail", panel))
+        try await native.closePreview()
     }
 
     @MainActor

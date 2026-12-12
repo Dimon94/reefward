@@ -2,15 +2,27 @@ import SwiftUI
 
 extension MagpiePreview {
     private enum Describe {
-        static func suggestion(_ suggestion: Suggestion?) -> String {
-            switch suggestion {
+        static func suggestion(_ row: MigrationRow, host: AgentHost, preview: MigrationPreview) -> String {
+            switch preview.suggestion(row.id, host) {
             case .manualOnly: return "仅手动（锁定）"
             case .ordinary(let level): return level.displayName
             case .ambiguous(let level): return "\(level.displayName)（旧规则矛盾，可调整）"
             case .inactive: return "本机已关闭，保持停用"
             case .unknown: return "未知（只列影响）"
-            case nil: return "不在此宿主的目标中"
+            case nil: break
             }
+            let profile = row.entries.compactMap { $0.hostsByRecord[row.id]?[host] }.filter { $0.reach == .profile }
+            if profile.contains(where: { $0.control == .readerOnly }),
+               profile.allSatisfy({ $0.control == .readerOnly || $0.listed == .known(false) }) {
+                return "仅共读（不赋权，不参与调整）"
+            }
+            if !profile.isEmpty, profile.allSatisfy({ $0.listed == .known(false) }) { return "不在此宿主的目标中" }
+            if profile.isEmpty {
+                let ruleOnly = row.entries.contains { $0.hostsByRecord[row.id]?[host]?.reach == .ruleOnly }
+                guard ruleOnly || row.record.rules.contains(where: { $0.host == host }) else { return "不在此宿主的目标中" }
+                return "未知（仅有旧规则，没有已确认入口，不参与调整）"
+            }
+            return "未知（名单未确认，不参与调整）"
         }
 
         static func rule(_ rule: MagpieImport.RuleEvidence) -> String {
@@ -255,23 +267,13 @@ extension MagpiePreview {
         let preview: MigrationPreview
         var showsEntries = true
 
-        private var suggestion: String {
-            guard row.base[host] == nil else { return Describe.suggestion(preview.suggestion(row.id, host)) }
-            let facts = row.entries.compactMap { $0.hostsByRecord[row.id]?[host] }.filter { !$0.reach.isVersionCandidate }
-            if !facts.isEmpty, facts.allSatisfy({ $0.control == .readerOnly }) { return "仅共读（不赋权，不参与调整）" }
-            if facts.isEmpty, row.record.rules.contains(where: { $0.host == host }) {
-                return "未知（仅有旧规则，没有已确认入口，不参与调整）"
-            }
-            return Describe.suggestion(nil)
-        }
-
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                 HStack {
                     HostTile(host: host, mark: row.marks[host, default: .none])
                     Text("\(row.record.name) · \(host.displayName)").font(DesignTokens.Fonts.heading)
                 }
-                Fact("预览建议", suggestion)
+                Fact("预览建议", Describe.suggestion(row, host: host, preview: preview))
                 if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
                 Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到 Reefward 已接管身份）")
                 if showsEntries {
@@ -357,7 +359,7 @@ extension MagpiePreview {
                     section("预览建议与已有主张") {
                         ForEach(hosts, id: \.self) { host in
                             Label(host.displayName, systemImage: host.symbol).font(DesignTokens.Fonts.caption.bold())
-                            Fact("预览建议", Describe.suggestion(preview.suggestion(row.id, host)))
+                            Fact("预览建议", Describe.suggestion(row, host: host, preview: preview))
                             Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到已接管身份）")
                             if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
                         }
