@@ -2,6 +2,8 @@
 
 `AppModel` 是 @MainActor composition root。它编排 Registry、Discovery、Identity、ManagedProjection、LegacyResidue、Git 和 Runs，发布 Skill Read Model。Registry 持有接管记录、可见性主张与索引偏好。HostProfile 持有宿主写入资格。ManagedProjection 持有投影写入与所有权裁决。
 
+`MagpiePreviewState.swift` 已登记为 #97 的预览值类型入口。当前读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
+
 ## `AppModel.swift` 文件合同（L3）
 
 - `start()` 和 `rescan()` 只读检查旧残留，并且只对 Registry 已接管的 Skill 调和同步。按目标路径报告逐宿主冲突，公开本次调和写操作数。Registry 受限时阻断业务。

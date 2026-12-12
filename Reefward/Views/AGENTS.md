@@ -2,6 +2,8 @@
 
 主窗口通过 AppModel 浏览、接管和调控技能。Skill Read Model 提供身份、安装、检出与宿主事实。视图持有选择、展开和阅读状态。磁盘、Git 和 Registry 的操作由 AppModel 编排。
 
+`MagpiePreview.swift` 已登记为 #97 的预览呈现入口。当前读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
+
 ## `ContentView.swift` 文件合同（L3）
 
 主窗口承载分组卡片、阅读器、扫描范围、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选会话的请求观测。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新入口绑定用户选定的检出，确认页展示精确版本与受影响的技能。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。

@@ -58,6 +58,16 @@
 		D80000000000000000000005 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
 		D80000000000000000000006 /* reefward-skill-search in Embed Skill Search */ = {isa = PBXBuildFile; fileRef = D80000000000000000000007 /* reefward-skill-search */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		D80000000000000000000010 /* SkillSearchE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000011 /* SkillSearchE2ETests.swift */; };
+		D94000000000000000000101 /* MagpieImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000102 /* MagpieImport.swift */; };
+		D94000000000000000000201 /* MagpieImportReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000202 /* MagpieImportReader.swift */; };
+		D94000000000000000000301 /* OriginalEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000302 /* OriginalEvidence.swift */; };
+		D94000000000000000000401 /* MagpiePreviewState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000402 /* MagpiePreviewState.swift */; };
+		D94000000000000000000501 /* MagpiePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000502 /* MagpiePreview.swift */; };
+		D94000000000000000000601 /* MagpieImportContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000602 /* MagpieImportContractTests.swift */; };
+		D94000000000000000000701 /* MagpiePreviewFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000702 /* MagpiePreviewFixtures.swift */; };
+		D94000000000000000000801 /* MagpieImportReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000802 /* MagpieImportReaderTests.swift */; };
+		D94000000000000000000901 /* OriginalEvidenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000902 /* OriginalEvidenceTests.swift */; };
+		D94000000000000000000A01 /* MagpiePreviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000A02 /* MagpiePreviewTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -152,6 +162,16 @@
 		D80000000000000000000004 /* SkillIndexRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillIndexRow.swift; path = ManagedProjection/SkillIndexRow.swift; sourceTree = "<group>"; };
 		D80000000000000000000007 /* reefward-skill-search */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "reefward-skill-search"; sourceTree = BUILT_PRODUCTS_DIR; };
 		D80000000000000000000011 /* SkillSearchE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillSearchE2ETests.swift; sourceTree = "<group>"; };
+		D94000000000000000000102 /* MagpieImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpieImport.swift; path = MagpieImport/MagpieImport.swift; sourceTree = "<group>"; };
+		D94000000000000000000202 /* MagpieImportReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpieImportReader.swift; path = MagpieImport/MagpieImportReader.swift; sourceTree = "<group>"; };
+		D94000000000000000000302 /* OriginalEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OriginalEvidence.swift; path = Identity/OriginalEvidence.swift; sourceTree = "<group>"; };
+		D94000000000000000000402 /* MagpiePreviewState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreviewState.swift; path = AppModel/MagpiePreviewState.swift; sourceTree = "<group>"; };
+		D94000000000000000000502 /* MagpiePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreview.swift; path = Views/MagpiePreview.swift; sourceTree = "<group>"; };
+		D94000000000000000000602 /* MagpieImportContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagpieImportContractTests.swift; sourceTree = "<group>"; };
+		D94000000000000000000702 /* MagpiePreviewFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagpiePreviewFixtures.swift; sourceTree = "<group>"; };
+		D94000000000000000000802 /* MagpieImportReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagpieImportReaderTests.swift; sourceTree = "<group>"; };
+		D94000000000000000000902 /* OriginalEvidenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginalEvidenceTests.swift; sourceTree = "<group>"; };
+		D94000000000000000000A02 /* MagpiePreviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagpiePreviewTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -242,6 +262,11 @@
 				D84000000000000000000004 /* AntigravityRequest.swift */,
 				D19000000000000000000004 /* GitClient.swift */,
 				D19000000000000000000006 /* CheckoutEligibility.swift */,
+				D94000000000000000000102 /* MagpieImport.swift */,
+				D94000000000000000000202 /* MagpieImportReader.swift */,
+				D94000000000000000000302 /* OriginalEvidence.swift */,
+				D94000000000000000000402 /* MagpiePreviewState.swift */,
+				D94000000000000000000502 /* MagpiePreview.swift */,
 				D21000000000000000000004 /* CheckRun.swift */,
 				AA100000000000000000A001 /* PrototypeSupport.swift */,
 				AA100000000000000000A002 /* PrototypeSharedUI.swift */,
@@ -276,6 +301,11 @@
 				D51000000000000000000008 /* AppModelCollisionTests.swift */,
 				D15A00000000000000000062 /* AppModelTests.swift */,
 				D19000000000000000000002 /* GitEligibilityTests.swift */,
+				D94000000000000000000602 /* MagpieImportContractTests.swift */,
+				D94000000000000000000702 /* MagpiePreviewFixtures.swift */,
+				D94000000000000000000802 /* MagpieImportReaderTests.swift */,
+				D94000000000000000000902 /* OriginalEvidenceTests.swift */,
+				D94000000000000000000A02 /* MagpiePreviewTests.swift */,
 				D21000000000000000000002 /* CheckRunTests.swift */,
 			);
 			name = ReefwardTests;
@@ -416,6 +446,11 @@
 				D84000000000000000000003 /* AntigravityRequest.swift in Sources */,
 				D19000000000000000000003 /* GitClient.swift in Sources */,
 				D19000000000000000000005 /* CheckoutEligibility.swift in Sources */,
+				D94000000000000000000101 /* MagpieImport.swift in Sources */,
+				D94000000000000000000201 /* MagpieImportReader.swift in Sources */,
+				D94000000000000000000301 /* OriginalEvidence.swift in Sources */,
+				D94000000000000000000401 /* MagpiePreviewState.swift in Sources */,
+				D94000000000000000000501 /* MagpiePreview.swift in Sources */,
 				D21000000000000000000003 /* CheckRun.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -440,6 +475,11 @@
 				D51000000000000000000007 /* AppModelCollisionTests.swift in Sources */,
 				D15A00000000000000000061 /* AppModelTests.swift in Sources */,
 				D19000000000000000000001 /* GitEligibilityTests.swift in Sources */,
+				D94000000000000000000601 /* MagpieImportContractTests.swift in Sources */,
+				D94000000000000000000701 /* MagpiePreviewFixtures.swift in Sources */,
+				D94000000000000000000801 /* MagpieImportReaderTests.swift in Sources */,
+				D94000000000000000000901 /* OriginalEvidenceTests.swift in Sources */,
+				D94000000000000000000A01 /* MagpiePreviewTests.swift in Sources */,
 				D21000000000000000000001 /* CheckRunTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
