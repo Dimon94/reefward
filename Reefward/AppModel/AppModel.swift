@@ -86,7 +86,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
     @Published private(set) var projectionError: String?
     @Published private(set) var legacyResidueReport = LegacyResidueReport(
-        verifiedPiArtifacts: [], unrecognizedPiExtensionPath: nil, sharedConfigHints: []
+        verifiedPiArtifacts: [], unrecognizedPiExtensionPath: nil, sharedConfigHints: [], sharedConfigIssues: []
     )
     @Published private(set) var legacyResidueError: String?
     @Published private(set) var indexActionErrors: [AgentHost: String] = [:]

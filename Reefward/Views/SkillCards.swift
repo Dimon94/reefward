@@ -363,7 +363,7 @@ private struct LegacyMaintenanceBar: View {
 
     var body: some View {
         let report = model.legacyResidueReport
-        if !report.isEmpty {
+        if report.hasResidue {
             Divider()
             HStack {
                 Label("发现旧版扩展或配置残留", systemImage: "archivebox")

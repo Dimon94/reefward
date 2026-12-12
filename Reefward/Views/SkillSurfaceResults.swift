@@ -35,6 +35,10 @@ extension SkillSurfaceSheet {
 
     private func problems(_ report: SurfaceReport) -> [Problem] {
         var list: [Problem] = []
+        for issue in data.entryInventory.sharedConfigIssues where issue.host == host {
+            list.append(Problem(title: "旧配置检查失败 · \(host.displayName) · \(issue.reason.message)",
+                                recovery: issue.reason.recovery, path: issue.path))
+        }
         if let issue = data.entryInventory.entryIssuesByHost[host] {
             list.append(Problem(title: "\(host.displayName) 入口盘点不完整 · \(issue.reason)", recovery: "核对 \(short(issue.path)) 的访问权限后重查。"))
         }

@@ -133,6 +133,7 @@ extension EntryInventory {
             issues: issues + rejectedProjects, originals: originals, conflicts: inspections.flatMap(\.conflicts),
             entryIssuesByHost: entryIssuesByHost,
             indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) },
+            sharedConfigIssues: legacy.sharedConfigIssues,
             parsedSkillPaths: Set(skillsByPath.keys)
         )
     }

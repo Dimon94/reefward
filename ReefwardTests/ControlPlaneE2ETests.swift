@@ -831,7 +831,10 @@ final class ControlPlaneE2ETests: XCTestCase {
     }
 
     func makeFixture() throws -> Fixture {
-        let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let root = ProcessInfo.processInfo.environment["REEFWARD_ISSUE91_TEST_HOME"].map {
+            URL(fileURLWithPath: $0).appendingPathComponent("tmp")
+        } ?? FileManager.default.temporaryDirectory
+        let directory = root.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         let fixture = Fixture(directory: directory)
         try FileManager.default.createDirectory(at: fixture.checkout, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: directory) }

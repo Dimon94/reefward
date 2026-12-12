@@ -15,17 +15,46 @@ struct LegacyResidueReport: Equatable, Sendable {
         let path: String
         let manualCleanupSteps: String
     }
+    struct SharedConfigIssue: Equatable, Sendable {
+        enum Reason: Equatable, Sendable {
+            case readFailed, permissionDenied, invalidJSON, invalidEncoding
+
+            var message: String {
+                switch self {
+                case .readFailed: "文件读取失败。"
+                case .permissionDenied: "缺少文件读取权限。"
+                case .invalidJSON: "JSON 格式不符合预期。"
+                case .invalidEncoding: "文件无法按 UTF-8 读取。"
+                }
+            }
+
+            var recovery: String {
+                switch self {
+                case .readFailed: "请核对路径、文件类型和读取权限，再返回重查。"
+                case .permissionDenied: "请恢复该文件的读取权限，再返回重查。"
+                case .invalidJSON: "请修正为有效的 JSON 对象，再返回重查。"
+                case .invalidEncoding: "请核对文件编码，保存为 UTF-8 后返回重查。"
+                }
+            }
+        }
+
+        let host: AgentHost
+        let path: String
+        let reason: Reason
+    }
 
     let verifiedPiArtifacts: [VerifiedPiArtifact]
     let unrecognizedPiExtensionPath: String?
     let sharedConfigHints: [SharedConfigHint]
+    let sharedConfigIssues: [SharedConfigIssue]
 
     var hasRemovablePiArtifacts: Bool { !verifiedPiArtifacts.isEmpty }
     var removablePiPaths: [String] { verifiedPiArtifacts.map(\.path) }
 
-    var isEmpty: Bool {
-        verifiedPiArtifacts.isEmpty && unrecognizedPiExtensionPath == nil && sharedConfigHints.isEmpty
+    var hasResidue: Bool {
+        hasRemovablePiArtifacts || unrecognizedPiExtensionPath != nil || !sharedConfigHints.isEmpty
     }
+    var isEmpty: Bool { !hasResidue && sharedConfigIssues.isEmpty }
 }
 
 protocol LegacyResidueHandling: Sendable {
@@ -38,7 +67,8 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
         let home = homeDirectory.standardizedFileURL.resolvingSymlinksInPath()
         var artifacts: [LegacyResidueReport.VerifiedPiArtifact] = []
         var unrecognizedPiExtensionPath: String?
-        var hints = sharedConfigurationHints(home: home)
+        let (configHints, issues) = inspectSharedConfiguration(home: home)
+        var hints = configHints
 
         for (name, marker) in [
             ("reefward", "REEFWARD_PI_EXTENSION_VERSION"),
@@ -72,7 +102,8 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
         return LegacyResidueReport(
             verifiedPiArtifacts: artifacts,
             unrecognizedPiExtensionPath: unrecognizedPiExtensionPath,
-            sharedConfigHints: hints
+            sharedConfigHints: hints,
+            sharedConfigIssues: issues
         )
     }
 
@@ -90,18 +121,37 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
         return inspect(homeDirectory: homeDirectory)
     }
 
-    private func sharedConfigurationHints(home: URL) -> [LegacyResidueReport.SharedConfigHint] {
+    private func inspectSharedConfiguration(home: URL) -> (
+        [LegacyResidueReport.SharedConfigHint], [LegacyResidueReport.SharedConfigIssue]
+    ) {
         let settings = home.appendingPathComponent(".claude/settings.json")
         let codexConfig = home.appendingPathComponent(".codex/config.toml")
         let codexPolicy = home.appendingPathComponent(".codex/agents/openai.yaml")
         var hints: [LegacyResidueReport.SharedConfigHint] = []
-        if let residue = try? JSONDecoder().decode(ClaudeSettings.self, from: Data(contentsOf: settings)),
-           residue.hasSkillOverrides {
-            hints.append(hint(.claude, settings, "打开 settings.json。检查 skillOverrides，只移除由旧版 Reefward 添加的条目。"))
+        var issues: [LegacyResidueReport.SharedConfigIssue] = []
+        func check(_ host: AgentHost, _ file: URL, _ steps: String, containsLegacySetting: () throws -> Bool) {
+            do {
+                if try containsLegacySetting() { hints.append(hint(host, file, steps)) }
+            } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {
+                if exists(file) { issues.append(.init(host: host, path: file.path, reason: .readFailed)) }
+            } catch {
+                let reason: LegacyResidueReport.SharedConfigIssue.Reason = switch error {
+                case is DecodingError: .invalidJSON
+                case CocoaError.fileReadCorruptFile where host == .codex: .invalidEncoding
+                case CocoaError.fileReadInapplicableStringEncoding: .invalidEncoding
+                case CocoaError.fileReadNoPermission: .permissionDenied
+                default: .readFailed
+                }
+                issues.append(.init(host: host, path: file.path, reason: reason))
+            }
         }
-        if let contents = try? String(contentsOf: codexConfig, encoding: .utf8),
-           contents.range(of: #"(?m)^[ \t]*\[\[skills\.config\]\][ \t]*(?:#.*)?\r?$"#, options: .regularExpression) != nil {
-            hints.append(hint(.codex, codexConfig, "打开 config.toml。检查 [[skills.config]]，只移除由旧版 Reefward 添加的条目。"))
+
+        check(.claude, settings, "打开 settings.json。检查 skillOverrides，只移除由旧版 Reefward 添加的条目。") {
+            try JSONDecoder().decode(ClaudeSettings.self, from: Data(contentsOf: settings)).hasSkillOverrides
+        }
+        check(.codex, codexConfig, "打开 config.toml。检查 [[skills.config]]，只移除由旧版 Reefward 添加的条目。") {
+            let contents = try String(contentsOf: codexConfig, encoding: .utf8)
+            return contents.range(of: #"(?m)^[ \t]*\[\[skills\.config\]\][ \t]*(?:#.*)?\r?$"#, options: .regularExpression) != nil
         }
         if exists(codexPolicy) {
             hints.append(hint(.codex, codexPolicy, "打开全局 openai.yaml。检查 policy.allow_implicit_invocation，只移除由旧版 Reefward 添加的设置。"))
@@ -112,7 +162,7 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
                 hint(host, $0, "核对备份和当前配置。确认无需恢复后，可手动移除此备份。")
             }
         }
-        return hints
+        return (hints, issues)
     }
 
     private func hint(_ host: AgentHost, _ file: URL, _ steps: String) -> LegacyResidueReport.SharedConfigHint {

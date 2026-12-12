@@ -1,8 +1,111 @@
+import Combine
 import Foundation
 import XCTest
 @testable import Reefward
 
 extension ControlPlaneE2ETests {
+    @MainActor
+    func testSkillSurfaceWindowRechecksLegacyConfigFailuresPerHostWithoutWrites() async throws {
+        let fixture = try makeFixture()
+        let fm = FileManager.default
+        let alpha = fixture.localIdentity("alpha")
+        let settings = fixture.home.appendingPathComponent(".claude/settings.json")
+        let config = fixture.home.appendingPathComponent(".codex/config.toml")
+        for hostRoot in [".claude/skills", ".codex/skills"] {
+            try fixture.link(fixture.checkout.appendingPathComponent("alpha"),
+                             at: fixture.home.appendingPathComponent("\(hostRoot)/alpha"))
+        }
+        try await seedInvocationRegistry(fixture, levels: [alpha: [:]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+        try await driver.choose("Claude Code", in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model)
+        func recheck() async throws {
+            let before = try invocationTree(fixture.directory)
+            var started = false
+            let run = model.$activeRun.sink { if $0 == .invocationInspection { started = true } }
+            defer { run.cancel() }
+            try await driver.press("重查")
+            try await driver.waitFor("重查完成") { started && model.canInspectInvocationSurface ? () : nil }
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+        }
+        func check(host: AgentHost, hints: [AgentHost], failure: (URL, String, String)? = nil) async throws {
+            try await driver.choose(host.displayName, in: "Antigravity")
+            _ = try await driver.element("\(host.displayName) 在个人范围", exact: false)
+            let notice = "旧配置检查失败 · \(host.displayName)"
+            XCTAssertEqual(Set(model.legacyResidueReport.sharedConfigHints.map(\.host)), Set(hints))
+            XCTAssertFalse(model.legacyResidueReport.hasRemovablePiArtifacts)
+            XCTAssertTrue(model.readModel.matches(.init(host: host, status: .installed)).contains(.skill(alpha)))
+            XCTAssertTrue(model.readModel.matches(.init(host: host, status: .residueOrConflict)).isEmpty)
+            if let (file, reason, recovery) = failure {
+                XCTAssertNotNil(driver.find { $0.hasPrefix(notice) && $0.contains(reason) }, "\(notice) · \(reason)")
+                XCTAssertNotNil(driver.find { $0 == "复制路径 \(file.path)" }, file.lastPathComponent)
+                XCTAssertNotNil(driver.find { $0 == "恢复 · \(recovery)" }, recovery)
+                XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == file.path })
+                XCTAssertNil(driver.find { $0.contains("reefward-fixture-secret") })
+            } else {
+                XCTAssertNil(driver.find { $0.hasPrefix("旧配置检查失败") })
+                if hints.contains(host) {
+                    _ = try await driver.element("宿主级线索 · 不归属单个技能")
+                    _ = try await driver.element("复制路径 \(host == .claude ? settings.path : config.path)")
+                } else {
+                    XCTAssertNil(driver.find { $0 == "宿主级线索 · 不归属单个技能" })
+                }
+            }
+        }
+        try await check(host: .claude, hints: [])
+        try await check(host: .codex, hints: [])
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        try fixture.write("{}", at: settings)
+        try fixture.write("# [[skills.config]]\n", at: config)
+        try await recheck()
+        try await check(host: .claude, hints: [])
+        try await check(host: .codex, hints: [])
+        try fixture.write(#"{"token":"reefward-fixture-secret","skillOverrides":"#, at: settings)
+        try fixture.write("[[skills.config]] # legacy\n", at: config)
+        try await recheck()
+        try await check(host: .claude, hints: [.codex], failure: (
+            settings, "JSON 格式不符合预期。", "请修正为有效的 JSON 对象，再返回重查。"
+        ))
+        try await attachSkillSurfaceWindow(driver, named: "claude-legacy-json")
+        try await check(host: .codex, hints: [.codex])
+        let readFailure = ("文件读取失败。", "请核对路径、文件类型和读取权限，再返回重查。")
+        try fm.removeItem(at: settings)
+        try fm.createDirectory(at: settings, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try Data(contentsOf: settings))
+        for _ in 0..<2 {
+            try await recheck()
+            try await check(host: .claude, hints: [.codex], failure: (settings, readFailure.0, readFailure.1))
+        }
+        try await attachSkillSurfaceWindow(driver, named: "claude-legacy-read")
+        try fm.removeItem(at: settings)
+        try fixture.write(#"{"skillOverrides":{}}"#, at: settings)
+        try fm.removeItem(at: config)
+        try fm.createDirectory(at: config, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try String(contentsOf: config, encoding: .utf8))
+        for _ in 0..<2 {
+            try await recheck()
+            try await check(host: .codex, hints: [.claude], failure: (config, readFailure.0, readFailure.1))
+        }
+        try await attachSkillSurfaceWindow(driver, named: "codex-legacy-read")
+        try await check(host: .claude, hints: [.claude])
+
+        try fm.removeItem(at: config)
+        try fixture.write("[[skills.config]]\n", at: config)
+        try await recheck()
+        try await check(host: .codex, hints: [.claude, .codex])
+        try await driver.scrollDetail(to: 1)
+        try await attachSkillSurfaceWindow(driver, named: "codex-legacy-restored")
+        let restored = try invocationTree(fixture.directory)
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
+        print("LIB03 S4 · 两宿主磁盘读错各重查两次；成功宿主持续可查；恢复后本轮无旧错；Registry、宿主、配置与链接零写")
+    }
+
     @MainActor
     func testInvocationInventoryFindsManualIndexResidueByFullPath() async throws {
         let fixture = try makeFixture()

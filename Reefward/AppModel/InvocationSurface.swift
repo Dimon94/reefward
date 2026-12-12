@@ -8,6 +8,7 @@ struct EntryInventory: Sendable {
     let conflicts: [HostProjectionConflict]
     let entryIssuesByHost: [AgentHost: ScanIssue]
     let indexes: [AgentHost: IndexInspection]
+    let sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue]
     private let parsedSkillPaths: Set<String>
 
     var unidentifiedGaps: [EntryImpact] {
@@ -18,7 +19,7 @@ struct EntryInventory: Sendable {
         outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
         entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
-        parsedSkillPaths: Set<String> = []
+        sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue] = [], parsedSkillPaths: Set<String> = []
     ) {
         self.outcome = outcome
         self.entries = entries
@@ -27,6 +28,7 @@ struct EntryInventory: Sendable {
         self.conflicts = conflicts
         self.entryIssuesByHost = entryIssuesByHost
         self.indexes = indexes
+        self.sharedConfigIssues = sharedConfigIssues
         self.parsedSkillPaths = parsedSkillPaths
     }
 
