@@ -222,8 +222,8 @@ struct SkillSurfaceSheet: View {
             ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
                 hostImpact(impact)
             }
-            if let recovery = entry.recovery {
-                Text("恢复方向 · \(recovery)").foregroundStyle(DesignTokens.Status.warning)
+            if let guidance = entry.recovery.map({ "恢复方向 · \($0)" }) ?? entry.projectCopyReview {
+                Text(guidance).foregroundStyle(entry.recovery == nil ? .secondary : DesignTokens.Status.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             evidence("完整路径、归属与依据") {

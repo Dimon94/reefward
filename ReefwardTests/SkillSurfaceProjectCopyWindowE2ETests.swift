@@ -1,0 +1,101 @@
+import XCTest
+@testable import Reefward
+
+extension ControlPlaneE2ETests {
+    @MainActor
+    func testSkillSurfaceWindowGuidesReviewOfUnattributedProjectCopy() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("loose-workspace")
+        let copy = project.appendingPathComponent(".agents/skills/alpha")
+        let old = fixture.home.appendingPathComponent(".agents/skills/old-alpha")
+        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: old)
+        try fixture.writeSkill("alpha", description: "来源不明同名副本", at: copy.appendingPathComponent("SKILL.md"))
+        try await seedInvocationRegistry(fixture, levels: [fixture.localIdentity("beta"): [.codex: .indexed]],
+                                         roots: [project, fixture.checkout], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+        let review = "请保留副本，回到该项目核对来源和原件。"
+        let copyPath = "复制路径 \(copy.path)"
+
+        try await driver.choose("来源不明", in: "全部来源")
+        try await driver.choose("Pi", in: "全部宿主")
+        try await driver.choose("已安装", in: "全部状态")
+        _ = try await driver.element("匹配 0 个，共 4 个")
+        try await driver.choose("残留或冲突", in: "全部状态")
+        _ = try await driver.element("匹配 1 个，共 4 个")
+        try await driver.openSurface("调用面 alpha", model: model)
+
+        try await driver.choose(project.path, in: "仅个人范围")
+        let headline = try await driver.element("Pi 在项目 loose-workspace", exact: false)
+        let candidate = try await driver.element("Pi（所选） · 候选 Pi 1.9.1", exact: false)
+        let candidateLabel = driver.label(of: candidate)
+        for host in ["Codex", "Antigravity"] {
+            _ = try await driver.element("\(host)（未选消费者） · 已确认可达 · 分发方 Unknown", exact: false)
+        }
+        _ = try await driver.element("有待核实的同名入口", exact: false)
+        _ = try await driver.element("范围内未发现安装", exact: false)
+        XCTAssertTrue(driver.label(of: headline).contains("未发现安装 · 版本候选待核实"))
+        XCTAssertTrue(candidateLabel.contains("不计安装、不授予写权 · 分发方 Unknown"), candidateLabel)
+        try await driver.press(copyPath)
+        XCTAssertEqual(driver.pasteboard.string(forType: .string), copy.path)
+        for field in ["首请求注入", "索引发现", "原生点名"] {
+            let row = try await driver.element(field, exact: false)
+            XCTAssertTrue(driver.label(of: row).contains(" · Unknown · "), field)
+        }
+
+        let hint = driver.find { $0.contains(review) }
+        print("LIB03 R6 项目 · 路径 \(copy.path) · \(candidateLabel) · Codex/Antigravity 已确认 · 三格 Unknown")
+        print("LIB03 R6 项目 · \(hint.map(driver.label(of:)) ?? "缺少逐入口复核提示")")
+        try await attachSkillSurfaceWindow(driver, named: "pi-copy-project-candidate-summary")
+        XCTAssertNotNil(hint, "项目复制入口须提示保留副本，并回该项目核对来源和原件")
+        XCTAssertNil(driver.find { $0.hasPrefix("恢复 · ") && $0.contains(review) })
+
+        try await driver.choose("仅个人范围", in: project.path)
+        let personal = try await driver.element("Pi 在个人范围", exact: false)
+        XCTAssertTrue(driver.label(of: personal).contains("未发现安装"))
+        XCTAssertFalse(driver.label(of: personal).contains("候选"))
+        XCTAssertNil(driver.find { $0 == copyPath || $0.contains(review) })
+        try await attachSkillSurfaceWindow(driver, named: "pi-copy-personal-summary")
+        print("LIB03 R6 个人 · 项目复制路径和复核提示同退")
+
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == fixture.localIdentity("alpha").sourceKey })
+        try await driver.choose(source.title, in: "全部来源")
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.choose("全部状态", in: "残留或冲突")
+        _ = try await driver.element("匹配 2 个，共 4 个")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("同名入口")
+        _ = try await driver.element(copyPath)
+        _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Unknown", exact: false)
+        _ = try await driver.element("Antigravity（未选消费者） · 已确认可达 · 分发方 Unknown", exact: false)
+        _ = try await driver.element(review)
+        _ = try await driver.element("请核对共享路径的实际目标和全部消费者。", exact: false)
+        try await driver.press("完整路径、归属与依据")
+        _ = try await driver.element("Pi 依据 \(copy.path)", exact: false)
+        try driver.scrollDetail(to: 1)
+        try await attachSkillSurfaceWindow(driver, named: "12-name-conflict-project-codex")
+
+        try await driver.choose("Pi", in: "Codex")
+        let opposingCandidate = try await driver.element("Pi（所选） · 候选 Pi 1.9.1", exact: false)
+        XCTAssertTrue(driver.label(of: opposingCandidate).contains("不计安装、不授予写权 · 分发方 Unknown"))
+        _ = try await driver.element(review)
+        try driver.scrollDetail(to: 1)
+        try await attachSkillSurfaceWindow(driver, named: "13-name-conflict-project-pi")
+
+        try await driver.choose("仅个人范围", in: project.path)
+        _ = try await driver.element("Pi 在个人范围", exact: false)
+        XCTAssertNil(driver.find { $0 == copyPath || $0.contains(review) || $0.contains("候选 Pi 1.9.1") })
+        _ = try await driver.element("复制路径 \(old.path)")
+        _ = try await driver.element("请核对共享路径的实际目标和全部消费者。", exact: false)
+        try driver.scrollDetail(to: 1)
+        try await attachSkillSurfaceWindow(driver, named: "14-name-conflict-personal-pi")
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        print("LIB03 R6 同名入口 · Codex/Pi 切换保留逐入口复核和依据 · 个人只保留共享链接核对 · 盘点前后字节、文件标识、链接目标一致")
+    }
+}
