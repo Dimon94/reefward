@@ -16,6 +16,15 @@ struct NameCollisionCandidate: Hashable, Sendable {
     let frontmatterName: String?
     let installationDirectoryName: String
     let locations: Set<HostSkillLocation>
+
+    var displayName: String {
+        if let name = frontmatterName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        return installationDirectoryName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var normalizedName: String? { NameCollisionEngine.normalizedName(displayName) }
 }
 
 enum CollisionDiagnosticKind: Hashable, Sendable {
@@ -56,36 +65,21 @@ enum NameCollisionEngine {
         )
     }
 
-    /// 基于 trim + 大小写折叠聚合；frontmatter name 缺失或空白时回退安装目录名。
-    /// 只有至少两个不同 Skill 候选的名称才产出同名共存组。
     static func groups(from candidates: [NameCollisionCandidate]) -> [NameCollisionGroup] {
-        let namedCandidates = candidates.compactMap { candidate -> (String, String, NameCollisionCandidate)? in
-            let frontmatterName = candidate.frontmatterName?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let displayName: String
-            if let frontmatterName, !frontmatterName.isEmpty {
-                displayName = frontmatterName
-            } else {
-                displayName = candidate.installationDirectoryName
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            guard let normalizedName = normalizedName(displayName) else { return nil }
-            return (normalizedName, displayName, candidate)
+        let namedCandidates = candidates.compactMap { candidate in
+            candidate.normalizedName.map { (name: $0, candidate: candidate) }
         }
 
-        return Dictionary(grouping: namedCandidates, by: { $0.0 })
+        return Dictionary(grouping: namedCandidates, by: \.name)
             .compactMap { normalizedName, namedMembers -> NameCollisionGroup? in
-                let candidatesByID = Dictionary(
-                    namedMembers.map { ($0.2.id, $0.2) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                let members = candidatesByID.values.sorted { $0.id < $1.id }
-                guard members.count > 1 else { return nil }
+                let members = namedMembers.map(\.candidate)
+                let ids = Set(members.map(\.id))
+                guard ids.count > 1 else { return nil }
 
                 return NameCollisionGroup(
                     normalizedName: normalizedName,
-                    displayName: namedMembers.map(\.1).sorted().first ?? normalizedName,
-                    memberIDs: members.map(\.id),
+                    displayName: members.map(\.displayName).min() ?? normalizedName,
+                    memberIDs: ids.sorted(),
                     diagnostics: diagnostics(for: members)
                 )
             }
@@ -97,7 +91,7 @@ enum NameCollisionEngine {
             let hostCandidates = candidates.filter { candidate in
                 candidate.locations.contains { $0.host == profile.host }
             }
-            guard hostCandidates.count > 1 else { return nil }
+            guard Set(hostCandidates.map(\.id)).count > 1 else { return nil }
 
             switch profile.nameCollisionRule {
             case .personalShadowsProject:

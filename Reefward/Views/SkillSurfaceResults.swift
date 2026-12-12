@@ -46,9 +46,15 @@ extension SkillSurfaceSheet {
 
     func summary(_ report: SurfaceReport) -> some View {
         let found = problems(report)
+        let hasCandidate = report.impacts.flatMap(\.hostImpacts).contains { impact in
+            guard impact.host == host, case .candidate = impact.reach else { return false }
+            return true
+        }
         let (headline, icon, tint): (String, String, Color) = switch report.installation {
         case .present: ("\(host.displayName) 在\(scopeName)有已确认入口 · 生效待复核", "checkmark.circle", DesignTokens.Status.ok)
-        case .notFound: ("\(host.displayName) 在\(scopeName)没有入口", "minus.circle", DesignTokens.Status.neutral)
+        case .notFound:
+            ("\(host.displayName) 在\(scopeName)未发现安装\(hasCandidate ? " · 版本候选待核实" : "")",
+             "minus.circle", DesignTokens.Status.neutral)
         case .unknown: ("\(host.displayName) 入口未知 · 盘点不完整", "questionmark.circle", DesignTokens.Status.warning)
         }
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {

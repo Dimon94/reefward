@@ -29,7 +29,7 @@ struct SkillSurfaceSheet: View {
     @State var host: AgentHost
     @State var workspace = ""
     @State private var inspection: Task<Void, Never>?
-    @State private var refreshAfterInspection = false
+    @State private var refreshAfterRun = false
     @State private var showsRequestImporter = false
     @State private var requestFile: RequestFile?
     @State private var requestResult: Result<AntigravityRequestObservation, AntigravityRequestFailure>?
@@ -96,8 +96,8 @@ struct SkillSurfaceSheet: View {
         .onAppear(perform: inspect)
         .onDisappear(perform: cancelInspection)
         .onChange(of: model.activeRun) {
-            guard model.activeRun == nil, refreshAfterInspection else { return }
-            refreshAfterInspection = false
+            guard model.activeRun == nil, refreshAfterRun else { return }
+            refreshAfterRun = false
             inspect()
         }
         .onChange(of: host) { requestFile = nil; requestResult = nil }
@@ -117,15 +117,15 @@ struct SkillSurfaceSheet: View {
     }
 
     private func inspect() {
-        if model.activeRun == .invocationInspection {
-            refreshAfterInspection = true
+        if model.activeRun == .invocationInspection || model.activeRun == .check {
+            refreshAfterRun = true
             return
         }
         inspection = Task { await model.inspectInvocationSurface() }
     }
 
     private func cancelInspection() {
-        refreshAfterInspection = false
+        refreshAfterRun = false
         inspection?.cancel()
     }
 

@@ -157,8 +157,7 @@ extension SkillReadModel {
             if filter.host == nil && hosts.isEmpty {
                 switch status {
                 case .unclaimed: return originals.contains(where: \.isAvailable)
-                case .insufficientEvidence:
-                    return entryInventory.outcome != .complete || originals.contains { !$0.isAvailable }
+                case .insufficientEvidence: return true
                 default: return false
                 }
             }
@@ -183,12 +182,7 @@ extension SkillReadModel {
                         entryInventory.conflicts.contains {
                             $0.skillIdentity == identity && $0.host == host && $0.reason != .projectionMissing
                         }
-                case .insufficientEvidence:
-                    return entryInventory.outcome != .complete || entryInventory.entryIssuesByHost[host] != nil ||
-                        originals.contains { !$0.isAvailable } ||
-                        (claim == .indexed && entryInventory.indexes[host]?.coverage != .verified) || impacts.contains {
-                            if case .unknown = $0.authority { true } else { $0.reach != .confirmed }
-                        }
+                case .insufficientEvidence: return true
                 }
             }
         }
@@ -318,25 +312,22 @@ extension SkillReadModel {
     }
 
     private func nameConflicts(for host: AgentHost, workspace: String) -> [SurfaceReport.NameConflict] {
-        let routes = entryInventory.entries.compactMap { entry -> (id: String, target: String, entry: EntryImpact)? in
+        let routes = entryInventory.entries.compactMap { entry -> (candidate: NameCollisionCandidate, entry: EntryImpact)? in
             guard entry.isInstallation, let target = entry.canonicalTarget,
                   entry.hostImpacts.contains(where: { $0.host == host }),
                   entry.isInWorkspace(workspace) else { return nil }
             let id = if let checkout = entry.checkout, let identity = entry.identity {
                 (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath)
             } else { target }
-            return (id, target, entry)
-        }
-        let candidates = Dictionary(grouping: routes, by: \.id).map { id, matches in
-            NameCollisionCandidate(
-                id: id, frontmatterName: matches.compactMap { verifiedNamesByPath[$0.target] }.first,
-                installationDirectoryName: (id as NSString).lastPathComponent,
-                locations: Set(matches.filter { hasInstallation($0.entry, for: host) }
-                    .map { HostSkillLocation(host: host, scope: $0.entry.scope) })
+            let candidate = NameCollisionCandidate(
+                id: id, frontmatterName: verifiedNamesByPath[target],
+                installationDirectoryName: (entry.asFoundPath as NSString).lastPathComponent,
+                locations: hasInstallation(entry, for: host) ? [HostSkillLocation(host: host, scope: entry.scope)] : []
             )
+            return (candidate, entry)
         }
-        return NameCollisionEngine.groups(from: candidates).compactMap { group in
-            let entries = routes.filter { group.memberIDs.contains($0.id) }.map(\.entry)
+        return NameCollisionEngine.groups(from: routes.map(\.candidate)).compactMap { group in
+            let entries = routes.filter { $0.candidate.normalizedName == group.normalizedName }.map(\.entry)
                 .sorted { $0.asFoundPath < $1.asFoundPath }
             let diagnostic = group.diagnostics.first
             guard diagnostic != nil || entries.contains(where: { !hasInstallation($0, for: host) }) else { return nil }
