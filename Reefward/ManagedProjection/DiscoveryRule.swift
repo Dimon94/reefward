@@ -3,15 +3,16 @@ import Foundation
 
 struct DiscoveryRuleImpact: Equatable, Sendable {
     let file: URL
+    let indexEntry: URL
     let instruction: String
 
     init?(profile: HostProfile, home: URL) {
         guard let rule = profile.discoveryRuleRelativePath,
               let root = profile.verificationStatus.managedTargetRootRelativePath else { return nil }
         file = home.appendingPathComponent(rule)
-        let index = home.appendingPathComponent(root)
+        indexEntry = home.appendingPathComponent(root)
             .appendingPathComponent(ManagedOwnershipMarker.skillIndexDirectoryName).appendingPathComponent("SKILL.md")
-        instruction = "需要为当前任务查找已有技能时，先读取\(index.path)，再按索引查找。"
+        instruction = "需要为当前任务查找已有技能时，先读取\(indexEntry.path)，再按索引查找。"
     }
 }
 
@@ -87,6 +88,30 @@ enum DiscoveryRule {
     private static let openingPrefix = "<!-- reefward:skill-discovery:"
     private static let closing = "<!-- reefward:skill-discovery:end -->"
 
+    private enum Segment {
+        case absent
+        case unmarked(line: Int)
+        case modified(line: Int)
+        case managed(Origin, Range<Data.Index>)
+    }
+
+    static func inspect(_ impact: DiscoveryRuleImpact) throws -> (authority: Authority, line: Int?)? {
+        guard let stamp = try Stamp.at(impact.file) else { return nil }
+        let input = try openRule(impact.file, matching: stamp)
+        defer { try? input.close() }
+        let bytes = try input.readToEnd() ?? Data()
+        switch segment(in: bytes, impact: impact) {
+        case .absent:
+            return nil
+        case .unmarked(let line):
+            return (.unknown("相同指引缺少 Reefward 段标记。"), line)
+        case .modified(let line):
+            return (.conflict("规则段与 Reefward 的固定指引或成对标记不一致。"), line)
+        case .managed(_, let range):
+            return (.verified(.reefward), lineNumber(in: bytes, at: range.lowerBound))
+        }
+    }
+
     static func reconcile(_ impact: DiscoveryRuleImpact, wantsRule: Bool) throws -> Bool {
         let file = impact.file
         let stamp = try Stamp.at(file)
@@ -94,27 +119,23 @@ enum DiscoveryRule {
         defer { try? input?.close() }
         let original = try input?.readToEnd() ?? Data()
         let replacement: Data?
-        if let first = original.range(of: marker) {
-            let opening = String(decoding: original[first.lowerBound...].prefix { $0 != 10 }, as: UTF8.self)
-            guard let origin = Origin(opening: opening) else { throw Conflict() }
-            let managed = block(impact, origin: origin)
-            let end = first.lowerBound + managed.count
-            guard original[first.lowerBound...].starts(with: managed),
-                  original[end...].range(of: marker) == nil else { throw Conflict() }
+        switch segment(in: original, impact: impact) {
+        case .managed(let origin, let range):
             if wantsRule {
                 guard try Stamp.at(file) == stamp else { throw Conflict() }
                 return false
             }
             var body = original
-            let start = first.lowerBound - origin.managedSeparatorLength(in: original[..<first.lowerBound])
-            body.removeSubrange(start..<end)
+            let start = range.lowerBound - origin.managedSeparatorLength(in: original[..<range.lowerBound])
+            body.removeSubrange(start..<range.upperBound)
             if case .created = origin, body.isEmpty {
                 replacement = nil
             } else {
                 replacement = body
             }
-        } else {
-            guard original.range(of: Data(impact.instruction.utf8)) == nil else { throw Conflict() }
+        case .modified, .unmarked:
+            throw Conflict()
+        case .absent:
             guard wantsRule else { return false }
             if stamp == nil {
                 replacement = block(impact, origin: .created)
@@ -151,6 +172,27 @@ enum DiscoveryRule {
             guard unlink(file.path) == 0 else { throw posixError() }
         }
         return true
+    }
+
+    private static func segment(in original: Data, impact: DiscoveryRuleImpact) -> Segment {
+        guard let first = original.range(of: marker) else {
+            guard let instruction = original.range(of: Data(impact.instruction.utf8)) else { return .absent }
+            return .unmarked(line: lineNumber(in: original, at: instruction.lowerBound))
+        }
+        let start = first.lowerBound
+        let opening = String(decoding: original[start...].prefix { $0 != 10 }, as: UTF8.self)
+        if let origin = Origin(opening: opening) {
+            let managed = block(impact, origin: origin)
+            let end = start + managed.count
+            if original[start...].starts(with: managed), original[end...].range(of: marker) == nil {
+                return .managed(origin, start..<end)
+            }
+        }
+        return .modified(line: lineNumber(in: original, at: start))
+    }
+
+    private static func lineNumber(in bytes: Data, at index: Data.Index) -> Int {
+        bytes[..<index].count(where: { $0 == 10 }) + 1
     }
 
     private static func block(_ impact: DiscoveryRuleImpact, origin: Origin) -> Data {

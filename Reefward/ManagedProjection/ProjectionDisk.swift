@@ -190,13 +190,7 @@ struct ProjectionDisk {
         }
         let source = URL(fileURLWithPath: skill.upstreamSkillCanonicalPath)
         let markdown = try SkillMarkdown(at: source.appendingPathComponent("SKILL.md"))
-        var entries = try resourceLinks(in: source, excluding: ["SKILL.md", "agents", ManagedOwnershipMarker.fileName, ".git"])
-        let upstreamAgents = source.appendingPathComponent("agents")
-        var agents = fm.fileExists(atPath: upstreamAgents.path)
-            ? try resourceLinks(in: upstreamAgents, excluding: ["openai.yaml"]) : [:]
-        if level != .direct { agents["openai.yaml"] = .file(Data(Self.implicitPolicy.utf8)) }
-        if !agents.isEmpty { entries["agents"] = .directory(agents) }
-        entries["SKILL.md"] = .file(markdown.rendered(setting: "disable-model-invocation", to: level == .direct ? nil : "true"))
+        var entries = try projectionEntries(at: source, markdown: markdown, isolated: level != .direct)
         entries[ManagedOwnershipMarker.fileName] = try markerFile(marker)
         try install(entries, at: target, owner: marker, replacingLinkTo: confirmedUpstream)
         guard level == .indexed else { return nil }
@@ -255,47 +249,58 @@ struct ProjectionDisk {
     func inspectIndex(
         for host: AgentHost, requested: SkillIndexMode, expectsIndex: Bool, bundle: Bundle
     ) throws -> SkillIndexHealth {
+        try readIndex(for: host, requested: requested, expectsIndex: expectsIndex, bundle: bundle).health
+    }
+
+    private func readIndex(
+        for host: AgentHost, requested: SkillIndexMode, expectsIndex: Bool, bundle: Bundle
+    ) throws -> (health: SkillIndexHealth, rows: [SkillIndexRow]?) {
         guard let root = roots[host] else {
             let status = HostProfiles.all.first { $0.host == host }!.verificationStatus
             guard case .unverified(let lockReason) = status else { preconditionFailure("宿主写入根缺失") }
-            return SkillIndexHealth(requestedMode: requested, state: .locked(lockReason))
+            return (SkillIndexHealth(requestedMode: requested, state: .locked(lockReason)), nil)
         }
         let target = root.appendingPathComponent(Self.indexName)
         do {
             try checkDirectoryPath(root)
             guard try itemType(target) != nil else {
                 if expectsIndex {
-                    return SkillIndexHealth(
+                    return (SkillIndexHealth(
                         requestedMode: requested, state: .unavailable(.missingDirectory),
                         cliStatus: requested == .catalog ? .notNeeded : .unavailable
-                    )
+                    ), nil)
                 }
-                return SkillIndexHealth(
+                return (SkillIndexHealth(
                     requestedMode: requested, state: .notGenerated,
                     cliStatus: requested == .catalog ? .notNeeded : .notGenerated,
                     indexedCount: 0, l1EstimatedTokens: 0, l2EstimatedTokens: 0
-                )
+                ), nil)
             }
             try requireOwnership(of: target, matching: Self.marker(host: host, skill: nil))
         } catch let blocked as Blocked {
             let issue: SkillIndexIssue = blocked.reason == .foreignManagedIdentity ? .foreignTarget : .unmanagedTarget
-            return SkillIndexHealth(
+            return (SkillIndexHealth(
                 requestedMode: requested, state: .unavailable(issue),
                 cliStatus: requested == .catalog ? .notNeeded : .unavailable
-            )
+            ), nil)
         }
 
         let entry = try indexEntry(at: target)
         guard let actual = try existingIndexMode(at: target, entry: entry) else {
-            return SkillIndexHealth(
+            return (SkillIndexHealth(
                 requestedMode: requested, state: .unavailable(.invalidEntry),
                 cliStatus: requested == .catalog ? .notNeeded : .unavailable,
                 l1EstimatedTokens: SkillIndexArtifact.l1Estimate(for: entry)
-            )
+            ), nil)
         }
         let content = try? indexData(at: target, mode: actual)
         let entryMatches = entry == SkillIndexArtifact.entry(for: actual)
-        let cliIssue = actual == .cliTop5 ? try inspectSearchLink(at: target, bundle: bundle) : nil
+        let cliIssue: SkillIndexIssue?
+        do {
+            cliIssue = actual == .cliTop5 ? try inspectSearchLink(at: target, bundle: bundle) : nil
+        } catch {
+            cliIssue = .inspectionFailed(error.localizedDescription)
+        }
         let artifactIssue: SkillIndexIssue? = if content == nil {
             .invalidData(actual)
         } else if !entryMatches {
@@ -310,12 +315,12 @@ struct ProjectionDisk {
             requested == .catalog ? .notNeeded : .unavailable
         }
         let issue = artifactIssue ?? (actual == requested ? nil : .modeMismatch)
-        return SkillIndexHealth(
+        return (SkillIndexHealth(
             requestedMode: requested, actualMode: actual, state: issue.map { .unavailable($0) } ?? .ready,
             cliStatus: cliStatus, indexedCount: content?.rows.count,
             l1EstimatedTokens: SkillIndexArtifact.l1Estimate(for: entry),
             l2EstimatedTokens: entryMatches && cliIssue != .searchLinkMissing ? content?.l2Estimate : nil
-        )
+        ), content?.rows)
     }
 
     private func indexEntry(at target: URL) throws -> String? {
@@ -421,6 +426,25 @@ struct ProjectionDisk {
             .map { ($0, .link(directory.appendingPathComponent($0).path)) })
     }
 
+    private func projectionEntries(at source: URL, markdown: SkillMarkdown, isolated: Bool) throws -> [String: Entry] {
+        var entries = try resourceLinks(in: source, excluding: ["SKILL.md", "agents", ManagedOwnershipMarker.fileName, ".git"])
+        let upstreamAgents = source.appendingPathComponent("agents")
+        var agents = fm.fileExists(atPath: upstreamAgents.path)
+            ? try resourceLinks(in: upstreamAgents, excluding: ["openai.yaml"]) : [:]
+        if isolated { agents["openai.yaml"] = .file(Data(Self.implicitPolicy.utf8)) }
+        if !agents.isEmpty { entries["agents"] = .directory(agents) }
+        entries["SKILL.md"] = .file(markdown.rendered(setting: "disable-model-invocation", to: isolated ? "true" : nil))
+        return entries
+    }
+
+    private func matches(_ entry: Entry, at path: URL, type: FileAttributeType?) throws -> Bool {
+        switch entry {
+        case .file(let bytes): try type == .typeRegular && Data(contentsOf: path) == bytes
+        case .link(let destination): try type == .typeSymbolicLink && fm.destinationOfSymbolicLink(atPath: path.path) == destination
+        case .directory: type == .typeDirectory
+        }
+    }
+
     private mutating func install(
         _ entries: [String: Entry], at target: URL, owner: ManagedOwnershipMarker, replacingLinkTo upstream: String? = nil
     ) throws {
@@ -459,15 +483,14 @@ struct ProjectionDisk {
             let type = try itemType(path)
             switch entry {
             case .file(let bytes):
-                if type == .typeRegular {
-                    if try Data(contentsOf: path) == bytes { continue }
-                } else if type != nil {
+                if try matches(entry, at: path, type: type) { continue }
+                if type != nil, type != .typeRegular {
                     try remove(path)
                 }
                 try bytes.write(to: path, options: .atomic)
                 writes += 1
             case .link(let destination):
-                if type == .typeSymbolicLink, try fm.destinationOfSymbolicLink(atPath: path.path) == destination { continue }
+                if try matches(entry, at: path, type: type) { continue }
                 if type != nil { try remove(path) }
                 try fm.createSymbolicLink(atPath: path.path, withDestinationPath: destination)
                 writes += 1
@@ -487,5 +510,341 @@ struct ProjectionDisk {
             skillIdentity: skill.identity, host: host, targetPath: path.path,
             reason: (error as? Blocked)?.reason ?? .ioFailure(error.localizedDescription)
         )
+    }
+}
+
+extension ProjectionDisk {
+    func inspectEntries(
+        for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, bundle: Bundle
+    ) -> ProjectionInspection {
+        let hostSkills = desired.filter { $0.levelsByHost[host] != nil }.sorted { $0.directorySlug < $1.directorySlug }
+        let indexed = hostSkills.filter { $0.levelsByHost[host] == .indexed }
+        let index: (health: SkillIndexHealth, rows: [SkillIndexRow]?)
+        do {
+            index = try readIndex(for: host, requested: requested, expectsIndex: !indexed.isEmpty, bundle: bundle)
+        } catch {
+            index = (SkillIndexHealth(
+                requestedMode: requested, state: .unavailable(.inspectionFailed(error.localizedDescription))
+            ), nil)
+        }
+        let issue: SkillIndexIssue? = switch index.health.state {
+        case .notGenerated: .missingDirectory
+        case .locked(let reason): .inspectionFailed(reason)
+        case .unavailable(let issue) where index.rows == nil || issue == .invalidEntry: issue
+        default: nil
+        }
+        let coverage: ProjectionInspection.IndexCoverage = issue.map { .unknown($0) } ?? .verified
+        guard let root = roots[host] else {
+            return ProjectionInspection(health: index.health, indexCoverage: coverage, entries: [], conflicts: [])
+        }
+
+        let rootAccess = Result { try checkDirectoryPath(root) }
+        let indexDirectory = root.appendingPathComponent(Self.indexName)
+        var entries: [EntryImpact] = []
+        var conflicts: [HostProjectionConflict] = []
+        var projectionsByBody: [String: [EntryImpact]] = [:]
+        var seenSharedLinks: Set<String> = []
+        for skill in hostSkills {
+            guard Self.isValidSlug(skill.directorySlug) else {
+                conflicts.append(conflict(skill, host, root, Blocked(reason: .invalidSlug)))
+                continue
+            }
+            let target = root.appendingPathComponent(skill.directorySlug, isDirectory: true)
+            let projection = inspectProjection(skill, host: host, at: target, rootAccess: rootAccess)
+            entries.append(projection.entry)
+            projectionsByBody[target.appendingPathComponent("SKILL.md").path, default: []].append(projection.entry)
+            conflicts += projection.conflicts
+
+            for confirmation in skill.confirmedSharedLinks where seenSharedLinks.insert(confirmation.path).inserted {
+                guard let hosts = personalHosts(for: confirmation.path), hosts.count > 1, hosts.contains(host) else { continue }
+                let link = URL(fileURLWithPath: confirmation.path)
+                do {
+                    if let entry = try inspectSharedLink(link, hosts: hosts, confirmation: confirmation, registered: skill) {
+                        entries.append(entry)
+                        if skill.levelsByHost[host] == .disabled {
+                            conflicts.append(conflict(skill, host, link, Blocked(reason: .projectionRetained)))
+                        }
+                    }
+                } catch {
+                    conflicts.append(conflict(skill, host, link, error))
+                }
+            }
+        }
+
+        let rowPaths = (index.rows ?? []).map(\.skill_md_path)
+        if let mode = index.health.actualMode {
+            let data = indexDirectory.appendingPathComponent(mode.dataFileName)
+            entries += rowPaths.enumerated().map { offset, path in
+                inspectRow(path, position: offset + 1, data: data, host: host,
+                           candidates: projectionsByBody[path, default: []], issue: issue)
+            }
+        }
+        if case .unavailable(let issue) = index.health.state {
+            conflicts += indexed.map { conflict($0, host, indexDirectory, Blocked(reason: .indexUnavailable(issue))) }
+        }
+        if let profile = HostProfiles.all.first(where: { $0.host == host }),
+           let rule = DiscoveryRuleImpact(profile: profile, home: home),
+           let observed = inspectRule(rule, host: host, expectsRule: !indexed.isEmpty, rowPaths: rowPaths, indexIssue: issue) {
+            entries.append(observed.entry)
+            if let error = observed.error {
+                conflicts += indexed.map { conflict($0, host, rule.file, error) }
+            }
+        }
+        return ProjectionInspection(health: index.health, indexCoverage: coverage, entries: entries, conflicts: conflicts)
+    }
+
+    private func inspectProjection(
+        _ skill: DesiredManagedSkill, host: AgentHost, at target: URL, rootAccess: Result<Void, any Error>
+    ) -> (entry: EntryImpact, conflicts: [HostProjectionConflict]) {
+        let marker = target.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        let body = target.appendingPathComponent("SKILL.md")
+        let disabled = skill.levelsByHost[host] == .disabled
+        var pathEvidence = [
+            EntryEvidence(location: skill.upstreamCheckoutCanonicalPath, detail: "接管登记的检出路径。"),
+            EntryEvidence(location: skill.upstreamSkillCanonicalPath, detail: "接管登记的原件路径。")
+        ]
+        var ownership: [EntryEvidence] = []
+        var canonicalTarget: String?
+        var kind = ProjectionType.managed
+        var conflicts: [HostProjectionConflict] = []
+        var authority = Authority.verified(.reefward)
+        var recovery: String?
+
+        func record(_ reason: HostProjectionConflict.Reason, at path: URL, detail: String) {
+            pathEvidence.append(EntryEvidence(location: path.path, detail: detail))
+            let problem = conflict(skill, host, path, Blocked(reason: reason))
+            recovery = recovery ?? problem.recoverySuggestion
+            conflicts.append(problem)
+        }
+
+        do {
+            try rootAccess.get()
+            let type = try itemType(target)
+            if type == nil, disabled {
+                let detail = "当前为停用，未见专属投影。"
+                let entry = personalEntry(
+                    .installation(.managed), at: target, canonicalTarget: nil, skill: skill, hosts: [host],
+                    authority: .unknown(detail), evidence: pathEvidence + [EntryEvidence(location: target.path, detail: detail)],
+                    recovery: nil
+                )
+                return (entry, [])
+            }
+            let source = URL(fileURLWithPath: skill.upstreamSkillCanonicalPath)
+            let upstream: (reason: HostProjectionConflict.Reason, detail: String)?
+            if upstreamCheckout(for: skill.identity, skill: source.path) != skill.upstreamCheckoutCanonicalPath {
+                upstream = (.upstreamMissing, "登记的检出或原件不可用。")
+            } else if let actual = skill.actualSourceKey {
+                upstream = actual == skill.identity.sourceKey ? nil :
+                    (.upstreamSourceMismatch, "当前来源键为 \(actual.registryValue)，与登记来源键不一致。")
+            } else {
+                upstream = (.upstreamSourceUnverified, "缺少当前来源证据。")
+            }
+            if let upstream {
+                record(upstream.reason, at: source, detail: upstream.detail)
+            }
+
+            let targetIssue: (reason: HostProjectionConflict.Reason, path: URL, detail: String)?
+            if type == nil {
+                targetIssue = (.projectionMissing, target, "未找到登记的投影目录。")
+            } else if type == .typeSymbolicLink {
+                kind = .symlink
+                let destination = try fm.destinationOfSymbolicLink(atPath: target.path)
+                if upstream?.reason != .upstreamMissing, Discovery.resolveCanonical(target.path) == source.path {
+                    canonicalTarget = source.path
+                }
+                targetIssue = (.unmanagedTargetExists, target, "当前路径为软链接，指向 \(destination)。")
+            } else {
+                let bodyType = try type == .typeDirectory ? itemType(body) : nil
+                if bodyType == .typeRegular { canonicalTarget = Discovery.resolveCanonical(target.path) }
+                if let actual = try readMarker(at: target), actual.schemaVersion == Self.markerVersion {
+                    let expected = Self.marker(host: host, skill: skill)
+                    ownership.append(EntryEvidence(location: marker.path, detail:
+                        "标记记录 \(actual.kind.rawValue)、\(actual.host.rawValue)、\(actual.skillSourceKey ?? "无来源")、\(actual.repositoryRelativePath ?? "无相对路径")、\(actual.upstreamCheckoutCanonicalPath ?? "无检出路径")。"
+                    ))
+                    if !Self.matches(actual, expected: expected) {
+                        targetIssue = (.foreignManagedIdentity, marker, "标记种类、宿主或身份与接管记录不一致。")
+                    } else if actual.upstreamCheckoutCanonicalPath != expected.upstreamCheckoutCanonicalPath {
+                        targetIssue = (.projectionCheckoutMismatch, marker, "标记的检出路径与接管记录不一致。")
+                    } else if bodyType == nil {
+                        targetIssue = (.projectionMissing, body, "标记与登记一致，投影缺少 SKILL.md。")
+                    } else if bodyType != .typeRegular {
+                        targetIssue = (.projectionModified, body, "投影的 SKILL.md 已变更为非常规文件。")
+                    } else {
+                        targetIssue = nil
+                    }
+                } else {
+                    kind = .copy
+                    let detail = try type == .typeDirectory && itemType(marker) != nil
+                        ? "所有权标记损坏或无法识别。" : "实物缺少 Reefward 所有权标记。"
+                    ownership.append(EntryEvidence(location: marker.path, detail: detail))
+                    targetIssue = (.unmanagedTargetExists, target, detail)
+                }
+            }
+
+            if let problem = targetIssue {
+                record(problem.reason, at: problem.path, detail: problem.detail)
+                switch problem.reason {
+                case .unmanagedTargetExists, .projectionMissing:
+                    authority = .unknown(problem.detail)
+                default:
+                    authority = .conflict(problem.detail)
+                }
+            } else if let upstream {
+                authority = upstream.reason == .upstreamSourceMismatch ? .conflict(upstream.detail) : .unknown(upstream.detail)
+            } else {
+                let agents = target.appendingPathComponent("agents")
+                let isolated = try itemType(agents) == .typeDirectory && itemType(agents.appendingPathComponent("openai.yaml")) != nil
+                let markdown = try SkillMarkdown(at: source.appendingPathComponent("SKILL.md"))
+                let expected = try projectionEntries(at: source, markdown: markdown, isolated: isolated)
+                let differences = try differences(in: target, from: expected, ignoring: [ManagedOwnershipMarker.fileName])
+                if let first = differences.first {
+                    let detail = "投影实物与登记原件的生成内容不一致。"
+                    record(.projectionModified, at: first, detail: detail)
+                    pathEvidence += differences.dropFirst().map { EntryEvidence(location: $0.path, detail: detail) }
+                    authority = .conflict(detail)
+                }
+            }
+            if type != nil, disabled {
+                record(.projectionRetained, at: target, detail: "已停用，当前路径仍有实物。")
+            }
+        } catch {
+            let problem = conflict(skill, host, target, error)
+            conflicts.append(problem)
+            pathEvidence.append(EntryEvidence(location: target.path, detail: "无法核实实物或读取依据。"))
+            authority = .unknown(error.localizedDescription)
+            recovery = "请检查此路径与文件权限后重查。"
+        }
+        return (personalEntry(
+            .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: skill, hosts: [host],
+            authority: authority, evidence: pathEvidence, authorityEvidence: ownership, recovery: recovery
+        ), conflicts)
+    }
+
+    private func inspectSharedLink(
+        _ link: URL, hosts: Set<AgentHost>, confirmation: ManagedSkillRecord.ConfirmedSharedLink, registered skill: DesiredManagedSkill
+    ) throws -> EntryImpact? {
+        try checkDirectoryPath(link.deletingLastPathComponent())
+        guard let type = try itemType(link) else { return nil }
+        let isLink = type == .typeSymbolicLink
+        let related = isLink && Discovery.resolveCanonical(link.path) == skill.upstreamSkillCanonicalPath
+        let destination = isLink ? try fm.destinationOfSymbolicLink(atPath: link.path) : nil
+        let sameLink = try isLink && sharedLink(at: link.path, pointingTo: skill.upstreamSkillCanonicalPath) == confirmation
+        let detail = sameLink ? "当前软链接与历史接管记录一致。" : "当前实物与历史接管记录不同。"
+        let evidence = [EntryEvidence(location: link.path, detail: detail)] + (destination.map {
+            [EntryEvidence(location: $0, detail: "当前软链接的目标。")]
+        } ?? [])
+        return personalEntry(
+            .installation(isLink ? .symlink : .copy), at: link,
+            canonicalTarget: related && fm.fileExists(atPath: skill.upstreamSkillCanonicalPath) ? skill.upstreamSkillCanonicalPath : nil,
+            skill: related ? skill : nil, hosts: hosts, authority: .unknown("历史接管记录缺少当前分发方证据。"),
+            evidence: evidence, recovery: "请先核对共享路径的全部消费者和当前目标。"
+        )
+    }
+
+    private func inspectRow(
+        _ path: String, position: Int, data: URL, host: AgentHost, candidates: [EntryImpact], issue: SkillIndexIssue?
+    ) -> EntryImpact {
+        let row = EntryEvidence(location: data.path, detail: "第 \(position) 条数据行指向 \(path)。")
+        let marker = data.deletingLastPathComponent().appendingPathComponent(ManagedOwnershipMarker.fileName)
+        let ownership = EntryEvidence(location: marker.path, detail: "数据所在索引的 Reefward 标记与宿主一致。")
+        let verified = candidates.filter { $0.hostImpacts.first?.authority == .verified(.reefward) }
+        let projection = candidates.count == 1 ? candidates.first : (verified.count == 1 ? verified.first : nil)
+        let target = projection?.canonicalTarget.map { ($0 as NSString).appendingPathComponent("SKILL.md") }
+        let impact = projection?.hostImpacts.first
+        let authority = if let issue {
+            Authority.unknown(issue.localizedDescription)
+        } else {
+            impact?.authority ?? .unknown("行目标缺少此宿主的唯一投影归属依据。")
+        }
+        let recovery = if let issue {
+            issue.recoverySuggestion
+        } else if authority != .verified(.reefward) {
+            projection?.recovery ?? "请核对该行的目标路径和接管记录。"
+        } else {
+            projection?.recovery
+        }
+        return EntryImpact(
+            kind: .indexRow(path), asFoundPath: data.path, canonicalTarget: target, scope: .personal, projectRoot: nil,
+            identity: projection?.identity, checkout: projection?.checkout,
+            hostImpacts: [HostImpact(
+                host: host, reach: .confirmed, reachEvidence: [row], authority: authority,
+                authorityEvidence: [ownership] + (impact?.authorityEvidence ?? [])
+            )],
+            pathEvidence: [row] + (projection?.pathEvidence ?? []),
+            recovery: recovery
+        )
+    }
+
+    private func inspectRule(
+        _ rule: DiscoveryRuleImpact, host: AgentHost, expectsRule: Bool, rowPaths: [String], indexIssue: SkillIndexIssue?
+    ) -> (entry: EntryImpact, error: (any Error)?)? {
+        let authority: Authority
+        let line: Int?
+        let error: (any Error)?
+        do {
+            try checkDirectoryPath(rule.file.deletingLastPathComponent())
+            if let segment = try DiscoveryRule.inspect(rule) {
+                authority = segment.authority
+                line = segment.line
+                error = authority == .verified(.reefward) ? nil : Blocked(reason: .discoveryRuleConflict)
+            } else {
+                guard expectsRule else { return nil }
+                authority = .unknown("未找到此宿主的受管规则段。")
+                line = nil
+                error = Blocked(reason: .discoveryRuleMissing)
+            }
+        } catch is DiscoveryRule.Conflict {
+            authority = .conflict("个人规则路径指向链接、非常规文件或检查期间发生了变化。")
+            line = nil
+            error = Blocked(reason: .discoveryRuleConflict)
+        } catch let readError {
+            authority = .unknown("无法读取个人规则。\(readError.localizedDescription)")
+            line = nil
+            error = readError
+        }
+        let detail = switch authority {
+        case .verified: "固定指引和成对标记已核实。归属限于受管段，段外为独立内容。"
+        case .unknown(let reason), .conflict(let reason): reason
+        }
+        let segment = EntryEvidence(location: rule.file.path, detail: line.map { "第 \($0) 行。\(detail)" } ?? detail)
+        let verified = authority == .verified(.reefward)
+        let index = EntryEvidence(location: rule.indexEntry.path, detail: verified ? "受管段指向的索引入口。" : "登记指引对应的索引入口。")
+        let consumers = rowPaths.map { EntryEvidence(location: $0, detail: "当前索引行的目标。") }
+        let entry = personalEntry(
+            .ruleSegment, at: rule.file, canonicalTarget: verified && indexIssue == nil ? rule.indexEntry.path : nil,
+            hosts: [host], authority: authority, evidence: [segment, index] + consumers, authorityEvidence: [segment],
+            recovery: error == nil ? indexIssue?.recoverySuggestion : "请核对个人规则段与仍依赖索引的条目。"
+        )
+        return (entry, error)
+    }
+
+    private func personalEntry(
+        _ kind: EntryKind, at path: URL, canonicalTarget: String?, skill: DesiredManagedSkill? = nil,
+        hosts: Set<AgentHost>, authority: Authority, evidence: [EntryEvidence],
+        authorityEvidence: [EntryEvidence] = [], recovery: String?
+    ) -> EntryImpact {
+        let reach = EntryEvidence(location: path.path, detail: "此路径属于宿主档案的个人范围。")
+        return EntryImpact(
+            kind: kind, asFoundPath: path.path, canonicalTarget: canonicalTarget, scope: .personal, projectRoot: nil,
+            identity: skill?.identity, checkout: skill?.upstreamCheckoutCanonicalPath,
+            hostImpacts: hosts.sorted().map {
+                HostImpact(host: $0, reach: .confirmed, reachEvidence: [reach], authority: authority, authorityEvidence: authorityEvidence)
+            },
+            pathEvidence: evidence, recovery: recovery
+        )
+    }
+
+    private func differences(in directory: URL, from entries: [String: Entry], ignoring: Set<String> = []) throws -> [URL] {
+        let names = Set(try fm.contentsOfDirectory(atPath: directory.path)).subtracting(ignoring)
+        var changed = names.subtracting(entries.keys).sorted().map { directory.appendingPathComponent($0) }
+        for (name, entry) in entries.sorted(by: { $0.key < $1.key }) {
+            let path = directory.appendingPathComponent(name)
+            if try !matches(entry, at: path, type: itemType(path)) {
+                changed.append(path)
+            } else if case .directory(let children) = entry {
+                changed += try differences(in: path, from: children)
+            }
+        }
+        return changed
     }
 }

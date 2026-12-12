@@ -40,12 +40,18 @@ struct HostProjectionConflict: Equatable, Sendable {
     enum Reason: Equatable, Sendable {
         case unmanagedTargetExists
         case foreignManagedIdentity
+        case projectionMissing
+        case projectionModified
+        case projectionRetained
+        case projectionCheckoutMismatch
         case upstreamMissing
+        case upstreamSourceUnverified
         case upstreamSourceMismatch
         case invalidSlug
         case invalidIndexPath
         case indexUnavailable(SkillIndexIssue)
         case discoveryRuleConflict
+        case discoveryRuleMissing
         case ioFailure(String)
     }
 
@@ -60,8 +66,18 @@ struct HostProjectionConflict: Equatable, Sendable {
             return "目标路径已有安装。请处理该安装后重试同步。"
         case .foreignManagedIdentity:
             return "目标路径属于其他受管技能。请处理同名冲突后重试同步。"
+        case .projectionMissing:
+            return "受管投影缺件。请按接管记录核对目标路径与原件。"
+        case .projectionModified:
+            return "投影实物与生成内容不一致。请核对变动路径并保留当前文件。"
+        case .projectionRetained:
+            return "停用后仍有入口。请核对残留路径和其他消费者。"
+        case .projectionCheckoutMismatch:
+            return "标记与接管记录的检出路径不同。请核对原件与接管记录。"
         case .upstreamMissing:
             return "上游目录未找到。请恢复该目录后重试同步。"
+        case .upstreamSourceUnverified:
+            return "上游来源尚未核实。请核对登记检出及其来源后重查。"
         case .upstreamSourceMismatch:
             return "上游来源与接管记录不一致或无法确认。请恢复原来源后重试同步。"
         case .invalidSlug:
@@ -72,6 +88,8 @@ struct HostProjectionConflict: Equatable, Sendable {
             return "\(issue.localizedDescription) \(issue.recoverySuggestion)"
         case .discoveryRuleConflict:
             return "个人规则包含改动、链接或归属不明的受管段。请检查该段或规则文件后重试同步。"
+        case .discoveryRuleMissing:
+            return "个人规则缺少受管段。请核对该规则文件和此宿主的按需项。"
         case .ioFailure(let detail):
             return "同步失败。\(detail) 请检查目标路径与权限后重试。"
         }
@@ -225,10 +243,8 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
     func inspectEntries(
         for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, homeDirectory: URL
     ) throws -> ProjectionInspection {
-        let issue = SkillIndexIssue.inspectionFailed("逐入口检查尚未实现。")
-        return ProjectionInspection(
-            health: SkillIndexHealth(requestedMode: requested, state: .unavailable(issue)),
-            indexCoverage: .unknown(issue), entries: [], conflicts: []
+        ProjectionDisk(home: homeDirectory).inspectEntries(
+            for: host, desired: desired, requested: requested, bundle: bundle
         )
     }
 }
