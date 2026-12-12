@@ -487,7 +487,7 @@ extension ControlPlaneE2ETests {
         }
     }
 
-    private func writeInvocationIndex(_ targets: [(name: String, path: String)], host: AgentHost,
+    func writeInvocationIndex(_ targets: [(name: String, path: String)], host: AgentHost,
                                       mode: SkillIndexMode, fixture: Fixture) throws {
         let rows = targets.map { SkillIndexRow(name: $0.name, description: "Fixture skill", skill_md_path: $0.path) }
         try SkillIndexArtifact.encode(rows, as: mode).write(to: fixture.index(host, mode.dataFileName))

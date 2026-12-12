@@ -134,6 +134,57 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testSkillSurfaceWindowRechecksRemovedCandidateOnlyProjectCopy() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("loose-workspace")
+        let copy = project.appendingPathComponent(".pi/skills/alpha")
+        let sameName = project.appendingPathComponent(".pi/skills/other-alpha")
+        try fixture.writeSkill("alpha", description: "仅 Pi 版本候选", at: copy.appendingPathComponent("SKILL.md"))
+        try await seedInvocationRegistry(fixture, levels: [fixture.localIdentity("beta"): [.codex: .indexed]],
+                                         roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let initial = try invocationTree(fixture.directory)
+        let item = try XCTUnwrap(model.readModel.unattributedInstallations.first)
+        XCTAssertEqual(item.canonicalPath, copy.path)
+        XCTAssertTrue(item.installations.isEmpty)
+
+        try await driver.choose("来源不明", in: "全部来源")
+        try await driver.choose("Pi", in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("Pi 在项目 loose-workspace 未发现安装 · 版本候选待核实", exact: false)
+        _ = try await driver.element("Pi（所选） · 候选 Pi 1.9.1", exact: false)
+        try await driver.press("复制路径 \(copy.path)")
+        XCTAssertEqual(driver.pasteboard.string(forType: .string), copy.path)
+        try await attachSkillSurfaceWindow(driver, named: "candidate-only-before")
+        XCTAssertEqual(try invocationTree(fixture.directory), initial)
+
+        try FileManager.default.moveItem(at: copy, to: sameName)
+        let replaced = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("盘点已换成同名候选") {
+            let candidates = model.readModel.unattributedInstallations
+            return model.canInspectInvocationSurface && candidates.map(\.canonicalPath) == [sameName.path] ? () : nil
+        }
+        let reselect = driver.find { $0 == "请关闭详情并从列表重新选择技能。" } != nil
+        let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
+        let showsOther = driver.find { $0 == "复制路径 \(sameName.path)" } != nil
+        print("LIB03 candidate recheck · 原路径已移除 · 同名候选仍在 · 提示重选 \(reselect) · 旧标题 \(staleTitle) · 替代路径 \(showsOther)")
+        XCTAssertTrue(reselect)
+        XCTAssertFalse(staleTitle)
+        XCTAssertFalse(showsOther)
+        XCTAssertNil(driver.find { $0 == "复制路径 \(copy.path)" || $0.contains("Pi（所选） · 候选") })
+        try await attachSkillSurfaceWindow(driver, named: "candidate-only-reselect")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), replaced)
+    }
+
+    @MainActor
     func testSkillSurfaceWindowGuidesReviewOfUnattributedProjectCopy() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("loose-workspace")

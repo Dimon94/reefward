@@ -186,12 +186,9 @@ struct SkillCards<Actions: View>: View {
     }
 
     private func openSurface(_ node: SkillDirectoryNode, _ name: String, host: AgentHost) {
-        let originalPaths: Set<String> = if case .unattributedInstallation(let id) = node {
-            Set(data.unattributedItem(for: id)?.installations.map(\.asFoundPath) ?? [])
-        } else {
-            []
-        }
-        let selection = SkillSurfaceSelection(node: node, name: name, host: host, originalPaths: originalPaths)
+        let selection = SkillSurfaceSelection(
+            node: node, name: name, host: host, originalPaths: data.unattributedEntryPaths(for: node)
+        )
         lastSurface = selection
         surface = selection
     }

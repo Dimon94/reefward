@@ -127,11 +127,25 @@ extension SkillReadModel {
 
     private var allInvocationWorkspaces: [String] { [""] + invocationWorkspaces }
 
+    func unattributedEntryPaths(for node: SkillDirectoryNode) -> Set<String> {
+        let targets = unattributedItemPaths(for: node)
+        guard !targets.isEmpty else { return [] }
+        return Set(unattributedEntryRoutes.filter { targets.contains($0.target) }.map(\.path))
+    }
+
     func unattributedNode(at paths: Set<String>) -> SkillDirectoryNode? {
+        let targets = Set(unattributedEntryRoutes.filter { paths.contains($0.path) }.map(\.target))
         let matches = unattributedInstallations.filter { item in
-            item.installations.contains { paths.contains($0.asFoundPath) }
+            targets.contains(item.canonicalPath) || item.installations.contains { targets.contains($0.canonicalPath) }
         }
         return matches.count == 1 ? .unattributedInstallation(matches[0].id) : nil
+    }
+
+    private var unattributedEntryRoutes: [(path: String, target: String)] {
+        entryInventory.entries.compactMap { entry in
+            guard entry.identity == nil, let target = entryInventory.parsedInstallationTarget(for: entry) else { return nil }
+            return (entry.asFoundPath, target)
+        }
     }
 
     func matches(_ filter: LibraryFilter) -> [SkillDirectoryNode] {
@@ -257,6 +271,9 @@ extension SkillReadModel {
         for original in originalPaths { indexRoutes[original] = original }
         if case .included(_, let paths) = membership {
             let indexedBodies = Set(paths)
+            for (path, target) in originalRoutes where indexedBodies.contains(Self.bodyPath(path)) {
+                indexRoutes[path] = target
+            }
             for entry in entries where indexedBodies.contains(Self.bodyPath(entry.asFoundPath)) && isActualEntry(entry, for: node) {
                 guard let target = entryInventory.parsedInstallationTarget(for: entry) else { continue }
                 indexRoutes[entry.asFoundPath] = target
@@ -335,8 +352,13 @@ extension SkillReadModel {
         let installations = scoped.filter { entry in
             entry.isInstallation && (isActualEntry(entry, for: node) || entry.registrations.contains { $0.identity == identity })
         }
-        let installationBodies = Set(installations.filter { isActualEntry($0, for: node) }.map { Self.bodyPath($0.asFoundPath) })
+        let actualInstallations = installations.filter { isActualEntry($0, for: node) }
+        let installationBodies = Set(actualInstallations.map { Self.bodyPath($0.asFoundPath) })
         let originalBodies = Set(originalRoutes.keys.map(Self.bodyPath))
+        let unattributedTargets = Dictionary(grouping: actualInstallations.compactMap { installation -> (String, [AgentHost])? in
+            guard identity == nil, let target = entryInventory.parsedInstallationTarget(for: installation) else { return nil }
+            return (Self.bodyPath(target), installation.hostImpacts.map(\.host))
+        }, by: \.0).mapValues { Set($0.flatMap(\.1)) }
         let missingRegistered = installations.filter {
             $0.canonicalTarget == nil && $0.registrations.count == 1 && $0.registrations.first?.identity == identity
         }
@@ -344,6 +366,7 @@ extension SkillReadModel {
             guard case .indexRow(let target) = entry.kind else { return nil }
             let matches = isActualEntry(entry, for: node) || installationBodies.contains(target) ||
                 (entry.identity == nil && originalBodies.contains(target)) ||
+                (entry.identity == nil && entry.hostImpacts.contains { unattributedTargets[target]?.contains($0.host) == true }) ||
                 missingRegistered.contains { projection in
                     Self.bodyPath(projection.asFoundPath) == target &&
                         projection.hostImpacts.contains { impact in entry.hostImpacts.contains { $0.host == impact.host } }

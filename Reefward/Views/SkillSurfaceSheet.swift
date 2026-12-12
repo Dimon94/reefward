@@ -66,9 +66,10 @@ struct SkillSurfaceSheet: View {
         default:
             nil
         }
+        let title = node == nil ? "调用面" : "调用面 · \(currentName ?? selection.name)"
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack(spacing: DesignTokens.Space.block) {
-                Text("调用面 · \(currentName ?? selection.name)").font(DesignTokens.Fonts.panelTitle)
+                Text(title).font(DesignTokens.Fonts.panelTitle)
                     .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
                 Spacer()
                 if model.activeRun == .invocationInspection {
