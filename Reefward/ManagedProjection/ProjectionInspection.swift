@@ -258,7 +258,7 @@ extension ProjectionDisk {
             } else {
                 let bodyType = try type == .typeDirectory ? itemType(body) : nil
                 if bodyType == .typeRegular { canonicalTarget = Discovery.resolveCanonical(target.path) }
-                if let actual = try readMarker(at: target), actual.schemaVersion == Self.markerVersion {
+                if let actual = try readMarker(at: target), actual.isStructurallyValid {
                     let expected = Self.marker(host: host, skill: skill)
                     ownership.append(EntryEvidence(location: marker.path, detail:
                         "标记记录 \(actual.kind.rawValue)、\(actual.host.rawValue)、\(actual.skillSourceKey ?? "无来源")、\(actual.repositoryRelativePath ?? "无相对路径")、\(actual.upstreamCheckoutCanonicalPath ?? "无检出路径")。"

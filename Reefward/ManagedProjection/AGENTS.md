@@ -11,13 +11,14 @@
 - `inspectEntries(for:desired:requested:homeDirectory:)` 接收该宿主的完整期望集，返回本次磁盘事实。投影用专属路径、标记种类与宿主、身份及检出锚点核实归属。缺件保留登记身份和检出。目录已见但缺正文时，保留宿主归因和目录证据，目标为空。启用中的投影按当前宿主档位和同一生成规则核对正文、策略文件与资源链接。已确认旧链逐路保留宿主影响，其他共享和项目入口由 Discovery 提供。
 - `EntryImpact.swift` 定义逐路径共享值。`locationID` 组合个人或项目范围、项目工作区与原见路径，供安装入口列表区分同路径的不同范围。`EntryKind.indexRow` 携带行的目标路径。`identity` 与 `checkout` 对应实际目标。`registrations` 保留该路径对应的全部接管锚点，包括缺件及冲突的登记。`HostImpact` 按宿主及可达依据区分已确认和版本候选，并记录分发归属与证据。未见或未核实的登记投影和规则段由盘点填 `expectedHosts`，保留路径依据及恢复方向。投影按实际路径判定，规则按已见段判定。所有字段只供盘点和执行前复核。
 - `ProjectionDisk.swift` 按目标标记和实际上游来源键裁决写入。同路径接管复核旧链接后原子交换。共享根只移除已确认且身份未变的旧链接。索引移除仅作用于当前宿主拥有的目录。相同文件字节、链接目标和目录成员对应零写入。
-- `ProjectionInspection.swift` 保留 `ProjectionDisk` 的逐投影、索引、共享旧链与规则段只读检查，共用磁盘解析与归属判断。父路径存在但不是普通目录时，投影与规则报告 `.parentPathBlocked(实际父路径)`，索引报告 `.indexUnavailable(.parentPathBlocked(实际父路径))`，子路径保持未核实；写入路径的 `checkDirectoryPath` 仍报 `.unmanagedTargetExists`。
+- `ProjectionInspection.swift` 保留 `ProjectionDisk` 的逐投影、索引、共享旧链与规则段只读检查，共用磁盘解析与归属判断。投影盘点复用 `ManagedOwnershipMarker.isStructurallyValid`，仅用结构有效的标记比较身份及检出锚点。父路径存在但不是普通目录时，投影与规则报告 `.parentPathBlocked(实际父路径)`，索引报告 `.indexUnavailable(.parentPathBlocked(实际父路径))`，子路径保持未核实；写入路径的 `checkDirectoryPath` 仍报 `.unmanagedTargetExists`。
 - `SkillIndex.swift` 生成固定元技能名称与描述，按模式写出三列 `catalog.tsv` 或 `index.json`，原样写入合格的技能路径。诊断返回所选模式与磁盘实际模式、状态、CLI 健康、条数及分层估算。
 - `DiscoveryRule.swift` 从宿主档案派生规则路径和固定指引，按成对标记维护 Reefward 归属段。
 - `SkillIndexRow.swift` 定义 App 与内置查询工具共用的索引行。CLI 进程合同见 repo://Reefward/CLI/AGENTS.md。
 
 ## 盘点、索引与个人规则合同（L4–L6）
 
+- 已登记投影的实物带有结构无效的标记时，沿用未核实归属结果，报告分发方 Unknown。保留实际路径、标记依据、登记锚点和已确认消费者，提示保留入口并核对实际目标与分发方。结构有效但身份或检出锚点不符时报告相应冲突。
 - 实物完整匹配另一档的生成内容时，以 `.projectionLevelMismatch` 逐路径报告与当前档位的差异并提示复核，保留已核实的 Reefward 分发归属。按需搜索与仅手动共用隔离内容，磁盘收录另查索引。任意改写仍报 `.projectionModified`，停用实物继续按残留处理。盘点用 `inspectionReview` 给出保留与复核方向，调和失败用 `recoverySuggestion` 给出同步恢复方向。实际会话调用和执行权限各自核实。
 
 - 规则写入跟随 Antigravity 的按需条目。先生成可用索引，再写个人规则。当前规则有外链、受管段变动或归属不明时，报告实际规则路径的冲突，保留旧链接。

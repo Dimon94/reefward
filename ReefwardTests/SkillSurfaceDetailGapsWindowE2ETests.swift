@@ -4,6 +4,74 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowReportsUnverifiedProjectionOwnership() async throws {
+        let fixture = try makeFixture()
+        let identity = fixture.localIdentity("alpha")
+        let target = fixture.projection(.codex, "alpha")
+        let marker = target.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        try await seedInvocationRegistry(fixture, levels: [
+            identity: [.codex: .manualOnly], fixture.localIdentity("beta"): [.pi: .manualOnly]
+        ], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let originalMarker = try Data(contentsOf: marker)
+        try fixture.write(#"{"schemaVersion":1,"kind":"skill-projection","host":"codex"}"#, at: marker)
+        let damaged = try invocationTree(fixture.directory)
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model)
+
+        let data = model.readModel
+        let inventory = data.entryInventory
+        let entry = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == target.path })
+        let consumer = try XCTUnwrap(entry.hostImpacts.first)
+        let reasons = inventory.conflicts.filter { $0.skillIdentity == identity }.map(\.reason)
+        let recovery = try XCTUnwrap(entry.recovery)
+        XCTAssertEqual(try invocationTree(fixture.directory), damaged)
+        print("LIB03 repair36 · \(target.path) · \(consumer.authority) · \(reasons) · 登记 \(entry.registrations.count) · \(recovery) · 盘点零写")
+        guard isUnknownAuthority(consumer.authority) else {
+            return XCTFail("缺字段的已登记投影归属应为 Unknown")
+        }
+        XCTAssertEqual(reasons, [.unmanagedTargetExists])
+        XCTAssertEqual(entry.canonicalTarget, target.path)
+        XCTAssertNil(entry.identity)
+        XCTAssertNil(entry.checkout)
+        XCTAssertEqual(entry.registrations, [.init(identity: identity, checkout: fixture.checkout.path)])
+        XCTAssertEqual(entry.hostImpacts.map(\.host), [.codex])
+        XCTAssertEqual(consumer.reach, .confirmed)
+        XCTAssertFalse(consumer.reachEvidence.isEmpty)
+        XCTAssertTrue(consumer.authorityEvidence.contains { $0.location == marker.path })
+        XCTAssertFalse(data.unattributedInstallations.contains { $0.canonicalPath == target.path })
+        let original = try XCTUnwrap(inventory.originals.first { $0.identity == identity })
+        XCTAssertTrue(original.isAvailable && original.isRegistered)
+        XCTAssertEqual(original.path, fixture.checkout.appendingPathComponent("alpha").path)
+        XCTAssertEqual(original.checkout, fixture.checkout.path)
+        XCTAssertTrue(inventory.entries.contains { $0.asFoundPath == fixture.projection(.pi, "beta").path })
+        XCTAssertTrue(recovery.contains("保留") && recovery.contains("核对"))
+        _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Unknown", exact: false)
+        _ = try await driver.element("恢复方向 · \(recovery)")
+        XCTAssertNil(driver.find { $0.contains("属于其他受管技能") || $0.contains("分发方 用户") })
+        try await driver.press("完整路径、归属与依据")
+        _ = try await driver.element("Codex 依据 \(marker.path)", exact: false)
+        try driver.scrollDetail(to: 0.56)
+        try await attachSkillSurfaceWindow(driver, named: "unverified-projection-surface")
+
+        try originalMarker.write(to: marker)
+        let restored = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Reefward")
+        let refreshed = model.readModel.entryInventory
+        let verified = try XCTUnwrap(refreshed.entries.first { $0.asFoundPath == target.path })
+        XCTAssertEqual(verified.identity, identity)
+        XCTAssertEqual(verified.checkout, fixture.checkout.path)
+        XCTAssertNil(verified.recovery)
+        XCTAssertFalse(refreshed.conflicts.contains { $0.skillIdentity == identity })
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
+        print("LIB03 repair36 · 恢复同主标记后重查 · \(verified.hostImpacts.map(\.authority)) · 原件与检出已核实 · 旧错误清除 · 重查零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowKeepsUnattributedBrokenSharedLinkGapUntilRechecked() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("project")
