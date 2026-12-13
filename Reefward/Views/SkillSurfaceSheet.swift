@@ -28,7 +28,11 @@ struct SkillSurfaceSelection: Identifiable {
     var id: SkillDirectoryNode { node }
 
     func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
-        if !originalPaths.isEmpty { return data.unattributedNode(at: originalPaths) }
+        if !originalPaths.isEmpty {
+            if let current = data.unattributedNode(at: originalPaths) { return current }
+            let brokenOriginal = data.entryInventory.unidentifiedGaps.contains { originalPaths.contains($0.asFoundPath) }
+            return brokenOriginal ? node : nil
+        }
         switch node {
         case .skill(let identity):
             let inLibrary = data.skillEntry(for: identity) != nil || data.managedSkill(for: identity) != nil
@@ -63,6 +67,7 @@ struct SkillSurfaceSheet: View {
     }
 
     var data: SkillReadModel { model.readModel }
+    private var vanishedWorkspace: Bool { !workspace.isEmpty && !data.invocationWorkspaces.contains(workspace) }
     private var scope: SurfaceScope {
         SurfaceScope(host: host, version: nil, workspace: workspace, mode: data.entryInventory.indexes[host]?.actualMode)
     }
@@ -100,6 +105,9 @@ struct SkillSurfaceSheet: View {
                 .fixedSize()
                 Picker("范围", selection: $workspace) {
                     Text("仅个人范围").tag("")
+                    if vanishedWorkspace {
+                        Text("范围已消失 · \(URL(fileURLWithPath: workspace).lastPathComponent)").tag(workspace)
+                    }
                     ForEach(data.invocationWorkspaces, id: \.self) { path in
                         Text(path).tag(path)
                     }
@@ -107,6 +115,10 @@ struct SkillSurfaceSheet: View {
                 .help(workspace.isEmpty ? "仅个人范围" : workspace)
             }
             .controlSize(.small)
+            if vanishedWorkspace {
+                Text("所选范围 \(workspace) 本轮未见入口或扫描根。结果仍按该范围计算，改选后此项消失。")
+                    .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
                     if let node {
@@ -114,6 +126,7 @@ struct SkillSurfaceSheet: View {
                         summary(report)
                         facts(report)
                         entries(report)
+                        expectedPaths(report)
                         originals(report)
                         nameConflicts(report)
                         hostHints
@@ -241,6 +254,24 @@ struct SkillSurfaceSheet: View {
             ForEach(Array(report.impacts.enumerated()), id: \.offset) { index, entry in
                 if index > 0 { Divider() }
                 entryView(entry)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func expectedPaths(_ report: SurfaceReport) -> some View {
+        if !report.expectedPaths.isEmpty {
+            section("登记的预期路径 · 未见实物") {
+                ForEach(report.expectedPaths, id: \.locationID) { entry in
+                    let hosts = entry.hostImpacts.map(\.host).sorted().map(\.displayName).joined(separator: "、")
+                    pathRow(entry.asFoundPath)
+                    Text("\(hosts) 已登记停用 · 不计入口、未确认可达").foregroundStyle(.secondary)
+                    ForEach(entry.registrations.indices, id: \.self) { index in
+                        let registration = entry.registrations[index]
+                        Text("登记 \(registration.identity.sourceKey.displayString) · \(registration.identity.repositoryRelativePath) · \(registration.checkout)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

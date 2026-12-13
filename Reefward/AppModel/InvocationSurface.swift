@@ -69,6 +69,7 @@ struct SurfaceReport: Sendable {
 
     let claim: ExposureLevel?
     let impacts: [EntryImpact]
+    var expectedPaths: [EntryImpact] = []
     let originals: [EntryInventory.Original]
     let nameConflicts: [NameConflict]
     let installation: InstallationStatus
@@ -221,7 +222,8 @@ extension SkillReadModel {
         let originalRoutes = Self.readableOriginalRoutes(originals)
         let related = relatedEntries(for: node, workspace: scope.workspace, claims: claims,
                                      originalRoutes: originalRoutes, indexHost: scope.host)
-        let entries = related.impacts
+        let expectedPaths = related.impacts.filter { isClearedDisabledProjection($0, claims: claims) }
+        let entries = related.impacts.filter { !expectedPaths.contains($0) }
         let hostEntries = entries.filter { entry in
             isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
         }
@@ -277,7 +279,7 @@ extension SkillReadModel {
             .unknown
         }
         return SurfaceReport(
-            claim: claim, impacts: entries, originals: originals,
+            claim: claim, impacts: entries, expectedPaths: expectedPaths, originals: originals,
             nameConflicts: nameConflicts(for: node, host: scope.host, workspace: scope.workspace),
             installation: installation,
             indexMembership: membership, nativeCommand: command,
@@ -372,6 +374,14 @@ extension SkillReadModel {
             }
         }
         return (installations + rows.map(\.entry) + rules, indexRoutes, Array(ordinaryBodies.values))
+    }
+
+    private func isClearedDisabledProjection(_ entry: EntryImpact, claims: [VisibilityClaim]) -> Bool {
+        guard case .installation(.managed) = entry.kind, entry.canonicalTarget == nil, entry.recovery == nil,
+              !entry.registrations.isEmpty else { return false }
+        return entry.hostImpacts.allSatisfy { impact in
+            claims.contains { $0.host == impact.host && $0.exposureLevel == .disabled }
+        }
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {
