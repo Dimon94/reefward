@@ -16,6 +16,32 @@ struct EntryInventory: Sendable {
         entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
     }
 
+    func indexMembership(for host: AgentHost, entries: [EntryImpact]) -> SurfaceReport.IndexMembership {
+        guard let index = indexes[host] else {
+            return .unknown(reason: "尚未检查此宿主的索引。", recovery: "请重新检查调用面。")
+        }
+        switch index.coverage {
+        case .notGenerated:
+            return .notGenerated
+        case .unknown(let issue, let path):
+            if issue.blockedParent != nil || issue == .unmanagedTarget {
+                return .unknown(reason: issue.localizedDescription, recovery: issue.recoverySuggestion, path: path)
+            }
+            return .unknown(reason: issue.localizedDescription,
+                            recovery: "请在「技能索引」核对此宿主，再返回此处重查。", path: path)
+        case .verified:
+            guard let mode = index.actualMode else {
+                return .unknown(reason: "未核实磁盘上的索引模式。", recovery: "请在「技能索引」核对实际模式后重查。")
+            }
+            let paths = entries.compactMap { entry -> String? in
+                guard case .indexRow(let path) = entry.kind,
+                      entry.hostImpacts.contains(where: { $0.host == host }) else { return nil }
+                return path
+            }
+            return paths.isEmpty ? .notIncluded(mode) : .included(mode, paths: Set(paths).sorted())
+        }
+    }
+
     init(
         outcome: ScanOutcome, entries: [EntryImpact], issues: [ScanIssue],
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],

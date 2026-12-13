@@ -29,9 +29,7 @@ struct SkillSurfaceSelection: Identifiable {
 
     func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
         if !originalPaths.isEmpty {
-            if let current = data.unattributedNode(at: originalPaths) { return current }
-            let brokenOriginal = data.entryInventory.unidentifiedGaps.contains { originalPaths.contains($0.asFoundPath) }
-            return brokenOriginal ? .unattributedInstallation("") : nil
+            return data.unattributedNode(at: originalPaths)
         }
         switch node {
         case .skill(let identity):
@@ -74,6 +72,8 @@ struct SkillSurfaceSheet: View {
 
     var body: some View {
         let node = selection.resolvedNode(in: data)
+        let report = node.map { data.surface(for: $0, in: scope, observations: []) }
+            ?? data.surface(forUnidentifiedPaths: selection.originalPaths, in: scope)
         let currentName: String? = switch node {
         case .skill(let identity):
             data.managedSkill(for: identity)?.displayName ?? data.skillEntry(for: identity)?.displayName
@@ -82,7 +82,7 @@ struct SkillSurfaceSheet: View {
         default:
             nil
         }
-        let title = node == nil ? "调用面" : "调用面 · \(currentName ?? selection.name)"
+        let title = report == nil ? "调用面" : "调用面 · \(currentName ?? selection.name)"
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack(spacing: DesignTokens.Space.block) {
                 Text(title).font(DesignTokens.Fonts.panelTitle)
@@ -121,8 +121,7 @@ struct SkillSurfaceSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-                    if let node {
-                        let report = data.surface(for: node, in: scope, observations: [])
+                    if let report {
                         summary(report)
                         facts(report)
                         entries(report)
