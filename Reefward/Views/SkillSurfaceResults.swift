@@ -79,7 +79,7 @@ extension SkillSurfaceSheet {
                 }
             }
         }
-        for (title, entry) in report.expectedPaths.map({ ("登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
+        for (title, entry) in report.expectedPaths.map({ ($0.kind == .ruleSegment ? "缺受管规则段" : "登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
             if let recovery = entry.recovery {
                 list.append(Problem(title: "\(title) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
                                     id: .entry(entry.locationID, recovery: recovery)))

@@ -277,8 +277,14 @@ struct SkillSurfaceSheet: View {
                 ForEach(report.expectedPaths, id: \.locationID) { entry in
                     let hosts = entry.hostImpacts.map(\.host).sorted().map(\.displayName).joined(separator: "、")
                     pathRow(entry.asFoundPath)
+                    if entry.kind == .ruleSegment {
+                        Text("\(hosts) 缺受管规则段 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                        ForEach(entry.pathEvidence, id: \.self) { Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary) }
+                    }
                     if let recovery = entry.recovery {
-                        Text("\(hosts) 登记路径缺失 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                        if entry.kind != .ruleSegment {
+                            Text("\(hosts) 登记路径缺失 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                        }
                         Text("恢复方向 · \(recovery)").foregroundStyle(DesignTokens.Status.warning)
                     } else {
                         Text("\(hosts) 已登记停用 · 不计入口、未确认可达").foregroundStyle(.secondary)

@@ -109,4 +109,54 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(try invocationTree(fixture.directory), removed)
         print("LIB03 P2 · 启用中 Claude Code 专属目录缺失：单列预期路径、保留登记与缺件冲突、入口 0、未称可达；盘点零写")
     }
+
+    @MainActor
+    func testSkillSurfaceWindowListsMissingRuleSegmentAsExpectedPathUntilRestored() async throws {
+        let host = AgentHost.antigravity
+        let fixture = try makeFixture()
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [beta: [host: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let ruleFile = fixture.home.appendingPathComponent(".gemini/GEMINI.md")
+        let managed = try fixture.text(ruleFile)
+        let betaTarget = fixture.projection(host, "beta").appendingPathComponent("SKILL.md").path
+        try await driver.choose(host.displayName, in: "全部宿主")
+        try await driver.openSurface("调用面 beta", model: model)
+        _ = try await driver.element("入口 3 个", exact: false)
+        try fixture.write("个人规则\n", at: ruleFile)
+        let stripped = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        _ = try await driver.element("Antigravity 缺受管规则段 · 不计入口、未确认可达")
+        _ = try await driver.element("登记的预期路径 · 未见实物")
+        _ = try await driver.element("复制路径 \(ruleFile.path)")
+        _ = try await driver.element("依据 \(betaTarget) · 当前索引行的目标。")
+        _ = try await driver.element("依据 \(ruleFile.path) · 未找到此宿主的受管规则段。")
+        _ = try await driver.element("恢复方向 · ", exact: false)
+        _ = try await driver.element("缺受管规则段 · ", exact: false)
+        _ = try await driver.element("入口 2 个", exact: false)
+        XCTAssertNil(driver.find { $0.contains("未找到此宿主的受管规则段") && $0.contains("已确认可达") })
+        XCTAssertNil(driver.find { $0.contains("已登记停用") })
+        let scope = SurfaceScope(host: host, version: "fixture", workspace: "", mode: .catalog)
+        let report = model.readModel.surface(for: .skill(beta), in: scope, observations: [])
+        let rule = try XCTUnwrap(report.expectedPaths.first { $0.kind == .ruleSegment })
+        XCTAssertEqual(rule.asFoundPath, ruleFile.path)
+        XCTAssertFalse(report.impacts.contains { $0.kind == .ruleSegment })
+        XCTAssertEqual(report.installation, .present)
+        XCTAssertTrue(model.readModel.entryInventory.conflicts.contains { $0.reason == .discoveryRuleMissing && $0.targetPath == ruleFile.path })
+        XCTAssertEqual(try fixture.text(ruleFile), "个人规则\n")
+        XCTAssertEqual(try invocationTree(fixture.directory), stripped)
+        try await attachSkillSurfaceWindow(driver, named: "missing-rule-segment-surface")
+        print("LIB03 P2 · 规则段缺失：单列 \(rule.asFoundPath)，入口 \(report.impacts.count)，依据 \(rule.pathEvidence.map(\.location))；用户正文保留，盘点零写")
+
+        try fixture.write(managed, at: ruleFile)
+        try await driver.press("重查")
+        _ = try await driver.element("入口 3 个", exact: false)
+        XCTAssertNil(driver.find { $0.contains("缺受管规则段") })
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        print("LIB03 P2 · 恢复规则段后重查：入口 3 个，缺段提示清除")
+    }
 }

@@ -223,7 +223,7 @@ extension SkillReadModel {
         let related = relatedEntries(for: node, workspace: scope.workspace, claims: claims,
                                      originalRoutes: originalRoutes, indexHost: scope.host)
         let expectedPaths = related.impacts.filter {
-            isClearedDisabledProjection($0, claims: claims) || isMissingProjectionDirectory($0)
+            isClearedDisabledProjection($0, claims: claims) || isMissingRegisteredPath($0)
         }
         let entries = related.impacts.filter { !expectedPaths.contains($0) }
         let hostEntries = entries.filter { entry in
@@ -386,9 +386,14 @@ extension SkillReadModel {
         }
     }
 
-    private func isMissingProjectionDirectory(_ entry: EntryImpact) -> Bool {
-        guard case .installation(.managed) = entry.kind, entry.canonicalTarget == nil, !entry.registrations.isEmpty else { return false }
-        return entryInventory.conflicts.contains { $0.reason == .projectionMissing && $0.targetPath == entry.asFoundPath }
+    private func isMissingRegisteredPath(_ entry: EntryImpact) -> Bool {
+        let reason: HostProjectionConflict.Reason
+        switch entry.kind {
+        case .installation(.managed) where entry.canonicalTarget == nil && !entry.registrations.isEmpty: reason = .projectionMissing
+        case .ruleSegment: reason = .discoveryRuleMissing
+        default: return false
+        }
+        return entryInventory.conflicts.contains { $0.reason == reason && $0.targetPath == entry.asFoundPath }
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {
