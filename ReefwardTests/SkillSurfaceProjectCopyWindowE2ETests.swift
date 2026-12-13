@@ -349,6 +349,17 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(try invocationTree(fixture.directory), replaced)
 
             if isGit {
+                let menu = try XCTUnwrap(driver.popup(containing: "全部来源"))
+                XCTAssertEqual(menu.titleOfSelectedItem, "来源已消失 · project")
+                _ = try await driver.element("匹配 0 个，共", exact: false)
+                try await attachSkillSurfaceWindow(driver, named: "ordinary-git-source-gone", main: true)
+                try await driver.choose("来源不明", in: "全部来源")
+                _ = try await driver.element("匹配 1 个，共", exact: false)
+                XCTAssertEqual(menu.indexOfItem(withTitle: "来源已消失 · project"), -1)
+                try await driver.press("清空筛选")
+                try await driver.waitFor("清空筛选") { menu.titleOfSelectedItem == "全部来源" ? () : nil }
+                XCTAssertNil(driver.window.attachedSheet)
+                print("LIB03 P2 来源消失 · 菜单标明已消失 · 改选后退出 · 清空恢复全部 · 同名项未自动打开")
                 try await driver.choose("全部来源", in: "全部来源")
                 try await driver.openSurface("调用面 beta", model: model)
                 try FileManager.default.removeItem(at: fixture.checkout.appendingPathComponent("beta/SKILL.md"))

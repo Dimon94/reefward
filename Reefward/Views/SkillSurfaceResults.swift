@@ -54,15 +54,18 @@ extension SkillSurfaceSheet {
                 list.append(Problem(title: "原件不可读 · \(short(original.path))", recovery: recovery))
             }
         }
-        let indexTargets = Set(report.impacts.compactMap { entry -> String? in
+        let indexTargetCounts = Dictionary(report.impacts.compactMap { entry -> (String, Int)? in
             guard entry.recovery != nil, case .indexRow(let target) = entry.kind else { return nil }
-            return target
-        })
+            return (target, 1)
+        }, uniquingKeysWith: +)
+        let indexTargets = Set(indexTargetCounts.keys)
         let entryPaths = Set(report.impacts.map(\.asFoundPath))
         for entry in report.impacts {
             if let recovery = entry.recovery {
                 if case .indexRow(let target) = entry.kind {
-                    list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctPathLabel(target, among: indexTargets))",
+                    let hosts = indexTargetCounts[target, default: 0] > 1
+                        ? entry.hostImpacts.map(\.host).sorted().map { "\($0.displayName) · " }.joined() : ""
+                    list.append(Problem(title: "\(kindName(entry.kind)) · \(hosts)\(distinctPathLabel(target, among: indexTargets))",
                                         recovery: recovery, id: .indexRow(indexPath: entry.asFoundPath, target: target)))
                 } else {
                     list.append(Problem(title: "\(kindName(entry.kind)) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,

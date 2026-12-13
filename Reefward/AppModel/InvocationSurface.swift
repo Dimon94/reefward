@@ -95,6 +95,11 @@ extension SkillReadModel {
         return Set(unattributedEntryRoutes.filter { targets.contains($0.target) }.map(\.path))
     }
 
+    func installationEntryPaths(for node: SkillDirectoryNode) -> Set<String> {
+        guard node.skillIdentity != nil else { return [] }
+        return Set(entryInventory.entries.filter { $0.isInstallation && isActualEntry($0, for: node) }.map(\.asFoundPath))
+    }
+
     func unattributedNode(at paths: Set<String>) -> SkillDirectoryNode? {
         let targets = Set(unattributedEntryRoutes.filter { paths.contains($0.path) }.map(\.target))
         let matches = unattributedInstallations.filter { item in

@@ -146,6 +146,9 @@ struct SkillCards<Actions: View>: View {
                     Text(title).tag(SourceChoice.source(source.key))
                 }
                 Text("来源不明").tag(SourceChoice.unattributed)
+                if case .source(let key) = sourceChoice, !sources.contains(where: { $0.key == key }) {
+                    Text("来源已消失 · \((key.displayString as NSString).lastPathComponent)").tag(sourceChoice)
+                }
             }
             Picker("宿主", selection: $hostChoice) {
                 Text("全部宿主").tag(AgentHost?.none)
@@ -187,7 +190,8 @@ struct SkillCards<Actions: View>: View {
 
     private func openSurface(_ node: SkillDirectoryNode, _ name: String, host: AgentHost) {
         let selection = SkillSurfaceSelection(
-            node: node, name: name, host: host, originalPaths: data.unattributedEntryPaths(for: node)
+            node: node, name: name, host: host, originalPaths: data.unattributedEntryPaths(for: node),
+            entryPaths: data.installationEntryPaths(for: node)
         )
         lastSurface = selection
         surface = selection

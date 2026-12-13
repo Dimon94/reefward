@@ -24,13 +24,16 @@ struct SkillSurfaceSelection: Identifiable {
     let name: String
     let host: AgentHost
     let originalPaths: Set<String>
+    let entryPaths: Set<String>
     var id: SkillDirectoryNode { node }
 
     func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
         if !originalPaths.isEmpty { return data.unattributedNode(at: originalPaths) }
         switch node {
         case .skill(let identity):
-            return data.skillEntry(for: identity) != nil || data.managedSkill(for: identity) != nil ? node : nil
+            let inLibrary = data.skillEntry(for: identity) != nil || data.managedSkill(for: identity) != nil
+            let brokenEntry = data.entryInventory.unidentifiedGaps.contains { entryPaths.contains($0.asFoundPath) }
+            return inLibrary || brokenEntry ? node : nil
         case .unattributedInstallation(let id):
             return data.unattributedItem(for: id) == nil ? nil : node
         case .source, .invalidMapping:
