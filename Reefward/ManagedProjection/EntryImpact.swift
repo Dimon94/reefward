@@ -60,6 +60,9 @@ struct EntryImpact: Equatable, Sendable {
     let pathEvidence: [EntryEvidence]
     let recovery: String?
     var registrations: [Registration] = []
+    var expectedHosts: Set<AgentHost> = []
 
     var locationID: LocationID { LocationID(scope: scope, projectRoot: projectRoot, path: asFoundPath) }
+    var involvedHosts: Set<AgentHost> { expectedHosts.union(hostImpacts.map(\.host)) }
+    var isExpectedPath: Bool { !expectedHosts.isEmpty && hostImpacts.isEmpty }
 }

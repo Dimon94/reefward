@@ -17,7 +17,7 @@ extension ProjectionDisk {
         }
         let target = root.appendingPathComponent(Self.indexName)
         do {
-            try checkDirectoryPath(root)
+            try checkInspectionParent(root)
             guard try itemType(target) != nil else {
                 if expectsIndex {
                     return (SkillIndexHealth(
@@ -33,7 +33,11 @@ extension ProjectionDisk {
             }
             try requireOwnership(of: target, matching: Self.marker(host: host, skill: nil))
         } catch let blocked as Blocked {
-            let issue: SkillIndexIssue = blocked.reason == .foreignManagedIdentity ? .foreignTarget : .unmanagedTarget
+            let issue: SkillIndexIssue = switch blocked.reason {
+            case .parentPathBlocked(let path): .parentPathBlocked(path)
+            case .foreignManagedIdentity: .foreignTarget
+            default: .unmanagedTarget
+            }
             return (SkillIndexHealth(
                 requestedMode: requested, state: .unavailable(issue),
                 cliStatus: requested == .catalog ? .notNeeded : .unavailable
@@ -111,7 +115,7 @@ extension ProjectionDisk {
             return ProjectionInspection(health: index.health, indexCoverage: coverage, entries: [], conflicts: [])
         }
 
-        let rootAccess = Result { try checkDirectoryPath(root) }
+        let rootAccess = Result { try checkInspectionParent(root) }
         let indexDirectory = root.appendingPathComponent(Self.indexName)
         let coverage: ProjectionInspection.IndexCoverage = switch (index.health.state, issue) {
         case (.notGenerated, _): .notGenerated
@@ -174,10 +178,15 @@ extension ProjectionDisk {
 
     private func indexIssuePath(_ issue: SkillIndexIssue, directory: URL) -> URL {
         switch issue {
+        case .parentPathBlocked(let path): URL(fileURLWithPath: path)
         case .invalidData(let mode): directory.appendingPathComponent(mode.dataFileName)
         case .invalidEntry: directory.appendingPathComponent("SKILL.md")
         default: directory
         }
+    }
+
+    private func checkInspectionParent(_ directory: URL) throws {
+        if let parent = try blockingParent(of: directory) { throw Blocked(reason: .parentPathBlocked(parent.path)) }
     }
 
     private func inspectProjection(
@@ -194,6 +203,7 @@ extension ProjectionDisk {
         ]
         var ownership: [EntryEvidence] = []
         var canonicalTarget: String?
+        var observed = false
         var observedSkill: DesiredManagedSkill?
         var kind = ProjectionType.managed
         var conflicts: [HostProjectionConflict] = []
@@ -210,10 +220,11 @@ extension ProjectionDisk {
         do {
             try rootAccess.get()
             let type = try itemType(target)
+            observed = type != nil
             if type == nil, disabled {
                 let detail = "当前为停用，未见专属投影。"
                 let entry = personalEntry(
-                    .installation(.managed), at: target, canonicalTarget: nil, hosts: [host],
+                    .installation(.managed), at: target, canonicalTarget: nil, hosts: [host], observed: false,
                     authority: .unknown(detail), evidence: pathEvidence + [EntryEvidence(location: target.path, detail: detail)],
                     recovery: nil, registrations: [registration]
                 )
@@ -313,15 +324,15 @@ extension ProjectionDisk {
                 record(.projectionRetained, at: target, detail: "已停用，当前路径仍有实物。")
             }
         } catch {
-            let blocker = try? blockingParent(of: target.deletingLastPathComponent())
-            let problem = conflict(skill, host, target, blocker.map { Blocked(reason: .parentPathBlocked($0.path)) } ?? error)
+            let problem = conflict(skill, host, target, error)
             conflicts.append(problem)
-            pathEvidence.append(EntryEvidence(location: target.path, detail: "无法核实实物或读取依据。"))
-            authority = .unknown(error.localizedDescription)
-            recovery = blocker == nil ? "请检查此路径与文件权限后重查。" : problem.inspectionReview
+            let detail = problem.reason.blockedParentReview ?? "无法核实实物或读取依据。"
+            pathEvidence.append(EntryEvidence(location: target.path, detail: detail))
+            authority = .unknown(detail)
+            recovery = problem.inspectionReview
         }
         return (personalEntry(
-            .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: observedSkill, hosts: [host],
+            .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: observedSkill, hosts: [host], observed: observed,
             authority: authority, evidence: pathEvidence, authorityEvidence: ownership, recovery: recovery,
             registrations: [registration]
         ), conflicts)
@@ -345,7 +356,7 @@ extension ProjectionDisk {
             .installation(isLink ? .symlink : .copy), at: link,
             canonicalTarget: related ? skill.upstreamSkillCanonicalPath : nil,
             skill: related && skill.actualSourceKey == skill.identity.sourceKey ? skill : nil,
-            hosts: hosts, authority: .unknown("历史接管记录缺少当前分发方证据。"),
+            hosts: hosts, observed: true, authority: .unknown("历史接管记录缺少当前分发方证据。"),
             evidence: evidence, recovery: "请先核对共享路径的全部消费者和当前目标。"
         )
     }
@@ -392,7 +403,7 @@ extension ProjectionDisk {
         let line: Int?
         let error: (any Error)?
         do {
-            try checkDirectoryPath(rule.file.deletingLastPathComponent())
+            try checkInspectionParent(rule.file.deletingLastPathComponent())
             if let segment = try DiscoveryRule.inspect(rule) {
                 authority = segment.authority
                 line = segment.line
@@ -408,10 +419,10 @@ extension ProjectionDisk {
             line = nil
             error = Blocked(reason: .discoveryRuleConflict)
         } catch let readError {
-            authority = .unknown("无法读取个人规则。\(readError.localizedDescription)")
+            let reason = (readError as? Blocked)?.reason.blockedParentReview ?? readError.localizedDescription
+            authority = .unknown("无法读取个人规则。\(reason)")
             line = nil
-            error = (try? blockingParent(of: rule.file.deletingLastPathComponent()))
-                .map { Blocked(reason: .parentPathBlocked($0.path)) } ?? readError
+            error = readError
         }
         let detail = switch authority {
         case .verified: "固定指引和成对标记已核实。归属限于受管段，段外为独立内容。"
@@ -431,7 +442,7 @@ extension ProjectionDisk {
         let target: String? = if verified, case .verified = coverage { rule.indexEntry.path } else { nil }
         let entry = personalEntry(
             .ruleSegment, at: rule.file, canonicalTarget: target,
-            hosts: [host], authority: authority, evidence: [segment, index] + consumers, authorityEvidence: [segment],
+            hosts: [host], observed: line != nil, authority: authority, evidence: [segment, index] + consumers, authorityEvidence: [segment],
             recovery: recovery
         )
         return (entry, error)
@@ -439,17 +450,17 @@ extension ProjectionDisk {
 
     private func personalEntry(
         _ kind: EntryKind, at path: URL, canonicalTarget: String?, skill: DesiredManagedSkill? = nil,
-        hosts: Set<AgentHost>, authority: Authority, evidence: [EntryEvidence],
+        hosts: Set<AgentHost>, observed: Bool, authority: Authority, evidence: [EntryEvidence],
         authorityEvidence: [EntryEvidence] = [], recovery: String?, registrations: [EntryImpact.Registration] = []
     ) -> EntryImpact {
         let reach = EntryEvidence(location: path.path, detail: "此路径属于宿主档案的个人范围。")
         return EntryImpact(
             kind: kind, asFoundPath: path.path, canonicalTarget: canonicalTarget, scope: .personal, projectRoot: nil,
             identity: skill?.identity, checkout: skill?.upstreamCheckoutCanonicalPath,
-            hostImpacts: hosts.sorted().map {
+            hostImpacts: observed ? hosts.sorted().map {
                 HostImpact(host: $0, reach: .confirmed, reachEvidence: [reach], authority: authority, authorityEvidence: authorityEvidence)
-            },
-            pathEvidence: evidence, recovery: recovery, registrations: registrations
+            } : [],
+            pathEvidence: evidence, recovery: recovery, registrations: registrations, expectedHosts: observed ? [] : hosts
         )
     }
 

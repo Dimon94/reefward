@@ -159,13 +159,16 @@ extension SkillReadModel {
                 let texts = [name, description(for: node)].compactMap { $0 } + directories.compactMap { descriptionsByPath[$0] }
                 guard texts.contains(where: { $0.localizedStandardContains(query) }) else { return false }
             }
-            let hosts = Set(claims.map(\.host) + entries.flatMap(\.hostImpacts).map(\.host))
+            let hosts = Set(claims.map(\.host) + entries.flatMap(\.involvedHosts))
             if let host = filter.host, !hosts.contains(host) { return false }
             guard let status = filter.status else { return true }
             if case .sourceOnly = status {
                 return entryInventory.outcome == .complete && entryInventory.entryIssuesByHost.isEmpty &&
                     originals.contains(where: \.isAvailable) &&
-                    !hosts.contains { isInstalled(for: $0, in: entries, node: node) }
+                    hosts.allSatisfy { host in
+                        installationStatus(for: host, hasInstallation: isInstalled(for: host, in: entries, node: node),
+                                           entries: entries) == .notFound
+                    }
             }
             if filter.host == nil && hosts.isEmpty {
                 switch status {
@@ -222,10 +225,8 @@ extension SkillReadModel {
         let originalRoutes = Self.readableOriginalRoutes(originals)
         let related = relatedEntries(for: node, workspace: scope.workspace, claims: claims,
                                      originalRoutes: originalRoutes, indexHost: scope.host)
-        let expectedPaths = related.impacts.filter {
-            isClearedDisabledProjection($0, claims: claims) || isMissingRegisteredPath($0)
-        }
-        let entries = related.impacts.filter { !expectedPaths.contains($0) }
+        let expectedPaths = related.impacts.filter(\.isExpectedPath)
+        let entries = related.impacts.filter { !$0.isExpectedPath }
         let hostEntries = entries.filter { entry in
             isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
         }
@@ -273,18 +274,10 @@ extension SkillReadModel {
             guard case .unknown = assessment.result, !assessment.evidence.isEmpty else { return nil }
             return assessment.evidence
         }
-        let installation: SurfaceReport.InstallationStatus = if !hostEntries.isEmpty {
-            .present
-        } else if entryInventory.outcome == .complete && entryInventory.entryIssuesByHost[scope.host] == nil && !expectedPaths.contains(where: {
-            entryInventory.blockedParent(of: $0.asFoundPath) != nil && $0.hostImpacts.contains { $0.host == scope.host } }) {
-            .notFound
-        } else {
-            .unknown
-        }
         return SurfaceReport(
             claim: claim, impacts: entries, expectedPaths: expectedPaths, originals: originals,
             nameConflicts: nameConflicts(for: node, host: scope.host, workspace: scope.workspace),
-            installation: installation,
+            installation: installationStatus(for: scope.host, hasInstallation: !hostEntries.isEmpty, entries: expectedPaths),
             indexMembership: membership, nativeCommand: command,
             expected: expected, deviations: deviations, firstRequest: results[.firstRequest]!.result,
             indexDiscovery: results[.indexDiscovery]!.result, nativeCall: results[.nativeCall]!.result,
@@ -355,7 +348,7 @@ extension SkillReadModel {
                 (entry.identity == nil && original != nil) || ordinary != nil || physicalMatch ||
                 missingRegistered.contains { projection in
                     Self.bodyPath(projection.asFoundPath) == target &&
-                        projection.hostImpacts.contains { impact in entry.hostImpacts.contains { $0.host == impact.host } }
+                        entry.hostImpacts.contains { projection.involvedHosts.contains($0.host) }
                 }
             guard matches else { return nil }
             if let indexHost, entry.hostImpacts.contains(where: { $0.host == indexHost }) {
@@ -370,31 +363,22 @@ extension SkillReadModel {
         let rules = scoped.filter { entry in
             guard entry.kind == .ruleSegment else { return false }
             let consumers = Set(entry.pathEvidence.map(\.location))
-            return entry.hostImpacts.contains { impact in
-                indexedHosts.contains(impact.host) || rows.contains { row in
-                    consumers.contains(row.target) && row.entry.hostImpacts.contains { $0.host == impact.host }
+            return entry.involvedHosts.contains { host in
+                indexedHosts.contains(host) || rows.contains { row in
+                    consumers.contains(row.target) && row.entry.hostImpacts.contains { $0.host == host }
                 }
             }
         }
         return (installations + rows.map(\.entry) + rules, indexRoutes, Array(ordinaryBodies.values))
     }
 
-    private func isClearedDisabledProjection(_ entry: EntryImpact, claims: [VisibilityClaim]) -> Bool {
-        guard case .installation(.managed) = entry.kind, entry.canonicalTarget == nil, entry.recovery == nil,
-              !entry.registrations.isEmpty else { return false }
-        return entry.hostImpacts.allSatisfy { impact in
-            claims.contains { $0.host == impact.host && $0.exposureLevel == .disabled }
+    private func installationStatus(for host: AgentHost, hasInstallation: Bool, entries: [EntryImpact]) -> SurfaceReport.InstallationStatus {
+        if hasInstallation { return .present }
+        guard entryInventory.outcome == .complete, entryInventory.entryIssuesByHost[host] == nil else { return .unknown }
+        let blocked = entries.contains {
+            $0.expectedHosts.contains(host) && entryInventory.blockedParent(of: $0.asFoundPath) != nil
         }
-    }
-
-    private func isMissingRegisteredPath(_ entry: EntryImpact) -> Bool {
-        let reason: HostProjectionConflict.Reason
-        switch entry.kind {
-        case .installation(.managed) where entry.canonicalTarget == nil && !entry.registrations.isEmpty: reason = .projectionMissing
-        case .ruleSegment: reason = .discoveryRuleMissing
-        default: return false
-        }
-        return entryInventory.conflicts.contains { $0.targetPath == entry.asFoundPath && ($0.reason == reason || $0.reason.blockedParent != nil) }
+        return blocked ? .unknown : .notFound
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {
@@ -469,6 +453,9 @@ extension SkillReadModel {
         case .notGenerated:
             return .notGenerated
         case .unknown(let issue, let path):
+            if issue.blockedParent != nil {
+                return .unknown(reason: issue.localizedDescription, recovery: issue.recoverySuggestion, path: path)
+            }
             return .unknown(reason: issue.localizedDescription,
                             recovery: "请在「技能索引」核对此宿主，再返回此处重查。", path: path)
         case .verified:

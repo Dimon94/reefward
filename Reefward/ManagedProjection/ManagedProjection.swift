@@ -123,6 +123,8 @@ struct HostProjectionConflict: Hashable, Sendable {
             "上游来源与接管记录不一致或无法确认。请保留现有投影，核对登记来源后重查。"
         case .invalidSlug:
             "投影目录名无效。请核对接管记录后重查。"
+        case .indexUnavailable(let issue) where issue.blockedParent != nil:
+            "\(issue.localizedDescription) \(issue.recoverySuggestion)"
         case .indexUnavailable(let issue):
             "\(issue.localizedDescription) 请在「技能索引」核对该宿主，再返回重查。"
         case .discoveryRuleConflict:

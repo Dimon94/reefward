@@ -87,6 +87,8 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0.contains("消费者 Codex") })
         let entry = try XCTUnwrap(model.readModel.entryInventory.entries.first { $0.asFoundPath == expected.path })
         XCTAssertNil(entry.canonicalTarget)
+        XCTAssertTrue(entry.hostImpacts.isEmpty)
+        XCTAssertEqual(entry.expectedHosts, [.codex])
         XCTAssertEqual(entry.registrations.map(\.identity), [identity])
         XCTAssertEqual(model.readModel.visibilityClaims(for: identity).map(\.exposureLevel), [.disabled])
         try await attachSkillSurfaceWindow(driver, named: "disabled-cleared-surface")

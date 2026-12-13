@@ -11,6 +11,7 @@ extension SkillIndexMode {
 
 enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
     case missingDirectory
+    case parentPathBlocked(String)
     case unmanagedTarget
     case foreignTarget
     case invalidEntry
@@ -22,9 +23,14 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
     case modeMismatch
     case inspectionFailed(String)
 
+    var blockedParent: String? {
+        if case .parentPathBlocked(let path) = self { path } else { nil }
+    }
+
     var errorDescription: String? {
         switch self {
         case .missingDirectory: "此宿主缺少技能索引目录。"
+        case .parentPathBlocked(let path): "索引父路径 \(path) 不是普通目录。"
         case .unmanagedTarget: "技能索引路径已有用户安装。"
         case .foreignTarget: "技能索引路径属于其他受管产物。"
         case .invalidEntry: "技能索引的 SKILL.md 缺失或内容无效。"
@@ -41,6 +47,7 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
     var recoverySuggestion: String {
         switch self {
         case .missingDirectory: "按所选模式修复此宿主的技能索引。"
+        case .parentPathBlocked: "请移走受阻项或恢复为目录后重查。"
         case .inspectionFailed: "检查宿主索引目录的读取权限后重试。"
         case .unmanagedTarget, .foreignTarget: "处理技能索引路径的冲突后重试同步。"
         case .helperMissing, .helperNotExecutable: "恢复完整的 Reefward.app 后修复索引，或切回静态索引。"

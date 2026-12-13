@@ -277,15 +277,15 @@ struct SkillSurfaceSheet: View {
         if !missing.isEmpty {
             section("登记的预期路径 · 未见实物") {
                 ForEach(missing, id: \.locationID) { entry in
-                    let hosts = entry.hostImpacts.map(\.host).sorted().map(\.displayName).joined(separator: "、")
+                    let hosts = entry.expectedHosts.sorted().map(\.displayName).joined(separator: "、")
                     pathRow(entry.asFoundPath)
                     if entry.kind == .ruleSegment {
-                        Text("\(hosts) 缺受管规则段 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                        Text("\(hosts) \(expectedPathIssue(entry)) · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
                         ForEach(entry.pathEvidence, id: \.self) { Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary) }
                     }
                     if let recovery = entry.recovery {
                         if entry.kind != .ruleSegment {
-                            Text("\(hosts) 登记路径缺失 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                            Text("\(hosts) \(expectedPathIssue(entry)) · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
                         }
                         Text("恢复方向 · \(recovery)").foregroundStyle(DesignTokens.Status.warning)
                     } else {

@@ -84,7 +84,7 @@ extension SkillSurfaceSheet {
                                 recovery: group.review, path: group.parent))
         }
         let missing = report.expectedPaths.filter { data.entryInventory.blockedParent(of: $0.asFoundPath) == nil }
-        for (title, entry) in missing.map({ ($0.kind == .ruleSegment ? "缺受管规则段" : "登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
+        for (title, entry) in missing.map({ (expectedPathIssue($0), $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
             if let recovery = entry.recovery {
                 list.append(Problem(title: "\(title) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
                                     id: .entry(entry.locationID, recovery: recovery)))
@@ -104,6 +104,14 @@ extension SkillSurfaceSheet {
         return list
     }
 
+    func expectedPathIssue(_ entry: EntryImpact) -> String {
+        let reason: HostProjectionConflict.Reason = entry.kind == .ruleSegment ? .discoveryRuleMissing : .projectionMissing
+        guard data.entryInventory.conflicts.contains(where: { $0.targetPath == entry.asFoundPath && $0.reason == reason }) else {
+            return "登记路径未核实"
+        }
+        return entry.kind == .ruleSegment ? "缺受管规则段" : "登记路径缺失"
+    }
+
     private struct BlockedGroup {
         let parent: String
         let hosts: String
@@ -117,7 +125,7 @@ extension SkillSurfaceSheet {
         }
         return Dictionary(grouping: blocked, by: \.0).sorted { $0.key < $1.key }.map { parent, pairs in
             let children = pairs.map(\.1)
-            let hosts = Set(children.flatMap(\.hostImpacts).map(\.host)).sorted().map(\.displayName).joined(separator: "、")
+            let hosts = Set(children.flatMap(\.expectedHosts)).sorted().map(\.displayName).joined(separator: "、")
             let review = HostProjectionConflict.Reason.parentPathBlocked(parent).blockedParentReview ?? ""
             return BlockedGroup(parent: parent, hosts: hosts, review: review, children: children)
         }

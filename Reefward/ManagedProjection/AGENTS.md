@@ -8,10 +8,10 @@
 ## 文件合同（L3）
 
 - `ManagedProjection.swift` 定义接管、调和和检查入口及冲突报告。调和、确认接管都接收 `[AgentHost: SkillIndexMode]`，缺省的宿主项使用 `.catalog`。诊断动作以 `limitingTo` 限定目标专属根，其余宿主和共享旧链接留给完整调和。
-- `inspectEntries(for:desired:requested:homeDirectory:)` 接收该宿主的完整期望集，返回本次磁盘事实。投影用专属路径、标记种类与宿主、身份及检出锚点核实归属。缺件保留登记身份和检出；`canonicalTarget` 为空时没有核实到安装实物。启用中的投影按当前宿主档位和同一生成规则核对正文、策略文件与资源链接。已确认旧链逐路保留宿主影响，其他共享和项目入口由 Discovery 提供。
-- `EntryImpact.swift` 定义逐路径共享值。`locationID` 组合个人或项目范围、项目工作区与原见路径，供安装入口列表区分同路径的不同范围。`EntryKind.indexRow` 携带行的目标路径。`identity` 与 `checkout` 对应实际目标。`registrations` 保留该路径对应的全部接管锚点，包括缺件及冲突的登记。`HostImpact` 按宿主及可达依据区分已确认和版本候选，并记录分发归属与证据。所有字段只供盘点和执行前复核。
+- `inspectEntries(for:desired:requested:homeDirectory:)` 接收该宿主的完整期望集，返回本次磁盘事实。投影用专属路径、标记种类与宿主、身份及检出锚点核实归属。缺件保留登记身份和检出。目录已见但缺正文时，保留宿主归因和目录证据，目标为空。启用中的投影按当前宿主档位和同一生成规则核对正文、策略文件与资源链接。已确认旧链逐路保留宿主影响，其他共享和项目入口由 Discovery 提供。
+- `EntryImpact.swift` 定义逐路径共享值。`locationID` 组合个人或项目范围、项目工作区与原见路径，供安装入口列表区分同路径的不同范围。`EntryKind.indexRow` 携带行的目标路径。`identity` 与 `checkout` 对应实际目标。`registrations` 保留该路径对应的全部接管锚点，包括缺件及冲突的登记。`HostImpact` 按宿主及可达依据区分已确认和版本候选，并记录分发归属与证据。未见或未核实的登记投影和规则段由盘点填 `expectedHosts`，保留路径依据及恢复方向。投影按实际路径判定，规则按已见段判定。所有字段只供盘点和执行前复核。
 - `ProjectionDisk.swift` 按目标标记和实际上游来源键裁决写入。同路径接管复核旧链接后原子交换。共享根只移除已确认且身份未变的旧链接。索引移除仅作用于当前宿主拥有的目录。相同文件字节、链接目标和目录成员对应零写入。
-- `ProjectionInspection.swift` 保留 `ProjectionDisk` 的逐投影、索引、共享旧链与规则段只读检查，共用磁盘解析与归属判断。投影或规则文件的父路径存在但不是普通目录时，冲突记为 `.parentPathBlocked(实际父路径)`，子路径保持未核实，不推断缺件；写入路径的 `checkDirectoryPath` 仍报 `.unmanagedTargetExists`。
+- `ProjectionInspection.swift` 保留 `ProjectionDisk` 的逐投影、索引、共享旧链与规则段只读检查，共用磁盘解析与归属判断。父路径存在但不是普通目录时，投影与规则报告 `.parentPathBlocked(实际父路径)`，索引报告 `.indexUnavailable(.parentPathBlocked(实际父路径))`，子路径保持未核实；写入路径的 `checkDirectoryPath` 仍报 `.unmanagedTargetExists`。
 - `SkillIndex.swift` 生成固定元技能名称与描述，按模式写出三列 `catalog.tsv` 或 `index.json`，原样写入合格的技能路径。诊断返回所选模式与磁盘实际模式、状态、CLI 健康、条数及分层估算。
 - `DiscoveryRule.swift` 从宿主档案派生规则路径和固定指引，按成对标记维护 Reefward 归属段。
 - `SkillIndexRow.swift` 定义 App 与内置查询工具共用的索引行。CLI 进程合同见 repo://Reefward/CLI/AGENTS.md。
@@ -24,7 +24,7 @@
 - 调和保留段外原字节及文件元数据，包括属主、属组、权限、ACL 与扩展属性。原子替换前从已打开的原文件复制元数据，并核对文件身份和变化时间。复制失败时保留原文件。追加时记录用户正文末尾的换行数。撤销完整标记段时，只清理仍存在的受管分隔换行。早期标记缺少计数时保留段前换行。无标记而存在相同指引时报告归属冲突。相同内容返回零写入。只有短段独占且带 Reefward 创建标记的规则文件才删除，用户的空文件保留。
 
 - 不能原样写入两种格式的技能路径只触发该技能的冲突。其余合格行照常生成。
-- `inspectIndex(for:requested:expectsIndex:homeDirectory:)` 只检查 Home 内本宿主的索引、入口与当前 App 的 helper。缺失索引目录且仍有已接管的按需主张时，返回不可用及修复说明，条数和预算为未知。缺失目录且无此类主张时，返回未生成和零。文件系统阻止归属检查时抛出错误。
+- `inspectIndex(for:requested:expectsIndex:homeDirectory:)` 只检查 Home 内本宿主的索引、入口与当前 App 的 helper。缺失索引目录且仍有已接管的按需主张时，返回不可用及修复说明，条数和预算为未知。缺失目录且无此类主张时，返回未生成和零。父路径存在但非普通目录时，返回不可用及实际父路径。实际索引占位仍报告归属冲突。文件系统读取错误可抛出。
 - 逐入口盘点复用索引解析。用 `health.actualMode` 解释已读的模式，用 `indexCoverage` 判断完整性。仅在 `.verified` 下按 `.indexRow(目标路径)` 的完整路径判断本次磁盘收录。行的 `asFoundPath` 是索引数据文件。行目标单独对照登记投影；表的标记只证明表的归属。无按需项且未创建索引时，盘点覆盖为 `.notGenerated`。预期索引缺失、入口失效或归属或解析不足时，收录保持 Unknown，并保留可定位的实际文件或目录路径。CLI 健康和磁盘收录独立，盘点只读 helper 元数据。
 - 规则段盘点保留所在文件、行位置、指引的预期索引路径及已读索引行的目标。规则段和索引入口均核实后才填写 `canonicalTarget`。索引未生成而受管段仍在时，保留段归属并提示在原宿主复核，实际目标为空。无规则残留时，未生成保持中性。将 `entries` 和 `conflicts` 按宿主及路径合并到当轮清单，保留全体消费者。重查使用本次结果。盘点只读，写入时分别按其入口复核权限和实物。
 - 预算采用字符数除以 4 后向上取整。L1 计固定名称、一个换行和描述。L2 计入口正文与静态表，或 CLI 最长的五条路径及行末换行。命中技能正文另计。

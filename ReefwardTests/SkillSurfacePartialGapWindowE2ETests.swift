@@ -100,6 +100,8 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0.contains("消费者 Claude Code") })
         let entry = try XCTUnwrap(model.readModel.entryInventory.entries.first { $0.asFoundPath == expected.path })
         XCTAssertNil(entry.canonicalTarget)
+        XCTAssertTrue(entry.hostImpacts.isEmpty)
+        XCTAssertEqual(entry.expectedHosts, [.claude])
         XCTAssertEqual(entry.registrations.map(\.identity), [identity])
         XCTAssertTrue(model.readModel.entryInventory.conflicts.contains { $0.reason == .projectionMissing && $0.targetPath == expected.path })
         XCTAssertEqual(model.readModel.visibilityClaims(for: identity).map(\.exposureLevel), [.direct])
@@ -143,6 +145,11 @@ extension ControlPlaneE2ETests {
         let report = model.readModel.surface(for: .skill(beta), in: scope, observations: [])
         let rule = try XCTUnwrap(report.expectedPaths.first { $0.kind == .ruleSegment })
         XCTAssertEqual(rule.asFoundPath, ruleFile.path)
+        let inventoryRule = try XCTUnwrap(model.readModel.entryInventory.entries.first { $0.asFoundPath == ruleFile.path })
+        XCTAssertEqual(inventoryRule, rule)
+        XCTAssertTrue(inventoryRule.hostImpacts.isEmpty)
+        XCTAssertEqual(inventoryRule.expectedHosts, [host])
+        XCTAssertTrue(inventoryRule.pathEvidence.contains { $0.location == betaTarget })
         XCTAssertFalse(report.impacts.contains { $0.kind == .ruleSegment })
         XCTAssertEqual(report.installation, .present)
         XCTAssertTrue(model.readModel.entryInventory.conflicts.contains { $0.reason == .discoveryRuleMissing && $0.targetPath == ruleFile.path })
@@ -203,16 +210,59 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(report.installation, .unknown)
         let reasons = model.readModel.entryInventory.conflicts.filter { $0.targetPath == projection.path || $0.targetPath == ruleFile.path }
         XCTAssertEqual(Set(reasons.map(\.reason)), [.parentPathBlocked(gemini.path)])
-        XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == ruleFile.path && $0.kind == .ruleSegment })
+        let children = model.readModel.entryInventory.entries.filter { $0.asFoundPath == projection.path || $0.asFoundPath == ruleFile.path }
+        XCTAssertEqual(Set(children.map(\.asFoundPath)), [projection.path, ruleFile.path])
+        for child in children {
+            XCTAssertTrue(child.hostImpacts.isEmpty, "未见子项 \(child.asFoundPath) 的宿主影响：\(child.hostImpacts)")
+            XCTAssertEqual(child.expectedHosts, [host])
+        }
+        XCTAssertEqual(model.readModel.entryInventory.indexes[host]?.coverage,
+                       .unknown(.parentPathBlocked(gemini.path), path: gemini.path))
+        if case .unknown(let reason, let recovery, let path) = report.indexMembership {
+            XCTAssertEqual(path, gemini.path)
+            XCTAssertTrue(reason.contains("不是普通目录"), reason)
+            XCTAssertTrue(recovery.contains("恢复为目录"), recovery)
+        } else {
+            XCTFail("父路径受阻时磁盘收录应为 Unknown")
+        }
+        XCTAssertNil(driver.find { $0.contains("技能索引路径已有用户安装") })
+        _ = try await driver.element("Antigravity 技能索引不可读 · 索引父路径 \(gemini.path) 不是普通目录。")
+        _ = try await driver.element("恢复 · 请移走受阻项或恢复为目录后重查。")
         XCTAssertEqual(try invocationTree(fixture.directory), blocked)
         try await attachSkillSurfaceWindow(driver, named: "blocked-parent-surface")
         print("LIB03 blocked-parent · \(gemini.path) 为普通文件：投影与规则段列为未核实子项，入口 0，安装 Unknown；盘点零写")
 
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.choose("仅来源", in: "全部状态")
+        let sourceOnly = model.readModel.matches(.init(host: host, status: .sourceOnly))
+        print("LIB03 blocked-parent · Antigravity 仅来源命中 beta：\(sourceOnly.contains(.skill(beta)))")
+        XCTAssertFalse(sourceOnly.contains(.skill(beta)))
+        let total = model.readModel.matches(.init()).count
+        _ = try await driver.element("匹配 0 个，共 \(total) 个")
+        XCTAssertNil(driver.find { $0 == "调用面 beta" })
+        XCTAssertFalse(model.readModel.matches(.init(status: .sourceOnly)).contains(.skill(beta)))
+        XCTAssertEqual(try invocationTree(fixture.directory), blocked)
+        try await driver.choose("全部状态", in: "全部状态")
+        try await driver.openSurface("调用面 beta", model: model)
+        _ = try await driver.element("Antigravity 入口未知 · 盘点不完整")
+
         try FileManager.default.removeItem(at: gemini)
         try FileManager.default.moveItem(at: parked, to: gemini)
+        let restored = try invocationTree(fixture.directory)
         try await driver.press("重查")
         _ = try await driver.element("入口 3 个", exact: false)
         XCTAssertNil(driver.find { $0.contains("检查受阻") })
+        XCTAssertEqual(model.readModel.surface(for: .skill(beta), in: scope, observations: []).indexMembership,
+                       .included(.catalog, paths: [projection.appendingPathComponent("SKILL.md").path]))
+        let inspected = model.readModel.entryInventory
+        XCTAssertFalse(inspected.conflicts.contains { $0.host == host })
+        for path in [projection.path, ruleFile.path] {
+            let entry = try XCTUnwrap(inspected.entries.first { $0.asFoundPath == path })
+            XCTAssertTrue(entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed })
+            XCTAssertTrue(entry.expectedHosts.isEmpty)
+        }
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         print("LIB03 blocked-parent · 恢复目录后重查：入口 3 个，受阻提示清除")

@@ -247,7 +247,8 @@ extension EntryInventory {
                 identity: entry.identity ?? existing.identity, checkout: entry.checkout ?? existing.checkout,
                 hostImpacts: hosts, pathEvidence: unique(existing.pathEvidence + entry.pathEvidence),
                 recovery: entry.recovery ?? existing.recovery,
-                registrations: existing.registrations + entry.registrations.filter { !existing.registrations.contains($0) }
+                registrations: existing.registrations + entry.registrations.filter { !existing.registrations.contains($0) },
+                expectedHosts: existing.expectedHosts.union(entry.expectedHosts)
             )
         }
         return merged

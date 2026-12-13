@@ -198,6 +198,7 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(report.installation, .unknown, "缺正文时扫描不完整，不能据此断言整个范围无安装")
         let missing = try XCTUnwrap(report.impacts.first { $0.isInstallation && $0.asFoundPath == projection.path })
         XCTAssertNil(missing.canonicalTarget)
+        XCTAssertEqual(missing.hostImpacts.map(\.reach), [.confirmed])
         XCTAssertTrue(missing.pathEvidence.contains { $0.location == body.path && $0.detail.contains("缺少 SKILL.md") })
         XCTAssertEqual(report.nativeCommand, "$<name>")
         XCTAssertFalse(result.matches(.init(host: .codex, status: .installed)).contains(.skill(beta)))
