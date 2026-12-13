@@ -107,73 +107,6 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
-    func testInvocationInventoryFindsManualIndexResidueByFullPath() async throws {
-        let fixture = try makeFixture()
-        let alpha = fixture.localIdentity("alpha")
-        let beta = fixture.localIdentity("beta")
-        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed]],
-                                         roots: [], checkout: fixture.checkout)
-        let model = fixture.model()
-        await model.start()
-        let projection = fixture.projection(.codex, "alpha")
-        let alphaBody = projection.appendingPathComponent("SKILL.md")
-        let originalBody = fixture.checkout.appendingPathComponent("alpha/SKILL.md")
-        let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md")
-        XCTAssertTrue(fixture.exists(alphaBody))
-        XCTAssertTrue(fixture.exists(betaBody))
-        for mode in SkillIndexMode.allCases {
-            await model.setIndexMode(mode, for: .codex)
-            let index = fixture.index(.codex, mode.dataFileName)
-            let old = try Data(contentsOf: index)
-            for target in [alphaBody, originalBody] {
-                let row = SkillIndexRow(name: "alpha", description: "Original description", skill_md_path: target.path)
-                switch mode {
-                case .catalog:
-                    let table = try XCTUnwrap(String(data: old, encoding: .utf8))
-                    XCTAssertTrue(table.contains(betaBody.path))
-                    XCTAssertFalse(table.contains(target.path))
-                    try fixture.write(table + "\(row.name)\t\(row.description)\t\(row.skill_md_path)\n", at: index)
-                case .cliTop5:
-                    let rows = try JSONDecoder().decode([SkillIndexRow].self, from: old)
-                    XCTAssertEqual(rows.map(\.skill_md_path), [betaBody.path])
-                    try JSONEncoder().encode(rows + [row]).write(to: index)
-                }
-                let before = try invocationTree(fixture.directory)
-                await model.inspectInvocationSurface()
-                let result = model.readModel
-                let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: mode)
-                let manual = result.surface(for: .skill(alpha), in: scope, observations: [])
-                let indexed = result.surface(for: .skill(beta), in: scope, observations: [])
-                let matches = result.matches(.init(host: .codex, status: .residueOrConflict))
-                let expected = SurfaceReport.IndexMembership.included(mode, paths: [target.path])
-                let indexRow = try XCTUnwrap(result.entryInventory.entries.first { $0.kind == .indexRow(target.path) })
-                print("LIB03 read · \(mode) \(target.path.replacingOccurrences(of: fixture.directory.path, with: "<fixture>")) 仅手动 alpha 收录 \(manual.indexMembership == expected)，残留命中 \(matches.count)")
-                XCTAssertEqual(matches, [.skill(alpha)])
-                XCTAssertEqual(manual.claim, .manualOnly)
-                XCTAssertEqual(manual.installation, .present)
-                XCTAssertEqual(manual.indexMembership, expected)
-                XCTAssertTrue(manual.impacts.contains(indexRow))
-                XCTAssertFalse(indexed.impacts.contains(indexRow))
-                XCTAssertTrue(manual.nameConflicts.isEmpty)
-                XCTAssertEqual(manual.impacts.filter(\.isInstallation).map(\.asFoundPath), [projection.path])
-                XCTAssertTrue([manual.firstRequest, manual.indexDiscovery, manual.nativeCall].allSatisfy(isUnknown))
-                if target == originalBody {
-                    let original = try XCTUnwrap(manual.originals.first { $0.checkout == fixture.checkout.path })
-                    XCTAssertTrue(original.isAvailable && original.isRegistered)
-                    XCTAssertNil(indexRow.identity)
-                    XCTAssertNil(indexRow.checkout)
-                    XCTAssertTrue(isUnknownAuthority(try XCTUnwrap(indexRow.hostImpacts.first).authority))
-                }
-                XCTAssertEqual(indexRow.hostImpacts.map(\.host), [.codex])
-                XCTAssertEqual(indexed.claim, .indexed)
-                XCTAssertEqual(indexed.indexMembership, .included(mode, paths: [betaBody.path]))
-                XCTAssertTrue(result.matches(.init(host: .pi, status: .residueOrConflict)).isEmpty)
-                XCTAssertEqual(try invocationTree(fixture.directory), before)
-            }
-        }
-    }
-
-    @MainActor
     func testInvocationInventoryKeepsIndexRowWithoutProjectionBody() async throws {
         let fixture = try makeFixture()
         let beta = fixture.localIdentity("beta")
@@ -316,7 +249,7 @@ extension ControlPlaneE2ETests {
             schemaVersion: 3, projectScanRoots: [], sourceMappings: [:], checkoutObservations: [:], managedSkills: records,
             visibilityClaims: records.map {
                 VisibilityClaim(skillSourceKey: $0.skillSourceKey, repositoryRelativePath: $0.repositoryRelativePath,
-                                host: .codex, exposureLevel: .manualOnly)
+                                host: .codex, exposureLevel: $0.repositoryRelativePath == "beta" ? .indexed : .manualOnly)
             }
         ))
         let slot = fixture.projection(.codex, "slot")
@@ -330,9 +263,14 @@ extension ControlPlaneE2ETests {
 
         let model = fixture.model(persistence: persistence)
         await model.start()
+        let body = slot.appendingPathComponent("SKILL.md")
+        let unmarkedBody = unmarked.appendingPathComponent("SKILL.md")
+        let gamma = fixture.localIdentity("gamma")
+        try writeInvocationIndex([("beta", body.path), ("foreign-copy", unmarkedBody.path)], host: .codex,
+                                 mode: .catalog, fixture: fixture)
         let before = try invocationTree(fixture.directory)
         await model.inspectInvocationSurface()
-        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
+        let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: .catalog)
         func report(_ name: String) -> SurfaceReport {
             model.readModel.surface(for: .skill(name == "beta" ? beta : fixture.localIdentity(name)), in: scope, observations: [])
         }
@@ -344,16 +282,20 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(report("alpha").installation, .notFound)
         XCTAssertEqual(report("beta").installation, .present)
         XCTAssertTrue(report("alpha").impacts.contains { $0.asFoundPath == slot.path })
+        XCTAssertEqual(report("alpha").indexMembership, .notIncluded(.catalog))
+        XCTAssertEqual(report("beta").indexMembership, .included(.catalog, paths: [body.path]))
         XCTAssertEqual(report("gamma").installation, .notFound)
+        XCTAssertEqual(report("gamma").indexMembership, .notIncluded(.catalog))
         let copy = try XCTUnwrap(model.readModel.matches(.init(query: "foreign-copy", status: .installed)).first)
-        XCTAssertEqual(model.readModel.surface(for: copy, in: scope, observations: []).installation, .present)
+        let copyReport = model.readModel.surface(for: copy, in: scope, observations: [])
+        XCTAssertEqual(copyReport.installation, .present)
+        XCTAssertEqual(copyReport.indexMembership, .included(.catalog, paths: [unmarkedBody.path]))
         XCTAssertEqual(model.readModel.matches(.init(host: .codex, status: .installed)).count, 2)
         XCTAssertTrue(model.readModel.entryInventory.conflicts.contains {
             $0.skillIdentity == fixture.localIdentity("alpha") && $0.reason == .foreignManagedIdentity
         })
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
-        let body = slot.appendingPathComponent("SKILL.md")
         try FileManager.default.removeItem(at: body)
         try fixture.link(fixture.checkout.appendingPathComponent("alpha"),
                          at: fixture.home.appendingPathComponent(".agents/skills/alpha-independent"))
@@ -363,7 +305,19 @@ extension ControlPlaneE2ETests {
         XCTAssertNotEqual(report("beta").installation, .present)
         XCTAssertEqual(report("alpha").installation, .present, "另一个有效独立入口仍能证明 A 已安装")
         XCTAssertEqual(try invocationTree(fixture.directory), missing)
-        print("LIB03 S8：实际异源 B 已安装；A 仅有冲突登记；无标记副本独立安装；删正文后目标为空；A 独立入口仍有效；盘点零写。")
+
+        try fixture.writeSkill("beta", at: body)
+        let partialMarker = #"{"schemaVersion":1,"kind":"skill-projection","host":"codex"}"#
+        try fixture.write(partialMarker, at: slot.appendingPathComponent(ManagedOwnershipMarker.fileName))
+        try JSONEncoder().encode(marker).write(to: unmarked.appendingPathComponent(ManagedOwnershipMarker.fileName))
+        let ambiguous = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        XCTAssertEqual(model.readModel.entryInventory.originals.first { $0.identity == gamma }?.isRegistered, true)
+        XCTAssertEqual(report("gamma").indexMembership, .notIncluded(.catalog))
+        XCTAssertEqual(report("alpha").indexMembership, .notIncluded(.catalog))
+        XCTAssertEqual(report("beta").indexMembership, .included(.catalog, paths: [unmarkedBody.path]))
+        XCTAssertEqual(try invocationTree(fixture.directory), ambiguous)
+        print("LIB03 S8 · 异源与独立无标记副本按实物收录 · 多登记缺身份及唯一登记异主均不认领索引行 · 盘点零写")
     }
 
     @MainActor

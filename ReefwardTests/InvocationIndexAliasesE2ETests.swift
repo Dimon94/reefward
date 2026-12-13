@@ -169,4 +169,75 @@ extension ControlPlaneE2ETests {
             }
         }
     }
+
+    @MainActor
+    func testInvocationInventoryFindsManualIndexResidueByFullPath() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .manualOnly], beta: [.codex: .indexed, .pi: .indexed]],
+                                         roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let projection = fixture.projection(.codex, "alpha")
+        let marker = projection.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        let originalMarker = try Data(contentsOf: marker)
+        let alphaBody = projection.appendingPathComponent("SKILL.md")
+        let originalBody = fixture.checkout.appendingPathComponent("alpha/SKILL.md")
+        let betaBody = fixture.projection(.codex, "beta").appendingPathComponent("SKILL.md")
+        let unrelatedBody = fixture.home.appendingPathComponent("other/alpha/SKILL.md")
+        let piBetaBody = fixture.projection(.pi, "beta").appendingPathComponent("SKILL.md")
+        XCTAssertTrue(fixture.exists(alphaBody))
+        XCTAssertTrue(fixture.exists(betaBody))
+        try writeInvocationIndex([("beta", piBetaBody.path), ("alpha", alphaBody.path)], host: .pi, mode: .catalog, fixture: fixture)
+        for mode in SkillIndexMode.allCases {
+            await model.setIndexMode(mode, for: .codex)
+            let index = fixture.index(.codex, mode.dataFileName)
+            for target in [alphaBody, originalBody] {
+                if target == alphaBody {
+                    try fixture.write(#"{"schemaVersion":1,"kind":"skill-projection","host":"codex"}"#, at: marker)
+                }
+                try writeInvocationIndex([("beta", betaBody.path), ("alpha", target.path), ("alpha", unrelatedBody.path)],
+                                         host: .codex, mode: mode, fixture: fixture)
+                let before = try invocationTree(fixture.directory)
+                await model.inspectInvocationSurface()
+                let result = model.readModel
+                let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: mode)
+                let manual = result.surface(for: .skill(alpha), in: scope, observations: [])
+                let indexed = result.surface(for: .skill(beta), in: scope, observations: [])
+                let matches = result.matches(.init(host: .codex, status: .residueOrConflict))
+                let expected = SurfaceReport.IndexMembership.included(mode, paths: [target.path])
+                let indexRow = try XCTUnwrap(result.entryInventory.entries.first {
+                    $0.kind == .indexRow(target.path) && $0.asFoundPath == index.path
+                })
+                let piRow = try XCTUnwrap(result.entryInventory.entries.first {
+                    $0.kind == .indexRow(alphaBody.path) && $0.asFoundPath == fixture.index(.pi, "catalog.tsv").path
+                })
+                print("LIB03 read · \(mode) \(target.path.replacingOccurrences(of: fixture.directory.path, with: "<fixture>")) 仅手动 alpha 收录 \(manual.indexMembership == expected)，残留命中 \(matches.count)，安装 \(manual.installation)，关联 Pi 行 \(manual.impacts.contains(piRow))")
+                XCTAssertEqual(matches, [.skill(alpha)])
+                XCTAssertEqual(manual.claim, .manualOnly)
+                XCTAssertEqual(manual.installation, target == alphaBody ? .unknown : .present)
+                XCTAssertEqual(manual.indexMembership, expected)
+                XCTAssertTrue(manual.impacts.contains(indexRow))
+                XCTAssertEqual(manual.impacts.contains(piRow), target == originalBody)
+                XCTAssertFalse(indexed.impacts.contains(indexRow))
+                XCTAssertTrue(manual.nameConflicts.isEmpty)
+                XCTAssertEqual(manual.impacts.filter(\.isInstallation).map(\.asFoundPath), [projection.path])
+                XCTAssertTrue([manual.firstRequest, manual.indexDiscovery, manual.nativeCall].allSatisfy(isUnknown))
+                if target == originalBody {
+                    let original = try XCTUnwrap(manual.originals.first { $0.checkout == fixture.checkout.path })
+                    XCTAssertTrue(original.isAvailable && original.isRegistered)
+                }
+                XCTAssertNil(indexRow.identity)
+                XCTAssertNil(indexRow.checkout)
+                XCTAssertTrue(isUnknownAuthority(try XCTUnwrap(indexRow.hostImpacts.first).authority))
+                XCTAssertEqual(indexRow.hostImpacts.map(\.host), [.codex])
+                XCTAssertEqual(indexed.claim, .indexed)
+                XCTAssertEqual(indexed.indexMembership, .included(mode, paths: [betaBody.path]))
+                XCTAssertTrue(result.matches(.init(host: .pi, status: .residueOrConflict)).isEmpty)
+                XCTAssertEqual(try invocationTree(fixture.directory), before)
+                if target == alphaBody { try originalMarker.write(to: marker) }
+            }
+        }
+    }
 }

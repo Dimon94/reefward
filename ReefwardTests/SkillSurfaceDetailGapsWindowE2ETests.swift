@@ -4,6 +4,89 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowKeepsIndexedPathWithUnverifiedProjection() async throws {
+        for mode in SkillIndexMode.allCases {
+            let fixture = try makeFixture()
+            let alpha = fixture.localIdentity("alpha")
+            let node = SkillDirectoryNode.skill(alpha)
+            let target = fixture.projection(.codex, "alpha")
+            let body = target.appendingPathComponent("SKILL.md")
+            let marker = target.appendingPathComponent(ManagedOwnershipMarker.fileName)
+            let index = fixture.index(.codex, mode.dataFileName)
+            try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
+            let model = fixture.model()
+            let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+            defer { driver.close() }
+            try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+            if mode == .cliTop5 { await model.setIndexMode(mode, for: .codex) }
+            XCTAssertTrue(fixture.exists(body))
+            try fixture.write(#"{"schemaVersion":1,"kind":"skill-projection","host":"codex"}"#, at: marker)
+            let before = try invocationTree(fixture.directory)
+            try await driver.choose("Codex", in: "全部宿主")
+            try await driver.openSurface("调用面 alpha", model: model)
+
+            let data = model.readModel
+            let inventory = data.entryInventory
+            let row = try XCTUnwrap(inventory.entries.first { $0.kind == .indexRow(body.path) })
+            let entry = try XCTUnwrap(inventory.entries.first { $0.asFoundPath == target.path })
+            let scope = SurfaceScope(host: .codex, version: "fixture", workspace: "", mode: mode)
+            let probes: [(SurfaceObservation.Dimension, EvidenceRef.Proof)] = [
+                (.firstRequest, .firstRequestIndexedListExposed), (.indexDiscovery, .indexResourceRead),
+                (.nativeCall, .nativeResourceRead)
+            ]
+            let observations = probes.map { dimension, proof in
+                SurfaceObservation(target: .path(body.path), scope: scope, level: .indexed, dimension: dimension,
+                                   result: .yes(.init(sessionAlias: "\(dimension)", observedAt: Date(), location: "fixture",
+                                                      matchedTarget: body.path, basis: "合成路径探针", proof: proof)))
+            }
+            let report = data.surface(for: node, in: scope, observations: observations)
+            let membership = SurfaceReport.IndexMembership.included(mode, paths: [body.path])
+            XCTAssertEqual(inventory.indexes[.codex]?.coverage, .verified)
+            XCTAssertEqual(entry.registrations, [.init(identity: alpha, checkout: fixture.checkout.path)])
+            XCTAssertEqual(entry.canonicalTarget, target.path)
+            XCTAssertNil(entry.identity)
+            XCTAssertNil(row.identity)
+            XCTAssertNil(row.checkout)
+            XCTAssertEqual(row.canonicalTarget, body.path)
+            XCTAssertEqual(row.asFoundPath, index.path)
+            let consumer = try XCTUnwrap(row.hostImpacts.first)
+            XCTAssertEqual(consumer.host, .codex)
+            XCTAssertTrue(isUnknownAuthority(consumer.authority))
+            XCTAssertTrue(consumer.authorityEvidence.contains { $0.location == marker.path })
+            XCTAssertTrue(row.pathEvidence.contains { $0.location == index.path && $0.detail.contains(body.path) })
+            XCTAssertEqual(report.installation, .unknown)
+            XCTAssertFalse(data.matches(.init(host: .codex, status: .installed)).contains(node))
+            XCTAssertTrue([report.firstRequest, report.indexDiscovery, report.nativeCall].allSatisfy(isUnknown))
+            XCTAssertEqual(try invocationTree(fixture.directory), before)
+            print("LIB03 repair37 · \(mode) · 清单有原行 · \(report.indexMembership) · 详情保留原行 \(report.impacts.contains(row)) · 安装、分发方和三项观测 Unknown · 盘点零写")
+            guard report.indexMembership == membership, report.impacts.contains(row) else {
+                XCTFail("\(mode) 详情须按完整路径保留该索引原行")
+                continue
+            }
+            let modeLabel = mode == .catalog ? "静态 catalog.tsv" : "CLI Top-5"
+            _ = try await driver.element("磁盘收录 已收录 \(modeLabel)")
+            _ = try await driver.element("索引行 · ", exact: false)
+            try await attachSkillSurfaceWindow(driver, named: "indexed-unverified-\(mode.rawValue)")
+            try await driver.press("完整路径、归属与依据")
+            _ = try await driver.element("Codex 依据 \(marker.path)", exact: false)
+            _ = try await driver.element("复制路径 \(body.path)")
+            try driver.scrollDetail(to: 1)
+            try await attachSkillSurfaceWindow(driver, named: "indexed-unverified-\(mode.rawValue)-evidence")
+
+            let indexMarker = index.deletingLastPathComponent().appendingPathComponent(ManagedOwnershipMarker.fileName)
+            try fixture.write(#"{"schemaVersion":1,"kind":"skill-index"}"#, at: indexMarker)
+            let unverified = try invocationTree(fixture.directory)
+            try await driver.press("重查")
+            let reason = SkillIndexIssue.unmanagedTarget.localizedDescription
+            _ = try await driver.element("磁盘收录 未知 · \(reason)")
+            XCTAssertEqual(model.readModel.entryInventory.indexes[.codex]?.coverage,
+                           .unknown(.unmanagedTarget, path: index.deletingLastPathComponent().path))
+            XCTAssertEqual(try invocationTree(fixture.directory), unverified)
+            print("LIB03 repair37 · \(mode) · 索引自身标记缺宿主 · 重查收录 Unknown · 重查零写")
+        }
+    }
+
+    @MainActor
     func testSkillSurfaceWindowReportsUnverifiedProjectionOwnership() async throws {
         let fixture = try makeFixture()
         let identity = fixture.localIdentity("alpha")

@@ -333,8 +333,10 @@ extension SkillReadModel {
             guard identity == nil, let target = entryInventory.parsedInstallationTarget(for: installation) else { return nil }
             return (Self.bodyPath(target), installation.hostImpacts.map(\.host))
         }, by: \.0).mapValues { Set($0.flatMap(\.1)) }
-        let missingRegistered = installations.filter {
-            $0.canonicalTarget == nil && $0.registrations.count == 1 && $0.registrations.first?.identity == identity
+        let unresolvedRegistered = installations.filter {
+            $0.registrations.count == 1 && $0.registrations.first?.identity == identity &&
+                ($0.canonicalTarget == nil ||
+                    ($0.identity == nil && entryInventory.parsedInstallationTarget(for: $0) == nil))
         }
         var indexRoutes: [String: String] = [:]
         let rows = scoped.compactMap { entry -> (entry: EntryImpact, target: String)? in
@@ -346,9 +348,15 @@ extension SkillReadModel {
                 entry.hostImpacts.contains { unattributedTargets[target]?.contains($0.host) == true }
             let matches = isActualEntry(entry, for: node) || !located.isEmpty ||
                 (entry.identity == nil && original != nil) || ordinary != nil || physicalMatch ||
-                missingRegistered.contains { projection in
-                    Self.bodyPath(projection.asFoundPath) == target &&
-                        entry.hostImpacts.contains { projection.involvedHosts.contains($0.host) }
+                unresolvedRegistered.contains { projection in
+                    guard Self.bodyPath(projection.asFoundPath) == target else { return false }
+                    return entry.hostImpacts.contains { rowImpact in
+                        if projection.canonicalTarget == nil { return projection.involvedHosts.contains(rowImpact.host) }
+                        return entry.identity == nil && projection.hostImpacts.contains { impact in
+                            guard impact.host == rowImpact.host, case .unknown = impact.authority else { return false }
+                            return true
+                        }
+                    }
                 }
             guard matches else { return nil }
             if let indexHost, entry.hostImpacts.contains(where: { $0.host == indexHost }) {
