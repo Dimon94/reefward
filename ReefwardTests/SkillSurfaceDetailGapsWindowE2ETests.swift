@@ -216,6 +216,62 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testSkillSurfaceWindowKeepsBrokenOriginalGapWithoutClaimingSameContentCopy() async throws {
+        let fixture = try makeFixture()
+        let project = fixture.directory.appendingPathComponent("project")
+        let original = fixture.directory.appendingPathComponent("loose/alpha")
+        let link = project.appendingPathComponent(".agents/skills/alpha")
+        let copy = project.appendingPathComponent(".agents/skills/other")
+        try fixture.writeSkill("alpha", description: "来源不明共享原件", at: original.appendingPathComponent("SKILL.md"))
+        try fixture.link(original, at: link)
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [project], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        try await driver.choose("来源不明", in: "全部来源")
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        let id = try XCTUnwrap(model.readModel.unattributedInstallations.first?.id)
+        _ = try await driver.element("复制路径 \(link.path)")
+
+        try FileManager.default.removeItem(at: link)
+        try fixture.link(project.appendingPathComponent("missing/alpha"), at: link)
+        try fixture.writeSkill("alpha", description: "来源不明共享原件", at: copy.appendingPathComponent("SKILL.md"))
+        let broken = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("同指纹副本接替旧组") {
+            model.canInspectInvocationSurface && model.readModel.unattributedItem(for: id)?.canonicalPath == copy.path ? () : nil
+        }
+        _ = try await driver.element("调用面 · alpha")
+        let leaked = driver.find { $0 == "复制路径 \(copy.path)" || $0.contains("有已确认入口") || $0 == "$alpha" }
+        print("LIB03 repair38 · 断链 \(link.path) · 同指纹副本 \(copy.path) · 详情串项 \(leaked.map(driver.label(of:)) ?? "无")")
+        XCTAssertNil(leaked)
+        let notice = try await driver.element("入口盘点不完整，不能断言当前范围没有入口。", exact: false)
+        XCTAssertTrue(driver.label(of: notice).contains("无身份缺口"))
+        _ = try await driver.element("复制路径 \(link.path)")
+        _ = try await driver.element("Codex（所选） · 已确认可达", exact: false)
+        _ = try await driver.element("恢复方向 · ", exact: false)
+        try await attachSkillSurfaceWindow(driver, named: "broken-original-same-content-copy")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        let row = try await driver.element("调用面 alpha")
+        await Task.yield()
+        let focused = (row as AnyObject).isAccessibilityFocused?() == true
+        print("LIB03 repair38 · 关闭后副本行焦点 \(focused)")
+        XCTAssertFalse(focused)
+
+        try await driver.openSurface("调用面 alpha", model: model)
+        try await driver.choose(project.path, in: "仅个人范围")
+        _ = try await driver.element("复制路径 \(copy.path)")
+        _ = try await driver.element("Codex 在项目 project 有已确认入口", exact: false)
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), broken)
+        print("LIB03 repair38 · 原行只留缺口不认领副本；副本从列表独立打开；盘点零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowKeepsDisabledRegistrationWithoutCountingClearedPath() async throws {
         let fixture = try makeFixture()
         let identity = fixture.localIdentity("alpha")

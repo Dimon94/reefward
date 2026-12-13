@@ -31,7 +31,7 @@ struct SkillSurfaceSelection: Identifiable {
         if !originalPaths.isEmpty {
             if let current = data.unattributedNode(at: originalPaths) { return current }
             let brokenOriginal = data.entryInventory.unidentifiedGaps.contains { originalPaths.contains($0.asFoundPath) }
-            return brokenOriginal ? node : nil
+            return brokenOriginal ? .unattributedInstallation("") : nil
         }
         switch node {
         case .skill(let identity):
