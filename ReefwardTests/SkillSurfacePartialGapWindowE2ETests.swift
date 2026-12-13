@@ -4,6 +4,78 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowAttributesNestedPersonalPathsToTheirHomeRoots() async throws {
+        let fixture = try makeFixture()
+        let sharedHosts: Set<AgentHost> = [.codex, .pi, .antigravity]
+        let scenarios: [(root: String, path: String, name: String, hosts: Set<AgentHost>)] = [
+            (".codex/skills", "kit/.agents/skills/x", "nested-codex", [.codex]),
+            (".agents/skills", "kit/.claude/skills/x", "nested-shared", sharedHosts),
+            (".claude/skills", "kit/.agents/skills/y", "nested-claude", [.claude]),
+            (".claude/skills", "kit/.gemini/skills/z", "nested-gemini", [.claude]),
+            (".agents/skills", "shared", "shared", sharedHosts),
+        ]
+        let linkedTarget = fixture.directory.appendingPathComponent("linked-copy")
+        for scenario in scenarios {
+            let directory = fixture.home.appendingPathComponent("\(scenario.root)/\(scenario.path)")
+            let target = scenario.name == "nested-shared" ? linkedTarget : directory
+            try fixture.writeSkill(scenario.name, at: target.appendingPathComponent("SKILL.md"))
+            if target != directory { try fixture.link(target, at: directory) }
+        }
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.openSurface("调用面 nested-codex", model: model)
+        let data = model.readModel
+        XCTAssertEqual(data.entryInventory.outcome, .complete)
+        for scenario in scenarios {
+            let root = fixture.home.appendingPathComponent(scenario.root).path
+            let path = root + "/" + scenario.path
+            let target = scenario.name == "nested-shared" ? linkedTarget.path : path
+            let entries = data.entryInventory.entries.filter { $0.asFoundPath == path }
+            XCTAssertEqual(entries.count, 1)
+            let entry = try XCTUnwrap(entries.first)
+            XCTAssertEqual(entry.canonicalTarget, target)
+            XCTAssertEqual(entry.scope, .personal)
+            XCTAssertNil(entry.projectRoot)
+            XCTAssertEqual(entry.pathEvidence.first?.location, root)
+            if target != path {
+                XCTAssertEqual(entry.pathEvidence.last, EntryEvidence(location: path, detail: "软链接目标：\(target)"))
+            }
+            XCTAssertTrue(entry.registrations.isEmpty)
+            XCTAssertTrue(entry.expectedHosts.isEmpty)
+            XCTAssertTrue(entry.hostImpacts.allSatisfy { $0.reachEvidence.map(\.location) == [root] && isUnknownAuthority($0.authority) })
+            XCTAssertEqual(Set(entry.hostImpacts.map(\.host)), scenario.hosts, path)
+            XCTAssertEqual(entry.hostImpacts.map(\.reach), Array(repeating: .confirmed, count: scenario.hosts.count), path)
+            let item = try XCTUnwrap(data.unattributedInstallations.first { $0.canonicalPath == target })
+            XCTAssertEqual(item.installations.first?.hosts, scenario.hosts, path)
+            let node = SkillDirectoryNode.unattributedInstallation(item.id)
+            let visible = AgentHost.allCases.filter { data.matches(.init(host: $0, workspace: "")).contains(node) }
+            let installed = AgentHost.allCases.filter { data.matches(.init(host: $0, status: .installed, workspace: "")).contains(node) }
+            print("LIB03 personal · \(scenario.root)/\(scenario.path) · \(entry.hostImpacts.map { "\($0.host.rawValue)=\($0.reach)" }) · 宿主筛选 \(visible) · 已安装筛选 \(installed)")
+            XCTAssertEqual(Set(visible), scenario.hosts, path)
+            XCTAssertEqual(Set(installed), scenario.hosts, path)
+            for host in AgentHost.allCases {
+                let scope = SurfaceScope(host: host, version: nil, workspace: "", mode: nil)
+                let report = data.surface(for: node, in: scope, observations: [])
+                XCTAssertEqual(report.impacts, [entry])
+                XCTAssertEqual(report.installation, scenario.hosts.contains(host) ? .present : .notFound, "\(path) · \(host)")
+            }
+        }
+        _ = try await driver.element("入口 1 个 · 个人 1 · 项目 0 · 消费者 Codex", exact: false)
+        XCTAssertNil(driver.find { $0.hasPrefix("入口 1 个") && ($0.contains("Pi") || $0.contains("Antigravity")) })
+        try await driver.press("完整路径、归属与依据")
+        _ = try await driver.element(fixture.projection(.codex, "kit/.agents/skills/x").path)
+        _ = try await driver.element("依据 \(fixture.home.appendingPathComponent(".codex/skills").path) · 本轮扫描命中的根。")
+        try driver.scrollDetail(to: 0.65)
+        try await attachSkillSurfaceWindow(driver, named: "nested-personal-root-surface")
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        print("LIB03 personal · 原见路径、扫描根、软链接和读者依据保留，未增加登记，盘点零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowReportsUnverifiedIndexOwnership() async throws {
         let fixture = try makeFixture()
         let host = AgentHost.codex

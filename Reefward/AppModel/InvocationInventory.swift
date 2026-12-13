@@ -78,12 +78,12 @@ extension EntryInventory {
     }
 
     static func assemble(
-        scan: ScanResult, contents: SkillDirectoryContents,
+        scan: ScanResult, contents: SkillDirectoryContents, homeDirectory: URL,
         desired: [DesiredManagedSkill], projections: [AgentHost: ProjectionInspection],
         legacy: LegacyResidueReport, entryIssuesByHost: [AgentHost: ScanIssue], rejectedProjects: [ScanIssue]
     ) -> EntryInventory {
         let discoveries = scan.entryPaths.flatMap { path in
-            discoveryGroups(for: path)
+            discoveryGroups(for: path, homeDirectory: homeDirectory)
         }
         let pathsByTarget = Dictionary(grouping: discoveries.compactMap { discovery in
             discovery.path.canonicalTarget.map {
@@ -174,14 +174,14 @@ extension EntryInventory {
         )
     }
 
-    private static func discoveryGroups(for path: DiscoveredEntryPath) -> [
+    private static func discoveryGroups(for path: DiscoveredEntryPath, homeDirectory: URL) -> [
         (path: DiscoveredEntryPath, workspace: String?, impacts: [HostImpact], rootEvidence: EntryEvidence)
     ] {
         let rootEvidence = EntryEvidence(location: path.scanRoot, detail: "本轮扫描命中的根。")
         var impactsByWorkspace: [String?: [HostImpact]] = [:]
         for profile in HostProfiles.all {
             let routes: [(workspace: String?, reach: HostReach)] = if path.origin == .personalSkillRoot {
-                profile.entryImpact(at: path.asFoundPath, scope: .personal).map { (nil, $0) }
+                profile.entryImpact(at: path.asFoundPath, scope: .personal, homeDirectory: homeDirectory).map { (nil, $0) }
             } else {
                 profile.projectEntryImpacts(at: path.asFoundPath).map { ($0.workspace, $0.reach) }
             }

@@ -36,7 +36,7 @@ final class AppModelCollisionTests: XCTestCase {
         )
 
         let model = AppModel(
-            personalRoots: [claudeRoot.path, agentsRoot.path, codexRoot.path, piRoot.path],
+            personalRoots: [claudeRoot.path, agentsRoot.path, codexRoot.path, piRoot.path], homeDirectory: temporaryDirectory.appendingPathComponent("home"),
             persistence: Persistence(directoryURL: temporaryDirectory.appendingPathComponent("data"))
         )
         await model.start()
@@ -120,7 +120,7 @@ final class AppModelCollisionTests: XCTestCase {
         try writeSkillWithoutName(at: fallbackSkill, variant: "pi-without-name")
 
         let model = AppModel(
-            personalRoots: [agentsRoot.path, piRoot.path],
+            personalRoots: [agentsRoot.path, piRoot.path], homeDirectory: temporaryDirectory.appendingPathComponent("home"),
             persistence: Persistence(directoryURL: temporaryDirectory.appendingPathComponent("data"))
         )
         await model.start()

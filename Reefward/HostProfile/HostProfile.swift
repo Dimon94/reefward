@@ -102,9 +102,12 @@ struct HostProfile: Hashable, Sendable {
         }
     }
 
-    func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] {
+    func entryImpact(
+        at path: String, scope: HostSkillScope, homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [HostReach] {
         routes(in: scope).compactMap { route in
-            Self.containsSkill(at: path, in: route.roots) ? route.reach : nil
+            Self.containsSkill(at: path, in: route.roots, personalHome: scope == .personal ? homeDirectory : nil)
+                ? route.reach : nil
         }
     }
 
@@ -166,16 +169,20 @@ struct HostProfile: Hashable, Sendable {
         }
     }
 
-    fileprivate func containsSkill(at path: String, scope: HostSkillScope) -> Bool {
+    fileprivate func containsSkill(at path: String, scope: HostSkillScope, homeDirectory: URL) -> Bool {
         let supportedRoots = scope == .personal
             ? personalRootRelativePaths
             : projectRootRelativePaths
-        return Self.containsSkill(at: path, in: supportedRoots)
+        return Self.containsSkill(at: path, in: supportedRoots, personalHome: scope == .personal ? homeDirectory : nil)
     }
 
-    private static func containsSkill(at path: String, in supportedRoots: [String]) -> Bool {
+    private static func containsSkill(at path: String, in supportedRoots: [String], personalHome: URL?) -> Bool {
         let expandedPath = (path as NSString).expandingTildeInPath
         return supportedRoots.contains { relativePath in
+            if let personalHome {
+                let root = personalHome.appendingPathComponent(relativePath).path
+                return expandedPath == root || expandedPath.hasPrefix(root + "/")
+            }
             let rootComponent = "/" + relativePath
             return expandedPath.contains(rootComponent + "/") || expandedPath.hasSuffix(rootComponent)
         }
@@ -231,9 +238,11 @@ enum HostProfiles {
     }
 
     /// 根据 as-found 路径与发现范围派生全部 Agent Host；共享根可返回多个宿主。
-    static func hosts(for asFoundPath: String, scope: HostSkillScope) -> Set<AgentHost> {
+    static func hosts(
+        for asFoundPath: String, scope: HostSkillScope, homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Set<AgentHost> {
         Set(all.compactMap { profile in
-            profile.containsSkill(at: asFoundPath, scope: scope) ? profile.host : nil
+            profile.containsSkill(at: asFoundPath, scope: scope, homeDirectory: homeDirectory) ? profile.host : nil
         })
     }
 }

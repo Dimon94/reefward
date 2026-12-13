@@ -36,15 +36,16 @@ final class DiscoveryPiRootsTests: XCTestCase {
     }
 
     func testPiAntigravityAndSharedRootsProduceCorrectHostInstallations() throws {
-        let piRoot = temporaryDirectory.appendingPathComponent("home/.pi/agent/skills")
-        let sharedRoot = temporaryDirectory.appendingPathComponent("home/.agents/skills")
-        let antigravityRoot = temporaryDirectory.appendingPathComponent("home/.gemini/config/skills")
+        let home = temporaryDirectory.appendingPathComponent("home")
+        let piRoot = home.appendingPathComponent(".pi/agent/skills")
+        let sharedRoot = home.appendingPathComponent(".agents/skills")
+        let antigravityRoot = home.appendingPathComponent(".gemini/config/skills")
         try writeSkill(at: antigravityRoot.appendingPathComponent("antigravity-only"), name: "antigravity-only")
         try writeSkill(at: piRoot.appendingPathComponent("pi-only"), name: "pi-only")
         try writeSkill(at: sharedRoot.appendingPathComponent("shared"), name: "shared")
 
         let result = Discovery.scanPersonalRoots([piRoot.path, sharedRoot.path, antigravityRoot.path])
-        let contents = SkillDirectory.contents(from: result)
+        let contents = SkillDirectory.contents(from: result, homeDirectory: home)
         let itemsByName = Dictionary(uniqueKeysWithValues: contents.unattributedInstallations.map {
             ($0.displayName, $0)
         })
@@ -97,10 +98,12 @@ final class DiscoveryPiRootsTests: XCTestCase {
         XCTAssertEqual(Set(sharedPaths.compactMap(\.canonicalTarget)), [upstream.path])
         for path in sharedPaths {
             XCTAssertEqual(path.origin, .personalSkillRoot)
-            XCTAssertEqual(HostProfiles.all.filter { $0.entryImpact(at: path.asFoundPath, scope: .personal) == [.confirmed] }.map(\.host), [.codex, .pi, .antigravity])
+            XCTAssertEqual(HostProfiles.all.filter {
+                $0.entryImpact(at: path.asFoundPath, scope: .personal, homeDirectory: home) == [.confirmed]
+            }.map(\.host), [.codex, .pi, .antigravity])
         }
         XCTAssertEqual(result.skills.first { $0.asFoundPath == copy.path }?.description, "Discovery test")
-        let contents = SkillDirectory.contents(from: result)
+        let contents = SkillDirectory.contents(from: result, homeDirectory: home)
         let entry = try XCTUnwrap(contents.sources.first?.skills.first)
         XCTAssertEqual(entry.hosts, Set(AgentHost.allCases))
         XCTAssertNil(entry.managedRecord)
@@ -136,7 +139,7 @@ final class DiscoveryPiRootsTests: XCTestCase {
             CollisionDiagnostic(host: .antigravity, kind: .ambiguous)
         ) == true)
 
-        let mapped = SkillDirectory.contents(from: result, mappings: [
+        let mapped = SkillDirectory.contents(from: result, homeDirectory: home, mappings: [
             canonicalCopy: SourceMappingRecord(
                 skillSourceKey: entry.id.sourceKey.registryValue,
                 repositoryRelativePath: entry.id.repositoryRelativePath
@@ -211,7 +214,8 @@ final class DiscoveryPiRootsTests: XCTestCase {
             XCTAssertNil(facts.inspectionFailure)
             factsByCheckout[checkout.path] = facts
         }
-        let contents = SkillDirectory.contents(from: result, gitFactsByCheckoutPath: factsByCheckout)
+        let home = temporaryDirectory.appendingPathComponent("home")
+        let contents = SkillDirectory.contents(from: result, homeDirectory: home, gitFactsByCheckoutPath: factsByCheckout)
         XCTAssertEqual(contents.sources.map { $0.skills.map(\.displayName) }, [["example"], ["example"]])
         XCTAssertEqual(Set(contents.sources.map { $0.checkouts.count }), [1, 2])
     }
@@ -219,7 +223,8 @@ final class DiscoveryPiRootsTests: XCTestCase {
     @MainActor
     func testManagedProjectionRetainsUpstreamOutsideScanRootsAndSkipsOnlyOwnedIndex() async throws {
         let checkout = try makeCheckout()
-        let root = temporaryDirectory.appendingPathComponent("home/.codex/skills")
+        let home = temporaryDirectory.appendingPathComponent("home")
+        let root = home.appendingPathComponent(".codex/skills")
         let projection = root.appendingPathComponent("projected")
         try writeSkill(at: projection, name: "projected")
         let checkoutPath = Discovery.resolveCanonical(checkout.path)
@@ -255,7 +260,7 @@ final class DiscoveryPiRootsTests: XCTestCase {
             upstreamCheckoutCanonicalPath: checkoutPath, directorySlug: "projected"
         )
         let contents = SkillDirectory.contents(
-            from: result, gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
+            from: result, homeDirectory: home, gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
         )
         let entry = try XCTUnwrap(contents.sources.first?.skills.first)
         XCTAssertEqual(entry.id, SkillIdentity(sourceKey: .remoteURL(source), repositoryRelativePath: "skills/example"))
@@ -270,7 +275,7 @@ final class DiscoveryPiRootsTests: XCTestCase {
         let missingSkill = Discovery.scanAll(personalRoots: [root.path], projectRoots: [])
         XCTAssertEqual(missingSkill.candidateSourceRoots, [checkoutPath])
         let missingContents = SkillDirectory.contents(
-            from: missingSkill, gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
+            from: missingSkill, homeDirectory: home, gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
         )
         XCTAssertTrue(missingContents.sources.isEmpty)
         XCTAssertTrue(missingContents.unattributedInstallations.isEmpty)
@@ -281,7 +286,7 @@ final class DiscoveryPiRootsTests: XCTestCase {
         ), at: projection)
         let foreign = SkillDirectory.contents(
             from: Discovery.scanAll(personalRoots: [root.path], projectRoots: []),
-            gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
+            homeDirectory: home, gitFactsByCheckoutPath: [checkoutPath: facts], managedRecords: [record]
         )
         XCTAssertTrue(foreign.sources.isEmpty)
         XCTAssertEqual(foreign.unattributedInstallations.first?.installations.first?.projectionType, .managed)

@@ -213,7 +213,7 @@ final class AppModel: ObservableObject {
         }
         let mappings = await registry.sourceMappings()
         let contents = SkillDirectory.contents(
-            from: scanResult,
+            from: scanResult, homeDirectory: homeDirectory,
             gitFactsByCheckoutPath: factsByCheckoutPath,
             mappings: mappings,
             managedRecords: managedRecords
@@ -300,8 +300,8 @@ final class AppModel: ObservableObject {
         let legacy = isInvocationInspection ? legacyResidue.inspect(homeDirectory: homeDirectory) : legacyResidueReport
         let inspection = inspectProjectionEntries(modes, desired: desired)
         let inventory = EntryInventory.assemble(
-            scan: scanResult, contents: contents, desired: desired, projections: inspection.byHost, legacy: legacy,
-            entryIssuesByHost: inspection.issues,
+            scan: scanResult, contents: contents, homeDirectory: homeDirectory, desired: desired,
+            projections: inspection.byHost, legacy: legacy, entryIssuesByHost: inspection.issues,
             rejectedProjects: projectScanRoots.filter { !$0.passesGuardrails }.compactMap { root in
                 root.unavailableReason.map { ScanIssue(path: root.asFoundPath, reason: $0) }
             }

@@ -343,7 +343,7 @@ final class ManagedProjectionTests: XCTestCase {
             let installations = (links + [projectLink].compactMap { $0 }).map { link in
                 SkillInstallation(
                     asFoundPath: link.path, canonicalPath: upstream(skill).path,
-                    hosts: HostProfiles.hosts(for: link.path, scope: link == projectLink ? .project : .personal),
+                    hosts: HostProfiles.hosts(for: link.path, scope: link == projectLink ? .project : .personal, homeDirectory: home),
                     scope: link == projectLink ? .project : .personal, projectionType: .symlink, sourceMapping: nil
                 )
             }

@@ -9,6 +9,7 @@ enum SkillDirectory {
 
     static func contents(
         from result: ScanResult,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         gitFactsByCheckoutPath: [String: CheckoutGitFacts] = [:],
         mappings: [String: SourceMappingRecord] = [:],
         managedRecords: [ManagedSkillRecord] = []
@@ -25,7 +26,7 @@ enum SkillDirectory {
 
         for skill in result.skills {
             let scope: HostSkillScope = skill.origin == .personalSkillRoot ? .personal : .project
-            let hosts = HostProfiles.hosts(for: skill.asFoundPath, scope: scope)
+            let hosts = HostProfiles.hosts(for: skill.asFoundPath, scope: scope, homeDirectory: homeDirectory)
             let producesInstallation = skill.origin == .personalSkillRoot
                 || (skill.origin == .projectScanRoot && !hosts.isEmpty)
             if var existing = byCanonical[skill.canonicalPath] {

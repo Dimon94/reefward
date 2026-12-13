@@ -322,10 +322,7 @@ final class AppModelTests: XCTestCase {
         try writeCopySkill(at: claudeSkill, frontmatterName: "helper")
         try writeCopySkill(at: codexSkill, frontmatterName: "helper")
 
-        let model = makeModel(personalRoots: [
-            tmp.appendingPathComponent(".claude/skills").path,
-            tmp.appendingPathComponent(".codex/skills").path,
-        ])
+        let model = AppModel(homeDirectory: tmp, persistence: Persistence(directoryURL: tmp.appendingPathComponent("data")))
         await model.start()
 
         XCTAssertEqual(
