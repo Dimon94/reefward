@@ -25,7 +25,7 @@ struct SkillSurfaceSelection: Identifiable {
     let host: AgentHost
     let originalPaths: Set<String>
     let entryPaths: Set<String>
-    var id: SkillDirectoryNode { node }
+    let id = UUID()
 
     func resolvedNode(in data: SkillReadModel) -> SkillDirectoryNode? {
         if !originalPaths.isEmpty {

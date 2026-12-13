@@ -331,7 +331,7 @@ extension ControlPlaneE2ETests {
         try await attachSkillSurfaceWindow(driver, named: "broken-link-gap-surface")
         print("LIB03 recover · 断链后调用面：盘点不完整提示指向 \(gap.asFoundPath)；宿主 \(gap.hostImpacts.map { "\($0.host.displayName)=\($0.reachDescription)" })")
         try await driver.press("关闭")
-        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.waitFor("关闭调用面") { driver.window.sheets.isEmpty ? () : nil }
 
         _ = try await driver.element("无身份入口缺口")
         _ = try await driver.element(shared.path)
@@ -354,7 +354,7 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0.hasPrefix("入口盘点不完整") })
         try await attachSkillSurfaceWindow(driver, named: "complete-empty-surface")
         try await driver.press("关闭")
-        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.waitFor("关闭调用面") { driver.window.sheets.isEmpty ? () : nil }
         XCTAssertNil(driver.find { $0 == "无身份入口缺口" })
         XCTAssertTrue(model.readModel.matches(installed).contains(.skill(identity)))
         try await driver.openSurface("调用面 alpha", model: model)
@@ -362,7 +362,7 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("Codex 在项目 project", exact: false)
         XCTAssertNil(driver.find { $0.hasPrefix("入口盘点不完整") })
         try await driver.press("关闭")
-        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.waitFor("关闭调用面") { driver.window.sheets.isEmpty ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), before)
         print("LIB03 recover · 断链后主窗不计安装；修复后经完整盘点缺口清除、安装恢复；已接管但无任何档位的 beta 完整盘点后仍报「当前范围没有入口」；盘点零写")
     }

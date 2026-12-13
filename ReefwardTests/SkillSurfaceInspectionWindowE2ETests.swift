@@ -459,13 +459,14 @@ final class SkillSurfaceWindowDriver {
     }
 
     func openSurface(_ text: String, model: AppModel) async throws {
-        var started = false
-        let tracking = model.$activeRun.sink { if $0 == .invocationInspection { started = true } }
+        var starts = 0
+        let tracking = model.$activeRun.sink { if $0 == .invocationInspection { starts += 1 } }
         defer { tracking.cancel() }
         try await press(text)
         try await waitFor("\(text) 本次只读盘点结束") {
-            started && model.activeRun == nil && window.attachedSheet?.isVisible == true ? () : nil
+            starts > 0 && model.activeRun == nil && window.attachedSheet?.isVisible == true ? () : nil
         }
+        XCTAssertEqual([window.sheets.count, starts], [1, 1], "\(text) 一次打开只呈现一张面板、只盘点一次")
     }
 
     func popup(containing title: String) -> NSPopUpButton? {
