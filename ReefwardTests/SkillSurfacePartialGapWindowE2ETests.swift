@@ -92,7 +92,7 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(model.readModel.surface(for: .skill(alpha), in: scope, observations: []).indexMembership,
                        .included(.catalog, paths: [target]))
         let originalMarker = try fixture.text(marker)
-        try fixture.write("无效标记", at: marker)
+        try fixture.write(#"{"schemaVersion":1,"kind":"skill-index","host":"codex","skillSourceKey":"broken"}"#, at: marker)
         let damaged = try invocationTree(fixture.directory)
         try await driver.choose(host.displayName, in: "全部宿主")
         try await driver.openSurface("调用面 alpha", model: model)
@@ -109,6 +109,7 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(model.readModel.indexHealthByHost[host]?.state, .unavailable(issue))
         XCTAssertNil(model.readModel.indexHealthByHost[host]?.indexedCount)
         XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.kind == .indexRow(target) })
+        XCTAssertFalse(model.readModel.unattributedInstallations.contains { $0.canonicalPath == index.path })
         _ = try await driver.element("Codex 技能索引不可读 · \(reason)")
         _ = try await driver.element("磁盘收录 未知 · \(reason)")
         _ = try await driver.element("复制路径 \(index.path)")
@@ -124,6 +125,28 @@ extension ControlPlaneE2ETests {
         try await driver.press("完成")
         try await driver.waitFor("关闭技能索引") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), damaged)
+
+        for (raw, expected) in [
+            (#"{"schemaVersion":1,"kind":"skill-projection","host":"codex"}"#, SkillIndexIssue.unmanagedTarget),
+            ("无效标记", .unmanagedTarget),
+            (#"{"schemaVersion":1,"kind":"skill-index","host":"pi"}"#, .foreignTarget),
+        ] {
+            try fixture.write(raw, at: marker)
+            let occupied = try invocationTree(fixture.directory)
+            await model.inspectInvocationSurface()
+            let checked = model.readModel
+            let state = checked.indexHealthByHost[host]?.state
+            print("LIB03 disk · \(raw) · 健康度 \(String(describing: state))")
+            XCTAssertEqual(state, .unavailable(expected))
+            XCTAssertEqual(checked.entryInventory.indexes[host]?.coverage, .unknown(expected, path: index.path))
+            let guidance = expected == .foreignTarget ? "请在「技能索引」核对此宿主，再返回此处重查。" : recovery
+            XCTAssertEqual(checked.surface(for: .skill(alpha), in: scope, observations: []).indexMembership,
+                           .unknown(reason: expected.localizedDescription, recovery: guidance, path: index.path))
+            XCTAssertNil(checked.indexHealthByHost[host]?.indexedCount)
+            XCTAssertFalse(checked.entryInventory.entries.contains { $0.kind == .indexRow(target) })
+            XCTAssertFalse(checked.unattributedInstallations.contains { $0.canonicalPath == index.path })
+            XCTAssertEqual(try invocationTree(fixture.directory), occupied)
+        }
 
         try fixture.write(originalMarker, at: marker)
         let restored = try invocationTree(fixture.directory)

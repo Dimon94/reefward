@@ -28,6 +28,7 @@ enum ManagedArtifactKind: String, Codable, Hashable, Sendable {
 struct ManagedOwnershipMarker: Codable, Equatable, Hashable, Sendable {
     static let fileName = ".reefward-managed.json"
     static let skillIndexDirectoryName = "reefward-skill-index"
+    static let currentSchemaVersion = 1
 
     let schemaVersion: Int
     let kind: ManagedArtifactKind
@@ -35,6 +36,22 @@ struct ManagedOwnershipMarker: Codable, Equatable, Hashable, Sendable {
     let skillSourceKey: String?
     let repositoryRelativePath: String?
     let upstreamCheckoutCanonicalPath: String?
+
+    var isStructurallyValid: Bool {
+        guard schemaVersion == Self.currentSchemaVersion else { return false }
+        switch kind {
+        case .skillIndex:
+            return skillSourceKey == nil && repositoryRelativePath == nil && upstreamCheckoutCanonicalPath == nil
+        case .skillProjection:
+            guard let sourceKey = skillSourceKey,
+                  !sourceKey.isEmpty, sourceKey == sourceKey.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let relative = repositoryRelativePath,
+                  relative.isEmpty || relative.split(separator: "/", omittingEmptySubsequences: false)
+                    .allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+                  let checkout = upstreamCheckoutCanonicalPath, checkout.hasPrefix("/") else { return false }
+            return (checkout as NSString).standardizingPath == checkout
+        }
+    }
 }
 
 /// Discovery Scan 发现的一个候选 Skill（未归因，只产出事实）。
@@ -408,20 +425,7 @@ enum Discovery {
         }
 
         let marker = try JSONDecoder().decode(ManagedOwnershipMarker.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
-        guard marker.schemaVersion == 1 else { throw CocoaError(.fileReadCorruptFile) }
-        switch marker.kind {
-        case .skillIndex:
-            guard marker.skillSourceKey == nil, marker.repositoryRelativePath == nil,
-                  marker.upstreamCheckoutCanonicalPath == nil else { throw CocoaError(.fileReadCorruptFile) }
-        case .skillProjection:
-            guard let sourceKey = marker.skillSourceKey,
-                  !sourceKey.isEmpty, sourceKey == sourceKey.trimmingCharacters(in: .whitespacesAndNewlines),
-                  let relative = marker.repositoryRelativePath,
-                  relative.isEmpty || relative.split(separator: "/", omittingEmptySubsequences: false)
-                    .allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
-                  let checkout = marker.upstreamCheckoutCanonicalPath, checkout.hasPrefix("/"),
-                  (checkout as NSString).standardizingPath == checkout else { throw CocoaError(.fileReadCorruptFile) }
-        }
+        guard marker.isStructurallyValid else { throw CocoaError(.fileReadCorruptFile) }
         return marker
     }
 

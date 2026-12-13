@@ -4,7 +4,7 @@ import Foundation
 struct ProjectionDisk {
     static let indexName = ManagedOwnershipMarker.skillIndexDirectoryName
     private static let implicitPolicy = "policy:\n  allow_implicit_invocation: false\n"
-    static let markerVersion = 1
+    static let markerVersion = ManagedOwnershipMarker.currentSchemaVersion
     enum Entry {
         case file(Data), link(String), directory([String: Entry])
     }
@@ -285,7 +285,8 @@ struct ProjectionDisk {
     }
 
     func requireOwnership(of target: URL, matching expected: ManagedOwnershipMarker) throws {
-        guard let actual = try readMarker(at: target), actual.schemaVersion == Self.markerVersion else {
+        guard let actual = try readMarker(at: target),
+              expected.kind == .skillIndex ? actual.isStructurallyValid : actual.schemaVersion == Self.markerVersion else {
             throw Blocked(reason: .unmanagedTargetExists)
         }
         guard Self.matches(actual, expected: expected) else { throw Blocked(reason: .foreignManagedIdentity) }
