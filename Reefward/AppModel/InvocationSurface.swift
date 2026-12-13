@@ -453,7 +453,7 @@ extension SkillReadModel {
         case .notGenerated:
             return .notGenerated
         case .unknown(let issue, let path):
-            if issue.blockedParent != nil {
+            if issue.blockedParent != nil || issue == .unmanagedTarget {
                 return .unknown(reason: issue.localizedDescription, recovery: issue.recoverySuggestion, path: path)
             }
             return .unknown(reason: issue.localizedDescription,

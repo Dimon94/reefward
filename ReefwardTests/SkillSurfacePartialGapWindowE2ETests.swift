@@ -4,6 +4,66 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testSkillSurfaceWindowReportsUnverifiedIndexOwnership() async throws {
+        let fixture = try makeFixture()
+        let host = AgentHost.codex
+        let alpha = fixture.localIdentity("alpha")
+        let index = fixture.projection(host, "reefward-skill-index")
+        let marker = index.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        try await seedInvocationRegistry(fixture, levels: [alpha: [host: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let scope = SurfaceScope(host: host, version: nil, workspace: "", mode: .catalog)
+        let target = fixture.projection(host, "alpha").appendingPathComponent("SKILL.md").path
+        XCTAssertEqual(model.readModel.surface(for: .skill(alpha), in: scope, observations: []).indexMembership,
+                       .included(.catalog, paths: [target]))
+        let originalMarker = try fixture.text(marker)
+        try fixture.write("无效标记", at: marker)
+        let damaged = try invocationTree(fixture.directory)
+        try await driver.choose(host.displayName, in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model)
+
+        let report = model.readModel.surface(for: .skill(alpha), in: scope, observations: [])
+        let issue = SkillIndexIssue.unmanagedTarget
+        let reason = issue.localizedDescription
+        let recovery = issue.recoverySuggestion
+        print("LIB03 disk · \(index.path) · \(report.indexMembership) · 健康度 \(String(describing: model.readModel.indexHealthByHost[host]?.state))")
+        XCTAssertTrue(reason.contains("无法核实归属"), reason)
+        XCTAssertTrue(recovery.contains("核对索引的归属标记"), recovery)
+        XCTAssertEqual(report.indexMembership, .unknown(reason: reason, recovery: recovery, path: index.path))
+        XCTAssertEqual(model.readModel.entryInventory.indexes[host]?.coverage, .unknown(issue, path: index.path))
+        XCTAssertEqual(model.readModel.indexHealthByHost[host]?.state, .unavailable(issue))
+        XCTAssertNil(model.readModel.indexHealthByHost[host]?.indexedCount)
+        XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.kind == .indexRow(target) })
+        _ = try await driver.element("Codex 技能索引不可读 · \(reason)")
+        _ = try await driver.element("磁盘收录 未知 · \(reason)")
+        _ = try await driver.element("复制路径 \(index.path)")
+        _ = try await driver.element("恢复 · \(recovery)")
+        try await attachSkillSurfaceWindow(driver, named: "unverified-index-surface")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+
+        try await driver.press("技能索引")
+        _ = try await driver.element("静态索引未就绪。\(reason)\(recovery)")
+        _ = try await driver.element("实际：未知 · 收录 未知", exact: false)
+        try await attachSkillSurfaceWindow(driver, named: "unverified-index-health")
+        try await driver.press("完成")
+        try await driver.waitFor("关闭技能索引") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), damaged)
+
+        try fixture.write(originalMarker, at: marker)
+        let restored = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        XCTAssertEqual(model.readModel.indexHealthByHost[host]?.state, .ready)
+        XCTAssertEqual(model.readModel.surface(for: .skill(alpha), in: scope, observations: []).indexMembership,
+                       .included(.catalog, paths: [target]))
+        XCTAssertEqual(try invocationTree(fixture.directory), restored)
+        print("LIB03 disk · 调用面和技能索引同因同方向，行与条数未知；恢复有效标记后重新收录 1 行，盘点零写")
+    }
+
+    @MainActor
     func testSkillSurfaceWindowKeepsHealthyLinkAndListsBrokenSiblingGap() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("project")

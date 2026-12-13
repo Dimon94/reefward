@@ -78,9 +78,12 @@ extension SkillIndexProjectionTests {
                 XCTAssertTrue(inspection.conflicts.isEmpty)
             }
             XCTAssertEqual(try fixture.snapshot(fixture.dir), before)
+            print("LIB03 disk control · \(inspection.indexCoverage) · 健康度 \(inspection.health.state) · \(rows.count) 行 · 盘点零写")
         }
 
         try fixture.write("无效标记", at: marker)
+        try check(.unmanagedTarget, index)
+        try fm.removeItem(at: marker)
         try check(.unmanagedTarget, index)
         let foreign = originalMarker.replacingOccurrences(of: "\"codex\"", with: "\"pi\"")
         XCTAssertNotEqual(foreign, originalMarker)

@@ -31,7 +31,7 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
         switch self {
         case .missingDirectory: "此宿主缺少技能索引目录。"
         case .parentPathBlocked(let path): "索引父路径 \(path) 不是普通目录。"
-        case .unmanagedTarget: "技能索引路径已有用户安装。"
+        case .unmanagedTarget: "技能索引路径已占用，无法核实归属。"
         case .foreignTarget: "技能索引路径属于其他受管产物。"
         case .invalidEntry: "技能索引的 SKILL.md 缺失或内容无效。"
         case .invalidData(let mode): "无法读取或解析技能索引的 \(mode.dataFileName)。"
@@ -49,7 +49,8 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
         case .missingDirectory: "按所选模式修复此宿主的技能索引。"
         case .parentPathBlocked: "请移走受阻项或恢复为目录后重查。"
         case .inspectionFailed: "检查宿主索引目录的读取权限后重试。"
-        case .unmanagedTarget, .foreignTarget: "处理技能索引路径的冲突后重试同步。"
+        case .unmanagedTarget: "请保留现有内容，核对索引的归属标记后重查。"
+        case .foreignTarget: "处理技能索引路径的冲突后重试同步。"
         case .helperMissing, .helperNotExecutable: "恢复完整的 Reefward.app 后修复索引，或切回静态索引。"
         case .invalidData(.cliTop5), .searchLinkMissing, .searchLinkMismatch: "修复此宿主的技能索引，或切回静态索引。"
         case .invalidEntry, .invalidData(.catalog), .modeMismatch: "重新调和此宿主的技能索引。"
