@@ -255,7 +255,19 @@ struct SkillSurfaceSheet: View {
                 if index > 0 { Divider() }
                 entryView(entry)
             }
+            if !report.impacts.isEmpty || report.installation != .unknown {
+                ForEach(seenGaps, id: \.locationID) { gap in
+                    Divider()
+                    Text("选中时所见路径已成无身份缺口 · 不计入口").foregroundStyle(DesignTokens.Status.warning)
+                    entryView(gap)
+                }
+            }
         }
+    }
+
+    var seenGaps: [EntryImpact] {
+        let seen = selection.originalPaths.union(selection.entryPaths)
+        return data.entryInventory.unidentifiedGaps.filter { seen.contains($0.asFoundPath) && $0.isInWorkspace(workspace) }
     }
 
     @ViewBuilder
@@ -265,7 +277,12 @@ struct SkillSurfaceSheet: View {
                 ForEach(report.expectedPaths, id: \.locationID) { entry in
                     let hosts = entry.hostImpacts.map(\.host).sorted().map(\.displayName).joined(separator: "、")
                     pathRow(entry.asFoundPath)
-                    Text("\(hosts) 已登记停用 · 不计入口、未确认可达").foregroundStyle(.secondary)
+                    if let recovery = entry.recovery {
+                        Text("\(hosts) 登记路径缺失 · 不计入口、未确认可达").foregroundStyle(DesignTokens.Status.warning)
+                        Text("恢复方向 · \(recovery)").foregroundStyle(DesignTokens.Status.warning)
+                    } else {
+                        Text("\(hosts) 已登记停用 · 不计入口、未确认可达").foregroundStyle(.secondary)
+                    }
                     ForEach(entry.registrations.indices, id: \.self) { index in
                         let registration = entry.registrations[index]
                         Text("登记 \(registration.identity.sourceKey.displayString) · \(registration.identity.repositoryRelativePath) · \(registration.checkout)")

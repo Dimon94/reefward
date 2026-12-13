@@ -222,7 +222,9 @@ extension SkillReadModel {
         let originalRoutes = Self.readableOriginalRoutes(originals)
         let related = relatedEntries(for: node, workspace: scope.workspace, claims: claims,
                                      originalRoutes: originalRoutes, indexHost: scope.host)
-        let expectedPaths = related.impacts.filter { isClearedDisabledProjection($0, claims: claims) }
+        let expectedPaths = related.impacts.filter {
+            isClearedDisabledProjection($0, claims: claims) || isMissingProjectionDirectory($0)
+        }
         let entries = related.impacts.filter { !expectedPaths.contains($0) }
         let hostEntries = entries.filter { entry in
             isActualEntry(entry, for: node) && hasInstallation(entry, for: scope.host)
@@ -382,6 +384,11 @@ extension SkillReadModel {
         return entry.hostImpacts.allSatisfy { impact in
             claims.contains { $0.host == impact.host && $0.exposureLevel == .disabled }
         }
+    }
+
+    private func isMissingProjectionDirectory(_ entry: EntryImpact) -> Bool {
+        guard case .installation(.managed) = entry.kind, entry.canonicalTarget == nil, !entry.registrations.isEmpty else { return false }
+        return entryInventory.conflicts.contains { $0.reason == .projectionMissing && $0.targetPath == entry.asFoundPath }
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {

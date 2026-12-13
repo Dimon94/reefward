@@ -79,6 +79,12 @@ extension SkillSurfaceSheet {
                 }
             }
         }
+        for (title, entry) in report.expectedPaths.map({ ("登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
+            if let recovery = entry.recovery {
+                list.append(Problem(title: "\(title) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
+                                    id: .entry(entry.locationID, recovery: recovery)))
+            }
+        }
         for dimension in SurfaceObservation.Dimension.allCases where report.deviations.contains(dimension) {
             list.append(Problem(title: "\(dimensionName(dimension)) 与主张不符", recovery: "核对可见性主张与该宿主实际入口后重查。"))
         }
