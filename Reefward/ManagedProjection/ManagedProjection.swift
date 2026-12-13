@@ -53,7 +53,16 @@ struct HostProjectionConflict: Hashable, Sendable {
         case indexUnavailable(SkillIndexIssue)
         case discoveryRuleConflict
         case discoveryRuleMissing
+        case parentPathBlocked(String)
         case ioFailure(String)
+
+        var blockedParent: String? {
+            if case .parentPathBlocked(let path) = self { path } else { nil }
+        }
+
+        var blockedParentReview: String? {
+            blockedParent.map { "父路径 \($0) 不是普通目录，其下路径未核实。请移走它或恢复为目录后重查。" }
+        }
     }
 
     let skillIdentity: SkillIdentity
@@ -93,6 +102,8 @@ struct HostProjectionConflict: Hashable, Sendable {
             return "个人规则包含改动、链接或归属不明的受管段。请检查该段或规则文件后重试同步。"
         case .discoveryRuleMissing:
             return "个人规则缺少受管段。请核对该规则文件和此宿主的按需项。"
+        case .parentPathBlocked(let path):
+            return "父路径 \(path) 不是普通目录，其下路径无法检查。请移走它或恢复为目录后重试同步。"
         case .ioFailure(let detail):
             return "同步失败。\(detail) 请检查目标路径与权限后重试。"
         }
@@ -116,6 +127,8 @@ struct HostProjectionConflict: Hashable, Sendable {
             "\(issue.localizedDescription) 请在「技能索引」核对该宿主，再返回重查。"
         case .discoveryRuleConflict:
             "个人规则段有改动、链接或归属待核实。请保留规则文件，核对该段后重查。"
+        case .parentPathBlocked:
+            reason.blockedParentReview ?? recoverySuggestion
         case .ioFailure(let detail):
             "无法核实目标。\(detail) 请检查目标路径与读取权限后重查。"
         default:

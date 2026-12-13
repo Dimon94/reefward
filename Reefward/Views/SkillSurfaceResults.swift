@@ -59,7 +59,7 @@ extension SkillSurfaceSheet {
             return (target, 1)
         }, uniquingKeysWith: +)
         let indexTargets = Set(indexTargetCounts.keys)
-        let entryPaths = Set(report.impacts.map(\.asFoundPath))
+        let entryPaths = Set((report.impacts + report.expectedPaths + seenGaps).map(\.asFoundPath))
         for entry in report.impacts {
             if let recovery = entry.recovery {
                 if case .indexRow(let target) = entry.kind {
@@ -79,7 +79,12 @@ extension SkillSurfaceSheet {
                 }
             }
         }
-        for (title, entry) in report.expectedPaths.map({ ($0.kind == .ruleSegment ? "缺受管规则段" : "登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
+        for group in blockedGroups(report) {
+            list.append(Problem(title: "\(group.hosts) 检查受阻 · \(group.parent) 不是目录 · 其下 \(group.children.count) 项未核实",
+                                recovery: group.review, path: group.parent))
+        }
+        let missing = report.expectedPaths.filter { data.entryInventory.blockedParent(of: $0.asFoundPath) == nil }
+        for (title, entry) in missing.map({ ($0.kind == .ruleSegment ? "缺受管规则段" : "登记路径缺失", $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
             if let recovery = entry.recovery {
                 list.append(Problem(title: "\(title) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
                                     id: .entry(entry.locationID, recovery: recovery)))
@@ -97,6 +102,42 @@ extension SkillSurfaceSheet {
                                 id: .nameConflict(conflict.id)))
         }
         return list
+    }
+
+    private struct BlockedGroup {
+        let parent: String
+        let hosts: String
+        let review: String
+        let children: [EntryImpact]
+    }
+
+    private func blockedGroups(_ report: SurfaceReport) -> [BlockedGroup] {
+        let blocked = report.expectedPaths.compactMap { entry in
+            data.entryInventory.blockedParent(of: entry.asFoundPath).map { ($0, entry) }
+        }
+        return Dictionary(grouping: blocked, by: \.0).sorted { $0.key < $1.key }.map { parent, pairs in
+            let children = pairs.map(\.1)
+            let hosts = Set(children.flatMap(\.hostImpacts).map(\.host)).sorted().map(\.displayName).joined(separator: "、")
+            let review = HostProjectionConflict.Reason.parentPathBlocked(parent).blockedParentReview ?? ""
+            return BlockedGroup(parent: parent, hosts: hosts, review: review, children: children)
+        }
+    }
+
+    @ViewBuilder
+    func blockedPaths(_ report: SurfaceReport) -> some View {
+        let groups = blockedGroups(report)
+        if !groups.isEmpty {
+            section("检查受阻 · 其下路径未核实") {
+                ForEach(groups, id: \.parent) { group in
+                    Text("\(group.hosts) · \(group.parent) 不是目录 · 其下 \(group.children.count) 项 Unknown，不计入口、未确认可达")
+                        .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
+                    ForEach(group.children, id: \.locationID) { entry in
+                        Text("未核实 · \(kindName(entry.kind)) · \(entry.asFoundPath)").foregroundStyle(.secondary)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
     }
 
     func summary(_ report: SurfaceReport) -> some View {

@@ -313,11 +313,12 @@ extension ProjectionDisk {
                 record(.projectionRetained, at: target, detail: "已停用，当前路径仍有实物。")
             }
         } catch {
-            let problem = conflict(skill, host, target, error)
+            let blocker = try? blockingParent(of: target.deletingLastPathComponent())
+            let problem = conflict(skill, host, target, blocker.map { Blocked(reason: .parentPathBlocked($0.path)) } ?? error)
             conflicts.append(problem)
             pathEvidence.append(EntryEvidence(location: target.path, detail: "无法核实实物或读取依据。"))
             authority = .unknown(error.localizedDescription)
-            recovery = "请检查此路径与文件权限后重查。"
+            recovery = blocker == nil ? "请检查此路径与文件权限后重查。" : problem.inspectionReview
         }
         return (personalEntry(
             .installation(kind), at: target, canonicalTarget: canonicalTarget, skill: observedSkill, hosts: [host],
@@ -409,7 +410,8 @@ extension ProjectionDisk {
         } catch let readError {
             authority = .unknown("无法读取个人规则。\(readError.localizedDescription)")
             line = nil
-            error = readError
+            error = (try? blockingParent(of: rule.file.deletingLastPathComponent()))
+                .map { Blocked(reason: .parentPathBlocked($0.path)) } ?? readError
         }
         let detail = switch authority {
         case .verified: "固定指引和成对标记已核实。归属限于受管段，段外为独立内容。"
@@ -420,6 +422,7 @@ extension ProjectionDisk {
         let index = EntryEvidence(location: rule.indexEntry.path, detail: "固定指引记录的预期索引入口。")
         let consumers = rowPaths.map { EntryEvidence(location: $0, detail: "当前索引行的目标。") }
         let recovery: String? = switch (error, coverage) {
+        case (let blocked as Blocked, _) where blocked.reason.blockedParent != nil: blocked.reason.blockedParentReview
         case (.some, _): "请核对个人规则段与仍依赖索引的条目。"
         case (_, .notGenerated): "技能索引未生成。请保留规则文件，回到 \(host.displayName) 复核这段指引。"
         case (_, .unknown(let issue, _)): issue.recoverySuggestion

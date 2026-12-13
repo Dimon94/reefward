@@ -275,7 +275,8 @@ extension SkillReadModel {
         }
         let installation: SurfaceReport.InstallationStatus = if !hostEntries.isEmpty {
             .present
-        } else if entryInventory.outcome == .complete && entryInventory.entryIssuesByHost[scope.host] == nil {
+        } else if entryInventory.outcome == .complete && entryInventory.entryIssuesByHost[scope.host] == nil && !expectedPaths.contains(where: {
+            entryInventory.blockedParent(of: $0.asFoundPath) != nil && $0.hostImpacts.contains { $0.host == scope.host } }) {
             .notFound
         } else {
             .unknown
@@ -393,7 +394,7 @@ extension SkillReadModel {
         case .ruleSegment: reason = .discoveryRuleMissing
         default: return false
         }
-        return entryInventory.conflicts.contains { $0.reason == reason && $0.targetPath == entry.asFoundPath }
+        return entryInventory.conflicts.contains { $0.targetPath == entry.asFoundPath && ($0.reason == reason || $0.reason.blockedParent != nil) }
     }
 
     private func isActualEntry(_ entry: EntryImpact, for node: SkillDirectoryNode) -> Bool {

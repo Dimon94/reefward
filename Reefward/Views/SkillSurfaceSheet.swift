@@ -127,6 +127,7 @@ struct SkillSurfaceSheet: View {
                         facts(report)
                         entries(report)
                         expectedPaths(report)
+                        blockedPaths(report)
                         originals(report)
                         nameConflicts(report)
                         hostHints
@@ -272,9 +273,10 @@ struct SkillSurfaceSheet: View {
 
     @ViewBuilder
     private func expectedPaths(_ report: SurfaceReport) -> some View {
-        if !report.expectedPaths.isEmpty {
+        let missing = report.expectedPaths.filter { data.entryInventory.blockedParent(of: $0.asFoundPath) == nil }
+        if !missing.isEmpty {
             section("登记的预期路径 · 未见实物") {
-                ForEach(report.expectedPaths, id: \.locationID) { entry in
+                ForEach(missing, id: \.locationID) { entry in
                     let hosts = entry.hostImpacts.map(\.host).sorted().map(\.displayName).joined(separator: "、")
                     pathRow(entry.asFoundPath)
                     if entry.kind == .ruleSegment {

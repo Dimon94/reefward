@@ -311,12 +311,17 @@ struct ProjectionDisk {
     }
 
     func checkDirectoryPath(_ directory: URL) throws {
+        guard try blockingParent(of: directory) == nil else { throw Blocked(reason: .unmanagedTargetExists) }
+    }
+
+    func blockingParent(of directory: URL) throws -> URL? {
         var current = home
         for component in directory.pathComponents.dropFirst(home.pathComponents.count) {
             current.appendPathComponent(component)
-            guard let type = try itemType(current) else { return }
-            guard type == .typeDirectory else { throw Blocked(reason: .unmanagedTargetExists) }
+            guard let type = try itemType(current) else { return nil }
+            guard type == .typeDirectory else { return current }
         }
+        return nil
     }
     private func checkOutsideCheckouts(_ target: URL) throws {
         let path = (Discovery.resolveCanonical(home.path) + target.path.dropFirst(home.path.count)).lowercased()

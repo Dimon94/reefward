@@ -35,6 +35,10 @@ struct EntryInventory: Sendable {
         self.ordinaryProjectDiscoveries = ordinaryProjectDiscoveries
     }
 
+    func blockedParent(of path: String) -> String? {
+        conflicts.lazy.compactMap { $0.targetPath == path ? $0.reason.blockedParent : nil }.first
+    }
+
     func parsedInstallationTarget(for entry: EntryImpact) -> String? {
         guard entry.isInstallation, let target = entry.canonicalTarget, parsedSkillPaths.contains(target) else { return nil }
         return target

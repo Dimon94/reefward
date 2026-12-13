@@ -159,4 +159,95 @@ extension ControlPlaneE2ETests {
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         print("LIB03 P2 · 恢复规则段后重查：入口 3 个，缺段提示清除")
     }
+
+    @MainActor
+    func testSkillSurfaceWindowListsBlockedParentChildrenAsUnknownUntilRestored() async throws {
+        let host = AgentHost.antigravity
+        let fixture = try makeFixture()
+        let beta = fixture.localIdentity("beta")
+        try await seedInvocationRegistry(fixture, levels: [beta: [host: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let gemini = fixture.home.appendingPathComponent(".gemini")
+        let parked = fixture.directory.appendingPathComponent("parked-gemini")
+        let ruleFile = gemini.appendingPathComponent("GEMINI.md")
+        let projection = fixture.projection(host, "beta")
+        try await driver.choose(host.displayName, in: "全部宿主")
+        try await driver.openSurface("调用面 beta", model: model)
+        _ = try await driver.element("入口 3 个", exact: false)
+        try FileManager.default.moveItem(at: gemini, to: parked)
+        try fixture.write("not a directory\n", at: gemini)
+        let blocked = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        try await driver.waitFor("重查改变入口数") {
+            driver.find { $0.hasPrefix("入口 ") && !$0.hasPrefix("入口 3 个") } != nil ? () : nil
+        }
+        let scope = SurfaceScope(host: host, version: "fixture", workspace: "", mode: .catalog)
+        let report = model.readModel.surface(for: .skill(beta), in: scope, observations: [])
+        print("LIB03 blocked-parent · 入口 \(report.impacts.map { "\($0.kind)@\($0.asFoundPath)=\($0.hostImpacts.map(\.reachDescription))" }) · 预期 \(report.expectedPaths.map(\.asFoundPath)) · 安装 \(report.installation) · 冲突 \(model.readModel.entryInventory.conflicts.map { "\($0.reason)@\($0.targetPath)" })")
+        _ = try await driver.element("检查受阻 · 其下路径未核实")
+        _ = try await driver.element("Antigravity · \(gemini.path) 不是目录 · 其下 2 项 Unknown，不计入口、未确认可达")
+        _ = try await driver.element("复制路径 \(gemini.path)")
+        _ = try await driver.element("未核实 · 安装 · 受管投影 · \(projection.path)")
+        _ = try await driver.element("未核实 · 规则段 · \(ruleFile.path)")
+        _ = try await driver.element("Antigravity 检查受阻 · \(gemini.path) 不是目录", exact: false)
+        _ = try await driver.element("恢复 · 父路径 \(gemini.path) 不是普通目录", exact: false)
+        _ = try await driver.element("入口 0 个", exact: false)
+        _ = try await driver.element("Antigravity 入口未知 · 盘点不完整")
+        XCTAssertNil(driver.find { $0.contains("已确认可达") })
+        XCTAssertNil(driver.find { $0.contains("缺受管规则段") || $0.contains("登记路径缺失") || $0.contains("已登记停用") })
+        XCTAssertTrue(report.impacts.isEmpty)
+        XCTAssertEqual(Set(report.expectedPaths.map(\.asFoundPath)), [projection.path, ruleFile.path])
+        XCTAssertEqual(report.installation, .unknown)
+        let reasons = model.readModel.entryInventory.conflicts.filter { $0.targetPath == projection.path || $0.targetPath == ruleFile.path }
+        XCTAssertEqual(Set(reasons.map(\.reason)), [.parentPathBlocked(gemini.path)])
+        XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == ruleFile.path && $0.kind == .ruleSegment })
+        XCTAssertEqual(try invocationTree(fixture.directory), blocked)
+        try await attachSkillSurfaceWindow(driver, named: "blocked-parent-surface")
+        print("LIB03 blocked-parent · \(gemini.path) 为普通文件：投影与规则段列为未核实子项，入口 0，安装 Unknown；盘点零写")
+
+        try FileManager.default.removeItem(at: gemini)
+        try FileManager.default.moveItem(at: parked, to: gemini)
+        try await driver.press("重查")
+        _ = try await driver.element("入口 3 个", exact: false)
+        XCTAssertNil(driver.find { $0.contains("检查受阻") })
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        print("LIB03 blocked-parent · 恢复目录后重查：入口 3 个，受阻提示清除")
+    }
+
+    @MainActor
+    func testSkillSurfaceWindowKeepsSameTailBrokenGapsDistinct() async throws {
+        let fixture = try makeFixture()
+        let original = fixture.checkout.appendingPathComponent("alpha")
+        let links = ["a", "b"].map { fixture.home.appendingPathComponent(".agents/skills/\($0)/x/y/alpha") }
+        for link in links { try fixture.link(original, at: link) }
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        try await driver.openSurface("调用面 alpha", model: model)
+        _ = try await driver.element("入口 2 个", exact: false)
+        for link in links {
+            try FileManager.default.removeItem(at: link)
+            try fixture.link(fixture.directory.appendingPathComponent("missing/alpha"), at: link)
+        }
+        let broken = try invocationTree(fixture.directory)
+        try await driver.press("重查")
+        for (root, link) in zip(["a", "b"], links) {
+            let title = try await driver.element("无身份缺口 · …/\(root)/x/y/alpha", exact: false)
+            _ = try await driver.element("复制路径 \(link.path)")
+            print("LIB03 same-tail-gap · \(driver.label(of: title))")
+        }
+        XCTAssertNil(driver.find { $0.hasPrefix("无身份缺口 · …/x/y/alpha") })
+        XCTAssertEqual(model.readModel.entryInventory.unidentifiedGaps.count, 2)
+        XCTAssertEqual(try invocationTree(fixture.directory), broken)
+        try await attachSkillSurfaceWindow(driver, named: "same-tail-broken-gaps")
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        print("LIB03 same-tail-gap · a/x/y/alpha 与 b/x/y/alpha 同时断链，摘要按完整路径区分；盘点零写")
+    }
 }
