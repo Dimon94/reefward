@@ -68,12 +68,14 @@ struct SurfaceReport: Sendable {
     }
 
     let claim: ExposureLevel?
-    let impacts: [EntryImpact]
+    var impacts: [EntryImpact]
     var expectedPaths: [EntryImpact] = []
+    var selectedGaps: [EntryImpact] = []
     let originals: [EntryInventory.Original]
     let nameConflicts: [NameConflict]
     let installation: InstallationStatus
     let indexMembership: IndexMembership
+    var originalPathIndexMembership: IndexMembership?
     let nativeCommand: String
     let expected: Set<SurfaceObservation.Dimension>?
     let deviations: Set<SurfaceObservation.Dimension>
@@ -285,21 +287,32 @@ extension SkillReadModel {
         )
     }
 
-    func surface(forUnidentifiedPaths paths: Set<String>, in scope: SurfaceScope) -> SurfaceReport? {
-        let gaps = entryInventory.unidentifiedGaps.filter { paths.contains($0.asFoundPath) }
-        guard !gaps.isEmpty else { return nil }
-        let bodies = Set(gaps.filter { gap in
-            gap.isInWorkspace(scope.workspace) && gap.hostImpacts.contains { $0.host == scope.host }
-        }.map { Self.bodyPath($0.asFoundPath) })
+    func surface(for node: SkillDirectoryNode?, selectedPaths: Set<String>, in scope: SurfaceScope) -> SurfaceReport? {
+        let report = node.map { surface(for: $0, in: scope, observations: []) }
+        let gaps = entryInventory.unidentifiedGaps.filter { selectedPaths.contains($0.asFoundPath) }
+        guard !gaps.isEmpty else { return report }
+        let scopedGaps = gaps.filter { $0.isInWorkspace(scope.workspace) }
+        let bodies = Set(scopedGaps.filter { $0.hostImpacts.contains { $0.host == scope.host } }
+            .map { Self.bodyPath($0.asFoundPath) })
         let rows = entryInventory.entries.filter { entry in
             guard case .indexRow(let target) = entry.kind else { return false }
             return bodies.contains(target) && entry.isInWorkspace(scope.workspace) &&
                 entry.hostImpacts.contains { $0.host == scope.host }
         }
+        let membership = entryInventory.indexMembership(for: scope.host, entries: rows)
+        if var report {
+            report.selectedGaps = scopedGaps
+            if !bodies.isEmpty {
+                report.originalPathIndexMembership = membership
+                let additionalRows = rows.filter { !report.impacts.contains($0) }
+                report.impacts += additionalRows
+            }
+            return report
+        }
         let unknown = Observation.unknown("原见路径已成无身份缺口。请修复后重查，再核实会话。")
         return SurfaceReport(
-            claim: nil, impacts: rows, originals: [], nameConflicts: [], installation: .unknown,
-            indexMembership: entryInventory.indexMembership(for: scope.host, entries: rows),
+            claim: nil, impacts: rows, selectedGaps: scopedGaps, originals: [], nameConflicts: [], installation: .unknown,
+            indexMembership: membership,
             nativeCommand: HostProfiles.all.first { $0.host == scope.host }!.nativeCommand(name: ""),
             expected: nil, deviations: [], firstRequest: unknown, indexDiscovery: unknown,
             nativeCall: unknown, conflictingEvidence: [:]

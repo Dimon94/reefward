@@ -72,8 +72,7 @@ struct SkillSurfaceSheet: View {
 
     var body: some View {
         let node = selection.resolvedNode(in: data)
-        let report = node.map { data.surface(for: $0, in: scope, observations: []) }
-            ?? data.surface(forUnidentifiedPaths: selection.originalPaths, in: scope)
+        let report = data.surface(for: node, selectedPaths: selection.originalPaths.union(selection.entryPaths), in: scope)
         let currentName: String? = switch node {
         case .skill(let identity):
             data.managedSkill(for: identity)?.displayName ?? data.skillEntry(for: identity)?.displayName
@@ -256,18 +255,13 @@ struct SkillSurfaceSheet: View {
                 entryView(entry)
             }
             if !report.impacts.isEmpty || report.installation != .unknown {
-                ForEach(seenGaps, id: \.locationID) { gap in
+                ForEach(report.selectedGaps, id: \.locationID) { gap in
                     Divider()
                     Text("选中时所见路径已成无身份缺口 · 不计入口").foregroundStyle(DesignTokens.Status.warning)
                     entryView(gap)
                 }
             }
         }
-    }
-
-    var seenGaps: [EntryImpact] {
-        let seen = selection.originalPaths.union(selection.entryPaths)
-        return data.entryInventory.unidentifiedGaps.filter { seen.contains($0.asFoundPath) && $0.isInWorkspace(workspace) }
     }
 
     @ViewBuilder

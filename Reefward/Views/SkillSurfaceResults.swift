@@ -59,7 +59,7 @@ extension SkillSurfaceSheet {
             return (target, 1)
         }, uniquingKeysWith: +)
         let indexTargets = Set(indexTargetCounts.keys)
-        let entryPaths = Set((report.impacts + report.expectedPaths + seenGaps).map(\.asFoundPath))
+        let entryPaths = Set((report.impacts + report.expectedPaths + report.selectedGaps).map(\.asFoundPath))
         for entry in report.impacts {
             if let recovery = entry.recovery {
                 if case .indexRow(let target) = entry.kind {
@@ -84,7 +84,7 @@ extension SkillSurfaceSheet {
                                 recovery: group.review, path: group.parent))
         }
         let missing = report.expectedPaths.filter { data.entryInventory.blockedParent(of: $0.asFoundPath) == nil }
-        for (title, entry) in missing.map({ (expectedPathIssue($0), $0) }) + seenGaps.map({ ("无身份缺口", $0) }) {
+        for (title, entry) in missing.map({ (expectedPathIssue($0), $0) }) + report.selectedGaps.map({ ("无身份缺口", $0) }) {
             if let recovery = entry.recovery {
                 list.append(Problem(title: "\(title) · \(distinctPathLabel(entry.asFoundPath, among: entryPaths))", recovery: recovery,
                                     id: .entry(entry.locationID, recovery: recovery)))
@@ -227,12 +227,6 @@ extension SkillSurfaceSheet {
         case .disabled: "已停用"
         case .some(let level): level.displayName
         }
-        let membership = switch report.indexMembership {
-        case .included(let mode, _): "已收录 \(modeName(mode))"
-        case .notIncluded(let mode): "未收录 \(modeName(mode))"
-        case .notGenerated: "未生成 · 此宿主没有按需搜索项"
-        case .unknown(let reason, _, _): "未知 · \(reason)"
-        }
         let reasons = Array(Set([report.firstRequest, report.indexDiscovery, report.nativeCall].compactMap {
             if case .unknown(let reason) = $0 { reason } else { nil }
         })).sorted()
@@ -241,7 +235,10 @@ extension SkillSurfaceSheet {
                 fact("宿主程序", "Unknown · 未核实 \(host.displayName) 是否安装及版本")
                 fact("已安装", installed)
                 fact("可见性主张", claim)
-                fact("磁盘收录", membership)
+                fact("磁盘收录", membershipTitle(report.indexMembership))
+                if let membership = report.originalPathIndexMembership {
+                    fact("原路径收录", membershipTitle(membership))
+                }
                 fact("原件", discovered)
             }
             Divider()
@@ -268,6 +265,15 @@ extension SkillSurfaceSheet {
                 Text("Unknown 原因 · \(reason) 三项各自复核，未观测不计生效。").foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func membershipTitle(_ membership: SurfaceReport.IndexMembership) -> String {
+        switch membership {
+        case .included(let mode, _): "已收录 \(modeName(mode))"
+        case .notIncluded(let mode): "未收录 \(modeName(mode))"
+        case .notGenerated: "未生成 · 此宿主没有按需搜索项"
+        case .unknown(let reason, _, _): "未知 · \(reason)"
         }
     }
 
