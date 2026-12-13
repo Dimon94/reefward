@@ -82,11 +82,8 @@ extension EntryInventory {
         desired: [DesiredManagedSkill], projections: [AgentHost: ProjectionInspection],
         legacy: LegacyResidueReport, entryIssuesByHost: [AgentHost: ScanIssue], rejectedProjects: [ScanIssue]
     ) -> EntryInventory {
-        let discoveries = scan.entryPaths.map { path in
-            (path: path, workspace: path.projectRoot.map { root in
-                HostProfiles.all.compactMap { $0.projectWorkspace(at: path.asFoundPath) }
-                    .max(by: { $0.count < $1.count }) ?? root
-            })
+        let discoveries = scan.entryPaths.flatMap { path in
+            discoveryGroups(for: path)
         }
         let pathsByTarget = Dictionary(grouping: discoveries.compactMap { discovery in
             discovery.path.canonicalTarget.map {
@@ -128,22 +125,8 @@ extension EntryInventory {
         let issues = scan.issues + scan.entryPathIssues
         let issuesByPath = Dictionary(grouping: issues, by: \.path)
         var ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]] = [:]
-        let discovered = discoveries.compactMap { path, workspace -> EntryImpact? in
+        let discovered = discoveries.compactMap { path, workspace, impacts, rootEvidence -> EntryImpact? in
             let scope: HostSkillScope = path.origin == .personalSkillRoot ? .personal : .project
-            let rootEvidence = EntryEvidence(location: path.scanRoot, detail: "本轮扫描命中的根。")
-            let impacts = HostProfiles.all.flatMap { profile in
-                profile.entryImpact(at: path.asFoundPath, scope: scope).map { reach in
-                    let evidence = switch reach {
-                    case .confirmed: rootEvidence
-                    case .candidate(let runtime, let version):
-                        EntryEvidence(location: path.asFoundPath, detail: "#66：\(runtime) \(version) 的版本候选。")
-                    }
-                    return HostImpact(
-                        host: profile.host, reach: reach, reachEvidence: [evidence], authority: .unknown("缺少此入口的分发依据。"),
-                        authorityEvidence: []
-                    )
-                }
-            }
             let skill = path.canonicalTarget.flatMap { skillsByPath[$0] }
             guard !impacts.isEmpty else {
                 if path.origin == .projectScanRoot, let skill {
@@ -191,15 +174,46 @@ extension EntryInventory {
         )
     }
 
+    private static func discoveryGroups(for path: DiscoveredEntryPath) -> [
+        (path: DiscoveredEntryPath, workspace: String?, impacts: [HostImpact], rootEvidence: EntryEvidence)
+    ] {
+        let rootEvidence = EntryEvidence(location: path.scanRoot, detail: "本轮扫描命中的根。")
+        var impactsByWorkspace: [String?: [HostImpact]] = [:]
+        for profile in HostProfiles.all {
+            let routes: [(workspace: String?, reach: HostReach)] = if path.origin == .personalSkillRoot {
+                profile.entryImpact(at: path.asFoundPath, scope: .personal).map { (nil, $0) }
+            } else {
+                profile.projectEntryImpacts(at: path.asFoundPath).map { ($0.workspace, $0.reach) }
+            }
+            for (workspace, reach) in routes {
+                let evidence = switch reach {
+                case .confirmed: rootEvidence
+                case .candidate(let runtime, let version):
+                    EntryEvidence(location: path.asFoundPath, detail: "#66：\(runtime) \(version) 的版本候选。")
+                }
+                impactsByWorkspace[workspace, default: []].append(HostImpact(
+                    host: profile.host, reach: reach, reachEvidence: [evidence], authority: .unknown("缺少此入口的分发依据。"),
+                    authorityEvidence: []
+                ))
+            }
+        }
+        if impactsByWorkspace.isEmpty { return [(path, path.projectRoot, [], rootEvidence)] }
+        return impactsByWorkspace.sorted { ($0.key ?? "") < ($1.key ?? "") }.map { workspace, impacts in
+            (path, workspace, impacts, rootEvidence)
+        }
+    }
+
     private struct EntryKey: Hashable {
         let path: String
         let scope: HostSkillScope
+        let projectRoot: String?
         let indexTarget: String?
         let category: Int
 
         init(_ entry: EntryImpact) {
             path = entry.asFoundPath
             scope = entry.scope
+            projectRoot = entry.projectRoot
             switch entry.kind {
             case .installation: category = 0; indexTarget = nil
             case .indexRow(let path): category = 1; indexTarget = path
@@ -243,7 +257,7 @@ extension EntryInventory {
             merged[index] = EntryImpact(
                 kind: entry.kind, asFoundPath: entry.asFoundPath,
                 canonicalTarget: entry.canonicalTarget ?? existing.canonicalTarget,
-                scope: entry.scope, projectRoot: existing.projectRoot ?? entry.projectRoot,
+                scope: entry.scope, projectRoot: entry.projectRoot,
                 identity: entry.identity ?? existing.identity, checkout: entry.checkout ?? existing.checkout,
                 hostImpacts: hosts, pathEvidence: unique(existing.pathEvidence + entry.pathEvidence),
                 recovery: entry.recovery ?? existing.recovery,

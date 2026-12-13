@@ -55,6 +55,8 @@ LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Disc
 
 Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的个人扫描根派生，随宿主选择单独显示。来源不明安装的详情由 SkillReadModel 用原见路径定位本轮节点，标题和点名命令沿用该节点。
 
+项目清单按 HostProfile 的逐路由工作区保留宿主影响，同一路径可以属于多个工作区。
+
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |

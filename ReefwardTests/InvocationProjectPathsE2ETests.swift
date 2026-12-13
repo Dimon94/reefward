@@ -3,6 +3,82 @@ import XCTest
 
 extension ControlPlaneE2ETests {
     @MainActor
+    func testInvocationInventoryBindsNestedRoutesToTheirWorkspaces() async throws {
+        let fixture = try makeFixture()
+        let outer = fixture.directory.appendingPathComponent("P")
+        let inner = outer.appendingPathComponent(".agents/skills/kit")
+        let x = inner.appendingPathComponent(".claude/skills/x")
+        let other = fixture.directory.appendingPathComponent("Q")
+        let nested = other.appendingPathComponent(".agents/skills/kit")
+        let y = nested.appendingPathComponent(".codex/skills/y")
+        try fixture.writeSkill("x", at: x.appendingPathComponent("SKILL.md"))
+        try fixture.writeSkill("y", at: y.appendingPathComponent("SKILL.md"))
+        try await seedInvocationRegistry(fixture, levels: [:], roots: [outer, other], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let before = try invocationTree(fixture.directory)
+        await model.inspectInvocationSurface()
+        let data = model.readModel
+        let inventory = data.entryInventory
+        XCTAssertEqual(inventory.outcome, .complete)
+        XCTAssertEqual(Set(data.invocationWorkspaces), [outer.path, inner.path, other.path, nested.path])
+        XCTAssertEqual(Set(data.projectScanRoots.map(\.canonicalPath)), [outer.path, other.path])
+
+        let xEntries = inventory.entries.filter { $0.asFoundPath == x.path }
+        let yEntries = inventory.entries.filter { $0.asFoundPath == y.path }
+        for entry in xEntries + yEntries {
+            let root = xEntries.contains(entry) ? outer.path : other.path
+            XCTAssertEqual(entry.canonicalTarget, entry.asFoundPath)
+            XCTAssertEqual(entry.scope, .project)
+            XCTAssertEqual(entry.pathEvidence.map(\.location), [root])
+            XCTAssertTrue(entry.registrations.isEmpty)
+            XCTAssertTrue(entry.expectedHosts.isEmpty)
+            XCTAssertTrue(entry.hostImpacts.allSatisfy { isUnknownAuthority($0.authority) })
+            print("LIB03 workspace · \(entry.projectRoot ?? "?") · \(entry.asFoundPath) → \(entry.canonicalTarget ?? "?") · 扫描根 \(root) · \(entry.hostImpacts.map { "\($0.host.rawValue)=\($0.reach)" })")
+        }
+        XCTAssertEqual(Set(xEntries.map(\.projectRoot)), [outer.path, inner.path])
+        XCTAssertEqual(xEntries.count, 2)
+        let xOuter = try XCTUnwrap(xEntries.first { $0.projectRoot == outer.path })
+        let xInner = try XCTUnwrap(xEntries.first { $0.projectRoot == inner.path })
+        XCTAssertEqual(xOuter.hostImpacts.map(\.host), [.codex, .pi, .antigravity, .antigravity])
+        XCTAssertEqual(xOuter.hostImpacts.map(\.reach), [
+            .confirmed, .candidate(runtime: "Pi", version: "1.9.1"),
+            .confirmed, .candidate(runtime: "Antigravity ACP", version: "1.5.25"),
+        ])
+        XCTAssertEqual(xInner.hostImpacts.map(\.host), [.claude])
+        XCTAssertEqual(xInner.hostImpacts.map(\.reach), [.confirmed])
+        XCTAssertEqual(yEntries.count, 2)
+        let yOuter = try XCTUnwrap(yEntries.first { $0.projectRoot == other.path })
+        let yInner = try XCTUnwrap(yEntries.first { $0.projectRoot == nested.path })
+        XCTAssertEqual(yOuter.hostImpacts.filter { $0.host == .codex }.map(\.reach), [.confirmed])
+        XCTAssertEqual(yInner.hostImpacts.map(\.host), [.codex])
+        XCTAssertEqual(yInner.hostImpacts.map(\.reach), [.candidate(runtime: "Codex", version: "0.177.0")])
+
+        for (entry, host, installed, visible) in [
+            (xOuter, AgentHost.codex, true, true), (xInner, .codex, false, false),
+            (xOuter, .claude, false, false), (xInner, .claude, true, true),
+            (xOuter, .pi, false, true), (xInner, .pi, false, false),
+            (xOuter, .antigravity, true, true), (xInner, .antigravity, false, false),
+            (yOuter, .codex, true, true), (yInner, .codex, false, true),
+        ] {
+            let workspace = try XCTUnwrap(entry.projectRoot)
+            let item = try XCTUnwrap(data.unattributedInstallations.first { $0.canonicalPath == entry.asFoundPath })
+            let node = SkillDirectoryNode.unattributedInstallation(item.id)
+            let scope = SurfaceScope(host: host, version: nil, workspace: workspace, mode: nil)
+            let report = data.surface(for: node, in: scope, observations: [])
+            let hostMatches = data.matches(.init(host: host, workspace: workspace)).contains(node)
+            let installedMatches = data.matches(.init(host: host, status: .installed, workspace: workspace)).contains(node)
+            print("LIB03 workspace · \(host.rawValue) @ \(workspace) · surface \(report.installation) · matches \(hostMatches) · installed \(installedMatches)")
+            XCTAssertEqual(report.impacts, [entry])
+            XCTAssertEqual(report.installation, installed ? .present : .notFound)
+            XCTAssertEqual(hostMatches, visible)
+            XCTAssertEqual(installedMatches, installed)
+        }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        print("LIB03 workspace · 两个扫描根和夹具树未变，候选仅披露，盘点零写")
+    }
+
+    @MainActor
     func testInvocationIndexUsesDiscoveredOrdinaryProjectBody() async throws {
         let fixture = try makeFixture()
         let project = fixture.directory.appendingPathComponent("project")

@@ -103,20 +103,36 @@ struct HostProfile: Hashable, Sendable {
     }
 
     func entryImpact(at path: String, scope: HostSkillScope) -> [HostReach] {
-        let confirmed: [HostReach] = containsSkill(at: path, scope: scope) ? [.confirmed] : []
-        return confirmed + probes(in: scope).compactMap { probe in
-            Self.containsSkill(at: path, in: probe.roots)
-                ? .candidate(runtime: probe.runtime, version: probe.version) : nil
+        routes(in: scope).compactMap { route in
+            Self.containsSkill(at: path, in: route.roots) ? route.reach : nil
         }
     }
 
-    func projectWorkspace(at path: String) -> String? {
-        let roots = projectRootRelativePaths + probes(in: .project).flatMap(\.roots)
-        return roots.compactMap { root -> String? in
-            if path.hasSuffix("/\(root)") { return String(path.dropLast(root.count + 1)) }
-            guard let match = path.range(of: "/\(root)/", options: .backwards) else { return nil }
-            return String(path[..<match.lowerBound])
-        }.max(by: { $0.count < $1.count })
+    func projectEntryImpacts(at path: String) -> [(workspace: String, reach: HostReach)] {
+        let expandedPath = (path as NSString).expandingTildeInPath
+        let routePath = expandedPath.hasSuffix("/") ? expandedPath : expandedPath + "/"
+        return routes(in: .project).flatMap { route in
+            let workspaces = Set(route.roots.flatMap { Self.workspaces(in: routePath, matching: $0) })
+            return workspaces.sorted().map { ($0, route.reach) }
+        }
+    }
+
+    private static func workspaces(in routePath: String, matching root: String) -> [String] {
+        var start = routePath.startIndex
+        var workspaces: [String] = []
+        while let match = routePath.range(of: "/\(root)/", range: start..<routePath.endIndex) {
+            let workspace = routePath[..<match.lowerBound]
+            workspaces.append(workspace.isEmpty ? "/" : String(workspace))
+            start = routePath.index(before: match.upperBound)
+        }
+        return workspaces
+    }
+
+    private func routes(in scope: HostSkillScope) -> [(reach: HostReach, roots: [String])] {
+        let supportedRoots = scope == .personal ? personalRootRelativePaths : projectRootRelativePaths
+        return [(.confirmed, supportedRoots)] + probes(in: scope).map { probe in
+            (.candidate(runtime: probe.runtime, version: probe.version), probe.roots)
+        }
     }
 
     func unscannedLegacyPersonalRoutes(home: URL, personalRoots: [String]) -> RouteProbe? {
