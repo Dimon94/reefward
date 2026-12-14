@@ -34,6 +34,7 @@ struct DesiredManagedSkill: Equatable, Sendable {
     let levelsByHost: [AgentHost: ExposureLevel]
     let actualSourceKey: SkillSourceKey?
     let confirmedSharedLinks: [ManagedSkillRecord.ConfirmedSharedLink]
+    var localDirectory: DiskDirectoryIdentity? = nil
 }
 
 struct ProjectionTarget: Hashable, Sendable {

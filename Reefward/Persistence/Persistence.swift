@@ -170,6 +170,7 @@ struct RegistryDocument: Codable, Equatable, Sendable {
 struct ProjectScanRootRecord: Codable, Equatable, Sendable {
     let canonicalPath: String
     let asFoundPath: String
+    var localSkillDirectory: DiskDirectoryIdentity? = nil
 }
 
 struct SourceMappingRecord: Codable, Equatable, Sendable {

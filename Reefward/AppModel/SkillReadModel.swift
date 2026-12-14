@@ -348,14 +348,22 @@ struct SkillFileReadModel: Identifiable, Equatable, Sendable {
 
 extension DesiredManagedSkill {
     static func fromRegistry(
-        records: [ManagedSkillRecord], claims: [VisibilityClaim], gitFactsByCheckoutPath: [String: CheckoutGitFacts]
+        records: [ManagedSkillRecord], claims: [VisibilityClaim], gitFactsByCheckoutPath: [String: CheckoutGitFacts],
+        localDirectories: [String: DiskDirectoryIdentity] = [:]
     ) -> [Self] {
         let claimsBySource = Dictionary(grouping: claims, by: \.skillSourceKey)
         return records.compactMap { record in
             guard let sourceKey = SkillSourceKey(registryValue: record.skillSourceKey) else { return nil }
             let claims = claimsBySource[record.skillSourceKey, default: []]
                 .filter { $0.repositoryRelativePath == record.repositoryRelativePath }
-            let facts = gitFactsByCheckoutPath[record.upstreamCheckoutCanonicalPath]
+            let path = record.upstreamCheckoutCanonicalPath
+            let facts = gitFactsByCheckoutPath[path]
+            let directory = localDirectories[path]
+            let actualSourceKey: SkillSourceKey? = if let directory {
+                DiskDirectoryIdentity(path) == directory ? .localPath(path) : nil
+            } else {
+                facts.flatMap { $0.inspectionFailure == nil ? SkillSourceKey(checkoutPath: $0.checkoutPath, facts: $0) : nil }
+            }
             return Self(
                 identity: SkillIdentity(sourceKey: sourceKey, repositoryRelativePath: record.repositoryRelativePath),
                 upstreamCheckoutCanonicalPath: record.upstreamCheckoutCanonicalPath,
@@ -363,10 +371,8 @@ extension DesiredManagedSkill {
                     .appendingPathComponent(record.repositoryRelativePath),
                 directorySlug: record.directorySlug,
                 levelsByHost: Dictionary(uniqueKeysWithValues: claims.map { ($0.host, $0.exposureLevel) }),
-                actualSourceKey: facts.flatMap {
-                    $0.inspectionFailure == nil ? SkillSourceKey(checkoutPath: $0.checkoutPath, facts: $0) : nil
-                },
-                confirmedSharedLinks: record.confirmedSharedLinks ?? []
+                actualSourceKey: actualSourceKey,
+                confirmedSharedLinks: record.confirmedSharedLinks ?? [], localDirectory: directory
             )
         }
     }
@@ -390,7 +396,8 @@ extension ScanResult {
         let upstreams = desired.compactMap { skill -> DiscoveredSkill? in
             let path = skill.upstreamSkillCanonicalPath
             let markdown = (path as NSString).appendingPathComponent("SKILL.md")
-            guard !discoveredPaths.contains(path), FileManager.default.fileExists(atPath: markdown),
+            guard skill.localDirectory == nil,
+                  !discoveredPaths.contains(path), FileManager.default.fileExists(atPath: markdown),
                   let found = Discovery.scanProjectRoot(path).skills.first,
                   found.canonicalPath == path,
                   found.repositoryRootPath == skill.upstreamCheckoutCanonicalPath else { return nil }

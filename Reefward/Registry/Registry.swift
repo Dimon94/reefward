@@ -8,6 +8,7 @@ struct ProjectScanRoot: Identifiable, Equatable, Sendable {
     let passesGuardrails: Bool
     let isAvailable: Bool
     let unavailableReason: String?
+    var localSkillDirectory: DiskDirectoryIdentity? = nil
 }
 
 enum ProjectScanRootError: Error, Equatable, Sendable {
@@ -177,13 +178,17 @@ actor AppRegistry {
                 canonicalPath: record.canonicalPath,
                 asFoundPath: record.asFoundPath
             )
-            let isAvailable = guardrailError == nil && Self.isAvailableDirectory(record.canonicalPath)
+            let directoryReplaced = record.localSkillDirectory.map {
+                DiskDirectoryIdentity(record.canonicalPath) != $0
+            } ?? false
+            let isAvailable = guardrailError == nil && !directoryReplaced && Self.isAvailableDirectory(record.canonicalPath)
             return ProjectScanRoot(
                 canonicalPath: record.canonicalPath,
                 asFoundPath: record.asFoundPath,
                 passesGuardrails: guardrailError == nil,
                 isAvailable: isAvailable,
-                unavailableReason: guardrailError?.reason ?? (isAvailable ? nil : "目录不存在或不可读")
+                unavailableReason: guardrailError?.reason ?? (isAvailable ? nil : "目录不可用。请恢复登记的原件后重查。"),
+                localSkillDirectory: record.localSkillDirectory
             )
         } ?? []
     }
@@ -238,15 +243,29 @@ actor AppRegistry {
         case managed(ManagedSkillRecord, VisibilityClaim)
     }
 
-    func register(skillRoot: URL, as registration: Registration) async throws {
+    func validateLocalFolder(_ url: URL) throws {
+        try validate(canonicalPath: Self.canonicalPath(url.path), asFoundPath: url.standardizedFileURL.path)
+    }
+
+    func register(
+        skillRoot: URL, as registration: Registration, localDirectory: DiskDirectoryIdentity? = nil
+    ) async throws {
         await beginMutation()
         defer { endMutation() }
         guard var updated = document else { throw ProjectScanRootError.notLoaded }
         let asFound = skillRoot.standardizedFileURL.path
         let canonical = Self.canonicalPath(asFound)
         try validate(canonicalPath: canonical, asFoundPath: asFound)
-        if !updated.projectScanRoots.contains(where: { $0.canonicalPath == canonical }) {
-            updated.projectScanRoots.append(.init(canonicalPath: canonical, asFoundPath: asFound))
+        if let localDirectory, DiskDirectoryIdentity(canonical) != localDirectory {
+            throw ProjectScanRootError.unavailable
+        }
+        if let index = updated.projectScanRoots.firstIndex(where: { $0.canonicalPath == canonical }) {
+            if let registered = updated.projectScanRoots[index].localSkillDirectory, registered != localDirectory {
+                throw ProjectScanRootError.unavailable
+            }
+            if let localDirectory { updated.projectScanRoots[index].localSkillDirectory = localDirectory }
+        } else {
+            updated.projectScanRoots.append(.init(canonicalPath: canonical, asFoundPath: asFound, localSkillDirectory: localDirectory))
         }
         if case .managed(let record, let claim) = registration {
             let original = (record.upstreamCheckoutCanonicalPath as NSString).appendingPathComponent(record.repositoryRelativePath)

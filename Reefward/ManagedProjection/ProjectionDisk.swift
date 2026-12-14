@@ -42,6 +42,18 @@ struct ProjectionDisk {
         return checkout
     }
 
+    func upstreamCheckout(for skill: DesiredManagedSkill) -> String? {
+        guard let directory = skill.localDirectory else {
+            return upstreamCheckout(for: skill.identity, skill: skill.upstreamSkillCanonicalPath)
+        }
+        let path = skill.upstreamSkillCanonicalPath
+        let body = URL(fileURLWithPath: path).appendingPathComponent("SKILL.md")
+        guard skill.identity.sourceKey == .localPath(path), skill.identity.repositoryRelativePath.isEmpty,
+              Discovery.resolveCanonical(path) == path, DiskDirectoryIdentity(path) == directory,
+              (try? itemType(body)) == .typeRegular else { return nil }
+        return path
+    }
+
     func personalHosts(for path: String) -> Set<AgentHost>? {
         guard path.hasPrefix("/"), (path as NSString).standardizingPath == path else { return nil }
         let hosts = Set(HostProfiles.all.compactMap { profile in
@@ -260,7 +272,7 @@ struct ProjectionDisk {
         _ skill: DesiredManagedSkill, host: AgentHost, target: URL, mayReplace: Bool
     ) throws -> SkillIndexRow? {
         guard Self.isValidSlug(skill.directorySlug) else { throw Blocked(reason: .invalidSlug) }
-        guard upstreamCheckout(for: skill.identity, skill: skill.upstreamSkillCanonicalPath) == skill.upstreamCheckoutCanonicalPath
+        guard upstreamCheckout(for: skill) == skill.upstreamCheckoutCanonicalPath
         else { throw Blocked(reason: .upstreamMissing) }
         guard skill.actualSourceKey == skill.identity.sourceKey else { throw Blocked(reason: .upstreamSourceMismatch) }
         try checkOutsideCheckouts(target)
@@ -737,7 +749,7 @@ extension ProjectionDisk {
             }
             if !missing {
                 guard skill.actualSourceKey == skill.identity.sourceKey,
-                      upstreamCheckout(for: skill.identity, skill: sourcePath) == record.upstreamCheckoutCanonicalPath,
+                      upstreamCheckout(for: skill) == record.upstreamCheckoutCanonicalPath,
                       try itemType(body) == .typeRegular else {
                     throw WithdrawalProblem(path: sourcePath, recovery: "无法确认登记原件与检出。请恢复同一原件后重查。")
                 }

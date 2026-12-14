@@ -41,6 +41,7 @@ struct SelectedSkill: Equatable, Hashable, Identifiable, Sendable {
     let revision: String
     let name: String
     let description: String
+    var localDirectory: DiskDirectoryIdentity? = nil
 
     var originalPath: String { (checkoutPath as NSString).appendingPathComponent(id.repositoryRelativePath) }
 }
@@ -91,7 +92,7 @@ enum InstallResult: Equatable, Sendable {
 }
 
 enum SourceInstallationError: LocalizedError {
-    case busy, expired, noSkills, scanIncomplete(String), sourceChanged(String), dirty(String)
+    case busy, expired, noSkills, noLocalSkills, scanIncomplete(String), sourceChanged(String), dirty(String)
     case hostUnavailable(AgentHost), invalidSelection, differentRegistration(String), sharedEntry(String), installationChanged(String)
     case saveFailed(String, String)
 
@@ -100,8 +101,9 @@ enum SourceInstallationError: LocalizedError {
         case .busy: "另一个操作正在运行。请等待完成后再添加来源。"
         case .expired: "本次确认已失效。请重新预览当前选择。"
         case .noSkills: "仓库里没有可用的 Skill。请核对仓库地址。"
-        case .scanIncomplete(let path): "扫描不完整。请核对不可读或超出检出范围的路径：\(path)"
-        case .sourceChanged(let path): "检出的目录、来源、HEAD 或内容已变化。请重新读取原件：\(path)"
+        case .noLocalSkills: "此文件夹没有可用的本地 Skill。请选择包含 SKILL.md 的目录。"
+        case .scanIncomplete(let path): "扫描不完整。请核对不可读或超出所选范围的路径：\(path)"
+        case .sourceChanged(let path): "原件或来源已变化。请恢复原件后重新预览：\(path)"
         case .dirty(let path): "检出有本地修改。请核对并处理改动后重新预览：\(path)"
         case .hostUnavailable(let host): "\(host.displayName) 尚未检测到可用安装。请安装后重新预览，或仅加入我的 Skill。"
         case .invalidSelection: "请选择一条 Skill，并选择一个宿主或仅加入我的 Skill。"
@@ -403,14 +405,22 @@ final class AppModel: ObservableObject {
         }
         let managedRecords = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
+        let projectScanRoots = await registry.projectScanRoots()
+        let localDirectories = Dictionary(uniqueKeysWithValues: projectScanRoots.compactMap { root in
+            root.localSkillDirectory.map { (root.canonicalPath, $0) }
+        })
+        let availableLocalPaths = Set(projectScanRoots.filter {
+            $0.localSkillDirectory != nil && $0.isAvailable
+        }.map(\.canonicalPath))
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
-        for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() {
+        for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() where localDirectories[path] == nil {
             if cancelled { return nil }
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
         }
         if cancelled { return nil }
         let desired = DesiredManagedSkill.fromRegistry(
-            records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath
+            records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath,
+            localDirectories: localDirectories
         )
         let modes = await registry.indexModes()
         if cancelled { return nil }
@@ -435,20 +445,21 @@ final class AppModel: ObservableObject {
                 synchronizeProjections(desired, indexModes: modes, refresh: $0)
             }
         }
-        let projectScanRoots = await registry.projectScanRoots()
-        let projectPaths = projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
+        let projectPaths = projectScanRoots.filter {
+            $0.passesGuardrails && ($0.localSkillDirectory == nil || $0.isAvailable)
+        }.map(\.canonicalPath)
         let scanResult = Discovery.scanAll(
             personalRoots: personalRoots,
             projectRoots: projectPaths,
             discoverMarkerCheckouts: !isInvocationInspection,
             selectedSkillRoots: Dictionary(uniqueKeysWithValues: projectPaths.compactMap { path in
-                retainedCheckout(containing: path).map { (path, $0) }
+                availableLocalPaths.contains(path) ? (path, path) : retainedCheckout(containing: path).map { (path, $0) }
             })
         ).includingManagedUpstreams(desired)
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
             .sorted()
-        for path in checkoutPaths where factsByCheckoutPath[path] == nil {
+        for path in checkoutPaths where factsByCheckoutPath[path] == nil && localDirectories[path] == nil {
             if cancelled { return nil }
             // local-only 先读实时身份与 remote-tracking SHA；新鲜成功观察才解锁相对位置。
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
@@ -458,7 +469,7 @@ final class AppModel: ObservableObject {
             from: scanResult, homeDirectory: homeDirectory,
             gitFactsByCheckoutPath: factsByCheckoutPath,
             mappings: mappings,
-            managedRecords: managedRecords
+            managedRecords: managedRecords, localSkillPaths: availableLocalPaths
         )
         for checked in updateRunFacts {
             guard let source = contents.sources.first(where: { source in
@@ -534,7 +545,9 @@ final class AppModel: ObservableObject {
         let inventory = EntryInventory.assemble(
             scan: scanResult, contents: contents, homeDirectory: homeDirectory, desired: desired,
             projections: inspection.byHost, legacy: legacy, entryIssuesByHost: inspection.issues,
-            rejectedProjects: projectScanRoots.filter { !$0.passesGuardrails }.compactMap { root in
+            rejectedProjects: projectScanRoots.filter {
+                !$0.passesGuardrails || ($0.localSkillDirectory != nil && !$0.isAvailable)
+            }.compactMap { root in
                 root.unavailableReason.map { ScanIssue(path: root.asFoundPath, reason: $0) }
             }
         )
@@ -1724,11 +1737,47 @@ final class AppModel: ObservableObject {
     }
 
     func retainedSourcePath(for identity: SkillIdentity) -> String? {
+        if let root = localSourceRoot(for: identity), root.isAvailable { return root.canonicalPath }
         let paths = readModel.projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
             .filter { retainedCheckout(containing: $0) != nil }
         guard let source = readModel.sourceItem(for: identity.sourceKey) else { return nil }
         return source.checkouts.lazy.flatMap { source.skills(atCheckoutCanonicalPath: $0.canonicalPath) }
             .first { $0.id == identity && paths.contains($0.canonicalPath) }?.canonicalPath
+    }
+
+    func isLocalSource(_ identity: SkillIdentity) -> Bool {
+        localSourceRoot(for: identity) != nil
+    }
+
+    private func localSourceRoot(for identity: SkillIdentity) -> ProjectScanRoot? {
+        guard case .localPath(let path) = identity.sourceKey, identity.repositoryRelativePath.isEmpty else { return nil }
+        return readModel.projectScanRoots.first { $0.canonicalPath == path && $0.localSkillDirectory != nil }
+    }
+
+    func previewLocalFolder(_ folder: URL) async throws -> [SelectedSkill] {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        cancelPreview()
+        let session = SourceSession()
+        sourceSession = session
+        try await registry.validateLocalFolder(folder)
+        guard sourceSession?.id == session.id else { throw SourceInstallationError.expired }
+        let root = Discovery.resolveCanonical(folder.path)
+        let scan = Discovery.scanLocalFolder(root)
+        guard case .complete = scan.outcome else {
+            throw SourceInstallationError.scanIncomplete(scan.issues.last?.path ?? root)
+        }
+        let choices = scan.skills.compactMap { skill -> SelectedSkill? in
+            guard skill.repositoryRootPath == nil, skill.managedMarker == nil, skill.asFoundPath == skill.canonicalPath,
+                  let directory = DiskDirectoryIdentity(skill.canonicalPath) else { return nil }
+            return SelectedSkill(
+                id: SkillIdentity(sourceKey: .localPath(skill.canonicalPath), repositoryRelativePath: ""),
+                checkoutPath: skill.canonicalPath, revision: "", name: skill.name, description: skill.description,
+                localDirectory: directory
+            )
+        }.sorted { $0.originalPath < $1.originalPath }
+        guard !choices.isEmpty else { throw SourceInstallationError.noLocalSkills }
+        sourceSession?.choices = choices
+        return choices
     }
 
     func previewSource(_ address: String) async throws -> [SelectedSkill] {
@@ -1769,6 +1818,16 @@ final class AppModel: ObservableObject {
     func previewRetainedSource(_ identity: SkillIdentity) async throws -> SelectedSkill {
         guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
         cancelPreview()
+        if let local = localSourceRoot(for: identity), let directory = local.localSkillDirectory {
+            let path = local.canonicalPath
+            guard local.isAvailable, let entry = readModel.skillEntry(for: identity) else {
+                throw SourceInstallationError.sourceChanged(path)
+            }
+            let skill = SelectedSkill(id: identity, checkoutPath: path, revision: "", name: entry.displayName,
+                                      description: readModel.descriptionsByPath[path] ?? "", localDirectory: directory)
+            sourceSession = SourceSession(choices: [skill])
+            return skill
+        }
         guard let path = retainedSourcePath(for: identity), let root = retainedCheckout(containing: path) else {
             throw SourceInstallationError.invalidSelection
         }
@@ -1848,7 +1907,7 @@ final class AppModel: ObservableObject {
 
         let source = preview.selection.skill
         let retained = SelectedSkill(id: source.id, checkoutPath: preview.destination, revision: source.revision,
-                                     name: source.name, description: source.description)
+                                     name: source.name, description: source.description, localDirectory: source.localDirectory)
         if let staged {
             try staged.retain()
             sourceSession?.staged = nil
@@ -1863,7 +1922,8 @@ final class AppModel: ObservableObject {
             registration = .libraryOnly
         }
         do {
-            try await registry.register(skillRoot: URL(fileURLWithPath: retained.originalPath), as: registration)
+            try await registry.register(skillRoot: URL(fileURLWithPath: retained.originalPath), as: registration,
+                                        localDirectory: retained.localDirectory)
         } catch {
             throw SourceInstallationError.saveFailed(retained.checkoutPath, error.localizedDescription)
         }
@@ -1908,7 +1968,7 @@ final class AppModel: ObservableObject {
         let desired = DesiredManagedSkill(identity: skill.id, upstreamCheckoutCanonicalPath: destination,
                                           upstreamSkillCanonicalPath: (destination as NSString).appendingPathComponent(relative),
                                           directorySlug: slug, levelsByHost: [host: level], actualSourceKey: skill.id.sourceKey,
-                                          confirmedSharedLinks: record.confirmedSharedLinks ?? [])
+                                          confirmedSharedLinks: record.confirmedSharedLinks ?? [], localDirectory: skill.localDirectory)
         let mode = round?.modes[host] ?? .catalog
         let olderLevel = round?.claims.first { claim in
             claim.host == host && claim.skillSourceKey == record.skillSourceKey && claim.repositoryRelativePath == relative
@@ -1949,15 +2009,26 @@ final class AppModel: ObservableObject {
     }
 
     private func checkoutBasis(for skill: SelectedSkill) async throws -> InstallPreview.CheckoutBasis {
-        let facts = await gitInspector.inspectCheckout(at: skill.checkoutPath, scope: .localOnly)
         let path = skill.originalPath
-        guard facts.checkoutPath == skill.checkoutPath, facts.inspectionFailure == nil, facts.head?.sha == skill.revision,
-              facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == skill.id.sourceKey,
-              Discovery.resolveCanonical(path) == path,
+        guard Discovery.resolveCanonical(path) == path,
               let directory = DiskDirectoryIdentity(skill.checkoutPath) else {
             throw SourceInstallationError.sourceChanged(path)
         }
-        guard !facts.dirty.isDirty else { throw SourceInstallationError.dirty(skill.checkoutPath) }
+        if let local = skill.localDirectory {
+            let registered = localSourceRoot(for: skill.id)?.localSkillDirectory
+            guard directory == local, registered == nil || registered == local,
+                  Discovery.resolveCanonical(path + "/SKILL.md") == path + "/SKILL.md",
+                  Discovery.skillMarkdown(atCanonicalPath: path) != nil else {
+                throw SourceInstallationError.sourceChanged(path)
+            }
+        } else {
+            let facts = await gitInspector.inspectCheckout(at: skill.checkoutPath, scope: .localOnly)
+            guard facts.checkoutPath == skill.checkoutPath, facts.inspectionFailure == nil, facts.head?.sha == skill.revision,
+                  facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == skill.id.sourceKey else {
+                throw SourceInstallationError.sourceChanged(path)
+            }
+            guard !facts.dirty.isDirty else { throw SourceInstallationError.dirty(skill.checkoutPath) }
+        }
         guard let contents = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: skill.checkoutPath) else {
             throw SourceInstallationError.scanIncomplete(path)
         }

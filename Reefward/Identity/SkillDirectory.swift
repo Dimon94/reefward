@@ -12,7 +12,7 @@ enum SkillDirectory {
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         gitFactsByCheckoutPath: [String: CheckoutGitFacts] = [:],
         mappings: [String: SourceMappingRecord] = [:],
-        managedRecords: [ManagedSkillRecord] = []
+        managedRecords: [ManagedSkillRecord] = [], localSkillPaths: Set<String> = []
     ) -> SkillDirectoryContents {
         var byCanonical: [String: (skill: DiscoveredSkill, installations: [SkillInstallation])] = [:]
         let recordPairs = managedRecords.compactMap { record in
@@ -45,8 +45,13 @@ enum SkillDirectory {
         var sourcesByKey: [SkillSourceKey: SourceAccumulator] = [:]
         var unattributedByGroup: [String: (name: String, representativeCanonical: String, installations: [SkillInstallation])] = [:]
 
+        let originalRoots = byCanonical.compactMapValues { value -> String? in
+            guard value.skill.managedMarker == nil else { return nil }
+            let path = value.skill.canonicalPath
+            return localSkillPaths.contains(path) ? path : value.skill.repositoryRootPath
+        }
         for (canonicalPath, value) in byCanonical {
-            guard value.skill.managedMarker == nil, let root = value.skill.repositoryRootPath else { continue }
+            guard let root = originalRoots[canonicalPath] else { continue }
             let key = SkillSourceKey(checkoutPath: root, facts: gitFactsByCheckoutPath[root])
             let relativePath = canonicalPath == root
                 ? ""
@@ -109,7 +114,7 @@ enum SkillDirectory {
         }
 
         for (canonicalPath, value) in byCanonical
-        where value.skill.repositoryRootPath == nil || value.skill.managedMarker != nil {
+        where originalRoots[canonicalPath] == nil {
             let projection = projectionsByPath[canonicalPath]
             let installations = value.installations
                 .map { $0.projectionType == .copy ? installation($0, sourceMapping: projection) : $0 }

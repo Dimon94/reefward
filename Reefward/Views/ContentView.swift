@@ -14,6 +14,7 @@ struct ContentView: View {
 
     private enum SourceSheet: Identifiable, Hashable {
         case publicGit
+        case localFolder
         case retained(SkillIdentity)
 
         var id: Self { self }
@@ -80,6 +81,7 @@ struct ContentView: View {
         .sheet(item: $sourceSheet, onDismiss: { model.cancelPreview() }) { selection in
             switch selection {
             case .publicGit: PublicSourcePanel(model: model)
+            case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
             case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
             }
         }
@@ -157,6 +159,7 @@ struct ContentView: View {
         }
         Menu("添加来源", systemImage: "plus") {
             Button("从公开 Git 仓库添加…") { sourceSheet = .publicGit }
+            Button("从本地文件夹添加…") { sourceSheet = .localFolder }
             Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
         }
         Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }
@@ -1260,6 +1263,8 @@ private struct PublicSourcePanel: View {
 
     @ObservedObject var model: AppModel
     var retainedIdentity: SkillIdentity?
+    var selectsLocalFolder = false
+    @State private var choosingLocalFolder = false
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var skill: SelectedSkill?
@@ -1278,7 +1283,15 @@ private struct PublicSourcePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
-            if retainedIdentity == nil && result == nil {
+            if retainedIdentity == nil && result == nil && selectsLocalFolder {
+                Button("选择本地文件夹…") { choosingLocalFolder = true }
+                    .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
+                        switch result {
+                        case .success(let url): fetch(folder: url)
+                        case .failure(let error): issue = error.localizedDescription
+                        }
+                    }
+            } else if retainedIdentity == nil && result == nil {
                 HStack {
                     TextField("公开 Git 仓库地址", text: $address, prompt: Text("https://…"))
                         .textFieldStyle(.roundedBorder)
@@ -1294,7 +1307,7 @@ private struct PublicSourcePanel: View {
                         .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            if fetching { ProgressView("正在读取仓库…").controlSize(.small) }
+            if fetching { ProgressView(selectsLocalFolder ? "正在读取文件夹…" : "正在读取仓库…").controlSize(.small) }
             if let issue { Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled) }
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
@@ -1312,7 +1325,9 @@ private struct PublicSourcePanel: View {
                                     VStack(alignment: .leading) {
                                         Text(candidate.name).fontWeight(.semibold)
                                         Text(candidate.description).foregroundStyle(.secondary)
-                                        Text(candidate.id.repositoryRelativePath.isEmpty ? "仓库根目录" : candidate.id.repositoryRelativePath)
+                                        Text(candidate.localDirectory == nil
+                                             ? (candidate.id.repositoryRelativePath.isEmpty ? "仓库根目录" : candidate.id.repositoryRelativePath)
+                                             : candidate.originalPath)
                                             .font(.caption.monospaced()).foregroundStyle(.secondary)
                                     }
                                 } icon: {
@@ -1396,6 +1411,22 @@ private struct PublicSourcePanel: View {
             do { _ = try await model.previewSource(address) }
             catch { if !Task.isCancelled { issue = error.localizedDescription } }
             if !Task.isCancelled { fetching = false }
+        }
+    }
+
+    private func fetch(folder: URL) {
+        activity?.cancel()
+        skill = nil
+        issue = nil
+        fetching = true
+        activity = Task {
+            let hasAccess = folder.startAccessingSecurityScopedResource()
+            defer {
+                if hasAccess { folder.stopAccessingSecurityScopedResource() }
+                if !Task.isCancelled { fetching = false }
+            }
+            do { _ = try await model.previewLocalFolder(folder) }
+            catch { if !Task.isCancelled { issue = error.localizedDescription } }
         }
     }
 
@@ -1483,8 +1514,12 @@ private struct PublicSourcePanel: View {
             DisclosureGroup("原件保存位置与版本") {
                 Text((preview.destination as NSString).appendingPathComponent(preview.selection.skill.id.repositoryRelativePath))
                     .font(.caption.monospaced()).textSelection(.enabled)
-                Text(preview.selection.skill.revision).font(.caption.monospaced()).textSelection(.enabled)
-                Text("保存完整检出，只登记所选 Skill。以后更新会影响整个检出。")
+                if preview.selection.skill.localDirectory != nil {
+                    Text("保留本地原件，只登记所选 Skill。此来源没有 Git 更新。")
+                } else {
+                    Text(preview.selection.skill.revision).font(.caption.monospaced()).textSelection(.enabled)
+                    Text("保存完整检出，只登记所选 Skill。以后更新会影响整个检出。")
+                }
             }
         }
     }

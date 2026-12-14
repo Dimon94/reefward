@@ -12,15 +12,19 @@
 _Avoid_: 把 `.agents`、`.claude`、`.codex`、`.gemini` 或 `.pi` 目录本身当成 Agent；Harness。
 
 **Skill**
-: Skill Source 内一个仓内路径下的 Skill 内容单元，由 Skill Identity 标识。它是列表的 canonical 条目，聚合自身全部 Skill Installation。在 Project Scan Root 中发现的 Skill 可以没有任何 Skill Installation（仅来源条目）。
+: **Skill Source** 内由 **Skill Identity** 标识的内容单元。一个 **Skill** 在列表中聚合其全部 **Skill Installation**，也可以尚未安装到任何 **Agent Host**。
 _Avoid_: 把单个 Skill Installation 或安装目录当成 Skill 本身。
 
 **Skill Source**
-: 拥有一个或多个 Skill 内容的 canonical Git 仓库。它是 Skill 内容的唯一真相。
-_Avoid_: 每个 Skill 必须对应独立仓库、按安装目录猜远程来源。
+: 保存一个或多个 **Skill** 原件的 Git 仓库或用户明确指定的本地非 Git 目录。每个 **Skill** 以该来源的内容为准，只有 Git 来源有 **Skill Source Checkout**。
+_Avoid_: 把扫描到的目录或 **Skill Installation** 自动认作来源、按安装位置猜远程仓库。
+
+**导入来源（Import Source）**
+: 一次导入中提供既有 **Skill** 清单、安装记录或分发规则的外部工具或系统。它说明记录从哪里迁入，**Skill Source** 说明原件由哪个仓库或目录维护。
+_Avoid_: 仅凭**导入来源**判定 **Skill Identity** 或当前的**分发归属**。
 
 **Skill Source Key**
-: Skill Source 的稳定标识。有 `origin` 远程时为规范化远程 URL（归一到 host 与仓库路径：忽略协议与认证方式、去 `.git` 尾缀、host 小写、路径大小写不归一）；无远程时为仓库 canonical 绝对路径。fork 是不同的 Skill Source。
+: **Skill Source** 的稳定标识。有 `origin` 的 Git 仓库使用规范化远程 URL（忽略协议和认证方式，去掉 `.git` 尾缀，主机名转小写，保留路径大小写），无远程的 Git 仓库和用户明确指定的本地非 Git 目录使用各自来源根的 **Canonical Path**。
 _Avoid_: 把未规范化的远程 URL 原文当键、按安装目录反推来源、把 fork 合并为同一来源。
 
 **Skill Source Checkout**
@@ -31,6 +35,10 @@ _Avoid_: 副本、拷贝；用 Worktree 统称全部物理检出。
 : Agent Host 可读取的 Skill 投影。形态包括软链接、复制、仓库本体与受管投影。
 _Avoid_: 把安装投影反向当成 Skill Source、覆盖同名异源内容。
 
+**分发归属（Management Authority）**
+: 有权为指定 **Agent Host** 建立、维护和撤下某个 **Skill** 入口的用户或管理工具。同一 **Skill** 在不同宿主或同一宿主的不同入口可以有不同的管理者。
+_Avoid_: 仅凭 **Skill Source**、**导入来源**或安装位置推断**分发归属**。
+
 **Projection Type**
 : Skill Installation 的形态分类。软链接解析到来源，复制投影由有效来源映射归因，仓库本体的安装路径即工作树，受管投影通过 Reefward 所有权标记和接管记录关联上游。
 
@@ -39,7 +47,7 @@ _Avoid_: 把安装投影反向当成 Skill Source、覆盖同名异源内容。
 _Avoid_: 用内容哈希或相似度启发式把复制投影归因到 Skill Source（MVP 1.0 不做）；只按名称合并复制投影。
 
 **Skill Identity**
-: 判定同一个 Skill 的稳定事实，由 Skill Source Key 与 Skill 在仓库内的相对路径构成。frontmatter `name` 与安装目录名只是展示元数据，不参与身份判定。
+: **Skill** 的身份由 **Skill Source Key** 和技能目录在来源根下的相对路径共同确定。同一来源下不同路径的同名技能各有独立身份。
 _Avoid_: 用 frontmatter `name`、安装目录名或安装位置作去重主键。
 
 **Personal Skill Root**
@@ -71,7 +79,7 @@ _Avoid_: 用 as-found 路径做归因或去重。
 _Avoid_: 人工覆盖软链接或仓库本体的归因、把映射指向未发现的来源、用映射记录反推磁盘事实。
 
 **失效映射**
-: 依赖事实不再成立的来源映射：Installation 不再作为复制投影的 Skill Installation 被发现、目标 Skill Source Key 不再被发现，或仓内相对路径不存在。失效判定只在完整 Scan Result 下进行；Installation 回到 Unattributed Installation；记录保留并呈现原因，事实重新成立时自动复活，只能由用户显式删除。
+: **来源映射**在完整 **Scan Result** 中失去归因依据的状态，包括原安装不再是复制投影、目标 **Skill Source Key** 未被发现或来源根下的技能相对路径不存在。失去归因的安装归入 **Unattributed Installation**，映射保留失效原因，依赖事实恢复后自动生效，只有用户能显式删除映射。
 _Avoid_: 静默删除失效记录、用部分或失败 Scan Result 判定失效、引入人工确认复活中间态。
 
 **App Registry**
@@ -118,7 +126,7 @@ _Avoid_: 记录派生状态变化或原始命令输出；可改写历史。
 _Avoid_: 用同名共存组做去重主键或归因依据。
 
 **调用面（Invocation Surface）**
-: 一个 Skill 对一个 Agent Host 的可见与可调用关系总和，由隐式曝光与显式调用两面构成。
+: 一个 **Skill** 在一个 **Agent Host** 上的发现与调用方式，包括 Agent 通过**隐式曝光**或**技能索引**发现，以及人通过原生入口**显式调用**。
 
 **隐式曝光（Implicit Exposure）**
 : Agent Host 把 Skill 的 name/description 注入模型上下文，模型可自主决定调用。
@@ -135,7 +143,11 @@ _Avoid_: 用宿主不支持的名义档位冒充实际生效档位。
 _Avoid_: 把某一宿主的规则当作所有宿主的默认。
 
 **可见性主张（Visibility Claim）**
-: App Registry 持有的「Skill × 已验证 Agent Host × 调用面档位」期望态。调和同步据此更新归属 Reefward 的产物，并报告外部目标冲突。
+: 用户为一个 **Skill** 在一个已验证的 **Agent Host** 上选择的**调用面档位**，表达期望的**调用面**。
+
+**实际调用面（Effective Invocation Surface）**
+: 一个 **Skill** 在指定 **Agent Host**、工作区和会话中，经所有有效入口呈现的**调用面**。Agent 能否在首轮看到、能否按需搜到、人能否**显式调用**是三个独立结果，缺少证据的结果为 Unknown。
+_Avoid_: 用**可见性主张**、单个安装位置或一份索引推断全部入口的生效结果。
 
 **控制面 / 数据面（Control Plane / Data Plane）**
 : 架构职责边界：Reefward 作为本地 **控制面** 持有 **Skill Source** 策略与 **可见性主张** 并编译投影产物；各 **Agent Host** 作为 **数据面** 只消费编译后的目录与索引，不反向充当策略真相。
@@ -146,14 +158,14 @@ _Avoid_: 把宿主运行时进程或外部配置文件当作策略唯一真相�
 _Avoid_: 直接编辑上游仓库内的 `SKILL.md`、把生成产物反向当成内容真相。
 
 **交给 Reefward 接管（Takeover）**
-: 用户显式确认已归因 Skill 的接管动作。预览披露专属目标根和共享旧链接的影响，确认后记录上游检出锚点并生成受管投影。默认档位为「按需搜索」。
+: 用户明确授权 Reefward 依据已确认的 **Skill Source**，管理所选 **Skill** 在指定 **Agent Host** 上的**受管投影**和**技能索引**。接管范围以用户确认的目标和旧入口影响为准。
 
 **调和同步（Reconciliation）**
 : 比较期望状态（**Skill Source** + **可见性主张**）与各 **Agent Host** 磁盘实际状态，产出最小差异补丁并幂等收敛到期望态的过程；只操作 Reefward 声明所有权的 **受管投影**。
 _Avoid_: 清空整个宿主目录或非幂等盲目覆写。
 
 **双视图调用面（Split-Horizon Surface）**
-: 同一批 **Skill** 对不同调用方呈现两个隔离视图的不变量：Agent 自动发现视图仅包含允许 **隐式曝光** 的条目，仅人类调用的条目必须物理排除在 Agent 发现视图之外，同时人类视图在受支持 **Agent Host** 上保留全量原生 **显式调用**。
+: 同一批 **Skill** 在一个 **Agent Host** 上分别面向 Agent 和人的两个视图。Agent 直接发现「常驻自动」项、通过**技能索引**发现「按需搜索」项，「仅手动」项排除在所有自动发现入口之外，人可通过原生入口**显式调用**这三档技能。
 _Avoid_: 仅靠 system prompt 软约束劝阻模型不使用某个 Skill。
 
 **渐进式披露（Progressive Disclosure）**

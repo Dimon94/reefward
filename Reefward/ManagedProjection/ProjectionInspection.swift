@@ -232,7 +232,7 @@ extension ProjectionDisk {
             }
             let source = URL(fileURLWithPath: skill.upstreamSkillCanonicalPath)
             let upstream: (reason: HostProjectionConflict.Reason, detail: String)?
-            if upstreamCheckout(for: skill.identity, skill: source.path) != skill.upstreamCheckoutCanonicalPath {
+            if upstreamCheckout(for: skill) != skill.upstreamCheckoutCanonicalPath {
                 upstream = (.upstreamMissing, "登记的检出或原件不可用。")
             } else if let actual = skill.actualSourceKey {
                 upstream = actual == skill.identity.sourceKey ? nil :

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct DiskDirectoryIdentity: Equatable, Sendable {
+struct DiskDirectoryIdentity: Codable, Hashable, Sendable {
     let volume: UInt64
     let inode: UInt64
     let created: Date
@@ -180,6 +180,10 @@ enum Discovery {
     }
 
     static func scanPublicCheckout(_ root: String) -> ScanResult {
+        scanRoot(root, origin: .projectScanRoot, discoverMarkerCheckouts: false, checkoutBoundary: root)
+    }
+
+    static func scanLocalFolder(_ root: String) -> ScanResult {
         scanRoot(root, origin: .projectScanRoot, discoverMarkerCheckouts: false, checkoutBoundary: root)
     }
 
