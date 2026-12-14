@@ -254,11 +254,12 @@ final class MagpiePreviewTests: XCTestCase {
 
         _ = try await native.element("添加来源", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
-        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
         XCTAssertNil(native.find("选择 beta", in: panel), "默认浏览无勾选框")
         _ = try await native.element("beta 在 Codex 的建议：仅手动", in: native.sheet)
-        _ = try await native.element("Codex，检测到配置目录", in: native.sheet)
+        _ = try await native.element("beta · Codex：已列名并启用", in: native.sheet)
+        XCTAssertNil(native.find("Claude Code：未见相关记录", in: panel), "不渲染无关宿主空列")
         add(try native.attachment("overview", panel))
 
         await model.previewMagpie(.suggest(Self.beta, .codex, .indexed))
@@ -315,7 +316,7 @@ final class MagpiePreviewTests: XCTestCase {
         defer { native.window.orderOut(nil) }
         _ = try await native.element("添加来源", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
-        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
         await model.previewMagpie(.fold([]))
 
@@ -410,7 +411,7 @@ final class MagpiePreviewTests: XCTestCase {
         defer { native.window.orderOut(nil) }
         _ = try await native.element("添加来源", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
-        _ = try await native.element("Magpie 迁移预览", in: native.sheet)
+        _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
         let state = try preview(model)
         let row = try XCTUnwrap(state.rows[trace])
