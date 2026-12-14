@@ -132,6 +132,46 @@ struct UpdateRefreshFailure: Equatable, Sendable {
     let issueCount: Int
 }
 
+struct UpdateLinkedEntry: Hashable, Sendable {
+    let path: String
+    let original: String
+    let hosts: Set<AgentHost>
+}
+
+struct UpdateCheckoutImpact: Equatable, Sendable {
+    let members: [UpdateAffectedSkill]
+    let linkedEntries: Set<UpdateLinkedEntry>
+    let projection: ProjectionRefreshImpact
+}
+
+struct PreparedCheckoutUpdate: Identifiable, Equatable, Sendable {
+    var id: String { plan.checkoutCanonicalPath }
+    let plan: UpdatePlan
+    let impact: UpdateCheckoutImpact
+}
+
+struct UpdateCheckoutResult: Identifiable, Equatable, Sendable {
+    var id: String { checkoutPath }
+    let checkoutPath: String
+    let outcome: UpdateResult
+    var plan: UpdatePlan? = nil
+}
+
+struct PreparedUpdateBatch: Identifiable, Sendable {
+    let id = UUID()
+    let ready: [PreparedCheckoutUpdate]
+    let excluded: [UpdateCheckoutResult]
+    fileprivate let recheckedFacts: [CheckoutGitFacts]
+}
+
+struct UpdateBatchResult: Sendable {
+    let items: [UpdateCheckoutResult]
+    var projectionCount: Int = 0
+    var projectionConflicts: [HostProjectionConflict] = []
+    var projectionError: String? = nil
+    var scanFailure: UpdateRefreshFailure? = nil
+}
+
 /// AppModel 的 Registry reset seam。生产使用 AppRegistry；测试注入失败只验证 intent 投影。
 protocol RegistryResetting: Sendable {
     func reset(confirmed: Bool) async throws -> URL?
@@ -209,10 +249,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var checkRunProgress: CheckRunProgress?
     @Published private(set) var checkRunSummary: CheckRunSummary?
     @Published private(set) var sourceMappingError: SourceMappingError?
-    @Published private(set) var pendingUpdatePlan: UpdatePlan?
+    @Published private(set) var selectedUpdatePaths: Set<String> = []
+    @Published private(set) var pendingUpdateBatch: PreparedUpdateBatch?
     @Published private(set) var activeRun: AppRun?
-    @Published private(set) var updateResult: UpdateResult?
-    @Published private(set) var updateRefreshFailure: UpdateRefreshFailure?
+    @Published private(set) var updateBatchResult: UpdateBatchResult?
     @Published var searchQuery = ""
     @Published private(set) var pendingTakeoverPreview: TakeoverPreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
@@ -264,6 +304,7 @@ final class AppModel: ObservableObject {
     private var checkItemOutcomes: [String: CheckRunItemOutcome] = [:]
     /// 用户取消确认或 Update Run 失败后，旧观察不能再次解锁可更新；新的成功检查才移除此瞬态约束。
     private var checkoutPathsRequiringNewCheck: Set<String> = []
+    private var isTerminating = false
     private var exitInspectionID: UUID?
     private var unverifiedExit: ExitReport?
 
@@ -326,13 +367,15 @@ final class AppModel: ObservableObject {
             checkScope = []
             pendingTakeoverPreview = nil
             pendingExposureChange = nil
-            pendingUpdatePlan = nil
+            pendingUpdateBatch = nil
+            selectedUpdatePaths = []
         }
         auditHistory = await audit.history()
     }
 
     private enum ProjectionRefresh {
         case reconcile
+        case update(Set<ProjectionTarget>)
         case index(AgentHost)
         case takeover(TakeoverPreview)
         case installation(InstallationImpact)
@@ -344,16 +387,20 @@ final class AppModel: ObservableObject {
         let desired: [DesiredManagedSkill]
         let modes: [AgentHost: SkillIndexMode]
         let inventory: EntryInventory
+        let reconciliation: ReconciliationReport?
     }
 
     @discardableResult
     private func publishDiscovery(
-        updateRunFacts: CheckoutGitFacts? = nil,
+        updateRunFacts: [CheckoutGitFacts] = [],
         projectionRefresh: ProjectionRefresh? = nil,
         finishingExit: Bool = false
     ) async -> DiscoveryRound? {
         let isInvocationInspection = activeRun == .invocationInspection
-        var cancelled: Bool { isInvocationInspection && !finishingExit && Task.isCancelled }
+        var cancelled: Bool {
+            isTerminating || (!finishingExit && Task.isCancelled &&
+                (isInvocationInspection || activeRun == .updateExecuting))
+        }
         let managedRecords = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
@@ -366,8 +413,27 @@ final class AppModel: ObservableObject {
             records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath
         )
         let modes = await registry.indexModes()
-        if let projectionRefresh {
-            synchronizeProjections(desired, indexModes: modes, refresh: projectionRefresh)
+        if cancelled { return nil }
+        let reconciliation: ReconciliationReport?
+        if case .update(let targets) = projectionRefresh {
+            let verified = Dictionary(updateRunFacts.map { ($0.checkoutPath, $0) }, uniquingKeysWith: { _, latest in latest })
+            let liveTargets = targets.filter { target in
+                guard let current = factsByCheckoutPath[target.physicalRoot], let previous = verified[target.physicalRoot] else { return false }
+                return matchesUpdateFacts(current, previous, sourceKey: target.identity.sourceKey)
+            }
+            let changed = targets.subtracting(liveTargets).map {
+                HostProjectionConflict(skillIdentity: $0.identity, host: $0.host, targetPath: $0.entryPath,
+                                       reason: .installationScopeChanged)
+            }
+            let report = synchronizeProjections(desired, indexModes: modes, refresh: .update(liveTargets))
+            projectionConflicts += changed
+            reconciliation = ReconciliationReport(writeOperationsCount: report?.writeOperationsCount ?? 0,
+                                                   indexedCountByHost: report?.indexedCountByHost ?? [:],
+                                                   conflicts: (report?.conflicts ?? []) + changed)
+        } else {
+            reconciliation = projectionRefresh.flatMap {
+                synchronizeProjections(desired, indexModes: modes, refresh: $0)
+            }
         }
         let projectScanRoots = await registry.projectScanRoots()
         let projectPaths = projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
@@ -394,23 +460,13 @@ final class AppModel: ObservableObject {
             mappings: mappings,
             managedRecords: managedRecords
         )
-        if let updateRunFacts,
-           let source = contents.sources.first(where: { source in
-               source.checkouts.contains { $0.canonicalPath == updateRunFacts.checkoutPath }
-           }),
-           let currentFacts = factsByCheckoutPath[updateRunFacts.checkoutPath],
-           let updateIdentity = CheckoutEligibility.identityDigest(
-               facts: updateRunFacts,
-               sourceKey: source.id
-           ),
-           CheckoutEligibility.identityDigest(facts: currentFacts, sourceKey: source.id) == updateIdentity,
-           currentFacts.head == updateRunFacts.head,
-           currentFacts.upstream?.sha == updateRunFacts.upstream?.sha,
-           currentFacts.dirty == updateRunFacts.dirty,
-           currentFacts.siblingBranchConflict == updateRunFacts.siblingBranchConflict,
-           currentFacts.inspectionFailure == nil {
+        for checked in updateRunFacts {
+            guard let source = contents.sources.first(where: { source in
+                source.checkouts.contains { $0.canonicalPath == checked.checkoutPath }
+            }), let local = factsByCheckoutPath[checked.checkoutPath],
+                matchesUpdateFacts(local, checked, sourceKey: source.id) else { continue }
             // Update Run 的重查或 post-verify 是本次刷新一次性事实；不写 Observation，也不跨刷新保留。
-            factsByCheckoutPath[updateRunFacts.checkoutPath] = updateRunFacts
+            factsByCheckoutPath[checked.checkoutPath] = checked
         }
         let observations = await registry.checkoutObservations().filter { checkoutPath, _ in
             !checkoutPathsRequiringNewCheck.contains(checkoutPath)
@@ -526,7 +582,17 @@ final class AppModel: ObservableObject {
                 }
             }
         }
-        return DiscoveryRound(records: managedRecords, claims: claims, desired: desired, modes: modes, inventory: inventory)
+        return DiscoveryRound(records: managedRecords, claims: claims, desired: desired, modes: modes,
+                              inventory: inventory, reconciliation: reconciliation)
+    }
+
+    private func matchesUpdateFacts(_ current: CheckoutGitFacts, _ checked: CheckoutGitFacts, sourceKey: SkillSourceKey) -> Bool {
+        guard let identity = CheckoutEligibility.identityDigest(facts: checked, sourceKey: sourceKey) else { return false }
+        return current.inspectionFailure == nil && current.head == checked.head &&
+            current.upstream == checked.upstream && current.dirty == checked.dirty &&
+            current.siblingBranchConflict == checked.siblingBranchConflict &&
+            SkillSourceKey(checkoutPath: current.checkoutPath, facts: current) == sourceKey &&
+            CheckoutEligibility.identityDigest(facts: current, sourceKey: sourceKey) == identity
     }
 
     // MARK: - UI Intents
@@ -1143,22 +1209,31 @@ final class AppModel: ObservableObject {
 
     private func synchronizeProjections(
         _ desired: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode], refresh: ProjectionRefresh
-    ) {
+    ) -> ReconciliationReport? {
         projectionError = nil
         if case .index(let host) = refresh {
             projectionConflicts.removeAll { $0.host == host }
         } else if case .installation(let impact) = refresh {
             projectionConflicts.removeAll { $0.host == impact.target.host && $0.skillIdentity == impact.target.identity }
+        } else if case .update(let targets) = refresh {
+            projectionConflicts.removeAll { conflict in
+                targets.contains { $0.host == conflict.host && $0.identity == conflict.skillIdentity }
+            }
         } else {
             projectionConflicts = []
         }
         reconciliationWriteOperationsCount = 0
-        guard !desired.isEmpty else { return }
+        guard !desired.isEmpty else { return nil }
         do {
             let report: ReconciliationReport
             switch refresh {
             case .reconcile:
                 report = try projectionReconciler.reconcile(desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory)
+            case .update(let targets):
+                report = try projectionReconciler.reconcile(
+                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
+                    scope: .authorized(targets, purpose: .refreshExisting)
+                )
             case .index(let host):
                 report = try projectionReconciler.reconcile(
                     desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory, scope: .host(host)
@@ -1175,9 +1250,11 @@ final class AppModel: ObservableObject {
             }
             projectionConflicts += report.conflicts
             reconciliationWriteOperationsCount = report.writeOperationsCount
+            return report
         } catch {
             reconciliationWriteOperationsCount = nil
             projectionError = "无法完成调和同步。\(error.localizedDescription) 请处理问题后重新扫描。"
+            return nil
         }
     }
 
@@ -1231,6 +1308,8 @@ final class AppModel: ObservableObject {
     func checkNow() async {
         guard canStartCheckRun else { return }
         activeRun = .check
+        selectedUpdatePaths = []
+        updateBatchResult = nil
         defer {
             checkRunProgress = nil
             activeRun = nil
@@ -1285,168 +1364,231 @@ final class AppModel: ObservableObject {
             .sorted()
     }
 
-    // L4 IN: Skill Identity 与 checkoutPath 必须来自当前完整 Read Model 的 Eligible 候选。
-    // OUT: 重查 noop/阻断先发布事实刷新，再发布结果；ready 发布 pendingUpdatePlan。选择不持久化。
-    // FAIL: stale intent 抛合同错误；运行失败发布稳定 UpdateRunFailure，标记目标检出需重新检查，
-    //       并按实时事实刷新投影。
-    // TEST: repo://ReefwardTests/AppModelTests.swift（候选、计划事实、noop/阻断、失败后旧观察禁用链路）。
-    // L6 CHAIN: Runs fetch 重查 → ready 等待确认；或 noop/阻断重读事实 → 完整 Discovery 发布 → 释放互斥。
-    //             重查失败 → 标记目标检出需重新检查 → 结果发布 → 完整 Discovery；新的成功检查解除标记。
-    func prepareUpdate(skillIdentity: SkillIdentity, checkoutPath: String) async throws {
-        guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
-        guard eligibleUpdateCheckoutPaths(for: skillIdentity).contains(checkoutPath),
-              let source = readModel.sourceItem(for: skillIdentity.sourceKey),
-              let card = readModel.checkoutCards(for: source.id).first(where: { $0.id == checkoutPath }) else {
-            throw UpdateRunContractError.invalidRequest
-        }
-        let affectedEntries = source.skills(atCheckoutCanonicalPath: checkoutPath)
-        guard affectedEntries.contains(where: { $0.id == skillIdentity }) else {
-            throw UpdateRunContractError.invalidRequest
-        }
-        activeRun = .updatePreparing
-        pendingUpdatePlan = nil
-        updateResult = nil
-        updateRefreshFailure = nil
-        let runner = UpdateRunner(
-            gitInspector: gitInspector,
-            gitExecutor: gitExecutor,
-            audit: audit
-        )
-        do {
-            let preparation = try await runner.prepareUpdate(request: UpdateRunRequest(
-                skillIdentity: skillIdentity,
-                target: CheckRunTarget(sourceKey: source.id, facts: card.facts),
-                affectedSkills: affectedEntries.map {
-                    UpdateAffectedSkill(identity: $0.id, displayName: $0.displayName)
-                }
-            ))
-            switch preparation {
-            case .ready(let plan):
-                pendingUpdatePlan = plan
-                activeRun = .updateAwaitingConfirmation
-            case .upToDate:
-                let recheckedFacts = await gitInspector.inspectCheckout(
-                    at: checkoutPath,
-                    scope: .afterSuccessfulCheck
-                )
-                await publishDiscovery(updateRunFacts: recheckedFacts)
-                updateResult = .upToDate
-                activeRun = nil
-            case .blocked(let state):
-                let recheckedFacts = await gitInspector.inspectCheckout(
-                    at: checkoutPath,
-                    scope: .afterSuccessfulCheck
-                )
-                await publishDiscovery(updateRunFacts: recheckedFacts)
-                updateResult = .failed(UpdateRunFailure(
-                    reason: .preconditionChanged,
-                    blockingState: state
-                ))
-                activeRun = nil
-            }
-        } catch let failure as UpdateRunFailure {
-            pendingUpdatePlan = nil
-            checkoutPathsRequiringNewCheck.insert(checkoutPath)
-            updateResult = .failed(failure)
-            await publishDiscovery()
-            activeRun = nil
-        } catch {
-            pendingUpdatePlan = nil
-            await publishDiscovery()
-            activeRun = nil
-            throw error
+    func setUpdateSelected(_ selected: Bool, checkoutPath: String) {
+        guard canStartUpdateRun,
+              let target = checkScope.first(where: { $0.facts.checkoutPath == checkoutPath }),
+              CheckoutEligibility.evaluate(facts: target.facts, sourceKey: target.sourceKey) == .updateAvailable else { return }
+        if selected {
+            selectedUpdatePaths.insert(checkoutPath)
+        } else {
+            selectedUpdatePaths.remove(checkoutPath)
         }
     }
 
-    // L4 IN: pendingUpdatePlan 必须仍是用户当前确认的冻结计划。
-    // OUT: 首次 await 前原子转入 executing 并清除可取消 plan；成功结果先发布，再以
-    //      post-verify 一次性事实执行完整 Discovery 刷新；刷新失败独立投影。
-    // FAIL: 运行失败发布稳定 UpdateRunFailure，标记目标检出需重新检查并刷新投影；不重试、不回滚。
-    // TEST: repo://ReefwardTests/AppModelTests.swift（成功、失败后旧 Observation 禁用、刷新失败隔离）。
-    // L6 CHAIN: 成功发布 post-verify 事实；执行失败标记目标检出需重新检查 → 发布结果 → 完整 Discovery；
-    //           新的成功检查解除标记。
-    func confirmUpdate() async throws {
+    func clearUpdateSelection() {
+        guard activeRun == nil else { return }
+        selectedUpdatePaths = []
+    }
+
+    func prepareSelectedUpdates() async throws {
+        guard !selectedUpdatePaths.isEmpty else { return }
+        try await prepareUpdates(paths: selectedUpdatePaths)
+    }
+
+    func prepareUpdate(skillIdentity: SkillIdentity, checkoutPath: String) async throws {
+        guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
+        guard let source = readModel.sourceItem(for: skillIdentity.sourceKey),
+              source.skills(atCheckoutCanonicalPath: checkoutPath).contains(where: { $0.id == skillIdentity }) else {
+            throw UpdateRunContractError.invalidRequest
+        }
+        try await prepareUpdates(paths: [checkoutPath], primary: skillIdentity)
+    }
+
+    private var updateRunner: UpdateRunner {
+        UpdateRunner(gitInspector: gitInspector, gitExecutor: gitExecutor, audit: audit)
+    }
+
+    private func prepareUpdates(paths: Set<String>, primary: SkillIdentity? = nil) async throws {
+        guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
+        guard canStartUpdateRun else { throw UpdateRunContractError.invalidRequest }
+        let targets = Dictionary(checkScope.map { ($0.facts.checkoutPath, $0) }, uniquingKeysWith: { first, _ in first })
+        activeRun = .updatePreparing
+        selectedUpdatePaths = []
+        updateBatchResult = nil
+        defer { if activeRun == .updatePreparing { activeRun = nil } }
+        let runner = updateRunner
+        var ready: [PreparedCheckoutUpdate] = []
+        var excluded: [UpdateCheckoutResult] = []
+        var recheckedFacts: [CheckoutGitFacts] = []
+        for path in paths.sorted() {
+            try checkUpdateContinuing()
+            guard let target = targets[path],
+                  CheckoutEligibility.evaluate(facts: target.facts, sourceKey: target.sourceKey) == .updateAvailable else {
+                let state = targets[path].map { CheckoutEligibility.evaluate(facts: $0.facts, sourceKey: $0.sourceKey) }
+                excluded.append(.init(checkoutPath: path, outcome: .failed(.init(reason: .preconditionChanged, blockingState: state))))
+                continue
+            }
+            do {
+                let members = readModel.sourceItem(for: target.sourceKey)?.skills(atCheckoutCanonicalPath: path)
+                    .map { UpdateAffectedSkill(identity: $0.id, displayName: $0.displayName) } ?? []
+                guard let identity = primary ?? members.first?.identity else {
+                    throw UpdateRunFailure(reason: .preconditionChanged)
+                }
+                let preparation = try await runner.prepareUpdate(request: UpdateRunRequest(
+                    skillIdentity: identity, target: target, affectedSkills: members
+                )) {
+                    try await self.checkUpdateContinuing()
+                }
+                try checkUpdateContinuing()
+                switch preparation {
+                case .ready(var plan):
+                    let impact = try await updateImpact(for: target)
+                    guard impact.members.contains(where: { $0.identity == identity }) else {
+                        var failure = UpdateRunFailure(reason: .preconditionChanged)
+                        failure.changedImpact = true
+                        throw failure
+                    }
+                    plan.affectedSkills = impact.members
+                    ready.append(.init(plan: plan, impact: impact))
+                case .upToDate:
+                    recheckedFacts.append(await gitInspector.inspectCheckout(at: path, scope: .afterSuccessfulCheck))
+                    excluded.append(.init(checkoutPath: path, outcome: .upToDate))
+                case .blocked(let state):
+                    recheckedFacts.append(await gitInspector.inspectCheckout(at: path, scope: .afterSuccessfulCheck))
+                    checkoutPathsRequiringNewCheck.insert(path)
+                    excluded.append(.init(checkoutPath: path, outcome: .failed(.init(reason: .preconditionChanged, blockingState: state))))
+                }
+            } catch let failure as UpdateRunFailure {
+                try checkUpdateContinuing()
+                checkoutPathsRequiringNewCheck.insert(path)
+                excluded.append(.init(checkoutPath: path, outcome: .failed(failure)))
+            }
+        }
+        try checkUpdateContinuing()
+        if ready.isEmpty {
+            await publishDiscovery(updateRunFacts: recheckedFacts)
+            auditHistory = await audit.history()
+            updateBatchResult = UpdateBatchResult(items: excluded, scanFailure: updateScanFailure)
+        } else {
+            pendingUpdateBatch = PreparedUpdateBatch(ready: ready, excluded: excluded, recheckedFacts: recheckedFacts)
+            activeRun = .updateAwaitingConfirmation
+        }
+    }
+
+    func confirmUpdate(_ confirmation: UUID) async throws {
         guard activeRun == .updateAwaitingConfirmation else {
             throw activeRun == nil ? UpdateRunContractError.invalidRequest : .runInProgress
         }
-        guard let plan = pendingUpdatePlan else {
-            activeRun = nil
+        guard let batch = pendingUpdateBatch, batch.id == confirmation else {
             throw UpdateRunContractError.invalidRequest
         }
         activeRun = .updateExecuting
-        pendingUpdatePlan = nil
-        let runner = UpdateRunner(
-            gitInspector: gitInspector,
-            gitExecutor: gitExecutor,
-            audit: audit
-        )
-        do {
-            let success = try await runner.executeConfirmed(plan)
-            auditHistory = await audit.history()
-            pendingUpdatePlan = nil
-            updateResult = .success(
-                checkoutPath: success.plan.checkoutCanonicalPath,
-                targetSHA: success.plan.targetSHA
-            )
-            await publishDiscovery(updateRunFacts: success.postVerificationFacts, projectionRefresh: .reconcile)
-            switch readModel.scanOutcome {
-            case .complete:
-                updateRefreshFailure = nil
-            case .partial:
-                updateRefreshFailure = UpdateRefreshFailure(
-                    outcome: .partial,
-                    issueCount: readModel.issues.count
-                )
-            case .failed:
-                updateRefreshFailure = UpdateRefreshFailure(
-                    outcome: .failed,
-                    issueCount: readModel.issues.count
-                )
+        pendingUpdateBatch = nil
+        defer { activeRun = nil }
+        let runner = updateRunner
+        var results = batch.excluded
+        var facts = batch.recheckedFacts
+        var writeTargets: Set<ProjectionTarget> = []
+        var preserved: [HostProjectionConflict] = []
+        var succeeded = false
+        for entry in batch.ready {
+            let plan = entry.plan
+            do {
+                let success = try await runner.executeConfirmed(plan) {
+                    try await self.checkUpdateContinuing()
+                } recheckImpact: { refreshed in
+                    let target = CheckRunTarget(sourceKey: plan.skillIdentity.sourceKey, facts: refreshed)
+                    let current = try await self.updateImpact(for: target)
+                    guard current == entry.impact else {
+                        var failure = UpdateRunFailure(reason: .preconditionChanged)
+                        failure.changedImpact = true
+                        failure.projectionConflicts = current.projection.preserved.filter {
+                            !entry.impact.projection.preserved.contains($0)
+                        }
+                        throw failure
+                    }
+                }
+                succeeded = true
+                facts.append(success.postVerificationFacts)
+                writeTargets.formUnion(entry.impact.projection.entries.keys)
+                preserved += entry.impact.projection.preserved
+                results.append(.init(checkoutPath: entry.id, outcome: .success(checkoutPath: entry.id, targetSHA: plan.targetSHA), plan: plan))
+            } catch let failure as UpdateRunFailure {
+                checkoutPathsRequiringNewCheck.insert(entry.id)
+                results.append(.init(checkoutPath: entry.id, outcome: .failed(failure), plan: plan))
             }
-            activeRun = nil
-        } catch let failure as UpdateRunFailure {
-            pendingUpdatePlan = nil
-            checkoutPathsRequiringNewCheck.insert(plan.checkoutCanonicalPath)
-            updateResult = .failed(failure)
-            auditHistory = await audit.history()
-            await publishDiscovery()
-            activeRun = nil
-        } catch {
-            pendingUpdatePlan = nil
-            await publishDiscovery()
-            activeRun = nil
-            throw error
+        }
+        try checkUpdateContinuing()
+        let round = await publishDiscovery(updateRunFacts: facts, projectionRefresh: succeeded ? .update(writeTargets) : nil)
+        try checkUpdateContinuing()
+        auditHistory = await audit.history()
+        updateBatchResult = UpdateBatchResult(
+            items: results.sorted { $0.checkoutPath < $1.checkoutPath },
+            projectionCount: writeTargets.count,
+            projectionConflicts: preserved + (round?.reconciliation?.conflicts ?? []),
+            projectionError: succeeded ? projectionError : nil,
+            scanFailure: updateScanFailure
+        )
+    }
+
+    func cancelUpdate(_ confirmation: UUID) async {
+        guard activeRun == .updateAwaitingConfirmation,
+              let batch = pendingUpdateBatch, batch.id == confirmation else { return }
+        activeRun = .updateCancelling
+        pendingUpdateBatch = nil
+        defer { activeRun = nil }
+        let runner = updateRunner
+        var results = batch.excluded
+        for entry in batch.ready {
+            checkoutPathsRequiringNewCheck.insert(entry.id)
+            await runner.cancelPrepared(entry.plan)
+            results.append(.init(checkoutPath: entry.id, outcome: .cancelled(checkoutPath: entry.id), plan: entry.plan))
+        }
+        auditHistory = await audit.history()
+        await publishDiscovery(updateRunFacts: batch.recheckedFacts)
+        updateBatchResult = UpdateBatchResult(items: results.sorted { $0.checkoutPath < $1.checkoutPath },
+                                              scanFailure: updateScanFailure)
+    }
+
+    private var updateScanFailure: UpdateRefreshFailure? {
+        switch readModel.scanOutcome {
+        case .complete: nil
+        case .partial: .init(outcome: .partial, issueCount: readModel.issues.count)
+        case .failed: .init(outcome: .failed, issueCount: readModel.issues.count)
         }
     }
 
-    // L4 IN: 仅 awaiting-confirmation 且冻结 plan 存在时可取消。
-    // OUT: 发布 cancelled 结果与 terminal-only cancelled 审计，并把目标检出投影为 check-unknown。
-    // INVARIANT: executing 不可取消；即使旧观察仍 fresh，也不能继续支撑 update-available。
-    // TEST: repo://ReefwardTests/AppModelTests.swift::testCancelUpdateIgnoresFreshObservationUntilNewCheckAndWritesCancelledAudit。
-    // L6 CHAIN: 待确认 plan → 首次 await 前转入 cancelling 并清空 plan → 标记目标检出需重新检查 →
-    //           terminal-only cancelled 审计 → 完整事实刷新为 check-unknown → 释放互斥。新的成功检查解除标记。
-    func cancelUpdate() async {
-        guard activeRun == .updateAwaitingConfirmation, let plan = pendingUpdatePlan else { return }
-        activeRun = .updateCancelling
-        pendingUpdatePlan = nil
-        checkoutPathsRequiringNewCheck.insert(plan.checkoutCanonicalPath)
-        let runner = UpdateRunner(
-            gitInspector: gitInspector,
-            gitExecutor: gitExecutor,
-            audit: audit
-        )
-        await runner.cancelPrepared(plan)
-        auditHistory = await audit.history()
-        pendingUpdatePlan = nil
-        updateResult = .cancelled(checkoutPath: plan.checkoutCanonicalPath)
-        updateRefreshFailure = nil
-        await publishDiscovery()
-        activeRun = nil
+    func dismissUpdateResult() {
+        guard activeRun == nil else { return }
+        updateBatchResult = nil
     }
 
-    func dismissUpdateResult() {
-        updateResult = nil
-        updateRefreshFailure = nil
+    private func checkUpdateContinuing() throws {
+        if isTerminating { throw CancellationError() }
+        try Task.checkCancellation()
+    }
+
+    private func updateImpact(for target: CheckRunTarget) async throws -> UpdateCheckoutImpact {
+        let path = target.facts.checkoutPath
+        let checkout = Discovery.scanPublicCheckout(path)
+        let personal = Discovery.scanPersonalRoots(personalRoots, discoverMarkerCheckouts: false)
+        let projects = readModel.projectScanRoots.filter(\.passesGuardrails)
+            .map { Discovery.scanProjectRoot($0.canonicalPath) }
+        guard checkout.outcome == .complete, personal.outcome == .complete,
+              projects.allSatisfy({ $0.outcome == .complete }) else {
+            var failure = UpdateRunFailure(reason: .preconditionChanged)
+            failure.changedImpact = true
+            throw failure
+        }
+        let scopedSkills = (checkout.skills + personal.skills + projects.flatMap(\.skills))
+            .filter { $0.repositoryRootPath == path }
+        let contents = SkillDirectory.contents(
+            from: ScanResult(outcome: .complete, skills: scopedSkills, issues: []),
+            homeDirectory: homeDirectory, gitFactsByCheckoutPath: [path: target.facts]
+        )
+        let entries = contents.sources.first { $0.id == target.sourceKey }?.skills(atCheckoutCanonicalPath: path) ?? []
+        let linked = Set(entries.flatMap(\.installations).filter { !$0.hosts.isEmpty }.map {
+            UpdateLinkedEntry(path: $0.asFoundPath, original: $0.canonicalPath, hosts: $0.hosts)
+        })
+        let records = await registry.managedSkills().filter { $0.upstreamCheckoutCanonicalPath == path }
+        let desired = await DesiredManagedSkill.fromRegistry(
+            records: records, claims: registry.visibilityClaims(), gitFactsByCheckoutPath: [path: target.facts]
+        )
+        return UpdateCheckoutImpact(
+            members: entries.map { UpdateAffectedSkill(identity: $0.id, displayName: $0.displayName) },
+            linkedEntries: linked,
+            projection: projectionReconciler.inspectRefresh(desired, homeDirectory: homeDirectory)
+        )
     }
 
     func dismissRegistryResetBackupPath() {
@@ -1456,6 +1598,7 @@ final class AppModel: ObservableObject {
     /// App 退出时只尽力终止当前 Git 子进程；run 不持久、不补写 terminal。
     /// 已写 start 而未写 terminal 的 Update 审计在重启后按 interrupted-unknown 呈现。
     func terminateInFlightGitProcesses() {
+        isTerminating = true
         gitExecutor.terminateInFlight()
     }
 

@@ -34,15 +34,14 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
       -> HostProfile 纯函数按规范化名称产生同名共存组/逐宿主诊断，并提供调用面能力矩阵
       -> Skill Read Model 发布全库同名共存组徽标和逐宿主诊断，Claude Code 阅读器诊断按工作区汇总
       -> Skill Read Model 发布逐态目录短语与需要处理 → 可更新 → 尚未检查 → 无需更新 → 仅本地
-      -> Update intent 当次选择 Eligible Checkout
-      -> AppModel 获取 App 级单一 run 互斥；Check/Update 入口同步禁用并解释
-      -> Runs fetch 重查 → ready/noop/blocked；确认前阻断或失败写 terminal-only failed
-      -> ready UpdatePlan 冻结身份、精确 SHA 与目标检出 Skill 成员清单
-      -> cancel 标记目标检出需重新检查 + 写 terminal-only cancelled → 忽略 fresh 旧观察并刷新为 check-unknown → 释放互斥
-      -> confirm 写审计 start → 漂移比对 → ff-only 精确 SHA → post-verify → success/failed terminal
-      -> 九类失败立即停止，不自动重试、不自动回滚；AppModel 发布中文失败类与恢复方向
-      -> 成功时 AppModel 保留结果 → 调和受管投影与索引 → 完整 Discovery 刷新；post-verify facts 仅作为该次刷新一次性证据
-      -> 一次性事实不写 Observation、不跨刷新保留；刷新失败独立呈现且不回滚
+      -> 来源卡片按物理检出当次选择，单项更新走同一入口
+      -> AppModel 占用唯一运行互斥，Runs 逐检出 fetch 重查；已最新、受阻与失败直接入结果
+      -> AppModel 读取全部成员、宿主影响和既有正文，冻结合格项的精确 SHA 与刷新范围
+      -> 取消消费本次确认并记录逐项 cancelled，旧观察须由成功检查重新解锁
+      -> 确认只消费一次。每个检出轮到时重读身份与资格、重取同一 upstream 并复核正文与入口
+      -> 仅按已确认 SHA 执行 ff-only，复核并发布逐项 Git 结果；失败后继续独立项
+      -> 以完整期望集保留索引旧行，仅写已确认且复核成功的既有投影；批末一次完整扫描
+      -> 原页分列 Git、投影、索引和扫描结果；post-verify 事实只在本轮使用
       -> WindowGroup + MenuBarExtra
       -> ContentView 按来源聚合已接管技能，「未接管」分组包含仅来源条目
       -> 我的 Skill → 公开 Git 预览 → 确认一条 Skill 和一个宿主或仅入库
@@ -90,7 +89,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 ## 产品不变量
 
 - Skill Source 的 canonical owner 是 Git 仓库；Skill Installation 只是投影。
-- 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。一次更新只作用于一个明确选定的物理工作树，禁止自动同步全部 clone 与 worktree。
+- 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。每个 Update Run 只作用于一份明确选定的物理检出。同来源的其他 clone 与 worktree 独立选择、确认和执行。
 - 其余 11 个 Checkout Git State（inspection-failed、no-remote、detached、no-upstream、upstream-mismatch、sibling-conflict、check-unknown、dirty、diverged、ahead-only、up-to-date），以及 Unattributed Installation、失效映射与不完整 Scan Result，必须 fail closed，各配人工恢复方向；同一 Skill Source Key 下其他检出的状态本身不阻断更新。
 - 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，同范围的不同目标报告歧义共存。Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。
 - Reefward 不直接覆盖未知所有权的安装目录。
@@ -98,8 +97,9 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 - 审计证据（Audit Evidence）是 append-only 历史证据集合，只记录用户发起的 Update Run、Check Run 与来源映射维护动作及其终态结果；它永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可、自动恢复、自动重试或回滚依据（repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md）。
 - App Registry v3 持有扫描范围、来源映射、观察槽、接管记录、可见性主张和逐宿主索引模式。可见性主张接受四个已验证宿主。Antigravity 的按需投影、索引和个人受管短规则由 ManagedProjection 调和。AppModel 返回所选宿主请求的规则与索引观测。发起选择的面板独占结果。迁移、所有权和旧残留退出以 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md 为准。
 - 人工来源映射是对文件系统与 Git 事实的主张：每次完整 Discovery Scan 重验证，事实优先；失效不静默删除，只能由用户显式删除。
-- Update Run 瞬态不持久：执行前必须 fetch 并重查目标检出，确认绑定重查快照的精确 target SHA；副作用只允许 fetch 与被选检出内 `merge --ff-only <精确SHA>`；post-verify 六项（exit 0、HEAD == target、严格干净、branch/upstream 不变、身份不变、无进行中 Git 操作）全部成立，且最终实时裁决为 up-to-date，才发布成功。失败九类各配人工恢复方向，零自动重试、零自动回滚，永不 reset/force/stash/checkout 覆盖（repo://docs/adr/0006-update-run-execution-and-recovery.md）。
-- 更新成功后重读 Git Fact 并触发完整 Discovery Scan 刷新 Skill Read Model；刷新失败独立于更新结果呈现，绝不回滚；复制投影不被更新写入、不传播。
+- Update Run 瞬态不持久。每份检出独立绑定确认时的完整目标 SHA，执行前重取同一 upstream，按目标执行 ff-only。命令成功后核实 HEAD、工作树、身份、上游和 Git 状态。退出中断后续派发，启动按磁盘恢复显示。九类失败保留人工恢复方向。
+- 批末只刷新已确认且复核成功的既有受管投影，随后执行一次完整扫描。旧正文触发保护时保留文件与可核实的旧索引行。索引或扫描失败独立于 Git 结果。未受管复制安装、未选检出、失败和跳过项留在原位。
+- LIB-10 验收入口见 repo://ReefwardTests/UpdateBatchE2ETests.swift。上线前须以 accepted ADR 替代 repo://docs/adr/0006-update-run-execution-and-recovery.md 的单计划确认、互斥、部分成功和收尾条款。
 
 ## 明确未实现
 

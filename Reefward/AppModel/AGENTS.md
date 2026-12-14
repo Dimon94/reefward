@@ -26,7 +26,8 @@
 - `requestTakeover(for:initialLevel:)` 接收当前可接管的 Skill Identity。预览披露档位、专属目标和已归因个人软链接的影响。取消清空预览。确认消费当前预览，先保存 Registry v3 记录和档位，再执行接管并刷新发现。持久化失败通过 `projectionError` 呈现，逐宿主冲突通过 `projectionConflicts` 呈现。
 - 首次确认随接管记录保存预览中已核实的共享旧链接。重扫和重启复用这次确认，待冲突消除后完成替换。
 - 切档只接受已接管且上游可用的 Skill。逐宿主切档、启停和全已验证宿主切档持久化目标档位后调和同步。启用缺项或停用的宿主时采用「按需搜索」。首次为 Antigravity 保存按需主张前，接管或切档预览披露个人规则，取消零写。结果按受影响宿主报告。
-- `activeRun` 串行化 Check Run、Update Run 和调和同步。更新成功后保留结果，立即使用最新检出调和，再发布发现。post-verify 事实仅在同次刷新且仍匹配实时 Git 身份与状态时使用。更新取消或失败后，目标检出须重新检查。Git 结果与投影冲突分别呈现。
+- `activeRun` 串行化检查、更新与调和。选中项按物理检出路径去重。单项和批量共用准备入口，确认与取消只消费当前确认 UUID。准备、取消、执行与批末刷新期间维持互斥。退出后停止派发。
+- 每项轮到时重查相同检出的 Git 和已披露的技能、宿主及投影正文影响。已知冲突先排除入口。新增冲突改变影响时终止该项。批末取已确认且复核成功的入口集合，带完整 Registry 期望集限定调和，再执行完整发现。原页分列 Git 结果、宿主冲突、索引与扫描。post-verify 事实仅在同次刷新且仍匹配实时状态时使用。取消或失败的检出通过新的成功检查解锁旧观察。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
 - `inspectInvocationSurface()` 与详情共用 `canInspectInvocationSurface`，在 Registry 就绪且 `activeRun` 空闲时占用互斥，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。盘点差异保留在当前读模型和完整清单。`projectionConflicts` 记录实际调和失败，供行内同步恢复使用。写入和调和意图继续走各自入口。

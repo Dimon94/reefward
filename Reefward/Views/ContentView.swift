@@ -8,7 +8,6 @@ struct ContentView: View {
     @State private var showsProjectRootImporter = false
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
-    @State private var updateRequest: UpdateRequest?
     @State private var showsMagpieImporter = false
     @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
@@ -35,7 +34,9 @@ struct ContentView: View {
         .frame(minWidth: 860, minHeight: 560)
         .background(DesignTokens.Brand.themeBackground, ignoresSafeAreaEdges: .all)
         .task {
-            await model.start()
+            if !model.registryReady && model.registryRecovery == nil {
+                await model.start()
+            }
         }
         .fileImporter(
             isPresented: $showsProjectRootImporter,
@@ -97,19 +98,15 @@ struct ContentView: View {
                 }
             )
         }
-        .sheet(item: $updateRequest) { request in
-            UpdateConfirmationSheet(
-                model: model,
-                skill: request.skill,
-                eligibleCheckoutPaths: request.eligibleCheckoutPaths,
-                preselectedCheckoutPath: request.preselectedCheckoutPath
-            )
-        }
         .sheet(item: Binding(
-            get: { model.pendingUpdatePlan.map(PreparedUpdatePlanBox.init(plan:)) },
-            set: { _ in }
-        )) { box in
-            PreparedUpdateSheet(model: model, plan: box.plan)
+            get: { model.pendingUpdateBatch },
+            set: { batch in
+                if batch == nil, let id = model.pendingUpdateBatch?.id {
+                    Task { await model.cancelUpdate(id) }
+                }
+            }
+        )) { batch in
+            PreparedUpdateSheet(model: model, batch: batch)
         }
     }
 
@@ -178,9 +175,7 @@ struct ContentView: View {
 
     private func requestUpdate(_ skill: SkillDirectoryEntry, _ path: String) {
         reader = nil
-        updateRequest = UpdateRequest(
-            skill: skill, eligibleCheckoutPaths: [path], preselectedCheckoutPath: path
-        )
+        Task { try await model.prepareUpdate(skillIdentity: skill.id, checkoutPath: path) }
     }
 }
 
@@ -337,8 +332,7 @@ private struct ResultAreaView: View {
 
     private var hasBanner: Bool {
         model.registryResetBackupPath != nil || model.checkRunProgress != nil
-            || model.checkRunSummary != nil || model.updateResult != nil
-            || model.updateRefreshFailure != nil || model.projectScanRootError != nil
+            || model.checkRunSummary != nil || model.projectScanRootError != nil
             || model.sourceMappingError != nil
     }
 
@@ -380,19 +374,6 @@ private struct ResultAreaView: View {
                     onDismiss: { model.dismissCheckRunSummary() }
                 )
             }
-            if let result = model.updateResult {
-                updateResultBanner(result)
-            }
-            if let refreshFailure = model.updateRefreshFailure {
-                ResultBanner(
-                    level: .warning,
-                    icon: "exclamationmark.triangle",
-                    text: refreshFailure.outcome == .partial
-                        ? "更新后的完整刷新部分完成（\(refreshFailure.issueCount) 个 Scan Issue）。更新本身已成功；可稍后重新扫描。"
-                        : "更新后的完整刷新失败。更新本身已成功；请重新扫描。",
-                    onDismiss: nil
-                )
-            }
             if let error = model.projectScanRootError {
                 ResultBanner(
                     level: .warning,
@@ -411,39 +392,7 @@ private struct ResultAreaView: View {
             }
     }
 
-    @ViewBuilder
-    private func updateResultBanner(_ result: UpdateResult) -> some View {
-        switch result {
-        case .success(_, let targetSHA):
-            ResultBanner(
-                level: .success,
-                icon: "checkmark.circle",
-                text: "更新成功。已 fast-forward 到目标提交（\(String(targetSHA.prefix(7)))）。",
-                onDismiss: { model.dismissUpdateResult() }
-            )
-        case .upToDate:
-            ResultBanner(
-                level: .success,
-                icon: "checkmark.circle",
-                text: "已是最新：重查发现远端没有新提交，未做任何修改。",
-                onDismiss: { model.dismissUpdateResult() }
-            )
-        case .cancelled:
-            ResultBanner(
-                level: .warning,
-                icon: "exclamationmark.triangle",
-                text: UpdateResult.cancellationConsequence,
-                onDismiss: { model.dismissUpdateResult() }
-            )
-        case .failed(let failure):
-            ResultBanner(
-                level: .failure,
-                icon: "xmark.circle",
-                text: "更新失败：\(failure.reason.displayName)。\(failure.recoveryDirection)",
-                onDismiss: { model.dismissUpdateResult() }
-            )
-        }
-    }
+
 }
 
 private struct ResultBanner: View {
@@ -498,214 +447,6 @@ private struct ResultBanner: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
                 .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
         }
-    }
-}
-
-// MARK: - 更新确认（多检出当次选择 + 冻结计划确认）
-
-private struct UpdateRequest: Identifiable {
-    var id: String { skill.id.sourceKey.registryValue + "|" + skill.id.repositoryRelativePath }
-
-    let skill: SkillDirectoryEntry
-    let eligibleCheckoutPaths: [String]
-    var preselectedCheckoutPath: String?
-}
-
-private struct PreparedUpdatePlanBox: Identifiable {
-    var id: String { plan.runID }
-
-    let plan: UpdatePlan
-}
-
-// MARK: - 更新确认 sheet：重查前选择目标检出（多 Eligible 时）
-
-private struct UpdateConfirmationSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject var model: AppModel
-    let skill: SkillDirectoryEntry
-    let eligibleCheckoutPaths: [String]
-    @State private var selectedCheckoutPath: String?
-    @State private var isPreparing = false
-    var preselectedCheckoutPath: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            HStack {
-                Text("更新 \(skill.displayName)")
-                    .font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("关闭") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-
-            if eligibleCheckoutPaths.count > 1 {
-                Text("该来源有 \(eligibleCheckoutPaths.count) 个可更新检出。当次选择一个，不持久化。")
-                    .font(DesignTokens.Fonts.rowTitle)
-                    .foregroundStyle(DesignTokens.Status.neutral)
-                Picker("目标检出", selection: $selectedCheckoutPath) {
-                    ForEach(eligibleCheckoutPaths, id: \.self) { path in
-                        Text(path).tag(Optional(path))
-                    }
-                }
-                .pickerStyle(.radioGroup)
-            } else {
-                Text("目标检出：\(eligibleCheckoutPaths.first ?? "Unknown")")
-                    .font(DesignTokens.Fonts.evidenceBody)
-                    .foregroundStyle(DesignTokens.Status.neutral)
-            }
-
-            Text("确认后 Reefward 会先 fetch 并重查该检出，再给出精确计划。")
-                .font(DesignTokens.Fonts.caption)
-                .foregroundStyle(DesignTokens.Status.neutral)
-
-            HStack {
-                Spacer()
-                Button("取消", role: .cancel) { dismiss() }
-                Button {
-                    guard let path = selectedCheckoutPath ?? eligibleCheckoutPaths.first else { return }
-                    isPreparing = true
-                    Task {
-                        do {
-                            try await model.prepareUpdate(skillIdentity: skill.id, checkoutPath: path)
-                            dismiss()
-                        } catch {
-                            isPreparing = false
-                        }
-                    }
-                } label: {
-                    if isPreparing {
-                        HStack(spacing: DesignTokens.Space.row) {
-                            ProgressView().controlSize(.small)
-                            Text("正在重查…")
-                        }
-                    } else {
-                        Text("重查并确认")
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isPreparing)
-            }
-        }
-        .padding(DesignTokens.Space.sheetPadding)
-        .frame(minWidth: 560, minHeight: 240)
-        .background(DesignTokens.Brand.themeBackground)
-        .onAppear {
-            selectedCheckoutPath = preselectedCheckoutPath ?? eligibleCheckoutPaths.first
-        }
-    }
-}
-
-// 确认页「当前 HEAD → 目标」必须展示完整 Git 对象名（40/64 位），不得截成 7 位前缀。
-// TEST: repo://ReefwardTests/ReefwardTests.swift::testPreparedUpdateConfirmationShowsFullSHAAndRejectsSevenCharPrefix
-func updateConfirmationHeadToTargetText(currentHeadSHA: String, targetSHA: String) -> String {
-    "\(currentHeadSHA) → \(targetSHA)"
-}
-
-// MARK: - 冻结计划确认 sheet（S5：列出 Skill Identity、目标检出、branch/upstream、HEAD→SHA、behind、影响范围）
-
-private struct PreparedUpdateSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject var model: AppModel
-    let plan: UpdatePlan
-    @State private var isExecuting = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            HStack {
-                Text("确认更新")
-                    .font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("关闭") { Task { await model.cancelUpdate(); dismiss() } }
-                    .keyboardShortcut(.cancelAction)
-            }
-
-            GroupBox("计划") {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
-                    LabeledContent("Skill") {
-                        Text("\(plan.skillIdentity.sourceKey.registryValue) · \(plan.skillIdentity.repositoryRelativePath.isEmpty ? "（仓库根目录）" : plan.skillIdentity.repositoryRelativePath)")
-                            .font(DesignTokens.Fonts.evidence)
-                            .textSelection(.enabled)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("目标检出") {
-                        Text(plan.checkoutCanonicalPath)
-                            .font(DesignTokens.Fonts.evidence)
-                            .textSelection(.enabled)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("分支 / upstream") {
-                        Text("\(plan.branchName) / \(plan.upstreamRefName)")
-                            .font(DesignTokens.Fonts.evidence)
-                            .textSelection(.enabled)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("当前 HEAD → 目标") {
-                        Text(updateConfirmationHeadToTargetText(
-                            currentHeadSHA: plan.currentHeadSHA,
-                            targetSHA: plan.targetSHA
-                        ))
-                            .font(DesignTokens.Fonts.evidence)
-                            .textSelection(.enabled)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("落后") {
-                        Text("\(plan.behindCount) 个提交")
-                            .font(DesignTokens.Fonts.caption)
-                    }
-                }
-            }
-
-            Text(plan.impactStatement)
-                .font(DesignTokens.Fonts.rowTitle)
-                .foregroundStyle(DesignTokens.Status.neutral)
-
-            if plan.affectedSkills.count > 1 {
-                GroupBox("影响范围") {
-                    VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
-                        Text("同一仓库的 \(plan.affectedSkills.count) 个 Skill 将一起前进：")
-                            .font(DesignTokens.Fonts.caption)
-                        ForEach(plan.affectedSkills, id: \.identity.repositoryRelativePath) { affected in
-                            Text("\(affected.displayName)（\(affected.identity.repositoryRelativePath.isEmpty ? "仓库根目录" : affected.identity.repositoryRelativePath)）")
-                                .font(DesignTokens.Fonts.evidence)
-                                .textSelection(.enabled)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            HStack {
-                Spacer()
-                Button("取消", role: .cancel) {
-                    Task { await model.cancelUpdate(); dismiss() }
-                }
-                Button {
-                    isExecuting = true
-                    Task {
-                        do {
-                            try await model.confirmUpdate()
-                            dismiss()
-                        } catch {
-                            isExecuting = false
-                        }
-                    }
-                } label: {
-                    if isExecuting {
-                        HStack(spacing: DesignTokens.Space.row) {
-                            ProgressView().controlSize(.small)
-                            Text("正在执行…")
-                        }
-                    } else {
-                        Text("确认更新")
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(isExecuting)
-            }
-        }
-        .padding(DesignTokens.Space.sheetPadding)
-        .frame(minWidth: 620, minHeight: 360)
-        .background(DesignTokens.Brand.themeBackground)
     }
 }
 

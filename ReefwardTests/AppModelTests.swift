@@ -1107,23 +1107,24 @@ final class AppModelTests: XCTestCase {
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: repo.path)
 
-        let plan = try XCTUnwrap(model.pendingUpdatePlan)
+        let plan = try XCTUnwrap(model.pendingUpdateBatch?.ready.first?.plan)
         XCTAssertEqual(plan.targetSHA, target)
         XCTAssertEqual(plan.affectedSkills.map(\.displayName), ["One", "Two"])
-        XCTAssertNil(model.updateResult)
+        XCTAssertNil(model.updateBatchResult?.items.first?.outcome)
         XCTAssertEqual(model.activeRun, .updateAwaitingConfirmation)
         XCTAssertFalse(model.canStartCheckRun)
         XCTAssertFalse(model.canStartUpdateRun)
         XCTAssertTrue(model.checkRunDisabledReason.contains("更新"))
         XCTAssertTrue(model.updateRunDisabledReason.contains("更新"))
 
-        let confirmTask = Task { try await model.confirmUpdate() }
+        let confirmation = try XCTUnwrap(model.pendingUpdateBatch?.id)
+        let confirmTask = Task { try await model.confirmUpdate(confirmation) }
         await git.waitUntilFastForwardStarts()
         XCTAssertEqual(model.activeRun, .updateExecuting)
-        XCTAssertNil(model.pendingUpdatePlan, "确认后必须在首次 await 前关闭取消入口")
-        await model.cancelUpdate()
+        XCTAssertNil(model.pendingUpdateBatch, "确认后必须在首次 await 前关闭取消入口")
+        await model.cancelUpdate(confirmation)
         XCTAssertEqual(model.activeRun, .updateExecuting, "执行中的更新不得被取消或替换")
-        XCTAssertNil(model.updateResult)
+        XCTAssertNil(model.updateBatchResult?.items.first?.outcome)
         do {
             try await model.prepareUpdate(skillIdentity: selected, checkoutPath: repo.path)
             XCTFail("执行中的 Update Run 不得启动第二个 Update Run")
@@ -1135,10 +1136,10 @@ final class AppModelTests: XCTestCase {
         await git.finishFastForward()
         try await confirmTask.value
 
-        XCTAssertNil(model.pendingUpdatePlan)
+        XCTAssertNil(model.pendingUpdateBatch)
         XCTAssertNil(model.activeRun)
-        XCTAssertEqual(model.updateResult, .success(checkoutPath: repo.path, targetSHA: target))
-        XCTAssertNil(model.updateRefreshFailure)
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .success(checkoutPath: repo.path, targetSHA: target))
+        XCTAssertNil(model.updateBatchResult?.scanFailure)
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .upToDate)
         let fastForwardCount = await git.fastForwardCount
@@ -1164,8 +1165,8 @@ final class AppModelTests: XCTestCase {
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
 
-        XCTAssertEqual(model.updateResult, .upToDate)
-        XCTAssertNil(model.pendingUpdatePlan)
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .upToDate)
+        XCTAssertNil(model.pendingUpdateBatch)
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .upToDate, "重查 noop 后卡片不得保留入口时刻的可更新状态")
         XCTAssertNil(refreshedCard.observation, "fetch 改变 remote-tracking tip 后旧观察必须按 freshness 失效")
@@ -1186,7 +1187,7 @@ final class AppModelTests: XCTestCase {
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
 
-        XCTAssertEqual(model.updateResult, .failed(UpdateRunFailure(reason: .fetchFailure)))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .failed(UpdateRunFailure(reason: .fetchFailure)))
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .checkUnknown)
         XCTAssertNil(refreshedCard.observation)
@@ -1211,7 +1212,7 @@ final class AppModelTests: XCTestCase {
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
 
-        XCTAssertEqual(model.updateResult, .failed(UpdateRunFailure(reason: .fetchFailure)))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .failed(UpdateRunFailure(reason: .fetchFailure)))
         var card = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(card.state, .checkUnknown, "fetch 失败后不得继续消费仍 fresh 的入口观察")
         XCTAssertNil(card.observation)
@@ -1242,7 +1243,7 @@ final class AppModelTests: XCTestCase {
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
 
         let failure = UpdateRunFailure(reason: .preconditionChanged, blockingState: .diverged)
-        XCTAssertEqual(model.updateResult, .failed(failure))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .failed(failure))
         XCTAssertEqual(failure.recoveryDirection, CheckoutGitState.diverged.recoveryDirection)
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .diverged)
@@ -1260,11 +1261,11 @@ final class AppModelTests: XCTestCase {
         )
         let (model, source, selected, checkoutPath) = fixture
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
-        XCTAssertNotNil(model.pendingUpdatePlan)
+        XCTAssertNotNil(model.pendingUpdateBatch)
 
-        try await model.confirmUpdate()
+        try await model.confirmUpdate(try XCTUnwrap(model.pendingUpdateBatch?.id))
 
-        XCTAssertEqual(model.updateResult, .failed(UpdateRunFailure(reason: .commandFailure)))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .failed(UpdateRunFailure(reason: .commandFailure)))
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .checkUnknown)
         XCTAssertNil(refreshedCard.observation)
@@ -1287,9 +1288,9 @@ final class AppModelTests: XCTestCase {
         let (model, source, selected, checkoutPath) = fixture
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: checkoutPath)
 
-        try await model.confirmUpdate()
+        try await model.confirmUpdate(try XCTUnwrap(model.pendingUpdateBatch?.id))
 
-        XCTAssertEqual(model.updateResult, .failed(UpdateRunFailure(reason: .commandFailure)))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .failed(UpdateRunFailure(reason: .commandFailure)))
         var card = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(card.state, .checkUnknown, "ff-only 失败后不得继续消费仍 fresh 的入口观察")
         XCTAssertNil(card.observation)
@@ -1371,7 +1372,7 @@ final class AppModelTests: XCTestCase {
         let selected = try XCTUnwrap(source.skills.first?.id)
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: repo.path)
-        let plan = try XCTUnwrap(model.pendingUpdatePlan)
+        let plan = try XCTUnwrap(model.pendingUpdateBatch?.ready.first?.plan)
         XCTAssertEqual(model.activeRun, .updateAwaitingConfirmation)
         let fetchCount = await git.fetchCount
         await model.checkNow()
@@ -1384,13 +1385,13 @@ final class AppModelTests: XCTestCase {
             XCTAssertEqual(error, .runInProgress)
         }
 
-        await model.cancelUpdate()
+        await model.cancelUpdate(try XCTUnwrap(model.pendingUpdateBatch?.id))
 
-        XCTAssertNil(model.pendingUpdatePlan)
+        XCTAssertNil(model.pendingUpdateBatch)
         XCTAssertNil(model.activeRun)
         XCTAssertTrue(model.canStartCheckRun)
         XCTAssertTrue(model.canStartUpdateRun)
-        XCTAssertEqual(model.updateResult, .cancelled(checkoutPath: repo.path))
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .cancelled(checkoutPath: repo.path))
         XCTAssertTrue(UpdateResult.cancellationConsequence.contains("尚未检查"))
         XCTAssertTrue(UpdateResult.cancellationConsequence.contains("重新检查"))
         var card = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
@@ -1489,9 +1490,9 @@ final class AppModelTests: XCTestCase {
         let selected = try XCTUnwrap(source.skills.first?.id)
 
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: repo.path)
-        XCTAssertEqual(model.pendingUpdatePlan?.targetSHA, target)
-        XCTAssertEqual(model.pendingUpdatePlan?.behindCount, 2)
-        try await model.confirmUpdate()
+        XCTAssertEqual(model.pendingUpdateBatch?.ready.first?.plan.targetSHA, target)
+        XCTAssertEqual(model.pendingUpdateBatch?.ready.first?.plan.behindCount, 2)
+        try await model.confirmUpdate(try XCTUnwrap(model.pendingUpdateBatch?.id))
 
         let refreshedCard = try XCTUnwrap(model.readModel.checkoutCards(for: source.id).first)
         XCTAssertEqual(refreshedCard.state, .upToDate)
@@ -1573,10 +1574,10 @@ final class AppModelTests: XCTestCase {
         await model.start()
         let selected = try XCTUnwrap(model.readModel.sources.first?.skills.first?.id)
         try await model.prepareUpdate(skillIdentity: selected, checkoutPath: repo.path)
-        try await model.confirmUpdate()
+        try await model.confirmUpdate(try XCTUnwrap(model.pendingUpdateBatch?.id))
 
-        XCTAssertEqual(model.updateResult, .success(checkoutPath: repo.path, targetSHA: target))
-        XCTAssertEqual(model.updateRefreshFailure?.outcome, .failed)
+        XCTAssertEqual(model.updateBatchResult?.items.first?.outcome, .success(checkoutPath: repo.path, targetSHA: target))
+        XCTAssertEqual(model.updateBatchResult?.scanFailure?.outcome, .failed)
         XCTAssertFalse(fm.fileExists(atPath: repo.path), "测试必须真实制造完整扫描刷新失败")
         let fastForwardCount = await git.fastForwardCount
         XCTAssertEqual(fastForwardCount, 1, "刷新失败不得触发任何回滚或第二次 Git 写入")

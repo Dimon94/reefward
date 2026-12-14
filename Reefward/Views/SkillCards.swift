@@ -37,6 +37,15 @@ struct SkillCards<Actions: View>: View {
         let groups = Dictionary(grouping: managed, by: { $0.id.sourceKey })
         let discovered = attributed.filter { matched.contains(.skill($0.id)) }
         let unknown = data.unattributedInstallations.filter { matched.contains(.unattributedInstallation($0.id)) }
+        let discoveredGroups = Dictionary(grouping: discovered, by: { $0.id.sourceKey })
+        let managedSources = sources.filter { groups[$0.key] != nil }
+            .map { (id: "managed/" + $0.key.registryValue, source: $0) }
+        let unmanagedSources = sources.filter { groups[$0.key] == nil && discoveredGroups[$0.key] != nil }
+            .map { (id: "unmanaged/" + $0.key.registryValue, source: $0) }
+        let visiblePaths = Set(sources.filter { groups[$0.key] != nil || discoveredGroups[$0.key] != nil }
+            .flatMap { data.checkoutCards(for: $0.key).map(\.id) })
+        let eligiblePaths = Set(sources.flatMap { data.checkoutCards(for: $0.key) }
+            .filter { $0.state == .updateAvailable }.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: DesignTokens.Space.section) {
                 Image("ReefwardLogoRounded").resizable().frame(width: DesignTokens.Size.toolbarLogo, height: DesignTokens.Size.toolbarLogo).accessibilityHidden(true)
@@ -62,79 +71,102 @@ struct SkillCards<Actions: View>: View {
             }
             .padding(DesignTokens.Space.cardPadding)
             filterBar(sources: sources, matched: managed.count + discovered.count + unknown.count, total: total)
+            updateSelectionBar(hidden: model.selectedUpdatePaths.subtracting(visiblePaths).count,
+                               available: eligiblePaths.count)
             Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-                    if let error = model.projectionError {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.Status.error)
-                    }
-                    if let phase = model.exitPhase {
-                        ExitDisclosure(model: model, phase: phase, dismiss: dismissExit)
-                    }
-                    if data.isEmpty {
-                        WelcomePanel(addProjectScanRoot: addScanRoot, addSource: addSource)
-                    } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && isFiltering {
-                        ContentUnavailableView {
-                            Label("没有匹配的技能", systemImage: "magnifyingglass")
-                        } description: {
-                            Text("共 \(total) 个技能，当前筛选全部排除。")
-                        } actions: {
-                            Button("查看全部技能") { clearFilters() }
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+                        if let report = model.updateBatchResult {
+                            UpdateResultsView(model: model, report: report)
+                                .id("update-results")
                         }
-                        .frame(maxWidth: .infinity)
-                    }
-                    if !managed.isEmpty {
-                        Text("已由 Reefward 接管").font(DesignTokens.Fonts.panelTitle)
-                        ForEach(sources.filter { groups[$0.key] != nil }.sorted { $0.key.displayString < $1.key.displayString }, id: \.key) { source in
-                            managedGroup(source.key, title: source.title, skills: groups[source.key, default: []])
+                        if let error = model.projectionError, model.updateBatchResult?.projectionError != error {
+                            Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.Status.error)
                         }
-                    }
-                    if !discovered.isEmpty || !unknown.isEmpty {
-                        Text("未接管").font(DesignTokens.Fonts.panelTitle)
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(discovered) { entry in
-                                discoveredRow(entry).padding(DesignTokens.Space.cardPadding)
-                                Divider()
+                        if let phase = model.exitPhase {
+                            ExitDisclosure(model: model, phase: phase, dismiss: dismissExit)
+                        }
+                        if data.isEmpty {
+                            WelcomePanel(addProjectScanRoot: addScanRoot, addSource: addSource)
+                        } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && isFiltering {
+                            ContentUnavailableView {
+                                Label("没有匹配的技能", systemImage: "magnifyingglass")
+                            } description: {
+                                Text("共 \(total) 个技能，当前筛选全部排除。")
+                            } actions: {
+                                Button("查看全部技能") { clearFilters() }
                             }
-                            ForEach(unknown) { item in
-                                unknownRow(item).padding(DesignTokens.Space.cardPadding)
-                                Divider()
+                            .frame(maxWidth: .infinity)
+                        }
+                        if !managed.isEmpty {
+                            Text("已由 Reefward 接管").font(DesignTokens.Fonts.panelTitle)
+                            ForEach(managedSources, id: \.id) { card in
+                                let source = card.source
+                                managedGroup(source.key, title: source.title, skills: groups[source.key, default: []],
+                                             discoveredSkills: discoveredGroups[source.key, default: []])
                             }
                         }
-                        .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-                    }
-                    ForEach(data.invalidMappings) { mapping in
-                        InvalidSourceMappingPanel(mapping: mapping) {
-                            _ = await model.deleteSourceMapping(installationCanonicalPath: mapping.installationCanonicalPath)
-                        }
-                    }
-                    if !data.entryInventory.unidentifiedGaps.isEmpty {
-                        Label("无身份入口缺口", systemImage: "questionmark.folder").font(DesignTokens.Fonts.heading)
-                        ForEach(data.entryInventory.unidentifiedGaps, id: \.locationID) { entry in
-                            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                                Text(entry.scopeTitle).font(DesignTokens.Fonts.heading)
-                                Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).lineLimit(1).truncationMode(.middle).help(entry.asFoundPath)
-                                ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
-                                    Text("\(impact.host.displayName) · \(impact.reachDescription)")
-                                    ForEach(impact.reachEvidence, id: \.self) {
-                                        Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary)
+                        if !unmanagedSources.isEmpty || !unknown.isEmpty {
+                            Text("未接管").font(DesignTokens.Fonts.panelTitle)
+                            ForEach(unmanagedSources, id: \.id) { card in
+                                let source = card.source
+                                VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+                                    Text(source.title).font(DesignTokens.Fonts.heading)
+                                    checkoutControls(source.key)
+                                    ForEach(discoveredGroups[source.key, default: []]) { entry in
+                                        discoveredRow(entry)
                                     }
                                 }
-                                if let recovery = entry.recovery { Text(recovery) }
+                                .padding(DesignTokens.Space.cardPadding)
+                                .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                             }
-                            .font(DesignTokens.Fonts.caption).textSelection(.enabled)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("\(entry.scopeTitle) · \(entry.asFoundPath)")
+                            if !unknown.isEmpty {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    ForEach(unknown) { item in
+                                        unknownRow(item).padding(DesignTokens.Space.cardPadding)
+                                        Divider()
+                                    }
+                                }
+                                .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                            }
                         }
+                        ForEach(data.invalidMappings) { mapping in
+                            InvalidSourceMappingPanel(mapping: mapping) {
+                                _ = await model.deleteSourceMapping(installationCanonicalPath: mapping.installationCanonicalPath)
+                            }
+                        }
+                        if !data.entryInventory.unidentifiedGaps.isEmpty {
+                            Label("无身份入口缺口", systemImage: "questionmark.folder").font(DesignTokens.Fonts.heading)
+                            ForEach(data.entryInventory.unidentifiedGaps, id: \.locationID) { entry in
+                                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                    Text(entry.scopeTitle).font(DesignTokens.Fonts.heading)
+                                    Text(entry.asFoundPath).font(DesignTokens.Fonts.evidence).lineLimit(1).truncationMode(.middle).help(entry.asFoundPath)
+                                    ForEach(entry.hostImpacts.sorted { $0.host < $1.host }) { impact in
+                                        Text("\(impact.host.displayName) · \(impact.reachDescription)")
+                                        ForEach(impact.reachEvidence, id: \.self) {
+                                            Text("依据 \($0.location) · \($0.detail)").foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    if let recovery = entry.recovery { Text(recovery) }
+                                }
+                                .font(DesignTokens.Fonts.caption).textSelection(.enabled)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel("\(entry.scopeTitle) · \(entry.asFoundPath)")
+                            }
+                        }
+                        ForEach(Array(data.issues.enumerated()), id: \.offset) { _, issue in
+                            Label("\(issue.path) · \(issue.reason)", systemImage: "exclamationmark.triangle")
+                                .font(DesignTokens.Fonts.caption).lineLimit(2).truncationMode(.middle)
+                                .help("\(issue.path) · \(issue.reason)").textSelection(.enabled)
+                        }
+                        LegacyMaintenanceBar(model: model)
                     }
-                    ForEach(Array(data.issues.enumerated()), id: \.offset) { _, issue in
-                        Label("\(issue.path) · \(issue.reason)", systemImage: "exclamationmark.triangle")
-                            .font(DesignTokens.Fonts.caption).lineLimit(2).truncationMode(.middle)
-                            .help("\(issue.path) · \(issue.reason)").textSelection(.enabled)
-                    }
-                    LegacyMaintenanceBar(model: model)
+                    .padding(DesignTokens.Space.section)
                 }
-                .padding(DesignTokens.Space.section)
+                .onChange(of: model.updateBatchResult?.items) { _, items in
+                    if items != nil { scroll.scrollTo("update-results", anchor: .top) }
+                }
             }
         }
         .sheet(item: $surface, onDismiss: { focusedSurface = lastSurface?.resolvedNode(in: data) }) { selection in
@@ -214,8 +246,9 @@ struct SkillCards<Actions: View>: View {
         surface = selection
     }
 
-    private func managedGroup(_ key: SkillSourceKey, title: String, skills: [ManagedSkillReadModel]) -> some View {
-        let source = data.sourceItem(for: key)
+    private func managedGroup(
+        _ key: SkillSourceKey, title: String, skills: [ManagedSkillReadModel], discoveredSkills: [SkillDirectoryEntry]
+    ) -> some View {
         let collapsed = model.collapsedSources.contains(key) && !isFiltering
         return VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
@@ -225,26 +258,10 @@ struct SkillCards<Actions: View>: View {
                     Label(title, systemImage: collapsed ? "chevron.right" : "chevron.down")
                 }
                 .buttonStyle(.plain).font(DesignTokens.Fonts.heading).disabled(isFiltering)
-                Text("\(skills.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                Text("\(skills.count + discoveredSkills.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 Spacer()
-                if let source {
-                    VStack(alignment: .trailing, spacing: DesignTokens.Space.inline) {
-                        ForEach(data.checkoutCards(for: key)) { card in
-                            let member = source.skills(atCheckoutCanonicalPath: card.id).first
-                            HStack(spacing: DesignTokens.Space.block) {
-                                if source.checkouts.count > 1 {
-                                    Text(card.id).truncationMode(.middle).help(card.id)
-                                }
-                                Text(card.summary).foregroundStyle(DesignTokens.statusColor(for: card.state))
-                                Button("更新…") { if let member { update(member, card.id) } }
-                                    .disabled(!model.canStartUpdateRun || card.state != .updateAvailable || member == nil)
-                                    .help(model.canStartUpdateRun ? card.state.recoveryDirection : model.updateRunDisabledReason)
-                            }
-                            .font(DesignTokens.Fonts.caption).controlSize(.small)
-                        }
-                    }
-                }
             }
+            checkoutControls(key)
             if !collapsed {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
@@ -261,10 +278,89 @@ struct SkillCards<Actions: View>: View {
                             .disabled(model.activeRun != nil)
                     }
                 }
+                ForEach(discoveredSkills) { entry in
+                    Divider()
+                    discoveredRow(entry)
+                }
             }
         }
         .padding(DesignTokens.Space.cardPadding)
         .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+    }
+
+    @ViewBuilder
+    private func updateSelectionBar(hidden: Int, available: Int) -> some View {
+        if model.activeRun == .updatePreparing || model.activeRun == .updateExecuting {
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(model.activeRun == .updatePreparing ? "正在核对检出…" : "正在更新和刷新宿主入口…")
+                Spacer()
+            }
+            .padding(DesignTokens.Space.block)
+        } else if !model.selectedUpdatePaths.isEmpty {
+            HStack {
+                if hidden > 0 {
+                    Text("有 \(hidden) 个已选项未显示").foregroundStyle(.secondary)
+                }
+                Text("核对会获取上游信息。").foregroundStyle(.secondary)
+                Spacer()
+                Button("清空选择") { model.clearUpdateSelection() }
+                    .disabled(model.activeRun != nil)
+                Button("核对 \(model.selectedUpdatePaths.count) 项…") {
+                    Task { try await model.prepareSelectedUpdates() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canStartUpdateRun)
+            }
+            .padding(DesignTokens.Space.block)
+        } else if !model.canStartUpdateRun, model.activeRun == nil {
+            Text(model.updateRunDisabledReason).font(DesignTokens.Fonts.caption)
+                .padding(DesignTokens.Space.block)
+        } else if model.canStartUpdateRun, available > 0 {
+            Text("勾选路径一起更新 · \(available) 项可选")
+                .font(DesignTokens.Fonts.caption)
+                .foregroundStyle(.secondary)
+                .padding(DesignTokens.Space.block)
+        }
+    }
+
+    @ViewBuilder
+    private func checkoutControls(_ key: SkillSourceKey) -> some View {
+        if let source = data.sourceItem(for: key) {
+            ForEach(data.checkoutCards(for: key)) { card in
+                let member = source.skills(atCheckoutCanonicalPath: card.id).first
+                let eligible = model.canStartUpdateRun && card.state == .updateAvailable && member != nil
+                HStack(spacing: DesignTokens.Space.block) {
+                    if card.state == .updateAvailable, member != nil {
+                        Toggle(isOn: Binding(
+                            get: { model.selectedUpdatePaths.contains(card.id) },
+                            set: { model.setUpdateSelected($0, checkoutPath: card.id) }
+                        )) { Text(card.id) }
+                        .toggleStyle(.checkbox)
+                        .disabled(!eligible)
+                        .accessibilityLabel("选择检出 \(card.id)")
+                        .accessibilityIdentifier("update-select:\(card.id)")
+                    } else {
+                        Text(card.id)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text(card.summary).foregroundStyle(DesignTokens.statusColor(for: card.state))
+                        if card.state != .updateAvailable {
+                            Text(card.state.recoveryDirection).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let member, card.state == .updateAvailable, model.selectedUpdatePaths.isEmpty {
+                        Button("更新…") { update(member, card.id) }
+                            .disabled(!eligible)
+                            .accessibilityLabel("更新检出 \(card.id)")
+                            .accessibilityIdentifier("update-one:\(card.id)")
+                    }
+                }
+                .font(DesignTokens.Fonts.caption)
+                .controlSize(.small)
+            }
+        }
     }
 
     private func discoveredRow(_ entry: SkillDirectoryEntry) -> some View {
@@ -306,7 +402,7 @@ struct SkillCards<Actions: View>: View {
                                 badge: data.nameCollisionBadge(for: node)) { open(node, item.displayName) }
                 Spacer()
                 Text("来源不明").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
-                    .help("来源不明 · 无法检查更新或接管；可先绑定来源")
+                Text("需要有效来源才能检查更新").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 surfaceButton(node, item.displayName)
                 if copies.count == 1, let copy = copies.first {
                     Button("绑定来源…") { beginMapping(copy) }

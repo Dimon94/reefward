@@ -44,6 +44,11 @@ struct ProjectionTarget: Hashable, Sendable {
     let level: ExposureLevel
 }
 
+struct ProjectionRefreshImpact: Equatable, Sendable {
+    var entries: [ProjectionTarget: DiskDirectoryIdentity] = [:]
+    var preserved: [HostProjectionConflict] = []
+}
+
 struct InstallationImpact: Equatable, Sendable {
     let target: ProjectionTarget
     let projectionIdentity: DiskDirectoryIdentity?
@@ -110,6 +115,13 @@ struct HostProjectionConflict: Hashable, Sendable, LocalizedError {
     let host: AgentHost
     let targetPath: String
     let reason: Reason
+
+    var concernsIndex: Bool {
+        switch reason {
+        case .indexUnavailable, .invalidIndexPath: true
+        default: URL(fileURLWithPath: targetPath).pathComponents.contains(ProjectionDisk.indexName)
+        }
+    }
 
     var errorDescription: String? { "\(targetPath) · \(recoverySuggestion)" }
 
@@ -282,6 +294,13 @@ protocol ProjectionReconciling: Sendable {
 }
 
 extension ProjectionReconciling {
+    func inspectRefresh(
+        _ desired: [DesiredManagedSkill], homeDirectory: URL
+    ) -> ProjectionRefreshImpact {
+        let disk = ProjectionDisk(home: homeDirectory, checkoutPaths: desired.map(\.upstreamCheckoutCanonicalPath))
+        return disk.inspectRefresh(desired)
+    }
+
     func reconcile(
         desiredSkills: [DesiredManagedSkill],
         indexModes: [AgentHost: SkillIndexMode],

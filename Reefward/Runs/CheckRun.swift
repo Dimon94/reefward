@@ -222,8 +222,6 @@ struct UpdateRunRequest: Sendable {
 }
 
 struct UpdatePlan: Equatable, Sendable {
-    static let impactStatementText = "仅 fast-forward 此工作树；不动其他检出，不写任何安装目录。"
-
     let runID: String
     let skillIdentity: SkillIdentity
     let checkoutCanonicalPath: String
@@ -232,10 +230,10 @@ struct UpdatePlan: Equatable, Sendable {
     let currentHeadSHA: String
     let targetSHA: String
     let behindCount: Int
-    let affectedSkills: [UpdateAffectedSkill]
-    let impactStatement: String
+    var affectedSkills: [UpdateAffectedSkill]
     fileprivate let sourceKey: SkillSourceKey
     fileprivate let identityDigest: CheckoutIdentityDigest
+    fileprivate let upstreamRemote: String
 
     fileprivate var auditTarget: UpdateAuditTarget {
         UpdateAuditTarget(
@@ -328,6 +326,10 @@ enum UpdateRunFailureReason: String, CaseIterable, Equatable, Sendable {
 struct UpdateRunFailure: Error, Equatable, Sendable {
     let reason: UpdateRunFailureReason
     let blockingState: CheckoutGitState?
+    var actualHeadSHA: String? = nil
+    var actualTipSHA: String? = nil
+    var changedImpact: Bool = false
+    var projectionConflicts: [HostProjectionConflict] = []
 
     init(reason: UpdateRunFailureReason, blockingState: CheckoutGitState? = nil) {
         self.reason = reason
@@ -337,6 +339,7 @@ struct UpdateRunFailure: Error, Equatable, Sendable {
     var displayName: String { reason.displayName }
 
     var recoveryDirection: String {
+        if changedImpact { return "请保留当前文件，重新扫描并检查更新，核对新的入口影响。" }
         if reason == .preconditionChanged, let blockingState {
             return blockingState.recoveryDirection
         }
@@ -384,7 +387,10 @@ final class UpdateRunner: Sendable {
     // TEST: repo://ReefwardTests/CheckRunTests.swift（noop、阻断、scratch ready）。
     // L6 CHAIN: 入口事实校验 → 单 upstream fetch → 全事实重查 → 同一 12 态裁决 →
     //           update-available 冻结精确 SHA 计划；up-to-date/阻断态不产生计划。
-    func prepareUpdate(request: UpdateRunRequest) async throws -> UpdatePreparation {
+    func prepareUpdate(
+        request: UpdateRunRequest,
+        checkContinuing: @Sendable () async throws -> Void = { try Task.checkCancellation() }
+    ) async throws -> UpdatePreparation {
         guard request.skillIdentity.sourceKey == request.target.sourceKey,
               !request.affectedSkills.isEmpty,
               request.affectedSkills.contains(where: { $0.identity == request.skillIdentity }),
@@ -443,23 +449,27 @@ final class UpdateRunner: Sendable {
             )
             throw failure
         }
+        try await checkContinuing()
         let facts = await gitInspector.inspectCheckout(
             at: request.target.facts.checkoutPath,
             scope: .afterSuccessfulCheck
         )
-        guard !Task.isCancelled else {
+        do {
+            try await checkContinuing()
+        } catch {
             let failure = UpdateRunFailure(reason: .interruptedUnknown)
             await audit.recordUpdateFailed(
                 runID: runID,
                 target: auditTarget,
                 reasonCode: failure.reason.rawValue
             )
-            throw failure
+            throw error
         }
         guard CheckoutEligibility.identityDigest(
             facts: facts,
             sourceKey: request.target.sourceKey
-        ) == entranceIdentity else {
+        ) == entranceIdentity, facts.upstream?.remoteName == upstream.remoteName,
+              SkillSourceKey(checkoutPath: facts.checkoutPath, facts: facts) == request.target.sourceKey else {
             let failure = UpdateRunFailure(reason: identityMismatchReason(facts))
             await audit.recordUpdateFailed(
                 runID: runID,
@@ -503,9 +513,9 @@ final class UpdateRunner: Sendable {
             targetSHA: targetSHA,
             behindCount: behindCount,
             affectedSkills: request.affectedSkills,
-            impactStatement: UpdatePlan.impactStatementText,
             sourceKey: request.target.sourceKey,
-            identityDigest: entranceIdentity
+            identityDigest: entranceIdentity,
+            upstreamRemote: currentUpstream.remoteName
         ))
     }
 
@@ -519,71 +529,63 @@ final class UpdateRunner: Sendable {
     // OUT: 仅在精确 SHA ff 与 post-verify 成功后返回事实，并写同 run ID 的 started/success terminal 审计。
     // FAIL: 漂移、命令与验证失败归一到九类 UpdateRunFailure；失败零重试零回滚。
     // TEST: repo://ReefwardTests/CheckRunTests.swift（HEAD 漂移 fail closed、scratch 成功与审计）。
-    // L6 CHAIN: 确认绑定写 start → 漂移/资格重查 → 精确 SHA ff-only → post-verify →
-    //           success/failed terminal 审计。任一失败立即停止，不重试、不回滚。
-    func executeConfirmed(_ plan: UpdatePlan) async throws -> UpdateExecutionSuccess {
+    func executeConfirmed(
+        _ plan: UpdatePlan,
+        checkContinuing: @Sendable () async throws -> Void,
+        recheckImpact: @Sendable (CheckoutGitFacts) async throws -> Void
+    ) async throws -> UpdateExecutionSuccess {
+        try await checkContinuing()
         await audit.recordUpdateStarted(runID: plan.runID, plan: plan.auditPlan)
-        guard !Task.isCancelled else {
-            throw await recordFailure(.interruptedUnknown, plan: plan)
-        }
-        let executionFacts = await gitInspector.inspectCheckout(
-            at: plan.checkoutCanonicalPath,
-            scope: .afterSuccessfulCheck
-        )
-        guard !Task.isCancelled else {
-            throw await recordFailure(.interruptedUnknown, plan: plan)
-        }
-        guard CheckoutEligibility.identityDigest(
-            facts: executionFacts,
-            sourceKey: plan.sourceKey
-        ) == plan.identityDigest else {
-            throw await recordFailure(identityMismatchReason(executionFacts), plan: plan)
-        }
-        guard executionFacts.head?.sha == plan.currentHeadSHA else {
-            throw await recordFailure(.preconditionChanged, plan: plan)
-        }
-        guard executionFacts.upstream?.sha == plan.targetSHA else {
-            throw await recordFailure(.tipChanged, plan: plan)
-        }
-        guard CheckoutEligibility.evaluate(
-            facts: executionFacts,
-            sourceKey: plan.sourceKey
-        ) == .updateAvailable else {
-            throw await recordFailure(
-                .preconditionChanged,
-                blockingState: CheckoutEligibility.evaluate(facts: executionFacts, sourceKey: plan.sourceKey),
-                plan: plan
-            )
+        do {
+            try await checkContinuing()
+            let beforeFetch = await gitInspector.inspectCheckout(at: plan.checkoutCanonicalPath, scope: .afterSuccessfulCheck)
+            try await checkContinuing()
+            let upstream = try executionUpstream(beforeFetch, plan: plan, fetched: false)
+            do {
+                try await gitExecutor.fetch(remote: upstream.remoteName, upstreamRef: upstream.ref, at: plan.checkoutCanonicalPath)
+            } catch {
+                try await checkContinuing()
+                if error is CancellationError { throw error }
+                let reason: UpdateRunFailureReason = (error as? GitCommandError)?.indicatesLockBusy == true ? .lockBusy : .fetchFailure
+                throw UpdateRunFailure(reason: reason)
+            }
+            try await checkContinuing()
+            let refreshed = await gitInspector.inspectCheckout(at: plan.checkoutCanonicalPath, scope: .afterSuccessfulCheck)
+            try await checkContinuing()
+            _ = try executionUpstream(refreshed, plan: plan, fetched: true)
+            try await recheckImpact(refreshed)
+        } catch let failure as UpdateRunFailure {
+            await recordFailure(failure, plan: plan)
+            throw failure
         }
 
+        try await checkContinuing()
         do {
             try await gitExecutor.fastForward(to: plan.targetSHA, at: plan.checkoutCanonicalPath)
-        } catch is CancellationError {
-            throw await recordFailure(.interruptedUnknown, plan: plan)
-        } catch let error as GitCommandError {
-            guard !error.indicatesLockBusy else {
-                throw await recordFailure(.lockBusy, plan: plan)
-            }
-            let classification = await classificationAfterFastForwardFailure(plan)
-            throw await recordFailure(
-                classification.reason,
-                blockingState: classification.blockingState,
-                plan: plan
-            )
         } catch {
-            let classification = await classificationAfterFastForwardFailure(plan)
-            throw await recordFailure(
-                classification.reason,
-                blockingState: classification.blockingState,
-                plan: plan
-            )
+            try await checkContinuing()
+            if error is CancellationError { throw error }
+            let failure: UpdateRunFailure
+            if (error as? GitCommandError)?.indicatesLockBusy == true {
+                failure = UpdateRunFailure(reason: .lockBusy)
+            } else {
+                let classification = await classificationAfterFastForwardFailure(plan)
+                try await checkContinuing()
+                failure = UpdateRunFailure(reason: classification.reason, blockingState: classification.blockingState)
+            }
+            await recordFailure(failure, plan: plan)
+            throw failure
         }
+        try await checkContinuing()
         let postFacts = await gitInspector.inspectCheckout(
             at: plan.checkoutCanonicalPath,
             scope: .afterSuccessfulCheck
         )
+        try await checkContinuing()
         guard postFacts.head?.sha == plan.targetSHA,
               postFacts.upstream?.sha == plan.targetSHA,
+              postFacts.upstream?.remoteName == plan.upstreamRemote,
+              SkillSourceKey(checkoutPath: postFacts.checkoutPath, facts: postFacts) == plan.sourceKey,
               !postFacts.dirty.isDirty,
               postFacts.dirty.operations.isEmpty,
               CheckoutEligibility.identityDigest(
@@ -591,11 +593,35 @@ final class UpdateRunner: Sendable {
                   sourceKey: plan.sourceKey
               ) == plan.identityDigest,
               CheckoutEligibility.evaluate(facts: postFacts, sourceKey: plan.sourceKey) == .upToDate else {
-            throw await recordFailure(.verificationFailed, plan: plan)
+            var failure = UpdateRunFailure(reason: .verificationFailed)
+            failure.actualHeadSHA = postFacts.head?.sha
+            await recordFailure(failure, plan: plan)
+            throw failure
         }
 
         await audit.recordUpdateSucceeded(runID: plan.runID, plan: plan.auditPlan)
         return UpdateExecutionSuccess(plan: plan, postVerificationFacts: postFacts)
+    }
+
+    private func executionUpstream(_ facts: CheckoutGitFacts, plan: UpdatePlan, fetched: Bool) throws -> GitUpstream {
+        guard CheckoutEligibility.identityDigest(facts: facts, sourceKey: plan.sourceKey) == plan.identityDigest,
+              SkillSourceKey(checkoutPath: facts.checkoutPath, facts: facts) == plan.sourceKey,
+              let upstream = facts.upstream, upstream.remoteName == plan.upstreamRemote else {
+            throw UpdateRunFailure(reason: identityMismatchReason(facts))
+        }
+        let state = CheckoutEligibility.evaluate(facts: facts, sourceKey: plan.sourceKey)
+        guard facts.head?.sha == plan.currentHeadSHA else {
+            throw UpdateRunFailure(reason: .preconditionChanged, blockingState: state == .diverged ? state : nil)
+        }
+        if fetched, upstream.sha != plan.targetSHA {
+            var failure = UpdateRunFailure(reason: .tipChanged)
+            failure.actualTipSHA = upstream.sha
+            throw failure
+        }
+        if state != .updateAvailable && (fetched || state == .dirty || state == .diverged || state == .siblingConflict) {
+            throw UpdateRunFailure(reason: .preconditionChanged, blockingState: state)
+        }
+        return upstream
     }
 
     private func identityMismatchReason(_ facts: CheckoutGitFacts) -> UpdateRunFailureReason {
@@ -637,19 +663,13 @@ final class UpdateRunner: Sendable {
         }
     }
 
-    private func recordFailure(
-        _ reason: UpdateRunFailureReason,
-        blockingState: CheckoutGitState? = nil,
-        plan: UpdatePlan
-    ) async -> UpdateRunFailure {
-        let failure = UpdateRunFailure(reason: reason, blockingState: blockingState)
+    private func recordFailure(_ failure: UpdateRunFailure, plan: UpdatePlan) async {
         await audit.recordUpdateFailed(
             runID: plan.runID,
             target: plan.auditTarget,
             plan: plan.auditPlan,
-            reasonCode: reason.rawValue
+            reasonCode: failure.reason.rawValue
         )
-        return failure
     }
 }
 

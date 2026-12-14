@@ -116,9 +116,9 @@ final class ReefwardTests: XCTestCase {
         // 编译期即可证明 intent 存在；运行时验证互斥与禁用原因。
         XCTAssertFalse(model.canStartUpdateRun)
         XCTAssertFalse(model.updateRunDisabledReason.isEmpty)
-        XCTAssertNil(model.pendingUpdatePlan)
-        XCTAssertNil(model.updateResult)
-        XCTAssertNil(model.updateRefreshFailure)
+        XCTAssertNil(model.pendingUpdateBatch)
+        XCTAssertNil(model.updateBatchResult?.items.first?.outcome)
+        XCTAssertNil(model.updateBatchResult?.scanFailure)
         model.dismissUpdateResult()
         model.dismissCheckRunSummary()
         model.dismissRegistryResetBackupPath()

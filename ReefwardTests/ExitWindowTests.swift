@@ -32,7 +32,7 @@ final class ExitWindowProbe {
     }
 
     private func strings(_ node: NSObject) -> [String] {
-        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
+        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityIdentifier"].compactMap { key in
             node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
         }
     }
@@ -47,12 +47,12 @@ final class ExitWindowProbe {
     }
 
     func find(_ matches: (String) -> Bool) -> NSObject? {
-        walk(host) { strings($0).contains(where: matches) }
+        walk(window.attachedSheet?.contentView ?? host) { strings($0).contains(where: matches) }
     }
 
     var text: String {
         var seen: [String] = []
-        _ = walk(host) { node in
+        _ = walk(window.attachedSheet?.contentView ?? host) { node in
             seen.append(contentsOf: strings(node).filter { !$0.isEmpty })
             return false
         }
@@ -68,7 +68,8 @@ final class ExitWindowProbe {
             }
             try await Task.sleep(for: .milliseconds(25))
         }
-        throw NSError(domain: "ReefwardWindow", code: 1, userInfo: [NSLocalizedDescriptionKey: "窗口未出现「\(text)」"])
+        throw NSError(domain: "ReefwardWindow", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: "窗口未出现「\(text)」\n\(self.text)"])
     }
 
     func press(_ text: String, exact: Bool = true) async throws {
@@ -87,9 +88,10 @@ final class ExitWindowProbe {
     }
 
     func screenshot(_ name: String) throws -> XCTAttachment {
-        host.display()
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let surface = window.attachedSheet?.contentView ?? host
+        surface.display()
+        let bitmap = try XCTUnwrap(surface.bitmapImageRepForCachingDisplay(in: surface.bounds))
+        surface.cacheDisplay(in: surface.bounds, to: bitmap)
         let attachment = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
                                        uniformTypeIdentifier: "public.png")
         attachment.name = name

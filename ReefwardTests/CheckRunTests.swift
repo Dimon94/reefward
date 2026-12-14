@@ -536,7 +536,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("确认后 HEAD 漂移必须 fail closed")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .preconditionChanged)
@@ -591,7 +591,7 @@ final class CheckRunTests: XCTestCase {
             siblingBranchConflict: true,
             inspectionFailure: nil
         )
-        let git = SequencedUpdateGitClient(inspections: [baseFacts, baseFacts, conflictedPostFacts])
+        let git = SequencedUpdateGitClient(inspections: [baseFacts, baseFacts, baseFacts, conflictedPostFacts])
         let persistence = Persistence(directoryURL: temporaryDirectory.appendingPathComponent("sibling-data"))
         let runner = UpdateRunner(
             gitInspector: git,
@@ -607,7 +607,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("post-verify 状态不是 up-to-date 时不得写成功")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .verificationFailed)
@@ -650,7 +650,7 @@ final class CheckRunTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: lock) }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("外部 index.lock 必须阻止更新")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .lockBusy)
@@ -707,7 +707,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("ff 失败后重查命中 dirty 必须按前置条件变化处理")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .preconditionChanged)
@@ -762,7 +762,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("dirty 与 diverged 并存时必须按 dirty 主状态处理")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .preconditionChanged)
@@ -818,7 +818,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("执行瞬间分叉必须拒绝 ff-only")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .fastForwardRejected)
@@ -870,7 +870,7 @@ final class CheckRunTests: XCTestCase {
         guard case .ready(let plan) = preparation else { return XCTFail("预期确认计划") }
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("ff exit 0 但 post-verify 不全时必须失败")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .verificationFailed)
@@ -926,7 +926,7 @@ final class CheckRunTests: XCTestCase {
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
 
         do {
-            _ = try await runner.executeConfirmed(plan)
+            _ = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
             XCTFail("确认后 remote tip 漂移必须 fail closed")
         } catch let failure as UpdateRunFailure {
             XCTAssertEqual(failure.reason, .tipChanged)
@@ -995,9 +995,8 @@ final class CheckRunTests: XCTestCase {
         XCTAssertEqual(plan.targetSHA, expectedTarget)
         XCTAssertEqual(plan.behindCount, 1)
         XCTAssertEqual(plan.affectedSkills, affectedSkills)
-        XCTAssertEqual(plan.impactStatement, "仅 fast-forward 此工作树；不动其他检出，不写任何安装目录。")
 
-        let success = try await runner.executeConfirmed(plan)
+        let success = try await runner.executeConfirmed(plan, checkContinuing: { try Task.checkCancellation() }, recheckImpact: { _ in })
 
         XCTAssertEqual(success.postVerificationFacts.head?.sha, expectedTarget)
         XCTAssertEqual(

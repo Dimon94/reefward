@@ -109,7 +109,7 @@ struct ProjectionDisk {
                 try checkDirectoryPath(root)
             } catch {
                 counts[host] = 0
-                conflicts.append(contentsOf: hostSkills.map { conflict($0, host, root.appendingPathComponent($0.directorySlug), error) })
+                conflicts.append(contentsOf: writesFor.map { conflict($0, host, root.appendingPathComponent($0.directorySlug), error) })
                 continue
             }
             var indexed: [(DesiredManagedSkill, SkillIndexRow)] = []
@@ -227,6 +227,35 @@ struct ProjectionDisk {
                          entryPath: root.appendingPathComponent(skill.directorySlug).path, level: skill.levelsByHost[host]!)
     }
 
+    func inspectRefresh(_ desired: [DesiredManagedSkill]) -> ProjectionRefreshImpact {
+        var impact = ProjectionRefreshImpact()
+        for (host, root) in roots.sorted(by: { $0.key < $1.key }) {
+            for skill in desired.sorted(by: { $0.directorySlug < $1.directorySlug }) {
+                guard let level = skill.levelsByHost[host], level != .disabled else { continue }
+                let entry = Self.target(for: skill, host: host, root: root)
+                let directory = URL(fileURLWithPath: entry.entryPath)
+                do {
+                    try checkDirectoryPath(root)
+                    try checkOutsideCheckouts(directory)
+                    guard try itemType(directory) != nil else { throw Blocked(reason: .projectionMissing) }
+                    guard upstreamCheckout(for: skill.identity, skill: skill.upstreamSkillCanonicalPath) ==
+                            skill.upstreamCheckoutCanonicalPath else { throw Blocked(reason: .upstreamMissing) }
+                    let source = URL(fileURLWithPath: skill.upstreamSkillCanonicalPath)
+                    let markdown = try SkillMarkdown(at: source.appendingPathComponent("SKILL.md"))
+                    try verifyProjection(at: directory, owner: Self.marker(host: host, skill: skill),
+                                         source: source, markdown: markdown, isolated: nil, refreshing: true)
+                    guard let identity = DiskDirectoryIdentity(directory.path) else {
+                        throw Blocked(reason: .projectionMissing)
+                    }
+                    impact.entries[entry] = identity
+                } catch {
+                    impact.preserved.append(conflict(skill, host, directory, error))
+                }
+            }
+        }
+        return impact
+    }
+
     private mutating func project(
         _ skill: DesiredManagedSkill, host: AgentHost, target: URL, mayReplace: Bool
     ) throws -> SkillIndexRow? {
@@ -278,6 +307,7 @@ struct ProjectionDisk {
         existingOnly: Bool, bundle: Bundle
     ) throws -> (count: Int, issue: SkillIndexIssue?) {
         let marker = Self.marker(host: host, skill: nil)
+        var writeMode = mode
         var rowsBySlug = Dictionary(indexed.map { ($0.0.directorySlug, $0.1) }, uniquingKeysWith: { first, _ in first })
         let indexExists = try itemType(target) != nil
         if existingOnly, !indexExists {
@@ -291,6 +321,7 @@ struct ProjectionDisk {
                   try SkillIndexArtifact.matchingBody(of: indexEntry(at: target), for: actual) != nil else {
                 throw Blocked(reason: .indexUnavailable(.invalidEntry))
             }
+            if existingOnly { writeMode = actual }
             let root = target.deletingLastPathComponent()
             let byPath = Dictionary(grouping: blocked) { root.appendingPathComponent($0.directorySlug + "/SKILL.md").path }
             let editedPaths = Set(updated.map {
@@ -316,11 +347,21 @@ struct ProjectionDisk {
         }
         if rowsBySlug.isEmpty, !ownsIndex { return (0, nil) }
         try checkOutsideCheckouts(target)
+        let rows = rowsBySlug.keys.sorted().compactMap { rowsBySlug[$0] }
+        if existingOnly {
+            try requireOwnership(of: target, matching: marker)
+            let dataFile = target.appendingPathComponent(writeMode.dataFileName)
+            let bytes = try SkillIndexArtifact.encode(rows, as: writeMode)
+            if try !matches(.file(bytes), at: dataFile, type: itemType(dataFile)) {
+                try bytes.write(to: dataFile, options: .atomic)
+                writes += 1
+            }
+            return (rows.count, nil)
+        }
         if rowsBySlug.isEmpty {
             try remove(target)
             return (0, nil)
         }
-        let rows = rowsBySlug.keys.sorted().compactMap { rowsBySlug[$0] }
         var entries: [String: Entry] = [
             ManagedOwnershipMarker.fileName: try markerFile(marker),
             "SKILL.md": .file(SkillIndexArtifact.entry(for: mode)),
@@ -463,6 +504,7 @@ struct ProjectionDisk {
         return try itemType(projection.appendingPathComponent("SKILL.md")) == .typeRegular
     }
 
+    @discardableResult
     private func verifyProjection(
         at target: URL, owner: ManagedOwnershipMarker, source: URL, markdown: SkillMarkdown,
         isolated: Bool?, refreshing: Bool
