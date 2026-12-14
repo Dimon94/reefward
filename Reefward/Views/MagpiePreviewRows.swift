@@ -12,115 +12,121 @@ extension AgentHost {
 }
 
 extension MagpiePreview {
-    enum HostColumn {
-        static let width: CGFloat = 84
-    }
-
-    struct HostColumns<Cell: View>: View {
-        @ViewBuilder let cell: (AgentHost) -> Cell
-
-        var body: some View {
-            HStack(spacing: 0) {
-                ForEach(AgentHost.allCases, id: \.self) { host in
-                    cell(host).frame(width: HostColumn.width)
-                }
-            }
-        }
-    }
-
-    struct MarkLegend: View {
-        var body: some View {
-            HStack(spacing: DesignTokens.Space.block) {
-                ForEach([HostMark.enabled, .partial, .readerOnly], id: \.self) { mark in
-                    HStack(spacing: DesignTokens.Space.inline) {
-                        MarkShape(mark: mark).frame(width: 12, height: 12)
-                        Text(mark.meaning)
-                    }
-                }
-            }
-            .font(DesignTokens.Fonts.captionSmall)
-            .foregroundStyle(.secondary)
-            .padding(.trailing, DesignTokens.Space.block)
-        }
-    }
-
-    private struct MarkShape: View {
-        let mark: HostMark
-
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 3)
-            ZStack {
-                switch mark {
-                case .enabled: shape.fill(Color.primary)
-                case .partial: shape.strokeBorder(.quaternary, lineWidth: 1).overlay(alignment: .bottom) { Underline() }
-                case .readerOnly: shape.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-                case .none: shape.strokeBorder(.quaternary, lineWidth: 1)
-                }
-            }
-        }
-    }
-
-    private struct Underline: View {
-        var body: some View {
-            Capsule().fill(.secondary).frame(width: 11, height: 3).offset(y: 3)
-        }
-    }
-
-    struct HostTile: View {
+    struct HostChip: View {
         let host: AgentHost
         let mark: HostMark
+        var selected = false
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 6)
-            Image(systemName: host.symbol)
-                .font(.caption.weight(.semibold))
-                .frame(width: 24, height: 22)
-                .foregroundStyle(mark == .enabled ? Color(nsColor: .windowBackgroundColor) : .primary)
-                .background { if mark == .enabled { shape.fill(Color.primary) } }
-                .overlay {
-                    switch mark {
-                    case .readerOnly: shape.strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-                    case .none, .enabled, .partial: EmptyView()
-                    }
+            HStack(spacing: DesignTokens.Space.inline + 1) {
+                dot
+                Text(host.displayName)
+                    .font(DesignTokens.Fonts.caption)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, DesignTokens.Space.block)
+            .padding(.vertical, DesignTokens.Space.tight + 1)
+            .background(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                    .fill(selected ? DesignTokens.Brand.accent.opacity(0.14) : Color(nsColor: .controlBackgroundColor))
+            )
+            .overlay {
+                if mark == .readerOnly {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                        .strokeBorder(selected ? DesignTokens.Brand.accent : Color.secondary.opacity(0.6),
+                                      style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                } else {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                        .strokeBorder(selected ? DesignTokens.Brand.accent : Color.secondary.opacity(0.28), lineWidth: 1)
                 }
-                .overlay(alignment: .bottom) { if mark == .partial { Underline() } }
-                .opacity(mark == .none ? 0.15 : 1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(host.displayName)：\(mark.meaning)")
+            }
+        }
+
+        @ViewBuilder
+        private var dot: some View {
+            switch mark {
+            case .enabled:
+                Circle().fill(DesignTokens.Status.ok).frame(width: 6, height: 6)
+            case .readerOnly:
+                Circle().strokeBorder(.secondary, lineWidth: 1.2).frame(width: 6, height: 6)
+            case .partial:
+                Circle().fill(DesignTokens.Status.warning).frame(width: 6, height: 6)
+            case .none:
+                Circle().fill(.quaternary).frame(width: 6, height: 6)
+            }
         }
     }
 
-    private struct HostMarkButton: View {
+    private struct GroupHostChipButton: View {
         let host: AgentHost
         let mark: HostMark
-        var groupTitle: String?
+        let groupTitle: String
         let content: () -> AnyView
         @State private var shows = false
 
         var body: some View {
-            if mark == .none {
-                HostTile(host: host, mark: mark)
-            } else {
-                Button { shows = true } label: { HostTile(host: host, mark: mark) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(groupTitle.map { "\($0) · " } ?? "")\(host.displayName)：\(mark.meaning)")
-                    .help("\(host.displayName)：\(mark.meaning)。点击查看证据")
-                    .popover(isPresented: $shows, arrowEdge: .bottom) {
-                        ScrollView { content().padding(DesignTokens.Space.section) }
-                            .frame(width: 380).frame(maxHeight: 460)
-                    }
+            Button { shows = true } label: {
+                HostChip(host: host, mark: mark)
+            }
+            .buttonStyle(.pressFeedback)
+            .accessibilityLabel("\(groupTitle) · \(host.displayName)：\(mark.meaning)")
+            .help("\(host.displayName)：\(mark.meaning)。点击查看组内依据")
+            .popover(isPresented: $shows, arrowEdge: .bottom) {
+                ScrollView { content().padding(DesignTokens.Space.section) }
+                    .frame(width: 390)
+                    .frame(maxHeight: 460)
             }
         }
     }
 
-
-    struct GroupHeader: View {
+    struct GroupCard: View {
         let group: MigrationGroup
         let preview: MigrationPreview
+        let detail: DetailTarget?
         let send: (PreviewIntent) -> Void
+        let open: (MagpieImport.RecordID, AgentHost?) -> Void
 
         private var members: [MigrationRow] { preview.shownRows(in: group) }
         private var isFolded: Bool { preview.folded.contains(group.id) }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                GroupHeader(group: group, members: members, preview: preview, send: send)
+                if !isFolded {
+                    ForEach(members) { row in
+                        Divider()
+                        RecordRow(
+                            row: row,
+                            preview: preview,
+                            detail: detail?.recordID == row.id ? detail : nil,
+                            send: send,
+                            open: { open(row.id, $0) }
+                        )
+                    }
+                }
+            }
+            .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    .strokeBorder(.quaternary, lineWidth: 1)
+            )
+        }
+    }
+
+    struct GroupHeader: View {
+        let group: MigrationGroup
+        let members: [MigrationRow]
+        let preview: MigrationPreview
+        let send: (PreviewIntent) -> Void
+
+        private var isFolded: Bool { preview.folded.contains(group.id) }
+
+        private var activeHosts: [(AgentHost, HostMark)] {
+            AgentHost.allCases.compactMap { host in
+                let mark = HostMark.combine(members.map { $0.marks[host, default: .none] })
+                return mark == .none ? nil : (host, mark)
+            }
+        }
 
         var body: some View {
             HStack(spacing: DesignTokens.Space.block) {
@@ -133,29 +139,37 @@ extension MagpiePreview {
                     HStack(spacing: DesignTokens.Space.row) {
                         Image(systemName: isFolded ? "chevron.right" : "chevron.down")
                             .font(DesignTokens.Fonts.disclosure)
+                            .foregroundStyle(.secondary)
                             .frame(width: DesignTokens.Size.disclosureHotspot)
                         Image(systemName: group.id == .pending ? "questionmark.folder" : "shippingbox")
                             .foregroundStyle(.secondary)
                         Text(group.title).font(DesignTokens.Fonts.heading)
-                        Text("\(members.count) 项").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                        Text("\(members.count) 项")
+                            .font(DesignTokens.Fonts.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, DesignTokens.Space.row)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(DesignTokens.Surface.inset))
                         Text(group.id == .pending ? "逐条核对，不能整组选择" : group.caption)
-                            .font(DesignTokens.Fonts.captionSmall).foregroundStyle(.secondary).lineLimit(1)
+                            .font(DesignTokens.Fonts.captionSmall)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(group.title)，\(members.count) 项，\(isFolded ? "已折叠" : "已展开")")
                 Spacer()
-                HostColumns { host in
-                    HostMarkButton(host: host, mark: HostMark.combine(members.map { $0.marks[host, default: .none] }),
-                                   groupTitle: group.title) {
-                        AnyView(GroupHostEvidence(host: host, members: members, preview: preview))
+                HStack(spacing: DesignTokens.Space.inline + 1) {
+                    ForEach(activeHosts, id: \.0) { host, mark in
+                        GroupHostChipButton(host: host, mark: mark, groupTitle: group.title) {
+                            AnyView(GroupHostEvidence(host: host, members: members, preview: preview))
+                        }
                     }
                 }
             }
-            .padding(.horizontal, DesignTokens.Space.sheetPadding)
-            .padding(.vertical, DesignTokens.Space.row)
-            .background(DesignTokens.Surface.inset)
+            .padding(.horizontal, DesignTokens.Space.cardPadding + 2)
+            .padding(.vertical, DesignTokens.Space.block)
         }
 
         private var groupCheckbox: some View {
@@ -173,11 +187,18 @@ extension MagpiePreview {
     struct RecordRow: View {
         let row: MigrationRow
         let preview: MigrationPreview
-        let isDetail: Bool
+        let detail: DetailTarget?
         let send: (PreviewIntent) -> Void
-        let open: () -> Void
+        let open: (AgentHost?) -> Void
 
         private var isLocked: Bool { row.base.values.contains(.manualOnly) }
+
+        private var activeHosts: [(AgentHost, HostMark)] {
+            AgentHost.allCases.compactMap { host in
+                let mark = row.marks[host, default: .none]
+                return mark == .none ? nil : (host, mark)
+            }
+        }
 
         var body: some View {
             HStack(spacing: DesignTokens.Space.block) {
@@ -193,41 +214,55 @@ extension MagpiePreview {
                         .toggleStyle(.checkbox)
                         .accessibilityLabel("选择 \(row.record.name)")
                 }
-                Button(action: open) {
+                Button { open(nil) } label: {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                         HStack(spacing: DesignTokens.Space.row) {
-                            Text(row.record.name).font(DesignTokens.Fonts.rowTitle)
-                            if isLocked { Image(systemName: "lock.fill").font(DesignTokens.Fonts.captionSmall).foregroundStyle(.secondary) }
+                            Text(row.record.name).font(DesignTokens.Fonts.rowTitle.weight(.medium))
+                            if isLocked {
+                                Image(systemName: "lock.fill")
+                                    .font(DesignTokens.Fonts.captionSmall)
+                                    .foregroundStyle(.secondary)
+                            }
                             if let tag = row.tag { TagChip(tag: tag) }
                         }
-                        Text(row.summary).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(row.summary)
+                            .font(DesignTokens.Fonts.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(row.record.name)，\(isLocked ? "已锁定仅手动，" : "")\(row.tag?.title ?? "")，\(row.summary)")
-                .accessibilityHint("查看详情")
+                .accessibilityHint("查看原件与宿主影响")
+
+                HStack(spacing: DesignTokens.Space.inline + 1) {
+                    ForEach(activeHosts, id: \.0) { host, mark in
+                        Button { open(host) } label: {
+                            HostChip(host: host, mark: mark, selected: detail?.host == host)
+                        }
+                        .buttonStyle(.pressFeedback)
+                        .accessibilityLabel("\(row.record.name) · \(host.displayName)：\(mark.meaning)")
+                        .help("\(host.displayName)：\(mark.meaning)。点击查看该宿主依据")
+                    }
+                }
+
                 ForEach(row.ambiguousHosts, id: \.self) { host in
                     if preview.isPicking {
                         if case .ambiguous(let level) = preview.suggestion(row.id, host) {
                             Text("\(host.displayName)：\(level.displayName)")
-                                .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                                .font(DesignTokens.Fonts.caption)
+                                .foregroundStyle(.secondary)
                         }
                     } else {
                         SuggestionMenu(row: row, host: host, preview: preview, send: send)
                     }
                 }
-                HostColumns { host in
-                    HostMarkButton(host: host, mark: row.marks[host, default: .none]) {
-                        AnyView(HostEvidence(row: row, host: host, preview: preview))
-                    }
-                }
             }
-            .padding(.leading, DesignTokens.Space.sheetPadding + DesignTokens.Size.childIndent)
-            .padding(.trailing, DesignTokens.Space.sheetPadding)
-            .padding(.vertical, DesignTokens.Space.row)
-            .background(isDetail ? DesignTokens.Brand.accent.opacity(0.12) : .clear)
+            .padding(.horizontal, DesignTokens.Space.cardPadding + 2)
+            .padding(.vertical, DesignTokens.Space.block)
+            .background(detail != nil ? DesignTokens.Brand.accent.opacity(0.08) : .clear)
         }
     }
 
@@ -248,7 +283,14 @@ extension MagpiePreview {
                     Button(level.displayName + (level == current ? " ✓" : "")) { send(.suggest(row.id, host, level)) }
                 }
             } label: {
-                Text("\(host.displayName)：\(current?.displayName ?? "—")").font(DesignTokens.Fonts.caption)
+                Text("\(host.displayName)：\(current?.displayName ?? "—")")
+                    .font(DesignTokens.Fonts.caption)
+                    .padding(.horizontal, DesignTokens.Space.row)
+                    .padding(.vertical, DesignTokens.Space.tight + 1)
+                    .background(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                            .fill(DesignTokens.Brand.accent.opacity(0.10))
+                    )
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -262,7 +304,7 @@ extension MagpiePreview {
 
         var body: some View {
             let color: Color = switch tag {
-            case .ruleConflict, .originalConflict: DesignTokens.Status.warning
+            case .ruleConflict, .originalConflict, .outsideScope: DesignTokens.Status.warning
             case .missing: DesignTokens.Status.error
             default: DesignTokens.Status.neutral
             }
@@ -275,32 +317,38 @@ extension MagpiePreview {
         }
     }
 
-
     struct BatchBar: View {
         let preview: MigrationPreview
         let send: (PreviewIntent) -> Void
 
         var body: some View {
+            let targets = preview.adjustmentTargets
+            let editableCount = Set(targets.flatMap(\.recordIDs)).count
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-                HStack {
+                HStack(spacing: DesignTokens.Space.block) {
                     Text("已选 \(preview.selection.count) 项").font(DesignTokens.Fonts.heading)
+                    Text("· \(editableCount) 项可调")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
                     if preview.hiddenSelectionCount > 0 {
                         Text("其中 \(preview.hiddenSelectionCount) 项被筛掉或折叠，不会跟着调整")
-                            .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+                            .font(DesignTokens.Fonts.caption)
+                            .foregroundStyle(DesignTokens.Status.warning)
                     }
                     Spacer()
                     Button("退出选择") { send(.picking(false)) }
                         .help("清空选择并撤销本轮全部调整")
                 }
-                let targets = preview.adjustmentTargets
                 if targets.isEmpty {
                     Text("选中的可见项里没有可调整的矛盾项。明确仅手动的项保持锁定。")
-                        .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
                 }
                 ForEach(targets, id: \.host) { target in
                     HStack {
                         Image(systemName: target.host.symbol).font(DesignTokens.Fonts.caption)
-                        Text("\(target.host.displayName) · \(target.recordIDs.count) 项").font(DesignTokens.Fonts.caption)
+                        Text("\(target.host.displayName) · \(target.recordIDs.count) 项")
+                            .font(DesignTokens.Fonts.caption)
                             .frame(width: 120, alignment: .leading)
                         Picker(target.host.displayName, selection: Binding(
                             get: { target.level },
@@ -314,7 +362,9 @@ extension MagpiePreview {
                         .accessibilityLabel("批量调整 \(target.host.displayName)")
                     }
                 }
-                Text("这是预览，不会写入。").font(DesignTokens.Fonts.captionSmall).foregroundStyle(.secondary)
+                Text("这是预览，不会写入。退出后清空本次建议。")
+                    .font(DesignTokens.Fonts.captionSmall)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, DesignTokens.Space.sheetPadding)
             .padding(.vertical, DesignTokens.Space.block)

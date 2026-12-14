@@ -26,7 +26,7 @@ extension MagpiePreview {
         }
 
         static func rule(_ rule: MagpieImport.RuleEvidence) -> String {
-            let effect = switch rule.effect {
+            let effect: String = switch rule.effect {
             case .explicitManualOnly: "明确仅手动"
             case .implicitDisabled: "禁用隐式调用"
             case .direct: "直接分发"
@@ -34,7 +34,7 @@ extension MagpiePreview {
             case .distributionSetting: "分发设置"
             case .unresolved: "含义不清"
             }
-            let origin = switch rule.origin {
+            let origin: String = switch rule.origin {
             case .original: "原件"
             case .library: "旧库"
             case .project: "项目"
@@ -43,46 +43,24 @@ extension MagpiePreview {
             }
             return "\(origin)：\(effect) — \(rule.evidence.detail)"
         }
-
-        static func bool(_ finding: MagpieImport.Finding<Bool>) -> String {
-            switch finding {
-            case .known(true): return "是"
-            case .known(false): return "否"
-            case .unknown(let reason): return "未知（\(reason.detail)）"
-            }
+        static func bool(_ f: MagpieImport.Finding<Bool>) -> String {
+            switch f { case .known(true): "是"; case .known(false): "否"; case .unknown(let r): "未知（\(r.detail)）" }
         }
-
-        static func authority(_ finding: MagpieImport.Finding<MagpieImport.Distributor>) -> String {
-            switch finding {
-            case .known(.magpie): return "Magpie"
-            case .known(.reefward): return "Reefward"
-            case .unknown(let reason): return "未知（\(reason.detail)）"
-            }
+        static func authority(_ f: MagpieImport.Finding<MagpieImport.Distributor>) -> String {
+            switch f { case .known(.magpie): "Magpie"; case .known(.reefward): "Reefward"; case .unknown(let r): "未知（\(r.detail)）" }
         }
-
-        static func control(_ control: MagpieImport.Control) -> String {
-            switch control {
-            case .agentList: return "宿主名单"
-            case .projectList: return "项目名单"
-            case .readerOnly: return "仅共读（不赋权）"
-            case .unknown: return "未知"
-            }
+        static func control(_ c: MagpieImport.Control) -> String {
+            switch c { case .agentList: "宿主名单"; case .projectList: "项目名单"; case .readerOnly: "仅共读（不赋权）"; case .unknown: "未知" }
         }
-
         static func scope(_ location: MagpieImport.Location) -> String {
             guard location.scope == .project else { return "个人" }
             let roots = location.projectRoots.map(\.path).joined(separator: "、")
             return roots.isEmpty ? "项目" : "项目 · \(roots)"
         }
-
         static func kind(_ location: MagpieImport.Location) -> String {
-            let kind = switch location.kind {
-            case .link: "链接"
-            case .copy: "复制"
-            case .directory: "目录"
-            case .routerMember: "路由成员"
-            case .namedEntry: "具名条目"
-            case .command: "命令"
+            let kind: String = switch location.kind {
+            case .link: "链接"; case .copy: "复制"; case .directory: "目录"
+            case .routerMember: "路由成员"; case .namedEntry: "具名条目"; case .command: "命令"
             }
             switch location.position {
             case .line(let line): return "\(kind) · 第 \(line) 行"
@@ -90,45 +68,36 @@ extension MagpiePreview {
             case nil: return kind
             }
         }
-
         static func target(_ entry: MagpieImport.Entry) -> String {
             switch entry.target {
             case .known(let url): return url.path
             case .unknown(let reason):
-                let text = entry.linkDestination.map { "链接文本「\($0)」" } ?? "无链接文本"
-                return "未核实 · \(text) · \(reason.detail)"
+                return "未核实 · \(entry.linkDestination.map { "链接文本「\($0)」" } ?? "无链接文本") · \(reason.detail)"
             }
         }
-
-        static func constraint(_ constraint: MagpieImport.Constraint) -> String {
-            switch constraint {
-            case .independent: return "独立入口"
-            case .coupled(let reason):
-                return reason.detail + locations(reason)
-            case .unknown(let reason): return "未知 · \(reason.detail)" + locations(reason)
+        static func constraint(_ c: MagpieImport.Constraint) -> String {
+            switch c {
+            case .independent: "独立入口"
+            case .coupled(let r): r.detail + locations(r)
+            case .unknown(let r): "未知 · \(r.detail)" + locations(r)
             }
         }
-
-        static func locations(_ reason: MagpieImport.Reason) -> String {
-            reason.locations.isEmpty ? "" : "\n" + reason.locations.map(\.path).joined(separator: "\n")
+        static func locations(_ r: MagpieImport.Reason) -> String {
+            r.locations.isEmpty ? "" : "\n" + r.locations.map(\.path).joined(separator: "\n")
         }
-
         static func recovery(_ entry: MagpieImport.Entry) -> String {
-            if case .unknown = entry.target {
-                return "目标未核实。把目标所在目录加入扫描范围后重新核实。"
-            }
+            if case .unknown = entry.target { return "目标未核实。把目标所在目录加入扫描范围后重新核实。" }
             switch entry.sharedConstraint {
             case .coupled: return "须另行核对同一路径的读者和未选成员。"
             case .unknown: return "共享关系未知，补齐证据后重新核实。"
             case .independent: return "无需额外处理。"
             }
         }
-
         static func reach(_ reach: MagpieImport.Reach) -> String {
             switch reach {
-            case .profile: return "宿主档案归因"
-            case .versionCandidate(let version): return "版本候选 · \(version)"
-            case .ruleOnly: return "旧规则记录"
+            case .profile: "宿主档案归因"
+            case .versionCandidate(let v): "版本候选 · \(v)"
+            case .ruleOnly: "旧规则记录"
             }
         }
 
@@ -157,8 +126,7 @@ extension MagpiePreview {
 
         static func workspaces(_ row: MigrationRow, host: AgentHost) -> [String] {
             var names: [String] = []
-            for entry in row.entries
-                where entry.hostsByRecord[row.id]?[host]?.reach == .profile {
+            for entry in row.entries where entry.hostsByRecord[row.id]?[host]?.reach == .profile {
                 let found = entry.location.scope == .project
                     ? (entry.location.projectRoots.isEmpty ? ["项目（根未知）"] : entry.location.projectRoots.map { "项目 \($0.path)" })
                     : ["个人"]
@@ -166,17 +134,18 @@ extension MagpiePreview {
             }
             return names
         }
+
+        static func joinUnique(_ values: [String], empty: String) -> String {
+            var seen: [String] = []
+            for value in values where !seen.contains(value) { seen.append(value) }
+            return seen.isEmpty ? empty : seen.joined(separator: "；")
+        }
     }
 
     private struct Fact: View {
         let title: String
         let value: String
-
-        init(_ title: String, _ value: String) {
-            self.title = title
-            self.value = value
-        }
-
+        init(_ title: String, _ value: String) { self.title = title; self.value = value }
         var body: some View {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
@@ -202,9 +171,47 @@ extension MagpiePreview {
                 Fact("分发归属", Describe.authority(fact.authority))
                 Fact("控制粒度", Describe.control(fact.control))
                 Fact("依据", fact.evidence.isEmpty ? "无" : fact.evidence.map(\.detail).joined(separator: "；"))
-                let impact = preview.entryImpact(row.id, host: host, fact: fact, constraint: entry.sharedConstraint)
-                Fact("本次影响", Describe.impact(impact, host: host))
+                Fact("本次影响", Describe.impact(preview.entryImpact(row.id, host: host, fact: fact, constraint: entry.sharedConstraint), host: host))
             }
+        }
+    }
+
+    private struct HostSummaryCard: View {
+        let row: MigrationRow
+        let host: AgentHost
+        let preview: MigrationPreview
+
+        private var pairs: [(MagpieImport.Entry, MagpieImport.HostFact)] {
+            row.entries.compactMap { entry in
+                guard let fact = entry.hostsByRecord[row.id]?[host], !fact.reach.isVersionCandidate else { return nil }
+                return (entry, fact)
+            }
+        }
+
+        var body: some View {
+            let facts = pairs.map(\.1)
+            let sharedConstraints: [String] = pairs.compactMap { entry, _ in
+                switch entry.sharedConstraint {
+                case .independent: return nil
+                case .coupled(let reason): return reason.detail
+                case .unknown(let reason): return "未知 · \(reason.detail)"
+                }
+            }
+            let impacts = pairs.map { Describe.impact(preview.entryImpact(row.id, host: host, fact: $1, constraint: $0.sharedConstraint), host: host) }
+            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                HostChip(host: host, mark: row.marks[host, default: .none])
+                Fact("名单", Describe.joinUnique(facts.map { Describe.bool($0.listed) }, empty: "未知（仅有旧规则，没有已确认入口）"))
+                Fact("启用", Describe.joinUnique(facts.map { Describe.bool($0.enabled) }, empty: "未知（仅有旧规则，没有已确认入口）"))
+                Fact("分发归属", Describe.joinUnique(facts.map { Describe.authority($0.authority) }, empty: "未知（没有已确认入口）"))
+                Fact("控制粒度", Describe.joinUnique(facts.map { Describe.control($0.control) }, empty: "未知"))
+                Fact("预览建议", Describe.suggestion(row, host: host, preview: preview))
+                Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到已接管身份）")
+                if !impacts.isEmpty { Fact("本次影响", Describe.joinUnique(impacts, empty: "保留现状")) }
+                if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
+                if !sharedConstraints.isEmpty { Fact("共享约束", Describe.joinUnique(sharedConstraints, empty: "")) }
+            }
+            .padding(DesignTokens.Space.block)
+            .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.inset))
         }
     }
 
@@ -270,8 +277,8 @@ extension MagpiePreview {
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                 HStack {
-                    HostTile(host: host, mark: row.marks[host, default: .none])
-                    Text("\(row.record.name) · \(host.displayName)").font(DesignTokens.Fonts.heading)
+                    HostChip(host: host, mark: row.marks[host, default: .none])
+                    Text(row.record.name).font(DesignTokens.Fonts.heading)
                 }
                 Fact("预览建议", Describe.suggestion(row, host: host, preview: preview))
                 if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
@@ -305,13 +312,11 @@ extension MagpiePreview {
             let rows = members.filter { $0.marks[host, default: .none] != .none }
             let entries = Dictionary(grouping: rows.flatMap(\.entries), by: \.location.asFoundURL)
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-                ForEach(rows) { row in
-                    HostEvidence(row: row, host: host, preview: preview, showsEntries: false)
-                }
+                ForEach(rows) { row in HostEvidence(row: row, host: host, preview: preview, showsEntries: false) }
                 ForEach(entries.keys.sorted { $0.path < $1.path }, id: \.self) { path in
                     if let entry = entries[path]?.first {
-                        let associated = rows.filter { row in
-                            guard let fact = entry.hostsByRecord[row.id]?[host] else { return false }
+                        let associated = rows.filter {
+                            guard let fact = entry.hostsByRecord[$0.id]?[host] else { return false }
                             return !fact.reach.isVersionCandidate
                         }
                         if !associated.isEmpty { EntryCard(entry: entry, rows: associated, preview: preview, only: host) }
@@ -323,16 +328,31 @@ extension MagpiePreview {
 
     struct RecordDetail: View {
         let row: MigrationRow
+        let focusedHost: AgentHost?
         let preview: MigrationPreview
+        let selectHost: (AgentHost?) -> Void
         let close: () -> Void
+        @State private var showsEvidence = false
 
-        private var hosts: [AgentHost] {
+        private var allHosts: [AgentHost] {
             AgentHost.allCases.filter { row.marks[$0, default: .none] != .none || row.base[$0] != nil }
         }
-
+        private var displayedHosts: [AgentHost] { focusedHost.map { [$0] } ?? allHosts }
+        private var scopedEntries: [MagpieImport.Entry] {
+            guard let focusedHost else { return row.entries }
+            return row.entries.filter {
+                guard let fact = $0.hostsByRecord[row.id]?[focusedHost] else { return false }
+                return !fact.reach.isVersionCandidate
+            }
+        }
+        private var scopedRules: [MagpieImport.RuleEvidence] {
+            guard let focusedHost else { return row.record.rules }
+            return row.record.rules.filter { $0.host == nil || $0.host == focusedHost }
+        }
         private var candidates: [(AgentHost, MagpieImport.Entry, MagpieImport.HostFact)] {
             row.entries.flatMap { entry in
                 AgentHost.allCases.compactMap { host in
+                    if let focusedHost, host != focusedHost { return nil }
                     guard let fact = entry.hostsByRecord[row.id]?[host], case .versionCandidate = fact.reach else { return nil }
                     return (host, entry, fact)
                 }
@@ -342,7 +362,7 @@ extension MagpiePreview {
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-                    HStack {
+                    HStack(spacing: DesignTokens.Space.row) {
                         Text(row.record.name).font(DesignTokens.Fonts.panelTitle)
                         if let tag = row.tag { TagChip(tag: tag) }
                         Spacer()
@@ -352,43 +372,85 @@ extension MagpiePreview {
                     if let recovery = row.recovery {
                         Text(recovery).font(DesignTokens.Fonts.caption)
                             .padding(DesignTokens.Space.block)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
                                 .fill(DesignTokens.Surface.bannerTint(DesignTokens.Status.warning)))
                     }
+                    if !allHosts.isEmpty { hostSwitcher }
                     original
-                    section("预览建议与已有主张") {
-                        ForEach(hosts, id: \.self) { host in
-                            Label(host.displayName, systemImage: host.symbol).font(DesignTokens.Fonts.caption.bold())
-                            Fact("预览建议", Describe.suggestion(row, host: host, preview: preview))
-                            Fact("已有主张", row.claims.map { $0[host]?.displayName ?? "无" } ?? "未知（未对应到已接管身份）")
-                            if row.residue.contains(host) { Fact("残留", "已锁定仅手动，但旧库仍有路由指向它。") }
+                    if !displayedHosts.isEmpty {
+                        section(focusedHost.map { "\($0.displayName) 分发与建议" } ?? "宿主影响与建议") {
+                            ForEach(displayedHosts, id: \.self) { HostSummaryCard(row: row, host: $0, preview: preview) }
                         }
-                    }
-                    section("入口（\(row.entries.count)）") {
-                        ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in EntryCard(entry: entry, rows: [row], preview: preview) }
                     }
                     if !candidates.isEmpty {
                         section("版本候选（不赋权）") {
                             ForEach(Array(candidates.enumerated()), id: \.offset) { _, item in
-                                Fact("入口路径", item.1.location.asFoundURL.path)
-                                HostFactBlock(host: item.0, entry: item.1, fact: item.2, row: row, preview: preview)
+                                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                    Fact("入口路径", item.1.location.asFoundURL.path)
+                                    HostFactBlock(host: item.0, entry: item.1, fact: item.2, row: row, preview: preview)
+                                }
+                                .padding(DesignTokens.Space.block)
+                                .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.inset))
                             }
                         }
                     }
-                    if !row.record.rules.isEmpty {
-                        section("旧规则") {
-                            ForEach(Array(row.record.rules.enumerated()), id: \.offset) { _, rule in
-                                Text("· \((rule.host?.displayName).map { "\($0) " } ?? "")\(Describe.rule(rule))")
-                                    .font(DesignTokens.Fonts.caption)
-                            }
-                        }
-                    }
-                    section("实际调用") {
-                        ForEach(hosts, id: \.self) { host in InvocationFacts(row: row, host: host) }
-                    }
+                    evidenceSection
                 }
                 .padding(DesignTokens.Space.section)
                 .textSelection(.enabled)
+            }
+        }
+
+        private var hostSwitcher: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DesignTokens.Space.inline + 2) {
+                    if focusedHost != nil {
+                        Button("全部宿主") { selectHost(nil) }.buttonStyle(.bordered).controlSize(.small)
+                    }
+                    ForEach(allHosts, id: \.self) { host in
+                        Button { selectHost(focusedHost == host ? nil : host) } label: {
+                            HostChip(host: host, mark: row.marks[host, default: .none], selected: focusedHost == host)
+                        }
+                        .buttonStyle(.pressFeedback)
+                    }
+                }
+            }
+        }
+
+        private var evidenceSection: some View {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+                Button { showsEvidence.toggle() } label: {
+                    HStack(spacing: DesignTokens.Space.row) {
+                        Image(systemName: showsEvidence ? "chevron.down" : "chevron.right")
+                            .font(DesignTokens.Fonts.disclosure).foregroundStyle(.secondary)
+                        Text("入口与调用证据").font(DesignTokens.Fonts.heading)
+                        Spacer()
+                        Text("\(scopedEntries.count) 条入口").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(DesignTokens.Space.block)
+                    .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.card))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("入口与调用证据")
+
+                if showsEvidence {
+                    if !scopedEntries.isEmpty {
+                        ForEach(Array(scopedEntries.enumerated()), id: \.offset) { _, entry in
+                            EntryCard(entry: entry, rows: [row], preview: preview, only: focusedHost)
+                        }
+                    } else {
+                        Text("没有已确认的物理入口。").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    }
+                    if !scopedRules.isEmpty {
+                        Text("旧规则").font(DesignTokens.Fonts.caption.bold())
+                        ForEach(Array(scopedRules.enumerated()), id: \.offset) { _, rule in
+                            Text("· \((rule.host?.displayName).map { "\($0) " } ?? "")\(Describe.rule(rule))").font(DesignTokens.Fonts.caption)
+                        }
+                    }
+                    ForEach(displayedHosts, id: \.self) { InvocationFacts(row: row, host: $0) }
+                }
             }
         }
 

@@ -276,6 +276,91 @@ extension MagpiePreviewTests {
         var immediate = timespec()
         XCTAssertEqual(kevent(queue, nil, 0, &event, 1, &immediate), 0, "预览期间受保护对象须保持零写事件")
     }
+
+    @MainActor
+    func testV7NativeWindowTabsHostChipsDetailAndBoundaryStates() async throws {
+        let deploy = ID(rawValue: "deploy")
+        let piCandidate = MagpieImport.HostFact(
+            reach: .versionCandidate("Pi 1.9.1"), legacyHostNames: [],
+            listed: .known(false), enabled: .unknown(Self.reason("历史版本候选")),
+            authority: .unknown(Self.reason("历史版本候选")), control: .unknown,
+            evidence: [Self.reason("Pi 1.9.1 曾发现项目路径")]
+        )
+        let facts = MagpieImport.Facts(
+            records: Self.facts.records + [Self.record(deploy, [])],
+            entries: Self.facts.entries + [Self.entry(deploy, [.codex: Self.enabled(), .pi: piCandidate])],
+            gaps: []
+        )
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("reefward-v7-empty-home-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let model = AppModel(
+            personalRoots: [],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: home.appendingPathComponent("data")),
+            magpieReader: MagpiePreviewFixtures.Reader { facts },
+            originalVerdict: {
+                if $0.recordID == deploy { return Self.anchor(Self.toolsKey, "deploy") }
+                return Self.verdicts[$0.recordID] ?? .missing
+            }
+        )
+        let native = NativePreviewWindow(model: model)
+        defer { native.window.orderOut(nil) }
+
+        _ = try await native.element("添加来源", in: native.host)
+        await model.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
+        let panel = try XCTUnwrap(native.sheet)
+
+        XCTAssertNil(native.find("Codex，检测到配置目录", in: panel), "v7 不再渲染固定 4 宿主空列头")
+        XCTAssertNil(native.find("Claude Code：未见相关记录", in: panel), "v7 行尾仅显示相关宿主，不渲染无关空列")
+        _ = try await native.element("未发现宿主配置。仍可查看旧库记录，实际调用未知。", in: native.sheet)
+
+        _ = try await native.element("全部，7 项", in: native.sheet)
+        let verifyTab = try await native.element("待核实，2 项", in: native.sheet)
+        _ = try await native.element("有冲突，3 项", in: native.sheet)
+
+        XCTAssertEqual((verifyTab as AnyObject).accessibilityPerformPress?(), true)
+        let piChip = try await native.element("sample · Pi：仅共读", in: native.sheet)
+        XCTAssertEqual((piChip as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("关闭详情", in: native.sheet)
+        _ = try await native.element("仅共读（不赋权）", in: native.sheet)
+        _ = try await native.element("Codex 与 Pi 共用入口", in: native.sheet)
+        let evidenceToggle = try await native.element("入口与调用证据", in: native.sheet)
+        XCTAssertNil(native.find("首轮曝光", in: panel), "三种调用证据默认次级折叠")
+        XCTAssertEqual((evidenceToggle as AnyObject).accessibilityPerformPress?(), true)
+        for cell in ["首轮曝光", "索引发现", "显式调用"] {
+            _ = try await native.element(cell, in: native.sheet)
+        }
+        add(try native.attachment("v7-host-chip-detail", panel))
+
+        let allTab = try await native.element("全部，7 项", in: native.sheet)
+        XCTAssertEqual((allTab as AnyObject).accessibilityPerformPress?(), true)
+        let deployCodex = try await native.element("deploy · Codex：已列名并启用", in: native.sheet)
+        XCTAssertEqual((deployCodex as AnyObject).accessibilityPerformPress?(), true)
+        _ = try await native.element("宿主名单", in: native.sheet)
+        XCTAssertNil(native.find("版本候选 · Pi 1.9.1", in: panel), "Codex 证据下不得显示 Pi 历史候选")
+        add(try native.attachment("v7-codex-no-pi-candidate", panel))
+
+        try await native.closePreview()
+
+        let unreadableModel = AppModel(
+            personalRoots: [],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: home.appendingPathComponent("data-unreadable")),
+            magpieReader: MagpiePreviewFixtures.Reader {
+                .init(records: [], entries: [], gaps: [.init(.unreadable, detail: "清单记录无法解码")])
+            }
+        )
+        let unreadableWindow = NativePreviewWindow(model: unreadableModel)
+        defer { unreadableWindow.window.orderOut(nil) }
+        _ = try await unreadableWindow.element("添加来源", in: unreadableWindow.host)
+        await unreadableModel.previewMagpie(.open(MagpiePreviewFixtures.root))
+        _ = try await unreadableWindow.element("没有可预览的记录", in: unreadableWindow.sheet)
+        _ = try await unreadableWindow.element("另选目录", in: unreadableWindow.sheet)
+        add(try unreadableWindow.attachment("v7-unreadable-records", XCTUnwrap(unreadableWindow.sheet)))
+        try await unreadableWindow.closePreview()
+    }
 }
 
 private struct ReadOnlyPreviewProjections: ProjectionReconciling {
