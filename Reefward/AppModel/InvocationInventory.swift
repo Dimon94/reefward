@@ -16,6 +16,21 @@ struct EntryInventory: Sendable {
         entries.filter { $0.isInstallation && $0.identity == nil && $0.canonicalTarget == nil && $0.registrations.isEmpty }
     }
 
+    static func relatedRules(
+        in scopedEntries: [EntryImpact], indexRows: [EntryImpact], indexedHosts: Set<AgentHost> = []
+    ) -> [EntryImpact] {
+        scopedEntries.filter { entry in
+            guard entry.kind == .ruleSegment else { return false }
+            let consumers = Set(entry.pathEvidence.map(\.location))
+            return entry.involvedHosts.contains { host in
+                indexedHosts.contains(host) || indexRows.contains { row in
+                    guard case .indexRow(let target) = row.kind else { return false }
+                    return consumers.contains(target) && row.hostImpacts.contains { $0.host == host }
+                }
+            }
+        }
+    }
+
     func indexMembership(for host: AgentHost, entries: [EntryImpact]) -> SurfaceReport.IndexMembership {
         guard let index = indexes[host] else {
             return .unknown(reason: "尚未检查此宿主的索引。", recovery: "请重新检查调用面。")

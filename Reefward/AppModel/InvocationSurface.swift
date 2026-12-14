@@ -300,18 +300,23 @@ extension SkillReadModel {
                 entry.hostImpacts.contains { $0.host == scope.host }
         }
         let membership = entryInventory.indexMembership(for: scope.host, entries: rows)
+        let scopedEntries = entryInventory.entries.filter { $0.isInWorkspace(scope.workspace) }
+        let rules = EntryInventory.relatedRules(in: scopedEntries, indexRows: rows)
+        let expectedRules = rules.filter(\.isExpectedPath)
+        let originalImpacts = rows + rules.filter { !$0.isExpectedPath }
         if var report {
             report.selectedGaps = scopedGaps
             if !bodies.isEmpty {
                 report.originalPathIndexMembership = membership
-                let additionalRows = rows.filter { !report.impacts.contains($0) }
-                report.impacts += additionalRows
+                report.impacts += originalImpacts.filter { !report.impacts.contains($0) }
+                report.expectedPaths += expectedRules.filter { !report.expectedPaths.contains($0) }
             }
             return report
         }
         let unknown = Observation.unknown("原见路径已成无身份缺口。请修复后重查，再核实会话。")
         return SurfaceReport(
-            claim: nil, impacts: rows, selectedGaps: scopedGaps, originals: [], nameConflicts: [], installation: .unknown,
+            claim: nil, impacts: originalImpacts, expectedPaths: expectedRules, selectedGaps: scopedGaps,
+            originals: [], nameConflicts: [], installation: .unknown,
             indexMembership: membership,
             nativeCommand: HostProfiles.all.first { $0.host == scope.host }!.nativeCommand(name: ""),
             expected: nil, deviations: [], firstRequest: unknown, indexDiscovery: unknown,
@@ -373,7 +378,7 @@ extension SkillReadModel {
                     ($0.identity == nil && entryInventory.parsedInstallationTarget(for: $0) == nil))
         }
         var indexRoutes: [String: String] = [:]
-        let rows = scoped.compactMap { entry -> (entry: EntryImpact, target: String)? in
+        let rows = scoped.compactMap { entry -> EntryImpact? in
             guard case .indexRow(let target) = entry.kind else { return nil }
             let located = installationsByBody[target, default: []]
             let original = originalBodies[target]
@@ -399,19 +404,11 @@ extension SkillReadModel {
                 indexRoutes[directory] = located.lazy.compactMap(entryInventory.parsedInstallationTarget(for:)).first
                     ?? original ?? ordinary ?? physical
             }
-            return (entry, target)
+            return entry
         }
         let indexedHosts = Set(claims.filter { $0.exposureLevel == .indexed }.map(\.host))
-        let rules = scoped.filter { entry in
-            guard entry.kind == .ruleSegment else { return false }
-            let consumers = Set(entry.pathEvidence.map(\.location))
-            return entry.involvedHosts.contains { host in
-                indexedHosts.contains(host) || rows.contains { row in
-                    consumers.contains(row.target) && row.entry.hostImpacts.contains { $0.host == host }
-                }
-            }
-        }
-        return (installations + rows.map(\.entry) + rules, indexRoutes, Array(ordinaryBodies.values))
+        let rules = EntryInventory.relatedRules(in: scoped, indexRows: rows, indexedHosts: indexedHosts)
+        return (installations + rows + rules, indexRoutes, Array(ordinaryBodies.values))
     }
 
     private func installationStatus(for host: AgentHost, hasInstallation: Bool, entries: [EntryImpact]) -> SurfaceReport.InstallationStatus {
