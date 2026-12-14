@@ -99,7 +99,7 @@ _Avoid_: 把 UI 投影、Scan Issue 或检查结果当作检出状态；用组�
 _Avoid_: 用 Installation 层状态或多检出聚合状态充当更新资格。
 
 **Update Run**
-: 对单个 Eligible Update 的一次执行过程：fetch 并重查目标检出、用户确认精确 target SHA、ff-only 应用、post-verify 与刷新。瞬态不持久、零自动重试、零自动回滚；Checkout Observation 永不充当执行许可，重查快照是唯一执行计划。
+: 对一份或多份 Eligible Update 的一次用户动作。按物理检出去重并逐项重查，一次确认全部精确目标 SHA。执行前逐项重取上游，串行快进并回读结果。批末按授权刷新已成功的受管投影及索引，再执行完整扫描。过程瞬态，退出后不重放。Checkout Observation 不授予执行许可。
 _Avoid_: 持久化 run 记录或更新结果、把上次观察结果当执行许可、自动 reset/force 回滚。
 
 **审计证据（Audit Evidence）**

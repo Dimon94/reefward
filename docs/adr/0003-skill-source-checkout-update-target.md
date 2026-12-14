@@ -36,6 +36,10 @@ Eligible Update 的裁决单元是单个 Skill Source Checkout。恰好一个检
 
 ### 7. 单工作树更新不变量
 
+批量更新的范围和时序由 ADR 0013 确定（repo://docs/adr/0013-batch-update-confirmation-and-reconciliation.md）。每次快进仍只作用于一份明确选定的物理工作树。
+
+原决定（历史）
+
 一次更新动作只修改一个明确选定的物理工作树。禁止自动同步全部 clone 与 worktree；批量更新维持地图 Out of scope，本票不重开。
 
 ### 8. 投影与检出的关联

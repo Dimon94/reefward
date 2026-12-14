@@ -1,6 +1,8 @@
 # Update Run：确认、执行、失败恢复与刷新合同
 
-Status: accepted
+Status: superseded
+
+Superseded by: repo://docs/adr/0013-batch-update-confirmation-and-reconciliation.md
 
 Related: Dimon94/reefward#7、Dimon94/reefward#5、Dimon94/reefward#6、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://GLOSSARY.md
 

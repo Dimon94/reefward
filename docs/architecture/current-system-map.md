@@ -89,7 +89,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 ## 产品不变量
 
 - Skill Source 的 canonical owner 是 Git 仓库；Skill Installation 只是投影。
-- 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。每个 Update Run 只作用于一份明确选定的物理检出。同来源的其他 clone 与 worktree 独立选择、确认和执行。
+- 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。每次快进只作用于一份明确选定的物理检出。同来源的不同 clone 与 worktree 各自入选，在同一批次确认后独立执行。
 - 其余 11 个 Checkout Git State（inspection-failed、no-remote、detached、no-upstream、upstream-mismatch、sibling-conflict、check-unknown、dirty、diverged、ahead-only、up-to-date），以及 Unattributed Installation、失效映射与不完整 Scan Result，必须 fail closed，各配人工恢复方向；同一 Skill Source Key 下其他检出的状态本身不阻断更新。
 - 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，同范围的不同目标报告歧义共存。Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。
 - Reefward 不直接覆盖未知所有权的安装目录。
@@ -99,7 +99,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 - 人工来源映射是对文件系统与 Git 事实的主张：每次完整 Discovery Scan 重验证，事实优先；失效不静默删除，只能由用户显式删除。
 - Update Run 瞬态不持久。每份检出独立绑定确认时的完整目标 SHA，执行前重取同一 upstream，按目标执行 ff-only。命令成功后核实 HEAD、工作树、身份、上游和 Git 状态。退出中断后续派发，启动按磁盘恢复显示。九类失败保留人工恢复方向。
 - 批末只刷新已确认且复核成功的既有受管投影，随后执行一次完整扫描。旧正文触发保护时保留文件与可核实的旧索引行。索引或扫描失败独立于 Git 结果。未受管复制安装、未选检出、失败和跳过项留在原位。
-- LIB-10 验收入口见 repo://ReefwardTests/UpdateBatchE2ETests.swift。上线前须以 accepted ADR 替代 repo://docs/adr/0006-update-run-execution-and-recovery.md 的单计划确认、互斥、部分成功和收尾条款。
+- LIB-10 验收入口见 repo://ReefwardTests/UpdateBatchE2ETests.swift。批量确认、互斥、部分成功和批末调和由 repo://docs/adr/0013-batch-update-confirmation-and-reconciliation.md 定义。
 
 ## 明确未实现
 

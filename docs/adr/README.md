@@ -7,6 +7,7 @@
 ## 索引
 
 - [ADR-0012 统一受管投影与逐宿主技能索引](0012-unified-managed-projection-and-static-skill-index.md)
+- [ADR-0013 一次确认多份检出的安全更新](0013-batch-update-confirmation-and-reconciliation.md)
 
 ## 命名
 
