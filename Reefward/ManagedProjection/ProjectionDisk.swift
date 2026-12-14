@@ -50,7 +50,8 @@ struct ProjectionDisk {
         let body = URL(fileURLWithPath: path).appendingPathComponent("SKILL.md")
         guard skill.identity.sourceKey == .localPath(path), skill.identity.repositoryRelativePath.isEmpty,
               Discovery.resolveCanonical(path) == path, DiskDirectoryIdentity(path) == directory,
-              (try? itemType(body)) == .typeRegular else { return nil }
+              (try? itemType(body)) == .typeRegular,
+              Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: path) != nil else { return nil }
         return path
     }
 
@@ -97,19 +98,20 @@ struct ProjectionDisk {
             var writesFor = hostSkills
             var strictIndex = false
             var permitsRule = true
-            var installImpact: InstallationImpact?
+            var installImpacts: [InstallationImpact] = []
             if case .authorized(let targets, let purpose) = scope {
                 strictIndex = true
                 let hostTargets = targets.filter { $0.host == host }
                 writesFor = hostSkills.filter { targets.contains(Self.target(for: $0, host: host, root: root)) }
-                if case .install(let impact) = purpose {
-                    installImpact = impact
-                    permitsRule = impact.rule != nil
-                } else {
-                    permitsRule = false
+                switch purpose {
+                case .install(let impact): installImpacts = [impact]
+                case .change(let impacts): installImpacts = impacts.filter { $0.target.host == host }
+                case .refreshExisting: break
                 }
+                permitsRule = installImpacts.contains { $0.rule != nil }
                 guard hostTargets == Set(writesFor.map({ Self.target(for: $0, host: host, root: root) })),
-                      installImpact.map({ $0.indexMode == mode && hostTargets == [$0.target] }) ?? true else {
+                      installImpacts.isEmpty || (Set(installImpacts.map(\.target)) == hostTargets &&
+                                                installImpacts.allSatisfy({ $0.indexMode == mode })) else {
                     conflicts += hostTargets.map {
                         HostProjectionConflict(skillIdentity: $0.identity, host: host, targetPath: $0.entryPath,
                                                reason: .installationScopeChanged)
@@ -131,14 +133,19 @@ struct ProjectionDisk {
             }
             for skill in writesFor {
                 let target = root.appendingPathComponent(skill.directorySlug)
-                let mayReplace = takeover == skill && replacing.contains(target.path)
+                let impact = installImpacts.first { $0.target == Self.target(for: skill, host: host, root: root) }
+                let mayReplace = impact?.replacedLink != nil || (takeover == skill && replacing.contains(target.path))
                 do {
                     if strictIndex {
                         let exists = try itemType(target) != nil
-                        let matches = if let installImpact {
-                            exists == installImpact.maintainsProjection && DiskDirectoryIdentity(target.path) == installImpact.projectionIdentity
+                        let matches: Bool
+                        if let link = impact?.replacedLink {
+                            matches = try sharedLink(at: target.path, pointingTo: skill.upstreamSkillCanonicalPath) == link
+                        } else if let impact {
+                            matches = exists == impact.maintainsProjection &&
+                                DiskDirectoryIdentity(target.path) == impact.projectionIdentity
                         } else {
-                            exists
+                            matches = exists
                         }
                         guard matches, skill.levelsByHost[host] != .disabled else {
                             throw Blocked(reason: .installationScopeChanged)
@@ -163,7 +170,7 @@ struct ProjectionDisk {
                 let result = try syncIndex(
                     host: host, target: index, mode: mode,
                     indexed: indexed, preserving: preserveIndexed, updated: replacedRows, scoped: strictIndex,
-                    existingOnly: strictIndex && installImpact == nil, bundle: bundle
+                    existingOnly: strictIndex && installImpacts.isEmpty, bundle: bundle
                 )
                 counts[host] = result.count
                 if let issue = result.issue {
@@ -313,6 +320,51 @@ struct ProjectionDisk {
         )
     }
 
+    func validateScopedIndex(
+        for host: AgentHost, impacts: [InstallationImpact], desired: [DesiredManagedSkill]
+    ) throws -> [SkillIndexRow] {
+        guard let impact = impacts.first else { return [] }
+        let index = URL(fileURLWithPath: impact.indexPath)
+        guard try itemType(index) != nil else { return [] }
+        guard try readMarker(at: index) == Self.marker(host: host, skill: nil) else {
+            throw Blocked(reason: .indexUnavailable(.unmanagedTarget), path: index)
+        }
+        let updated = Set(impacts.map { $0.target.identity })
+        let preserving = desired.filter { $0.levelsByHost[host] == .indexed && !updated.contains($0.identity) }
+        return try retainedIndexRows(
+            at: index, host: host, preserving: preserving, editedPaths: Set(impacts.map { $0.target.entryPath + "/SKILL.md" }),
+            scoped: true
+        ).rows.values.sorted { $0.skill_md_path < $1.skill_md_path }
+    }
+
+    private func retainedIndexRows(
+        at index: URL, host: AgentHost, preserving: [DesiredManagedSkill], editedPaths: Set<String>, scoped: Bool
+    ) throws -> (mode: SkillIndexMode, rows: [String: SkillIndexRow]) {
+        guard let actual = try existingIndexMode(at: index),
+              try SkillIndexArtifact.matchingBody(of: indexEntry(at: index), for: actual) != nil else {
+            throw Blocked(reason: .indexUnavailable(.invalidEntry), path: index)
+        }
+        let root = index.deletingLastPathComponent()
+        let byPath = Dictionary(grouping: preserving) { root.appendingPathComponent($0.directorySlug + "/SKILL.md").path }
+        var retained: [String: SkillIndexRow] = [:]
+        for row in try indexData(at: index, mode: actual).rows {
+            guard let skills = byPath[row.skill_md_path] else {
+                if !editedPaths.contains(row.skill_md_path) {
+                    throw Blocked(reason: .indexUnavailable(.unverifiedPreviousRow(row.skill_md_path)), path: index)
+                }
+                continue
+            }
+            let projection = URL(fileURLWithPath: row.skill_md_path).deletingLastPathComponent()
+            guard skills.count == 1, let skill = skills.first, retained[skill.directorySlug] == nil,
+                  try rowBelongs(to: skill, host: host, at: projection) else {
+                let issue: SkillIndexIssue = scoped ? .unverifiedPreviousRow(row.skill_md_path) : .invalidData(actual)
+                throw Blocked(reason: .indexUnavailable(issue), path: index)
+            }
+            retained[skill.directorySlug] = row
+        }
+        return (actual, retained)
+    }
+
     private mutating func syncIndex(
         host: AgentHost, target: URL, mode: SkillIndexMode, indexed: [(DesiredManagedSkill, SkillIndexRow)],
         preserving blocked: [DesiredManagedSkill], updated: [DesiredManagedSkill], scoped: Bool,
@@ -329,33 +381,11 @@ struct ProjectionDisk {
         let ownsIndex = (rowsBySlug.isEmpty || !blocked.isEmpty || scoped) ? try readMarker(at: target) == marker : false
         if (!blocked.isEmpty || scoped), indexExists {
             guard ownsIndex else { throw Blocked(reason: .indexUnavailable(.unmanagedTarget)) }
-            guard let actual = try existingIndexMode(at: target),
-                  try SkillIndexArtifact.matchingBody(of: indexEntry(at: target), for: actual) != nil else {
-                throw Blocked(reason: .indexUnavailable(.invalidEntry))
-            }
-            if existingOnly { writeMode = actual }
             let root = target.deletingLastPathComponent()
-            let byPath = Dictionary(grouping: blocked) { root.appendingPathComponent($0.directorySlug + "/SKILL.md").path }
-            let editedPaths = Set(updated.map {
-                root.appendingPathComponent($0.directorySlug + "/SKILL.md").path
-            })
-            var retainedPaths: Set<String> = []
-            for row in try indexData(at: target, mode: actual).rows {
-                guard let skills = byPath[row.skill_md_path] else {
-                    if !editedPaths.contains(row.skill_md_path) {
-                        throw Blocked(reason: .indexUnavailable(.unverifiedPreviousRow(row.skill_md_path)))
-                    }
-                    continue
-                }
-                let projection = URL(fileURLWithPath: row.skill_md_path).deletingLastPathComponent()
-                guard skills.count == 1, let skill = skills.first,
-                      retainedPaths.insert(row.skill_md_path).inserted,
-                      try rowBelongs(to: skill, host: host, at: projection) else {
-                    let issue: SkillIndexIssue = scoped ? .unverifiedPreviousRow(row.skill_md_path) : .invalidData(actual)
-                    throw Blocked(reason: .indexUnavailable(issue))
-                }
-                rowsBySlug[skill.directorySlug] = row
-            }
+            let paths = Set(updated.map { root.appendingPathComponent($0.directorySlug + "/SKILL.md").path })
+            let retained = try retainedIndexRows(at: target, host: host, preserving: blocked, editedPaths: paths, scoped: scoped)
+            if existingOnly { writeMode = retained.mode }
+            rowsBySlug.merge(retained.rows) { generated, _ in generated }
         }
         if rowsBySlug.isEmpty, !ownsIndex { return (0, nil) }
         try checkOutsideCheckouts(target)
@@ -514,6 +544,21 @@ struct ProjectionDisk {
         guard let marker = try readMarker(at: projection), marker.isStructurallyValid, Self.matches(marker, expected: expected),
               marker.upstreamCheckoutCanonicalPath == expected.upstreamCheckoutCanonicalPath else { return false }
         return try itemType(projection.appendingPathComponent("SKILL.md")) == .typeRegular
+    }
+
+    func validateExposureChange(_ skill: DesiredManagedSkill, target: ProjectionTarget) throws {
+        let directory = URL(fileURLWithPath: target.entryPath)
+        try checkDirectoryPath(directory.deletingLastPathComponent())
+        try checkOutsideCheckouts(directory)
+        guard upstreamCheckout(for: skill) == skill.upstreamCheckoutCanonicalPath,
+              skill.actualSourceKey == skill.identity.sourceKey else {
+            throw Blocked(reason: .upstreamSourceMismatch)
+        }
+        guard try itemType(directory) != nil else { return }
+        let source = URL(fileURLWithPath: skill.upstreamSkillCanonicalPath)
+        let markdown = try SkillMarkdown(at: source.appendingPathComponent("SKILL.md"))
+        _ = try verifyProjection(at: directory, owner: Self.marker(host: target.host, skill: skill),
+                                 source: source, markdown: markdown, isolated: nil, refreshing: true)
     }
 
     @discardableResult

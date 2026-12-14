@@ -15,6 +15,7 @@
 ## `SkillDirectory.swift` 文件合同（L3）
 
 - `contents` 接收 Scan Result、Home、实时 Git Fact、来源映射与 Registry 接管记录，返回 `SkillDirectoryContents` 供 Skill Read Model 消费。个人安装用 Home 和原见路径调用 HostProfile 核实宿主。Git Fact 只参与确定 Skill Source Key。有效来源映射只为复制安装关联既有 Skill Identity。
+- Registry 已核实的本地单技能目录按实际路径独立成组，使用该目录作为本地来源键。未登记的普通目录仍按现有发现与归因合同处理。
 - 受管投影按标记匹配同一物理检出下已发现的 Skill。上游缺失或异源时，匹配接管记录身份、检出锚点和个人宿主槽位的投影归入已有受管状态，未接管与同名诊断只计入其余真实安装。仅由受管锚点补查的异源上游不生成未接管条目。
 
 ## `SkillDirectoryEntry.swift` 文件合同（L3）

@@ -378,18 +378,6 @@ extension DesiredManagedSkill {
     }
 }
 
-extension TakeoverPreview {
-    func withInitialLevel(_ level: ExposureLevel) -> Self {
-        Self(
-            skillIdentity: skillIdentity, displayName: displayName,
-            upstreamCheckoutCanonicalPath: upstreamCheckoutCanonicalPath, directorySlug: directorySlug,
-            targetLevelsByHost: targetLevelsByHost.mapValues { _ in level },
-            targetProjectionPathsByHost: targetProjectionPathsByHost,
-            replacedPersonalInstallations: replacedPersonalInstallations
-        )
-    }
-}
-
 extension ScanResult {
     func includingManagedUpstreams(_ desired: [DesiredManagedSkill]) -> Self {
         let discoveredPaths = Set(skills.map(\.canonicalPath))

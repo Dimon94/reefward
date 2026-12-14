@@ -24,6 +24,7 @@
 		EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */; };
 		D91000000000000000000001 /* InvocationInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91000000000000000000002 /* InvocationInventory.swift */; };
 		D15A00000000000000000053 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000054 /* AppModel.swift */; };
+		D10800000000000000000001 /* LibrarySelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10800000000000000000002 /* LibrarySelection.swift */; };
 		D84000000000000000000003 /* AntigravityRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84000000000000000000004 /* AntigravityRequest.swift */; };
 		D15A00000000000000000041 /* SkillDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000042 /* SkillDirectory.swift */; };
 		D15A00000000000000000031 /* HostProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000032 /* HostProfile.swift */; };
@@ -85,6 +86,7 @@
 		D99000000000000000000001 /* ExitContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99000000000000000000002 /* ExitContractTests.swift */; };
 		D10200000000000000000001 /* ExitScenarioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10200000000000000000002 /* ExitScenarioTests.swift */; };
 		D10500000000000000000001 /* SourceInstallationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10500000000000000000002 /* SourceInstallationTests.swift */; };
+		D10700000000000000000001 /* LibraryManagementE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10700000000000000000002 /* LibraryManagementE2ETests.swift */; };
 		D10300000000000000000003 /* ExitWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10300000000000000000004 /* ExitWindowTests.swift */; };
 		D80000000000000000000001 /* SkillSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* SkillSearch.swift */; };
 		D80000000000000000000003 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
@@ -159,6 +161,7 @@
 		7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InvocationObservations.swift; path = AppModel/InvocationObservations.swift; sourceTree = "<group>"; };
 		D91000000000000000000002 /* InvocationInventory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationInventory.swift; path = AppModel/InvocationInventory.swift; sourceTree = "<group>"; };
 		D15A00000000000000000054 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppModel.swift; path = AppModel/AppModel.swift; sourceTree = "<group>"; };
+		D10800000000000000000002 /* LibrarySelection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LibrarySelection.swift; path = AppModel/LibrarySelection.swift; sourceTree = "<group>"; };
 		D84000000000000000000004 /* AntigravityRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AntigravityRequest.swift; path = AppModel/AntigravityRequest.swift; sourceTree = "<group>"; };
 		D15A00000000000000000042 /* SkillDirectory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillDirectory.swift; path = Identity/SkillDirectory.swift; sourceTree = "<group>"; };
 		D15A00000000000000000032 /* HostProfile.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HostProfile.swift; path = HostProfile/HostProfile.swift; sourceTree = "<group>"; };
@@ -230,6 +233,7 @@
 		D99000000000000000000002 /* ExitContractTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitContractTests.swift; sourceTree = "<group>"; };
 		D10200000000000000000002 /* ExitScenarioTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitScenarioTests.swift; sourceTree = "<group>"; };
 		D10500000000000000000002 /* SourceInstallationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SourceInstallationTests.swift; sourceTree = "<group>"; };
+		D10700000000000000000002 /* LibraryManagementE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryManagementE2ETests.swift; sourceTree = "<group>"; };
 		D10300000000000000000004 /* ExitWindowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitWindowTests.swift; sourceTree = "<group>"; };
 		D80000000000000000000002 /* SkillSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSearch.swift; path = CLI/SkillSearch.swift; sourceTree = "<group>"; };
 		D80000000000000000000004 /* SkillIndexRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillIndexRow.swift; path = ManagedProjection/SkillIndexRow.swift; sourceTree = "<group>"; };
@@ -349,6 +353,7 @@
 				7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */,
 				D91000000000000000000002 /* InvocationInventory.swift */,
 				D15A00000000000000000054 /* AppModel.swift */,
+				D10800000000000000000002 /* LibrarySelection.swift */,
 				D84000000000000000000004 /* AntigravityRequest.swift */,
 				D19000000000000000000004 /* GitClient.swift */,
 				D19000000000000000000006 /* CheckoutEligibility.swift */,
@@ -396,6 +401,7 @@
 				D99000000000000000000002 /* ExitContractTests.swift */,
 				D10200000000000000000002 /* ExitScenarioTests.swift */,
 				D10500000000000000000002 /* SourceInstallationTests.swift */,
+				D10700000000000000000002 /* LibraryManagementE2ETests.swift */,
 				D10300000000000000000004 /* ExitWindowTests.swift */,
 				D88000000000000000000006 /* InvocationSurfaceContractTests.swift */,
 				D91000000000000000000006 /* InvocationInventoryE2ETests.swift */,
@@ -573,6 +579,7 @@
 				EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */,
 				D91000000000000000000001 /* InvocationInventory.swift in Sources */,
 				D15A00000000000000000053 /* AppModel.swift in Sources */,
+				D10800000000000000000001 /* LibrarySelection.swift in Sources */,
 				D84000000000000000000003 /* AntigravityRequest.swift in Sources */,
 				D19000000000000000000003 /* GitClient.swift in Sources */,
 				D19000000000000000000005 /* CheckoutEligibility.swift in Sources */,
@@ -610,6 +617,7 @@
 				D99000000000000000000001 /* ExitContractTests.swift in Sources */,
 				D10200000000000000000001 /* ExitScenarioTests.swift in Sources */,
 				D10500000000000000000001 /* SourceInstallationTests.swift in Sources */,
+				D10700000000000000000001 /* LibraryManagementE2ETests.swift in Sources */,
 				D10300000000000000000003 /* ExitWindowTests.swift in Sources */,
 				D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */,
 				D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */,

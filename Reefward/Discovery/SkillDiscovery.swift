@@ -4,7 +4,7 @@ import Foundation
 struct DiskDirectoryIdentity: Codable, Hashable, Sendable {
     let volume: UInt64
     let inode: UInt64
-    let created: Date
+    let created: TimeInterval
 
     init?(_ path: String) {
         guard let metadata = try? FileManager.default.attributesOfItem(atPath: path),
@@ -14,7 +14,7 @@ struct DiskDirectoryIdentity: Codable, Hashable, Sendable {
               let created = metadata[.creationDate] as? Date else { return nil }
         self.volume = volume
         self.inode = inode
-        self.created = created
+        self.created = created.timeIntervalSinceReferenceDate
     }
 }
 

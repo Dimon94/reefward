@@ -117,10 +117,16 @@ struct UpdateBatchFixture {
     }
 
     @MainActor
-    func takeover(_ model: AppModel, repo: Repository, skills: [String]) async {
+    func takeover(
+        _ model: AppModel, repo: Repository, skills: [String], host: AgentHost = .codex, level: ExposureLevel = .indexed
+    ) async {
         for skill in skills {
-            model.requestTakeover(for: identity(repo, skill: skill, model: model))
+            let id = identity(repo, skill: skill, model: model)
+            let original = repo.local.appendingPathComponent(skill).path
+            model.requestTakeover(for: id, original: original, host: host, initialLevel: level)
             await model.confirmTakeover()
+            XCTAssertEqual(model.readModel.managedSkill(for: id)?.upstreamSkillCanonicalPath, original)
+            XCTAssertEqual(model.readModel.visibilityClaims(for: id).map(\.host), [host])
         }
     }
 

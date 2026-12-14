@@ -2,7 +2,7 @@
 
 - `ProjectionReconciling` 提供接管预览、确认接管、调和同步、索引诊断及逐宿主只读盘点。生产入口由 `FileSystemProjectionReconciler` 实现。HostProfile 决定写入资格，调用方传入完整的接管期望态和逐宿主技能索引模式。
 - `planWithdrawal(in:desired:modes:homeDirectory:)` 和 `withdraw(_:homeDirectory:)` 共用限定撤回合同。调用方传目标全部旧主张、相关入口及其检查覆盖度，以及所有宿主消费者与磁盘实际索引模式。撤回仅使用计划中的差异和现场依据。
-- 上游检出只读。调和只增删改本宿主的同身份受管投影和归属明确的索引。接管先完成投影、索引和适用的个人短规则，再移除预览中确认且仍指向同一上游的个人根软链接。
+- 上游检出只读。调和只增删改本宿主的同身份受管投影和归属明确的索引。新接管只在单个宿主的专属路径上替换已确认的同身份旧链接。仍保留历史记录中明确确认的旧链接授权。
 - 按需搜索与仅手动同时生成 frontmatter 和逐技能 `agents/openai.yaml` 隔离标记。两种索引模式共用合格的按需搜索行。上游来源无法确认时，仅沿用仍有按需搜索主张且对应投影归属已核实的旧行。
 - 约束见 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md。验收入口见 repo://ReefwardTests/SkillIndexProjectionTests.swift 与 repo://ReefwardTests/ManagedProjectionTests.swift。只读检查见 repo://ReefwardTests/SkillIndexInspectionTests.swift 与 repo://ReefwardTests/ManagedProjectionInspectionTests.swift。
 
@@ -44,3 +44,7 @@
 
 - `inspectRefresh(_:homeDirectory:)` 对指定检出的启用主张逐目标只读核实。返回可刷新入口及其目录身份，并列出须保留的路径、宿主与原因。确认前及轮到该检出时共用 `verifyProjection`。实际调和仍在写入路径复核归属与正文。
 - `.authorized(... purpose: .refreshExisting)` 接收已确认且成功的既有入口集合。索引计算读取完整期望集与实际模式，沿用可核实旧行。索引只改行数据，保留入口正文、标记与查询工具。未选宿主不写。失败逐目标报告。基线缺失且正文等值时保留原标记。
+
+## 单宿主接管与批量设档
+
+主窗口接管只把已选宿主的目标交给限定调和。仅当专属目标的旧链接仍指向已确认原件，且链接身份未变时才允许原位替换。批量启用及改档接受已确认的目标集合，索引读取完整原行并仅替换获准的行。手改正文、身份不符或索引证据不足时保留实物。批量停用沿用退出计划。

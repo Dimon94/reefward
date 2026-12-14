@@ -27,22 +27,51 @@ struct SkillNameButton: View {
 
 struct TakeoverImpact: View {
     @ObservedObject var model: AppModel
-    let preview: TakeoverPreview
+    let preview: TakeoverSelectionPreview
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
-            Text("接管后将在以下专属目录生成入口，上游仓库保持原样。").font(DesignTokens.Fonts.heading)
-            ForEach(AgentHost.allCases, id: \.self) { host in
-                if let path = preview.targetProjectionPathsByHost[host], let level = preview.targetLevelsByHost[host] {
-                    Text("\(host.displayName) · \(level.displayName) · \(path)")
+            if preview.originalChoices.count > 1 {
+                Picker("原件", selection: Binding(get: { preview.selectedOriginal }, set: { path in
+                    model.requestTakeover(for: preview.skillIdentity, original: path,
+                                          host: preview.host)
+                })) {
+                    Text("请选择实际原件").tag(String?.none)
+                    ForEach(preview.originalChoices, id: \.self) { Text($0).tag(Optional($0)) }
+                }
+            } else if let path = preview.selectedOriginal {
+                Text(path).textSelection(.enabled)
+            }
+            if preview.selectedOriginal != nil {
+                Picker("接管到", selection: Binding(get: { preview.host }, set: { host in
+                    model.requestTakeover(for: preview.skillIdentity, original: preview.selectedOriginal, host: host)
+                })) {
+                    Text("选择一个宿主").tag(AgentHost?.none)
+                    ForEach(HostProfiles.all.filter { $0.verificationStatus.isWritable }, id: \.host) {
+                        Text($0.host.displayName).tag(Optional($0.host))
+                    }
                 }
             }
-            ForEach(preview.replacedPersonalInstallations, id: \.asFoundPath) { link in
-                if link.isSharedAgentsRoot {
-                    let hosts = AgentHost.allCases.filter(link.affectedHosts.contains).map(\.displayName)
-                    Text("将移除共享旧链接 \(link.asFoundPath)。\(hosts.joined(separator: "、")) 共读此链接，移除后将失去这个入口。")
-                } else {
-                    Text("将替换个人旧链接 \(link.asFoundPath)。")
+            if let host = preview.host {
+                Picker("档位", selection: Binding(get: { preview.level }, set: { level in
+                    model.requestTakeover(for: preview.skillIdentity, original: preview.selectedOriginal,
+                                          host: host, initialLevel: level)
+                })) {
+                    ForEach([ExposureLevel.direct, .indexed, .manualOnly], id: \.self) { Text($0.displayName).tag($0) }
+                }
+            }
+            if let impact = preview.installation {
+                Text("\(impact.target.level.displayName) · \(impact.target.entryPath)").textSelection(.enabled)
+                if impact.replacedLink != nil { Text("在所选宿主的专属路径替换旧链接。") }
+            }
+            if let issue = preview.issue {
+                Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled)
+            }
+            ForEach(Array(preview.entries.enumerated()), id: \.offset) { _, entry in
+                Text(entry.asFoundPath).textSelection(.enabled)
+                ForEach(entry.hostImpacts) { impact in
+                    Text("\(impact.host.displayName) · \(impact.reachDescription) · \(takeoverAuthority(impact.authority))")
+                        .foregroundStyle(.secondary)
                 }
             }
             if let impact = model.takeoverDiscoveryRuleImpact {
@@ -52,12 +81,21 @@ struct TakeoverImpact: View {
                 Spacer()
                 Button("取消") { model.cancelTakeover() }
                 Button("确认接管") { Task { await model.confirmTakeover() } }
-                    .buttonStyle(.borderedProminent).disabled(model.activeRun != nil)
+                    .buttonStyle(.borderedProminent).disabled(model.activeRun != nil || preview.installation == nil)
             }
         }
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
         .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+    }
+}
+
+private func takeoverAuthority(_ authority: Authority) -> String {
+    switch authority {
+    case .verified(.reefward): "Reefward 分发"
+    case .verified(.user): "用户维护"
+    case .verified(.external(let name)): name
+    case .unknown(let reason), .conflict(let reason): "待核对 · \(reason)"
     }
 }
 
@@ -269,6 +307,137 @@ private extension ExposureLevel {
         case .indexed: "需要时搜索技能索引"
         case .manualOnly: "仅在手动点名时调用"
         case .disabled: "移除此宿主的受管入口"
+        }
+    }
+}
+
+struct BatchExposurePanel: View {
+    @ObservedObject var model: AppModel
+    let skills: [ManagedSkillReadModel]
+    @Environment(\.dismiss) private var dismiss
+    @State private var defaults: [AgentHost: TargetChoice] = [:]
+    @State private var overrides: [SkillIdentity: [AgentHost: TargetChoice]] = [:]
+    @State private var showIndividual = false
+    @State private var applying = false
+    @State private var result: [String]?
+
+    private let hosts = HostProfiles.all.filter(\.verificationStatus.isWritable).map(\.host).sorted()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+            Text("批量设置宿主与档位").font(DesignTokens.Fonts.heading)
+            if let result {
+                if result.isEmpty {
+                    Label("已应用所选变更", systemImage: "checkmark.circle")
+                } else {
+                    Text("部分变更未完成").font(.headline)
+                    ForEach(Array(result.enumerated()), id: \.offset) { _, issue in
+                        Text(issue).textSelection(.enabled)
+                    }
+                }
+                Button("返回我的 Skill") { dismiss() }
+            } else if let preview = model.pendingBatchExposure {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
+                        if preview.rows.isEmpty {
+                            Text("当前选择没有需要修改的档位。")
+                        }
+                        ForEach(Array(preview.rows.enumerated()), id: \.offset) { _, row in
+                            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                Text("\(row.name) · \(row.host.displayName)").font(.headline)
+                                Text("\(row.previous?.displayName ?? "未设档") → \(row.level.displayName)")
+                                if let path = row.path { Text(path).textSelection(.enabled) }
+                                if let issue = row.issue {
+                                    Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled)
+                                } else if let rule = row.installation?.rule {
+                                    Text("核对个人规则 · \(rule.file.path)").textSelection(.enabled)
+                                }
+                                if let withdrawal = row.withdrawal {
+                                    ForEach(Array(withdrawal.hosts[row.host, default: []].enumerated()), id: \.offset) { _, item in
+                                        switch item {
+                                        case .withdraw(let entry): Text("撤回 · \(entry.asFoundPath)")
+                                        case .retain(let entry, _): Text("保留 · \(entry.asFoundPath)")
+                                        case .absent(let path): Text("已缺失 · \(path)")
+                                        case .blocked: EmptyView()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack {
+                    Button("返回选择") { model.cancelBatchExposure() }.disabled(applying)
+                    Spacer()
+                    Button("应用 \(preview.eligible.count) 项变更") {
+                        applying = true
+                        Task {
+                            result = await model.confirmBatchExposure(preview)
+                            applying = false
+                        }
+                    }.buttonStyle(.borderedProminent).disabled(applying || preview.eligible.isEmpty)
+                }
+            } else if applying {
+                ProgressView("正在应用已确认的变更…")
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
+                        Text("为 \(skills.count) 个技能设置默认档位").font(.headline)
+                        ForEach(hosts, id: \.self) { host in
+                            Picker(host.displayName, selection: Binding(get: {
+                                defaults[host, default: .unselected]
+                            }, set: { defaults[host] = $0 })) {
+                                choices
+                            }
+                        }
+                        DisclosureGroup("改单个技能的档位", isExpanded: $showIndividual) {
+                            ForEach(skills) { skill in
+                                Text(skill.displayName).font(.headline).help(skill.upstreamSkillCanonicalPath)
+                                ForEach(hosts, id: \.self) { host in
+                                    Picker(host.displayName, selection: Binding(get: {
+                                        overrides[skill.id]?[host]
+                                    }, set: { overrides[skill.id, default: [:]][host] = $0 })) {
+                                        Text("使用默认值").tag(TargetChoice?.none)
+                                        choicesWithOptionalValues
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                HStack {
+                    Button("取消") { dismiss() }
+                    Spacer()
+                    Button("核对变更") {
+                        let selected = Dictionary(uniqueKeysWithValues: skills.map { skill in
+                            (skill.id, defaults.merging(overrides[skill.id, default: [:]]) { _, individual in individual })
+                        })
+                        Task { await model.previewBatchExposure(selected) }
+                    }.buttonStyle(.borderedProminent).disabled(model.activeRun != nil)
+                }
+            }
+        }
+        .padding(DesignTokens.Space.cardPadding)
+        .frame(width: 620, height: 500)
+        .interactiveDismissDisabled(applying)
+        .onAppear { model.cancelBatchExposure() }
+    }
+
+    @ViewBuilder
+    private var choices: some View {
+        Text("不修改").tag(TargetChoice.unselected)
+        Text("停用").tag(TargetChoice.disabled)
+        ForEach([ExposureLevel.direct, .indexed, .manualOnly], id: \.self) { level in
+            Text(level.displayName).tag(TargetChoice.enabled(level))
+        }
+    }
+
+    @ViewBuilder
+    private var choicesWithOptionalValues: some View {
+        Text("不修改").tag(Optional(TargetChoice.unselected))
+        Text("停用").tag(Optional(TargetChoice.disabled))
+        ForEach([ExposureLevel.direct, .indexed, .manualOnly], id: \.self) { level in
+            Text(level.displayName).tag(Optional(TargetChoice.enabled(level)))
         }
     }
 }

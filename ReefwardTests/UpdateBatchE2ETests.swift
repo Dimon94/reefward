@@ -338,17 +338,24 @@ final class UpdateBatchE2ETests: XCTestCase {
         let window = ExitWindowProbe(ContentView(model: model))
         defer { window.close() }
         _ = try await window.element("检查更新", enabled: true)
-        await fixture.takeover(model, repo: selected, skills: chosenSkills)
+        await fixture.takeover(model, repo: selected, skills: chosenSkills.filter { $0 != "trust" })
+        await fixture.takeover(model, repo: selected, skills: ["trust"], host: .claude, level: .direct)
+        let trust = fixture.identity(selected, skill: "trust", model: model)
+        let enabledForCodex = await model.setExposureLevel(.indexed, for: trust, host: .codex)
+        XCTAssertTrue(enabledForCodex)
         await fixture.takeover(model, repo: unselected, skills: ["unselected"])
         await fixture.takeover(model, repo: failed, skills: failed.skills)
         XCTAssertEqual(fixture.key(selected, model: model), fixture.key(unselected, model: model))
         let untouched = fixture.identity(unselected, skill: "unselected", model: model)
         XCTAssertEqual(model.readModel.managedSkill(for: untouched)?.upstreamSkillCanonicalPath,
                        unselected.local.appendingPathComponent("unselected").path)
+        _ = await model.setExposureLevel(.indexed, for: untouched, host: .antigravity)
+        XCTAssertNotNil(model.pendingExposureChange?.discoveryRule)
+        let enabledForAntigravity = await model.confirmExposureChange()
+        XCTAssertTrue(enabledForAntigravity)
         await model.setIndexMode(mode, for: .codex)
-        let trust = fixture.identity(selected, skill: "trust", model: model)
-        _ = await model.setExposureLevel(.manualOnly, for: trust, host: .pi)
-        _ = await model.setExposureLevel(.direct, for: trust, host: .claude)
+        let enabledForPi = await model.setExposureLevel(.manualOnly, for: trust, host: .pi)
+        XCTAssertTrue(enabledForPi)
         let disabledForAntigravity = chosenSkills.map { fixture.identity(selected, skill: $0, model: model) }
             + [fixture.identity(failed, model: model)]
         for identity in disabledForAntigravity {

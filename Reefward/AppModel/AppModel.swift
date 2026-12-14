@@ -46,7 +46,7 @@ struct SelectedSkill: Equatable, Hashable, Identifiable, Sendable {
     var originalPath: String { (checkoutPath as NSString).appendingPathComponent(id.repositoryRelativePath) }
 }
 
-enum TargetChoice: Equatable, Sendable {
+enum TargetChoice: Hashable, Sendable {
     case unselected, disabled, enabled(ExposureLevel)
 }
 
@@ -256,7 +256,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var activeRun: AppRun?
     @Published private(set) var updateBatchResult: UpdateBatchResult?
     @Published var searchQuery = ""
-    @Published private(set) var pendingTakeoverPreview: TakeoverPreview?
+    @Published private(set) var pendingTakeoverPreview: TakeoverSelectionPreview?
+    @Published private(set) var pendingBatchExposure: BatchExposurePreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
     @Published private(set) var exitPhase: ExitPhase?
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
@@ -379,8 +380,8 @@ final class AppModel: ObservableObject {
         case reconcile
         case update(Set<ProjectionTarget>)
         case index(AgentHost)
-        case takeover(TakeoverPreview)
         case installation(InstallationImpact)
+        case batch([InstallationImpact])
     }
 
     private struct DiscoveryRound {
@@ -710,22 +711,26 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func requestTakeover(for skillIdentity: SkillIdentity, initialLevel: ExposureLevel? = nil) {
-        guard registryReady, activeRun == nil, retainedSourcePath(for: skillIdentity) == nil else { return }
+    func requestTakeover(
+        for identity: SkillIdentity, original: String? = nil, host: AgentHost? = nil,
+        initialLevel: ExposureLevel? = nil
+    ) {
+        guard registryReady, activeRun == nil, retainedSourcePath(for: identity) == nil else { return }
         pendingTakeoverPreview = nil
         pendingExposureChange = nil
         projectionError = nil
-        guard readModel.canRequestTakeover(for: skillIdentity),
-              let entry = readModel.skillEntry(for: skillIdentity) else { return }
-        do {
-            let preview = try projectionReconciler.previewTakeover(
-                entry: entry, existingClaims: readModel.visibilityClaims(for: skillIdentity),
-                homeDirectory: homeDirectory
-            )
-            pendingTakeoverPreview = initialLevel.map(preview.withInitialLevel) ?? preview
-        } catch {
-            projectionError = error.localizedDescription
+        if readModel.canRequestTakeover(for: identity) {
+            pendingTakeoverPreview = takeoverPreview(for: identity, original: original, host: host, level: initialLevel)
         }
+    }
+
+    private func takeoverPreview(
+        for identity: SkillIdentity, original: String?, host: AgentHost?, level: ExposureLevel?
+    ) -> TakeoverSelectionPreview? {
+        LibrarySelection.takeover(
+            for: identity, original: original, host: host, level: level, readModel: readModel,
+            homeDirectory: homeDirectory, projectionReconciler: projectionReconciler
+        )
     }
 
     func cancelTakeover() {
@@ -733,31 +738,110 @@ final class AppModel: ObservableObject {
     }
 
     var takeoverDiscoveryRuleImpact: DiscoveryRuleImpact? {
-        pendingTakeoverPreview.flatMap { firstDiscoveryRule(for: $0.targetLevelsByHost) }
+        pendingTakeoverPreview?.installation?.rule
     }
 
     func confirmTakeover() async {
-        guard registryReady, activeRun == nil, let preview = pendingTakeoverPreview else { return }
-        activeRun = .projectionSync
-        defer { activeRun = nil }
+        guard registryReady, activeRun == nil, let preview = pendingTakeoverPreview,
+              let installation = preview.installation else { return }
         pendingTakeoverPreview = nil
-
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
         let identity = preview.skillIdentity
+        let target = installation.target
+        guard await publishDiscovery() != nil, readModel.canRequestTakeover(for: identity),
+              takeoverPreview(for: identity, original: preview.selectedOriginal, host: target.host, level: target.level) == preview
+        else {
+            projectionError = "原件或旧入口已变化。请重新查看接管影响。"
+            return
+        }
         let record = ManagedSkillRecord(
-            skillSourceKey: identity.sourceKey.registryValue,
-            repositoryRelativePath: identity.repositoryRelativePath,
-            upstreamCheckoutCanonicalPath: preview.upstreamCheckoutCanonicalPath,
-            directorySlug: preview.directorySlug,
-            confirmedSharedLinks: preview.confirmedSharedLinks.isEmpty ? nil : preview.confirmedSharedLinks
+            skillSourceKey: identity.sourceKey.registryValue, repositoryRelativePath: identity.repositoryRelativePath,
+            upstreamCheckoutCanonicalPath: preview.upstreamCheckoutCanonicalPath, directorySlug: preview.directorySlug
         )
         do {
-            try await registry.upsertManagedSkill(
-                record, initialClaims: makeClaims(preview.targetLevelsByHost, for: identity)
-            )
-            await publishDiscovery(projectionRefresh: .takeover(preview))
+            try await registry.upsertManagedSkill(record, initialClaims: makeClaims([target.host: target.level], for: identity))
+            await publishDiscovery(projectionRefresh: .installation(installation))
         } catch {
             publishProjectionRegistryError(error)
         }
+    }
+
+    func previewBatchExposure(_ choices: [SkillIdentity: [AgentHost: TargetChoice]]) async {
+        guard registryReady, activeRun == nil, unverifiedExit == nil else { return }
+        pendingBatchExposure = nil
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        guard let round = await publishDiscovery(), !Task.isCancelled else { return }
+        pendingBatchExposure = batchExposure(choices, round: round)
+    }
+
+    func cancelBatchExposure() {
+        pendingBatchExposure = nil
+    }
+
+    private func batchExposure(
+        _ choices: [SkillIdentity: [AgentHost: TargetChoice]], round: DiscoveryRound
+    ) -> BatchExposurePreview {
+        LibrarySelection.batch(
+            choices, desired: round.desired, modes: round.modes, readModel: readModel, homeDirectory: homeDirectory,
+            projectionReconciler: projectionReconciler,
+            planExit: { try makeExitPreview(.disable($1), for: $0, round: round).impact },
+            exitBlocker: exitBlocker(in:)
+        )
+    }
+
+    func confirmBatchExposure(_ preview: BatchExposurePreview) async -> [String] {
+        guard registryReady, activeRun == nil, pendingBatchExposure == preview,
+              unverifiedExit == nil, !preview.eligible.isEmpty else { return ["预览已失效。请重新核对批量选择。"] }
+        pendingBatchExposure = nil
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        guard let initial = await publishDiscovery(), !Task.isCancelled else { return ["预览已取消。"] }
+        let current = batchExposure(preview.choices, round: initial)
+        guard current.rows == preview.rows, current.retainedRowsByHost == preview.retainedRowsByHost else {
+            return ["原件、档位或宿主入口已变化。请重新核对当前差异。"]
+        }
+        var issues: [String] = []
+        for row in preview.eligible where row.withdrawal != nil {
+            do {
+                guard let round = await publishDiscovery(), let approved = row.withdrawal else { break }
+                let current = try makeExitPreview(.disable(row.host), for: row.identity, round: round)
+                guard current.impact.hosts == approved.hosts, current.impact.endHandoffs == approved.endHandoffs,
+                      current.impact.scope.record == approved.scope.record else {
+                    issues.append("\(row.name) · \(row.host.displayName) 的撤回影响已变化。请重新预览。")
+                    continue
+                }
+                try await registry.checkExitRegistry()
+                await applyConfirmedExit(current)
+                switch exitPhase {
+                case .finished: exitPhase = nil
+                case .attention(let report):
+                    issues.append("\(row.name) · \(report.recovery ?? "请重查撤回结果。")")
+                    if unverifiedExit != nil { return issues }
+                    exitPhase = nil
+                default: break
+                }
+            } catch {
+                issues.append("\(row.name) · \(exitReason(error))")
+            }
+        }
+        let installs = preview.eligible.compactMap(\.installation)
+        if !installs.isEmpty {
+            do {
+                try await registry.setVisibilityClaims(installs.flatMap {
+                    makeClaims([$0.target.host: $0.target.level], for: $0.target.identity)
+                })
+                await publishDiscovery(projectionRefresh: .batch(installs))
+                if let projectionError { issues.append(projectionError) }
+                issues += projectionConflicts.filter { conflict in
+                    installs.contains { $0.target.identity == conflict.skillIdentity && $0.target.host == conflict.host }
+                }.map(\.localizedDescription)
+            } catch {
+                return issues + [error.localizedDescription]
+            }
+        }
+        return issues
     }
 
     func setExposureLevel(_ level: ExposureLevel, for skillIdentity: SkillIdentity, host: AgentHost) async -> Bool {
@@ -874,6 +958,11 @@ final class AppModel: ObservableObject {
             return
         }
 
+        await applyConfirmedExit(current)
+    }
+
+    private func applyConfirmedExit(_ current: ExitPreview) async {
+        let id = current.identity
         exitPhase = .applying
         let withdrawal: WithdrawalReport
         do {
@@ -1180,6 +1269,23 @@ final class AppModel: ObservableObject {
     private func applyExposureLevels(_ levels: [AgentHost: ExposureLevel], for identity: SkillIdentity) async -> Bool {
         guard registryReady, activeRun == nil,
               let skill = readModel.managedSkill(for: identity), skill.isUpstreamAvailable else { return false }
+        if isLocalSource(identity) {
+            let choices = levels.mapValues { $0 == .disabled ? TargetChoice.disabled : .enabled($0) }
+            await previewBatchExposure([identity: choices])
+            guard let preview = pendingBatchExposure else { return false }
+            if let issue = preview.rows.first(where: { $0.issue != nil })?.issue {
+                pendingBatchExposure = nil
+                projectionError = issue
+                return false
+            }
+            guard !preview.eligible.isEmpty else {
+                pendingBatchExposure = nil
+                return true
+            }
+            let issues = await confirmBatchExposure(preview)
+            if let issue = issues.first { projectionError = issue }
+            return issues.isEmpty
+        }
         activeRun = .projectionSync
         defer { activeRun = nil }
         do {
@@ -1232,6 +1338,10 @@ final class AppModel: ObservableObject {
             projectionConflicts.removeAll { conflict in
                 targets.contains { $0.host == conflict.host && $0.identity == conflict.skillIdentity }
             }
+        } else if case .batch(let impacts) = refresh {
+            projectionConflicts.removeAll { conflict in
+                impacts.contains { $0.target.host == conflict.host && $0.target.identity == conflict.skillIdentity }
+            }
         } else {
             projectionConflicts = []
         }
@@ -1251,9 +1361,10 @@ final class AppModel: ObservableObject {
                 report = try projectionReconciler.reconcile(
                     desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory, scope: .host(host)
                 )
-            case .takeover(let preview):
-                report = try projectionReconciler.executeTakeover(
-                    preview: preview, desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory
+            case .batch(let impacts):
+                report = try projectionReconciler.reconcile(
+                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
+                    scope: .authorized(Set(impacts.map(\.target)), purpose: .change(impacts))
                 )
             case .installation(let impact):
                 report = try projectionReconciler.reconcile(

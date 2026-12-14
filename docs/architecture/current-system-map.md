@@ -11,7 +11,7 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
 - 技术栈：原生 Xcode macOS App、SwiftUI、Swift 6、macOS 14+。
 - 运行入口：`Reefward/App/ReefwardApp.swift`；稳定本地入口为 `script/build_and_run.sh`。
 - 分发：本地构建；App Sandbox 关闭。签名、公证和 GitHub Releases 尚未实现。
-- 持久状态：Persistence actor 读写 `~/Library/Application Support/com.dimon.reefward/registry.json` 与独立的 `audit-history.json`。Registry v3 持有扫描根、来源映射、逐检出观察、接管记录、四档主张与逐宿主索引偏好。v1/v2 校验后保留一次迁移前原字节并原子写入 v3，迁移时接管记录为空。运行、确认计划和当次检出选择为瞬态。
+- 持久状态：Persistence actor 读写 `~/Library/Application Support/com.dimon.reefward/registry.json` 与独立的 `audit-history.json`。Registry v3 持有扫描根、所选本地原件的物理锚点、来源映射、逐检出观察、接管记录、四档主张与逐宿主索引偏好。v1/v2 校验后保留一次迁移前原字节并原子写入 v3，迁移时接管记录为空。运行、确认计划和当次检出选择为瞬态。
 - 外部系统：通过唯一 Git seam 调用本机 `git`，全部命令非交互、屏蔽仓库 hooks，且带单调时钟秒级 timeout；Check Run 只顺序 fetch，Update Run 只 fetch 单 upstream 并对被选工作树执行 `merge --ff-only <精确 SHA>`。App 退出时通过同一 seam 尽力终止在途 Git 子进程；重启不恢复 run。公开 GitHub 仓库只用于 Issues；本地代码尚未推送。
 
 ## 当前链路
@@ -48,7 +48,9 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
       -> Git 同卷移动已确认检出 → Registry v3 原子登记所选目录和可选主张
       -> ManagedProjection 按已确认入口调和 → 只读扫描和磁盘回读 → 安装完成或待修复
       -> 技能索引 → 读取各宿主磁盘状态和已接管的按需主张 → 显式选择先保存，修复沿用偏好 → 调和目标专属根并读回
-      -> 行内接管预览 → 取消清空预览 / 确认后保存接管记录与共享旧链授权并调和 → 刷新可见状态
+      -> 本地文件夹 → 扫描所选范围 → 单项登记原位置与目录锚点 → 重开后按相同锚点读取
+      -> 行内接管预览 → 选定实际原件与单个宿主 → 复核目标并登记 → 限定调和，保留共享入口
+      -> 批量设档 → 可见已接管技能、宿主默认档位与逐项覆盖 → 确认有效目标 → 限定调和或按退出合同撤回
       -> 技能名称 → 居中只读文件阅读器；MenuBarView 打开主窗口
 
 ## 当前模块
@@ -88,7 +90,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 
 ## 产品不变量
 
-- Skill Source 的 canonical owner 是 Git 仓库；Skill Installation 只是投影。
+- Skill Source 的原件由 Git 仓库或用户明确指定的本地非 Git 目录维护。Skill Installation 是宿主入口。
 - 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。每次快进只作用于一份明确选定的物理检出。同来源的不同 clone 与 worktree 各自入选，在同一批次确认后独立执行。
 - 其余 11 个 Checkout Git State（inspection-failed、no-remote、detached、no-upstream、upstream-mismatch、sibling-conflict、check-unknown、dirty、diverged、ahead-only、up-to-date），以及 Unattributed Installation、失效映射与不完整 Scan Result，必须 fail closed，各配人工恢复方向；同一 Skill Source Key 下其他检出的状态本身不阻断更新。
 - 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，同范围的不同目标报告歧义共存。Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。

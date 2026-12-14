@@ -1,6 +1,6 @@
 import Foundation
 
-struct SkillIndexRow: Codable {
+struct SkillIndexRow: Codable, Equatable {
     let name: String
     let description: String
     let skill_md_path: String

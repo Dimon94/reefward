@@ -9,6 +9,8 @@ struct SkillCards<Actions: View>: View {
     var installSource: (SkillIdentity) -> Void = { _ in }
     @ViewBuilder var toolbarActions: () -> Actions
 
+    @State private var batchSelection: Set<SkillIdentity>?
+    @State private var showsBatchExposure = false
     @State private var mappingInstallation: SkillInstallation?
     @State private var sourceChoice = SourceChoice.all
     @State private var hostChoice: AgentHost?
@@ -35,6 +37,9 @@ struct SkillCards<Actions: View>: View {
         let attributed = data.sources.flatMap(\.skills).filter { $0.managedRecord == nil }
         let managed = data.managedSkills.filter { matched.contains(.skill($0.id)) }
         let groups = Dictionary(grouping: managed, by: { $0.id.sourceKey })
+        let batchVisible = managed.filter {
+            batchSelection?.contains($0.id) == true && (isFiltering || !model.collapsedSources.contains($0.id.sourceKey))
+        }
         let discovered = attributed.filter { matched.contains(.skill($0.id)) }
         let unknown = data.unattributedInstallations.filter { matched.contains(.unattributedInstallation($0.id)) }
         let discoveredGroups = Dictionary(grouping: discovered, by: { $0.id.sourceKey })
@@ -70,9 +75,20 @@ struct SkillCards<Actions: View>: View {
                 toolbarActions().fixedSize()
             }
             .padding(DesignTokens.Space.cardPadding)
-            filterBar(sources: sources, matched: managed.count + discovered.count + unknown.count, total: total)
+            filterBar(sources: sources, matched: managed.count + discovered.count + unknown.count, total: total,
+                      canSelectBatch: !managed.isEmpty)
             updateSelectionBar(hidden: model.selectedUpdatePaths.subtracting(visiblePaths).count,
                                available: eligiblePaths.count)
+            if let selected = batchSelection {
+                HStack {
+                    Text("已选 \(batchVisible.count) 个技能")
+                    if selected.count > batchVisible.count { Text("本次跳过 \(selected.count - batchVisible.count) 个隐藏项") }
+                    Spacer()
+                    Button("取消选择") { batchSelection = nil }
+                    Button("设置宿主和档位") { showsBatchExposure = true }
+                        .buttonStyle(.borderedProminent).disabled(batchVisible.isEmpty || model.activeRun != nil)
+                }.padding(.horizontal, DesignTokens.Space.cardPadding).padding(.bottom, DesignTokens.Space.row)
+            }
             Divider()
             ScrollViewReader { scroll in
                 ScrollView {
@@ -169,12 +185,17 @@ struct SkillCards<Actions: View>: View {
                 }
             }
         }
+        .sheet(isPresented: $showsBatchExposure, onDismiss: { model.cancelBatchExposure() }) {
+            BatchExposurePanel(model: model, skills: batchVisible)
+        }
         .sheet(item: $surface, onDismiss: { focusedSurface = lastSurface?.resolvedNode(in: data) }) { selection in
             SkillSurfaceSheet(model: model, selection: selection)
         }
     }
 
-    private func filterBar(sources: [(key: SkillSourceKey, title: String)], matched: Int, total: Int) -> some View {
+    private func filterBar(
+        sources: [(key: SkillSourceKey, title: String)], matched: Int, total: Int, canSelectBatch: Bool
+    ) -> some View {
         let pathsByTitle = Dictionary(grouping: sources, by: \.title).mapValues { Set($0.map(\.key.displayString)) }
         return HStack(spacing: DesignTokens.Space.block) {
             Picker("来源", selection: $sourceChoice) {
@@ -195,6 +216,11 @@ struct SkillCards<Actions: View>: View {
             }
             Picker("状态", selection: $statusChoice) {
                 ForEach(StatusChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            if canSelectBatch && batchSelection == nil {
+                Button("批量设档") { batchSelection = [] }
+                    .accessibilityLabel("批量设档")
+                    .disabled(model.activeRun != nil)
             }
             Spacer()
             if isFiltering {
@@ -265,6 +291,14 @@ struct SkillCards<Actions: View>: View {
             if !collapsed {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
+                    if batchSelection != nil {
+                        Toggle("选择 \(skill.displayName)", isOn: Binding(get: {
+                            batchSelection?.contains(skill.id) == true
+                        }, set: { selected in
+                            if selected { batchSelection?.insert(skill.id) }
+                            else { batchSelection?.remove(skill.id) }
+                        }))
+                    }
                     ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName),
                                focusedExit: $focusedExit, beginExit: beginExit,
                                openRetained: { retained in
@@ -374,7 +408,7 @@ struct SkillCards<Actions: View>: View {
                     .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 surfaceButton(node, entry.displayName)
                 if model.retainedSourcePath(for: entry.id) != nil {
-                    Text("已入库，未安装").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    Text(model.isLocalSource(entry.id) ? "本地文件夹 · 已入库" : "已入库，未安装").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                     Button("安装到宿主…") { installSource(entry.id) }
                         .disabled(model.activeRun != nil)
                 } else if data.canRequestTakeover(for: entry.id) {

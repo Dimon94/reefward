@@ -16,7 +16,6 @@ struct TakeoverPreview: Equatable, Sendable {
     let targetLevelsByHost: [AgentHost: ExposureLevel]
     let targetProjectionPathsByHost: [AgentHost: String]
     let replacedPersonalInstallations: [TakeoverReplacedInstallation]
-
     var touchesSharedAgentsRoot: Bool {
         replacedPersonalInstallations.contains(where: \.isSharedAgentsRoot)
     }
@@ -31,7 +30,7 @@ struct DesiredManagedSkill: Equatable, Sendable {
     let upstreamCheckoutCanonicalPath: String
     let upstreamSkillCanonicalPath: String
     let directorySlug: String
-    let levelsByHost: [AgentHost: ExposureLevel]
+    var levelsByHost: [AgentHost: ExposureLevel]
     let actualSourceKey: SkillSourceKey?
     let confirmedSharedLinks: [ManagedSkillRecord.ConfirmedSharedLink]
     var localDirectory: DiskDirectoryIdentity? = nil
@@ -57,12 +56,14 @@ struct InstallationImpact: Equatable, Sendable {
     let indexPath: String
     let rule: DiscoveryRuleImpact?
     let preservedEntries: [EntryImpact]
+    var replacedLink: ManagedSkillRecord.ConfirmedSharedLink? = nil
 
     var maintainsProjection: Bool { projectionIdentity != nil }
 }
 
 enum ProjectionPurpose: Equatable, Sendable {
     case install(InstallationImpact)
+    case change([InstallationImpact])
     case refreshExisting
 }
 
