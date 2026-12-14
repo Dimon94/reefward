@@ -368,6 +368,7 @@ extension ControlPlaneE2ETests {
                 let updatedEntry = try fixture.text(entry)
                 XCTAssertTrue(updatedEntry.contains("用户无需提供技能名。"))
                 XCTAssertTrue(updatedEntry.contains("也把它作为候选。"))
+                XCTAssertTrue(updatedEntry.contains("直接读取并使用匹配的正文说明和资源"), "\(mode) 重建后的索引应指引直接读取按需技能及资源")
                 XCTAssertTrue(updatedEntry.contains("章节指南、模板或规则，先读取对应资源"))
                 XCTAssertTrue(updatedEntry.contains(mode == .catalog ? "skill_md_path" : "查询返回"))
                 XCTAssertEqual(try Data(contentsOf: body), edited)
@@ -434,6 +435,10 @@ extension ControlPlaneE2ETests {
                 XCTAssertEqual(try fixture.text(projected.appendingPathComponent("SKILL.md")).contains("disable-model-invocation: true"), isolated)
                 XCTAssertEqual(fixture.exists(projected.appendingPathComponent("agents/openai.yaml")), isolated)
                 XCTAssertEqual(fixture.exists(fixture.index(host, "catalog.tsv")), level == .indexed)
+                if host == .claude && level == .indexed {
+                    let entry = try fixture.text(fixture.index(host, "SKILL.md"))
+                    XCTAssertTrue(entry.contains("disable-model-invocation 只关闭宿主自动启动原生命令"), "Claude Code 按需索引应解释原生自动调用的限制")
+                }
                 if host == .antigravity {
                     let rules = try fixture.text(rule)
                     XCTAssertTrue(rules.hasPrefix("user rules\n"))
