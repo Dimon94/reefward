@@ -36,6 +36,8 @@ struct ManagedOwnershipMarker: Codable, Equatable, Hashable, Sendable {
     let skillSourceKey: String?
     let repositoryRelativePath: String?
     let upstreamCheckoutCanonicalPath: String?
+    var generatedBodySHA256: String? = nil
+
 
     var isStructurallyValid: Bool {
         guard schemaVersion == Self.currentSchemaVersion else { return false }

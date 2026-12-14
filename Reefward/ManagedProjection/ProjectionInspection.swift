@@ -7,7 +7,7 @@ extension ProjectionDisk {
         try readIndex(for: host, requested: requested, expectsIndex: expectsIndex, bundle: bundle).health
     }
 
-    private func readIndex(
+    func readIndex(
         for host: AgentHost, requested: SkillIndexMode, expectsIndex: Bool, bundle: Bundle
     ) throws -> (health: SkillIndexHealth, rows: [SkillIndexRow]?) {
         guard let root = roots[host] else {
@@ -82,7 +82,7 @@ extension ProjectionDisk {
         ), content?.rows)
     }
 
-    private func inspectSearchLink(at target: URL, bundle: Bundle) throws -> SkillIndexIssue? {
+    func inspectSearchLink(at target: URL, bundle: Bundle) throws -> SkillIndexIssue? {
         let helper = try packagedHelper(in: bundle)
         if let issue = helper.issue { return issue }
         let link = target.appendingPathComponent("search")
@@ -338,7 +338,7 @@ extension ProjectionDisk {
         ), conflicts)
     }
 
-    private func inspectSharedLink(
+    func inspectSharedLink(
         _ link: URL, hosts: Set<AgentHost>, confirmation: ManagedSkillRecord.ConfirmedSharedLink, registered skill: DesiredManagedSkill
     ) throws -> EntryImpact? {
         try checkDirectoryPath(link.deletingLastPathComponent())
@@ -464,7 +464,7 @@ extension ProjectionDisk {
         )
     }
 
-    private func differences(
+    func differences(
         in directory: URL, from entries: [String: Entry], ignoring: Set<String> = []
     ) throws -> [(path: URL, detail: String)] {
         let names = Set(try fm.contentsOfDirectory(atPath: directory.path)).subtracting(ignoring)

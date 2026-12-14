@@ -81,6 +81,25 @@ enum SourceMappingError: Error, Equatable, Sendable {
     }
 }
 
+enum ManagementChange: Equatable, Sendable {
+    case disable(Set<AgentHost>, ending: Set<ManagedSkillRecord.ConfirmedSharedLink>)
+    case release
+}
+
+enum ManagementExitError: LocalizedError {
+    case registrationChanged
+    case selectionChanged
+
+    var errorDescription: String? {
+        switch self {
+        case .registrationChanged:
+            return "接管记录或档位已变化。请重新查看退出影响。"
+        case .selectionChanged:
+            return "所选档位或旧链接授权已不在当前登记中。请重新查看退出影响。"
+        }
+    }
+}
+
 actor AppRegistry {
     private let persistence: Persistence
     private let audit: AuditEvidence
@@ -88,6 +107,7 @@ actor AppRegistry {
     private let personalRootAsFoundPaths: [String]
     private let personalRootCanonicalPaths: [String]
     private var document: RegistryDocument?
+    private var expectedExitDocument: RegistryDocument?
     private var mutationInProgress = false
     private var mutationWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -243,6 +263,64 @@ actor AppRegistry {
         defer { endMutation() }
         guard let document else { throw PersistenceError.notLoaded }
         try await saveManagedState(from: document, records: document.managedSkills, replacingClaims: claims)
+    }
+
+    func checkExitRegistry() async throws {
+        try await persistence.checkExitRegistry()
+    }
+
+    func commitExit(for expected: ManagedSkillRecord, claims: [VisibilityClaim], change: ManagementChange) async throws {
+        await beginMutation()
+        defer { endMutation() }
+        expectedExitDocument = nil
+        guard var updated = document else { throw PersistenceError.notLoaded }
+        let belongsToTarget: (VisibilityClaim) -> Bool = {
+            $0.skillSourceKey == expected.skillSourceKey && $0.repositoryRelativePath == expected.repositoryRelativePath
+        }
+        let currentClaims = updated.visibilityClaims.filter(belongsToTarget)
+        guard let recordIndex = updated.managedSkills.firstIndex(of: expected),
+              currentClaims.count == claims.count, Set(currentClaims) == Set(claims) else {
+            throw ManagementExitError.registrationChanged
+        }
+
+        switch change {
+        case .disable(let hosts, let ending):
+            let confirmedLinks = expected.confirmedSharedLinks ?? []
+            guard !hosts.isEmpty, hosts.isSubset(of: Set(currentClaims.map(\.host))),
+                  ending.isSubset(of: Set(confirmedLinks)) else {
+                throw ManagementExitError.selectionChanged
+            }
+            updated.visibilityClaims = updated.visibilityClaims.map { claim in
+                guard belongsToTarget(claim), hosts.contains(claim.host) else { return claim }
+                return VisibilityClaim(
+                    skillSourceKey: claim.skillSourceKey, repositoryRelativePath: claim.repositoryRelativePath,
+                    host: claim.host, exposureLevel: .disabled
+                )
+            }
+            if !ending.isEmpty {
+                updated.managedSkills[recordIndex] = ManagedSkillRecord(
+                    skillSourceKey: expected.skillSourceKey, repositoryRelativePath: expected.repositoryRelativePath,
+                    upstreamCheckoutCanonicalPath: expected.upstreamCheckoutCanonicalPath, directorySlug: expected.directorySlug,
+                    confirmedSharedLinks: confirmedLinks.filter { !ending.contains($0) }
+                )
+            }
+        case .release:
+            updated.managedSkills.remove(at: recordIndex)
+            updated.visibilityClaims.removeAll(where: belongsToTarget)
+        }
+        expectedExitDocument = updated
+        try await persistence.saveRegistry(updated, committingExit: true)
+        document = updated
+    }
+
+    func verifyExitCommit() async throws -> Bool {
+        await beginMutation()
+        defer { endMutation() }
+        guard let expectedExitDocument else { return false }
+        let committed = try await persistence.verifyExitSave(expectedExitDocument)
+        if committed { document = expectedExitDocument }
+        self.expectedExitDocument = nil
+        return committed
     }
 
     func sourceMappings() -> [String: SourceMappingRecord] {

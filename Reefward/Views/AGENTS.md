@@ -26,7 +26,11 @@
 
 盘点发现的差异逐路径提示保留实物、核对并重查。只有实际调和报告该技能失败时，行内才显示「重试同步」。
 
-已接管行、接管确认与宿主档位控件在 `SkillCardControls.swift`，由列表传入原阅读和调用面入口。
+已接管行、接管确认与宿主档位控件在 `SkillCardControls.swift`，由列表传入原阅读和调用面入口。宿主芯片与单宿主「停用」档位走 `.disable(host)`，统一停用走 `.disableAll`，解除管理走 `.release`。
+
+## `ExitDisclosure.swift` 文件合同（L3）
+
+按 `exitPhase` 呈现退出预览、执行中、待处理和结果，不持有业务事实。预览按宿主一行汇总撤回、保留与阻断，完整路径在展开区可复制；列 `impact.scope.affected` 的全部关联入口与读者，不受列表筛选裁剪。仅实际所见计入入口数，预期宿主和不同项目工作区分别披露。读者按登记、实物目标、实际身份与可达依据分为自有未选入口、断链、同名副本、版本候选和已确认独立入口；只有已确认独立入口计入「仍可能调用」，候选单列且不计安装。停用说明仍接管与未选宿主档位；失联解除前写明失去的原件定位、自动维护和独立旧入口后果；旧授权分列将结束与保持。取消、重查、确认只调用 `cancelExit()`、`recheckExit()`、`confirmExit()`。结果按 `registration` 一句话说明：普通解除点名技能且原件已保留，失联解除写原件仍失联；已撤受管入口但仍有独立入口时提示可能仍被调用，不报实际生效。旧授权警告只依据 `report.handoffsMayStillRun`。残留、恢复动作与失联定位直接显示，档位、逐项撤回、读者、Pi 等宿主级旧线索和三项独立观测收在一个「详情」里。路径可选中、可复制。出现时读屏焦点落到标题；取消或关闭后焦点回到发起控件，Esc 等同取消或关闭。
 
 ## `SkillSurfaceSheet.swift` 文件合同（L3）
 
@@ -54,4 +58,4 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。 Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。 Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。 主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。

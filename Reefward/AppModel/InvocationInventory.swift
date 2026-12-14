@@ -10,6 +10,8 @@ struct EntryInventory: Sendable {
     let indexes: [AgentHost: IndexInspection]
     let sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue]
     let ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]]
+    let discoveredLinks: [String: String]
+    let discoveredMarkers: [String: ManagedOwnershipMarker]
     private let parsedSkillPaths: Set<String>
 
     var unidentifiedGaps: [EntryImpact] {
@@ -62,7 +64,8 @@ struct EntryInventory: Sendable {
         originals: [Original] = [], conflicts: [HostProjectionConflict] = [],
         entryIssuesByHost: [AgentHost: ScanIssue] = [:], indexes: [AgentHost: IndexInspection] = [:],
         sharedConfigIssues: [LegacyResidueReport.SharedConfigIssue] = [], parsedSkillPaths: Set<String> = [],
-        ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]] = [:]
+        ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]] = [:],
+        discoveredLinks: [String: String] = [:], discoveredMarkers: [String: ManagedOwnershipMarker] = [:]
     ) {
         self.outcome = outcome
         self.entries = entries
@@ -74,6 +77,8 @@ struct EntryInventory: Sendable {
         self.sharedConfigIssues = sharedConfigIssues
         self.parsedSkillPaths = parsedSkillPaths
         self.ordinaryProjectDiscoveries = ordinaryProjectDiscoveries
+        self.discoveredLinks = discoveredLinks
+        self.discoveredMarkers = discoveredMarkers
     }
 
     func blockedParent(of path: String) -> String? {
@@ -211,7 +216,11 @@ extension EntryInventory {
             entryIssuesByHost: entryIssuesByHost,
             indexes: projections.mapValues { IndexInspection(actualMode: $0.health.actualMode, coverage: $0.indexCoverage) },
             sharedConfigIssues: legacy.sharedConfigIssues,
-            parsedSkillPaths: Set(skillsByPath.keys), ordinaryProjectDiscoveries: ordinaryProjectDiscoveries
+            parsedSkillPaths: Set(skillsByPath.keys), ordinaryProjectDiscoveries: ordinaryProjectDiscoveries,
+            discoveredLinks: Dictionary(scan.entryPaths.compactMap { entry in
+                entry.linkTarget.map { (entry.asFoundPath, $0) }
+            }, uniquingKeysWith: { first, _ in first }),
+            discoveredMarkers: skillsByPath.compactMapValues(\.managedMarker)
         )
     }
 

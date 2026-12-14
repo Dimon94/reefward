@@ -43,6 +43,8 @@ struct HostProjectionConflict: Hashable, Sendable {
         case projectionMissing
         case projectionModified
         case projectionLevelMismatch
+        case projectionBodyModified
+        case projectionBodyUnverified
         case projectionRetained
         case projectionCheckoutMismatch
         case upstreamMissing
@@ -82,6 +84,10 @@ struct HostProjectionConflict: Hashable, Sendable {
             return "投影实物与生成内容不一致。请核对变动路径并保留当前文件。"
         case .projectionLevelMismatch:
             return "投影实物与当前档位不一致。请在「调用面」核对差异路径，再点「重查」。"
+        case .projectionBodyModified:
+            return "投影正文已修改。请保留修改，再移出该投影或恢复可核实的正文后重查。"
+        case .projectionBodyUnverified:
+            return "无法核实投影正文。请保留当前文件，再核对上次生成记录或原件后重查。"
         case .projectionRetained:
             return "停用后仍有入口。请核对残留路径和其他消费者。"
         case .projectionCheckoutMismatch:
@@ -158,6 +164,40 @@ struct ProjectionInspection: Sendable {
     let conflicts: [HostProjectionConflict]
 }
 
+enum ExitIntent: Equatable, Sendable {
+    case disable(AgentHost), disableAll, release
+}
+
+struct WithdrawalScope: Equatable, Sendable {
+    let record: ManagedSkillRecord
+    let intent: ExitIntent
+    let claims: [VisibilityClaim]
+    let selected: Set<AgentHost>
+    let affected: [EntryImpact]
+    let coverage: [AgentHost: ProjectionInspection.IndexCoverage]
+}
+
+struct WithdrawalPlan: Equatable, Sendable {
+    let scope: WithdrawalScope
+    let endHandoffs: Set<ManagedSkillRecord.ConfirmedSharedLink>
+    let hosts: [AgentHost: [WithdrawalItem]]
+    var diskBasis: ProjectionDisk.WithdrawalBasis? = nil
+}
+
+enum WithdrawalItem: Equatable, Sendable {
+    case withdraw(EntryImpact), retain(EntryImpact, reason: String)
+    case absent(String), blocked(path: String, recovery: String)
+}
+
+struct WithdrawalReport: Equatable, Sendable {
+    enum Outcome: Equatable, Sendable {
+        case withdrawn(EntryImpact), retained(EntryImpact, reason: String), absent(String)
+        case failed(path: String, recovery: String), notExecuted(WithdrawalItem)
+    }
+
+    let hosts: [AgentHost: [Outcome]]
+}
+
 protocol ProjectionReconciling: Sendable {
     func previewTakeover(
         entry: SkillDirectoryEntry,
@@ -185,6 +225,12 @@ protocol ProjectionReconciling: Sendable {
     func inspectEntries(
         for host: AgentHost, desired: [DesiredManagedSkill], requested: SkillIndexMode, homeDirectory: URL
     ) throws -> ProjectionInspection
+
+    func planWithdrawal(
+        in scope: WithdrawalScope, desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode], homeDirectory: URL
+    ) throws -> WithdrawalPlan
+
+    func withdraw(_ plan: WithdrawalPlan, homeDirectory: URL) throws -> WithdrawalReport
 }
 
 extension ProjectionReconciling {
@@ -202,6 +248,18 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
 
     init(bundle: Bundle = .main) {
         self.bundle = bundle
+    }
+
+    func planWithdrawal(
+        in scope: WithdrawalScope, desired: [DesiredManagedSkill], modes: [AgentHost: SkillIndexMode], homeDirectory: URL
+    ) throws -> WithdrawalPlan {
+        try ProjectionDisk(home: homeDirectory, checkoutPaths: desired.map(\.upstreamCheckoutCanonicalPath))
+            .planWithdrawal(in: scope, desired: desired, modes: modes, bundle: bundle)
+    }
+
+    func withdraw(_ plan: WithdrawalPlan, homeDirectory: URL) throws -> WithdrawalReport {
+        var disk = ProjectionDisk(home: homeDirectory, checkoutPaths: [plan.scope.record.upstreamCheckoutCanonicalPath])
+        return disk.withdraw(plan)
     }
 
     private enum TakeoverError: String, LocalizedError {

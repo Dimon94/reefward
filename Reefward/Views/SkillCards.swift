@@ -14,6 +14,8 @@ struct SkillCards<Actions: View>: View {
     @State private var surface: SkillSurfaceSelection?
     @State private var lastSurface: SkillSurfaceSelection?
     @FocusState private var focusedSurface: SkillDirectoryNode?
+    @State private var exitOrigin: ExitFocus?
+    @FocusState private var focusedExit: ExitFocus?
 
     private var data: SkillReadModel { model.readModel }
     private var query: String { model.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -63,6 +65,9 @@ struct SkillCards<Actions: View>: View {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.section) {
                     if let error = model.projectionError {
                         Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(DesignTokens.Status.error)
+                    }
+                    if let phase = model.exitPhase {
+                        ExitDisclosure(model: model, phase: phase, dismiss: dismissExit)
                     }
                     if data.isEmpty {
                         WelcomePanel(addProjectScanRoot: addScanRoot)
@@ -178,6 +183,16 @@ struct SkillCards<Actions: View>: View {
         statusChoice = .all
     }
 
+    private func beginExit(_ intent: ExitIntent, for id: SkillIdentity, from origin: ExitFocus) {
+        exitOrigin = origin
+        Task { await model.previewExit(intent, for: id) }
+    }
+
+    private func dismissExit() {
+        model.cancelExit()
+        focusedExit = exitOrigin
+    }
+
     private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
         Button("调用面", systemImage: "scope") { openSurface(node, name, host: hostChoice ?? .codex) }
             .buttonStyle(.borderless)
@@ -232,6 +247,7 @@ struct SkillCards<Actions: View>: View {
                 ForEach(skills.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }) { skill in
                     Divider()
                     ManagedRow(model: model, skill: skill, surface: surfaceButton(.skill(skill.id), skill.displayName),
+                               focusedExit: $focusedExit, beginExit: beginExit,
                                openRetained: { retained in
                                    openSurface(.skill(skill.id), skill.displayName,
                                                host: hostChoice.flatMap { retained.contains($0) ? $0 : nil } ?? retained.sorted()[0])

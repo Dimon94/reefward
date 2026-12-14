@@ -1,7 +1,7 @@
 <module>
 模块职责：Persistence 是 registry.json 与 audit-history.json 的唯一物理 IO owner。它拥有持久记录类型、schema 校验、兼容分发、v1/v2 → v3 迁移、原子写、quarantine 与 Registry 外部修改检测。
 不拥有：Project Scan Root、来源映射、Checkout Observation、Managed Skill Record、Visibility Claim 与审计记录的业务语义；Git、Discovery、Eligibility、宿主配置或 UI 规则。
-公开入口：Registry load/save/reset；Audit load/append/clear（`loadAuditDocument()` 损坏返回 nil，`loadAuditEvidence()` fail-open 返回空）。测试通过构造器注入临时目录。
+公开入口：Registry load/save/reset，退出首写校验与结果核实；Audit load/append/clear（`loadAuditDocument()` 损坏返回 nil，`loadAuditEvidence()` fail-open 返回空）。测试通过构造器注入临时目录。
 依赖：Foundation、Darwin，以及 HostProfile 拥有的 `AgentHost` / `ExposureLevel` canonical 值类型与 `HostVerificationStatus`；可见性主张只接受已验证宿主，不依赖 Git、扫描或 UI。AppModel 只消费 typed 结果，不解析错误字符串。
 成员：`Persistence.swift` 保存 Registry 与 Audit schema、受限恢复结果与唯一 durable 写入实现。
 反模式：禁止 Registry/Audit 第二写路径、文件锁、watcher、内存 fallback、静默覆写未来版本、把派生状态或宿主文件事实写入 Registry；Audit 损坏或写失败不得阻断主动作。
@@ -14,3 +14,5 @@
 - `ManagedSkillRecord` 可保存用户确认的共享旧链接绝对路径和原链接文件身份。缺少该字段的 v3 记录照常读入，指向零条已确认共享旧链接。
 - `loadRegistry()` 按来源版本校验 v1/v2 文档。按 repo://docs/adr/0008-app-registry-persistence-contract.md §6，v2 接受 Claude Code 的四档和 Codex 除 `nameOnly` 外的三档。违规主张随原文件转存并进入 `corrupt` 受限恢复。校验通过后按 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md §4 转换档位，接管记录为空。先保留单份 `registry.v<版本>.pre-migration-*.json` 原字节快照，再原子替换。替换前发现外部漂移时保留外部字节并进入 `externallyModified` 受限恢复。快照或替换失败时进入 `writeFailed` 受限恢复。
 - Audit v1 按 FIFO 保留最近 200 条。记录以 action 区分来源映射、Check Run terminal 与 Update Run。Update started 无 outcome，success、cancelled、failed 为 terminal，以同一 run ID 关联。failed reason 只接受 schema 自有的九个稳定 wire code，测试锁定该集合与 Runs 的 `UpdateRunFailureReason.rawValue` 一致。确认前失败保存 target 快照，确认后记录保存冻结计划。
+
+- 退出使用 `checkExitRegistry()` 对照已知字节，并在原子替换前用同一基线检测漂移。`verifyExitSave(_:)` 直接读盘，只接受与本次完整 v3 编码相同的结果。读取路径零文件写入，旧字节与不同外部字节分别返回。

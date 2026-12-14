@@ -76,10 +76,18 @@ private struct DiscoveryRuleDisclosure: View {
     }
 }
 
+enum ExitFocus: Hashable {
+    case release(SkillIdentity)
+    case disableAll(SkillIdentity)
+    case host(SkillIdentity, AgentHost)
+}
+
 struct ManagedRow<Surface: View>: View {
     @ObservedObject var model: AppModel
     let skill: ManagedSkillReadModel
     let surface: Surface
+    var focusedExit: FocusState<ExitFocus?>.Binding
+    let beginExit: (ExitIntent, SkillIdentity, ExitFocus) -> Void
     let openRetained: (Set<AgentHost>) -> Void
     let open: () -> Void
     @State private var selectedHost: AgentHost?
@@ -104,6 +112,12 @@ struct ManagedRow<Surface: View>: View {
                     hostChip(host)
                 }
                 surface
+                Button("解除管理…") { beginExit(.release, skill.id, .release(skill.id)) }
+                    .disabled(model.activeRun != nil)
+                    .focusable()
+                    .focused(focusedExit, equals: .release(skill.id))
+                    .accessibilityLabel("解除管理 \(skill.displayName)")
+                    .help("移除 Reefward 的接管记录与受管入口，原件和其他入口保持原样")
             }
             let retainedHosts = model.readModel.retainedEntryHosts(for: skill.id)
             if !retainedHosts.isEmpty {
@@ -131,7 +145,11 @@ struct ManagedRow<Surface: View>: View {
                         }
                         Button(level == nil || level == .disabled ? "启用" : "停用此宿主") {
                             selectedHost = nil
-                            Task { _ = await model.toggleVerifiedHost(host, for: skill.id) }
+                            if level == nil || level == .disabled {
+                                Task { _ = await model.toggleVerifiedHost(host, for: skill.id) }
+                            } else {
+                                beginExit(.disable(host), skill.id, .host(skill.id, host))
+                            }
                         }.disabled(!canChange)
                     }
                     Spacer()
@@ -168,8 +186,15 @@ struct ManagedRow<Surface: View>: View {
     private func levelButtons(selection: ExposureLevel?, host: AgentHost?) -> some View {
         HStack(spacing: DesignTokens.Space.tight) {
             ForEach(ExposureLevel.allCases, id: \.self) { level in
-                Button {
-                    if let host {
+                let button = Button {
+                    if level == .disabled {
+                        selectedHost = nil
+                        if let host {
+                            beginExit(.disable(host), skill.id, .host(skill.id, host))
+                        } else {
+                            beginExit(.disableAll, skill.id, .disableAll(skill.id))
+                        }
+                    } else if let host {
                         selectedHost = nil
                         Task { _ = await model.setExposureLevel(level, for: skill.id, host: host) }
                     } else {
@@ -185,6 +210,11 @@ struct ManagedRow<Surface: View>: View {
                 .accessibilityLabel("\(host?.displayName ?? "全部已验证宿主") · \(level.displayName)")
                 .accessibilityAddTraits(selection == level ? .isSelected : [])
                 .help("\(host?.displayName ?? "全部已验证宿主")：\(level.explanation)")
+                if host == nil, level == .disabled {
+                    button.focusable().focused(focusedExit, equals: .disableAll(skill.id))
+                } else {
+                    button
+                }
             }
         }
         .font(DesignTokens.Fonts.caption)
@@ -224,6 +254,8 @@ struct ManagedRow<Surface: View>: View {
             .background(DesignTokens.Surface.inset, in: Capsule())
         }
         .fixedSize().buttonStyle(.plain)
+        .focusable()
+        .focused(focusedExit, equals: .host(skill.id, host))
         .accessibilityLabel("\(host.displayName) · \(status)")
         .help(locked ? "\(status)。通过真实登录态验证后开放调控。" : "\(host.displayName) · \(status)，点击设置")
         .disabled(!locked && !canChange)

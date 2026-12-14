@@ -64,6 +64,58 @@ struct ExposureChangePreview {
     let discoveryRule: DiscoveryRuleImpact
 }
 
+struct ExitPreview: Sendable {
+    let identity: SkillIdentity
+    let displayName: String
+    let record: ManagedSkillRecord
+    let intent: ExitIntent
+    let claims: [VisibilityClaim]
+    let inventory: EntryInventory
+    let impact: WithdrawalPlan
+}
+
+struct ExitReport: Sendable {
+    enum Registration: Equatable, Sendable {
+        case unchanged, disabled(Set<AgentHost>), released, unverified
+    }
+
+    let identity: SkillIdentity
+    let displayName: String
+    let intent: ExitIntent
+    let withdrawal: WithdrawalReport?
+    let registration: Registration
+    let recovery: String?
+    let preview: ExitPreview?
+    let inventory: EntryInventory
+
+    var levelsByHost: [AgentHost: ExposureLevel] {
+        guard registration != .released, let preview else { return [:] }
+        return Dictionary(uniqueKeysWithValues: preview.claims.map { claim in
+            if case .disabled(let hosts) = registration, hosts.contains(claim.host) {
+                return (claim.host, .disabled)
+            }
+            return (claim.host, claim.exposureLevel)
+        })
+    }
+
+    var handoffsMayStillRun: Set<ManagedSkillRecord.ConfirmedSharedLink> {
+        let original = Set(preview?.record.confirmedSharedLinks ?? [])
+        switch registration {
+        case .unchanged, .unverified: return original
+        case .disabled: return original.subtracting(preview?.impact.endHandoffs ?? [])
+        case .released: return []
+        }
+    }
+
+    var handoffRecovery: String? {
+        handoffsMayStillRun.isEmpty ? nil : "旧链接移除授权仍可能生效。启动或重新扫描可能完成原交接。"
+    }
+}
+
+enum ExitPhase: Sendable {
+    case review(ExitPreview), applying, attention(ExitReport), finished(ExitReport)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
 
@@ -83,6 +135,7 @@ final class AppModel: ObservableObject {
     @Published var searchQuery = ""
     @Published private(set) var pendingTakeoverPreview: TakeoverPreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
+    @Published private(set) var exitPhase: ExitPhase?
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
     @Published private(set) var projectionError: String?
     @Published private(set) var legacyResidueReport = LegacyResidueReport(
@@ -124,6 +177,8 @@ final class AppModel: ObservableObject {
     private var checkItemOutcomes: [String: CheckRunItemOutcome] = [:]
     /// 用户取消确认或 Update Run 失败后，旧观察不能再次解锁可更新；新的成功检查才移除此瞬态约束。
     private var checkoutPathsRequiringNewCheck: Set<String> = []
+    private var exitInspectionID: UUID?
+    private var unverifiedExit: ExitReport?
 
     init(
         personalRoots: [String]? = nil,
@@ -139,7 +194,7 @@ final class AppModel: ObservableObject {
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:)
     ) {
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
-        let registry = AppRegistry(persistence: persistence, personalRoots: personalRoots)
+        let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
         self.homeDirectory = homeDirectory
         self.projectionReconciler = projectionReconciler
@@ -185,19 +240,30 @@ final class AppModel: ObservableObject {
         case takeover(TakeoverPreview)
     }
 
+    private struct DiscoveryRound {
+        let records: [ManagedSkillRecord]
+        let claims: [VisibilityClaim]
+        let desired: [DesiredManagedSkill]
+        let modes: [AgentHost: SkillIndexMode]
+        let inventory: EntryInventory
+    }
+
+    @discardableResult
     private func publishDiscovery(
         updateRunFacts: CheckoutGitFacts? = nil,
-        projectionRefresh: ProjectionRefresh? = nil
-    ) async {
+        projectionRefresh: ProjectionRefresh? = nil,
+        finishingExit: Bool = false
+    ) async -> DiscoveryRound? {
         let isInvocationInspection = activeRun == .invocationInspection
+        var cancelled: Bool { isInvocationInspection && !finishingExit && Task.isCancelled }
         let managedRecords = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
         for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() {
-            if isInvocationInspection && Task.isCancelled { return }
+            if cancelled { return nil }
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
         }
-        if isInvocationInspection && Task.isCancelled { return }
+        if cancelled { return nil }
         let desired = DesiredManagedSkill.fromRegistry(
             records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath
         )
@@ -215,7 +281,7 @@ final class AppModel: ObservableObject {
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
             .sorted()
         for path in checkoutPaths where factsByCheckoutPath[path] == nil {
-            if isInvocationInspection && Task.isCancelled { return }
+            if cancelled { return nil }
             // local-only 先读实时身份与 remote-tracking SHA；新鲜成功观察才解锁相对位置。
             factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
         }
@@ -256,7 +322,7 @@ final class AppModel: ObservableObject {
                           facts: localFacts,
                           sourceKey: source.id
                       ) else { continue }
-                if isInvocationInspection && Task.isCancelled { return }
+                if cancelled { return nil }
                 let checkedFacts = await gitInspector.inspectCheckout(
                     at: checkout.canonicalPath,
                     scope: .afterSuccessfulCheck
@@ -304,7 +370,7 @@ final class AppModel: ObservableObject {
             }
             return (source.id, cards)
         })
-        if isInvocationInspection && Task.isCancelled { return }
+        if cancelled { return nil }
         let legacy = isInvocationInspection ? legacyResidue.inspect(homeDirectory: homeDirectory) : legacyResidueReport
         let inspection = inspectProjectionEntries(modes, desired: desired)
         let inventory = EntryInventory.assemble(
@@ -314,7 +380,7 @@ final class AppModel: ObservableObject {
                 root.unavailableReason.map { ScanIssue(path: root.asFoundPath, reason: $0) }
             }
         )
-        if isInvocationInspection && Task.isCancelled { return }
+        if cancelled { return nil }
         if isInvocationInspection { legacyResidueReport = legacy }
         readModel = SkillReadModel(
             sources: contents.sources,
@@ -358,6 +424,7 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        return DiscoveryRound(records: managedRecords, claims: claims, desired: desired, modes: modes, inventory: inventory)
     }
 
     // MARK: - UI Intents
@@ -571,6 +638,351 @@ final class AppModel: ObservableObject {
         await publishDiscovery()
     }
 
+    func previewExit(_ intent: ExitIntent, for id: SkillIdentity) async {
+        guard registryReady else { return }
+        guard activeRun == nil else {
+            if case .review(let current) = exitPhase, current.identity != id || current.intent != intent {
+                cancelExit()
+            }
+            return
+        }
+        if let unverifiedExit {
+            exitPhase = .attention(unverifiedExit)
+            return
+        }
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        await inspectExitChoice(intent, for: id)
+    }
+
+    func cancelExit() {
+        if case .applying = exitPhase { return }
+        exitInspectionID = nil
+        exitPhase = nil
+    }
+
+    func confirmExit() async {
+        guard registryReady, activeRun == nil, case .review(let approved) = exitPhase else { return }
+        activeRun = .invocationInspection
+        defer {
+            if case .review = exitPhase { exitPhase = nil }
+            activeRun = nil
+        }
+        let id = approved.identity
+        var current = approved
+        do {
+            guard let round = await publishDiscovery(), case .review = exitPhase else { return }
+            current = try makeExitPreview(approved.intent, for: id, round: round)
+            guard current.impact == approved.impact,
+                  current.inventory.originals.filter({ $0.identity == id }) ==
+                    approved.inventory.originals.filter({ $0.identity == id }) else {
+                exitPhase = .attention(exitReport(
+                    approved.intent, for: id, preview: current,
+                    recovery: exitBlocker(in: current.impact) ?? "退出影响已变化。请重新查看并确认当前差异。"
+                ))
+                return
+            }
+            try await registry.checkExitRegistry()
+            guard !Task.isCancelled, case .review = exitPhase else { return }
+        } catch {
+            if case .review = exitPhase {
+                exitPhase = .attention(exitReport(
+                    approved.intent, for: id, preview: current, recovery: exitReason(error, readingRegistry: true)
+                ))
+            }
+            return
+        }
+
+        exitPhase = .applying
+        let withdrawal: WithdrawalReport
+        do {
+            withdrawal = try projectionReconciler.withdraw(current.impact, homeDirectory: homeDirectory)
+        } catch {
+            _ = await publishDiscovery(finishingExit: true)
+            exitPhase = .attention(exitReport(
+                current.intent, for: id, preview: current,
+                recovery: "撤回中断。\(error.localizedDescription) 请重查实物后继续。旧主张可能在启动时重建入口。"
+            ))
+            return
+        }
+        let incomplete = withdrawal.hosts.values.joined().contains { outcome in
+            switch outcome {
+            case .failed, .notExecuted: true
+            default: false
+            }
+        }
+        if incomplete {
+            _ = await publishDiscovery(finishingExit: true)
+            exitPhase = .attention(exitReport(
+                current.intent, for: id, preview: current, withdrawal: withdrawal,
+                recovery: "撤回未完成。请处理下列位置后重查。旧主张可能在启动时重建入口。"
+            ))
+            return
+        }
+
+        let change: ManagementChange = current.intent == .release ? .release :
+            .disable(current.impact.scope.selected, ending: current.impact.endHandoffs)
+        var saveFailure: String?
+        do {
+            try await registry.commitExit(for: current.record, claims: current.claims, change: change)
+        } catch {
+            saveFailure = exitReason(error)
+        }
+        await readExitResult(current, id: id, withdrawal: withdrawal, saveFailure: saveFailure)
+    }
+
+    func recheckExit() async {
+        guard registryReady, activeRun == nil else { return }
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+
+        if let pending = unverifiedExit, let preview = pending.preview, let withdrawal = pending.withdrawal {
+            await readExitResult(preview, id: pending.identity, withdrawal: withdrawal)
+            if case .attention(let report) = exitPhase, report.registration == .unchanged {
+                await inspectExitChoice(report.intent, for: report.identity)
+            }
+            return
+        }
+        switch exitPhase {
+        case .attention(let report):
+            await inspectExitChoice(report.intent, for: report.identity)
+        case .review(let preview):
+            await inspectExitChoice(preview.intent, for: preview.identity)
+        default:
+            break
+        }
+    }
+
+    private func inspectExitChoice(_ intent: ExitIntent, for id: SkillIdentity) async {
+        let inspection = UUID()
+        exitInspectionID = inspection
+        exitPhase = nil
+        guard let round = await publishDiscovery(), exitInspectionID == inspection else { return }
+        exitInspectionID = nil
+        do {
+            let preview = try makeExitPreview(intent, for: id, round: round)
+            if let blocker = exitBlocker(in: preview.impact) {
+                exitPhase = .attention(exitReport(intent, for: id, preview: preview, recovery: blocker))
+            } else {
+                exitPhase = .review(preview)
+            }
+        } catch {
+            exitPhase = .attention(exitReport(intent, for: id, recovery: exitReason(error)))
+        }
+    }
+
+    private func readExitResult(
+        _ preview: ExitPreview, id: SkillIdentity, withdrawal: WithdrawalReport, saveFailure: String? = nil
+    ) async {
+        do {
+            let committed = try await registry.verifyExitCommit()
+            unverifiedExit = nil
+            _ = await publishDiscovery(finishingExit: true)
+            if committed {
+                let registration: ExitReport.Registration = preview.intent == .release ? .released : .disabled(preview.impact.scope.selected)
+                exitPhase = .finished(exitReport(
+                    preview.intent, for: id, preview: preview, withdrawal: withdrawal, registration: registration
+                ))
+            } else {
+                let reason = saveFailure ?? "登记仍保留上一次的接管关系和档位。"
+                exitPhase = .attention(exitReport(
+                    preview.intent, for: id, preview: preview, withdrawal: withdrawal,
+                    recovery: "\(reason) 请重查剩余差异。旧主张可能在启动时重建入口。"
+                ))
+            }
+        } catch {
+            let report = exitReport(
+                preview.intent, for: id, preview: preview, withdrawal: withdrawal, registration: .unverified,
+                recovery: "登记结果待核实。\(exitReason(error, readingRegistry: true))"
+            )
+            unverifiedExit = report
+            exitPhase = .attention(report)
+        }
+    }
+
+    private func exitReport(
+        _ intent: ExitIntent, for id: SkillIdentity, preview: ExitPreview? = nil, withdrawal: WithdrawalReport? = nil,
+        registration: ExitReport.Registration = .unchanged, recovery: String? = nil
+    ) -> ExitReport {
+        ExitReport(
+            identity: id, displayName: preview?.displayName ?? readModel.managedSkill(for: id)?.displayName ??
+                (id.repositoryRelativePath as NSString).lastPathComponent,
+            intent: intent, withdrawal: withdrawal, registration: registration, recovery: recovery,
+            preview: preview, inventory: readModel.entryInventory
+        )
+    }
+
+    private func exitReason(_ error: Error, readingRegistry: Bool = false) -> String {
+        guard let error = error as? PersistenceError else { return error.localizedDescription }
+        if readingRegistry, case .writeFailed(let recovery) = error {
+            return "\(recovery.evidenceURL.path) 暂不可读。请恢复读取权限后重查。"
+        }
+        return ProjectScanRootError.persistence(error).reason
+    }
+
+    private func exitBlocker(in plan: WithdrawalPlan) -> String? {
+        for host in plan.hosts.keys.sorted() {
+            for item in plan.hosts[host, default: []] {
+                if case .blocked(let path, let recovery) = item { return "\(path) · \(recovery)" }
+            }
+        }
+        return nil
+    }
+
+    private struct ExitAssessmentError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    private func makeExitPreview(_ intent: ExitIntent, for id: SkillIdentity, round: DiscoveryRound) throws -> ExitPreview {
+        guard let record = round.records.first(where: {
+            $0.skillSourceKey == id.sourceKey.registryValue && $0.repositoryRelativePath == id.repositoryRelativePath
+        }) else {
+            throw ExitAssessmentError(message: "接管关系已变化。请返回列表重新选择技能。")
+        }
+        let claims = round.claims.filter {
+            $0.skillSourceKey == record.skillSourceKey && $0.repositoryRelativePath == record.repositoryRelativePath
+        }
+        let scope = try assessExit(for: record, intent: intent, claims: claims, inventory: round.inventory)
+        let modes = round.modes.merging(round.inventory.indexes.compactMapValues(\.actualMode)) { _, actual in actual }
+        let impact = try projectionReconciler.planWithdrawal(
+            in: scope, desired: round.desired, modes: modes, homeDirectory: homeDirectory
+        )
+        return ExitPreview(
+            identity: id, displayName: readModel.managedSkill(for: id)?.displayName ?? record.directorySlug,
+            record: record, intent: intent, claims: claims, inventory: round.inventory, impact: impact
+        )
+    }
+
+    private func assessExit(
+        for record: ManagedSkillRecord, intent: ExitIntent, claims: [VisibilityClaim], inventory: EntryInventory
+    ) throws -> WithdrawalScope {
+        let enabled = Set(claims.filter { $0.exposureLevel != .disabled }.map(\.host))
+        let claimed = Set(claims.map(\.host))
+        let selected: Set<AgentHost>
+        switch intent {
+        case .disable(let host):
+            guard enabled.contains(host) else {
+                throw ExitAssessmentError(message: "\(host.displayName) 没有已启用档位。请选择已启用的宿主。")
+            }
+            selected = [host]
+        case .disableAll:
+            guard !enabled.isEmpty else {
+                throw ExitAssessmentError(message: "没有已启用档位。可保留接管，或查看解除管理的影响。")
+            }
+            selected = enabled
+        case .release:
+            selected = claimed
+        }
+
+        let source = (record.upstreamCheckoutCanonicalPath as NSString).appendingPathComponent(record.repositoryRelativePath)
+        let checkout = record.upstreamCheckoutCanonicalPath
+        let originals = inventory.originals.filter {
+            $0.identity.sourceKey.registryValue == record.skillSourceKey && $0.identity.repositoryRelativePath == record.repositoryRelativePath
+        }
+        guard let anchor = originals.first(where: { $0.path == source && $0.checkout == checkout && $0.isRegistered }),
+              !inventory.originals.contains(where: {
+                  $0.path == source && $0.identity != anchor.identity && ($0.isAvailable || !anchor.isAvailable)
+              }) else {
+            throw ExitAssessmentError(message: "\(source) · 无法唯一核实接管原件。请恢复登记原件后重查。")
+        }
+        if !anchor.isAvailable {
+            guard intent == .release, !claims.isEmpty, enabled.isEmpty,
+                  originals.count == 1, record.confirmedSharedLinks?.isEmpty != false else {
+                throw ExitAssessmentError(message: "\(source) · 原件失联。请恢复同一原件或处理待交接和档位后重查。")
+            }
+        }
+
+        let roots = Dictionary(uniqueKeysWithValues: HostProfiles.all.compactMap { profile in
+            profile.verificationStatus.managedTargetRootRelativePath.map { (profile.host, homeDirectory.appendingPathComponent($0)) }
+        })
+        let checkedHosts = switch intent {
+        case .disable: selected
+        case .disableAll: claimed
+        case .release: Set(roots.keys)
+        }
+        let targets = roots.mapValues { $0.appendingPathComponent(record.directorySlug).path }
+        let checkedTargets = Set(checkedHosts.compactMap { targets[$0] })
+        let recordAnchor = EntryImpact.Registration(identity: anchor.identity, checkout: checkout)
+        let handoffs = Set((record.confirmedSharedLinks ?? []).map(\.path))
+        let relevantPaths = Set([source]).union(targets.values).union(handoffs)
+        func contains(_ path: String, in roots: Set<String>) -> Bool {
+            roots.contains { path == $0 || path.hasPrefix($0 + "/") }
+        }
+        let affected = inventory.entries.filter { entry in
+            if entry.kind == .legacyHint { return false }
+            if entry.identity == anchor.identity || entry.registrations.contains(recordAnchor) ||
+                contains(entry.asFoundPath, in: relevantPaths) ||
+                entry.canonicalTarget.map({ contains($0, in: relevantPaths) }) == true {
+                return true
+            }
+            if case .indexRow(let target) = entry.kind { return contains(target, in: relevantPaths) }
+            if entry.kind == .ruleSegment {
+                return entry.pathEvidence.contains { contains($0.location, in: checkedTargets) }
+            }
+            if entry.isInstallation && (entry.asFoundPath as NSString).lastPathComponent == record.directorySlug {
+                return true
+            }
+            return inventory.discoveredLinks[entry.asFoundPath] != nil && entry.canonicalTarget == nil
+        }
+        guard inventory.outcome != .failed else {
+            throw ExitAssessmentError(message: "本轮入口扫描失败。请恢复扫描范围后重查。")
+        }
+
+        for host in checkedHosts.sorted() {
+            let root = roots[host] ?? homeDirectory
+            if let issue = inventory.entryIssuesByHost[host] {
+                throw ExitAssessmentError(message: "\(issue.path) · \(issue.reason)")
+            }
+            guard let index = inventory.indexes[host] else {
+                throw ExitAssessmentError(message: "\(root.path) · 本轮未检查宿主索引。请重查。")
+            }
+            switch index.coverage {
+            case .verified where index.actualMode != nil, .notGenerated, .unknown(.missingDirectory, path: _):
+                break
+            case .unknown(let issue, let path):
+                throw ExitAssessmentError(message: "\(path ?? root.path) · \(issue.localizedDescription) 请核实索引后重查。")
+            default:
+                throw ExitAssessmentError(message: "\(root.path) · 索引读取不完整。请核实实际模式和完整索引后重查。")
+            }
+        }
+        if let conflict = inventory.conflicts.first(where: { conflict in
+            guard conflict.skillIdentity == anchor.identity, checkedHosts.contains(conflict.host) else { return false }
+            switch conflict.reason {
+            case .foreignManagedIdentity, .projectionCheckoutMismatch, .upstreamSourceMismatch, .upstreamSourceUnverified, .ioFailure:
+                return true
+            default:
+                return false
+            }
+        }) {
+            throw ExitAssessmentError(message: "\(conflict.targetPath) · \(conflict.recoverySuggestion)")
+        }
+        if let entry = affected.first(where: {
+            checkedTargets.contains($0.asFoundPath) && $0.registrations.contains { $0 != recordAnchor }
+        }) {
+            throw ExitAssessmentError(message: "\(entry.asFoundPath) · 同一路径关联多份登记。请分离后重查。")
+        }
+        if intent == .release, let marker = inventory.discoveredMarkers.sorted(by: { $0.key < $1.key }).first(where: {
+            $0.value.kind == .skillProjection && $0.value.skillSourceKey == record.skillSourceKey &&
+                $0.value.repositoryRelativePath == record.repositoryRelativePath && !targets.values.contains($0.key)
+        }) {
+            throw ExitAssessmentError(message: "\(marker.key) · 专属目标外有同身份标记。请核实归属后重查。")
+        }
+        for issue in inventory.issues {
+            let related = contains(issue.path, in: Set([source]).union(checkedTargets)) ||
+                relevantPaths.contains { $0.hasPrefix(issue.path + "/") }
+            let link = inventory.discoveredLinks[issue.path] != nil
+            let affectedEntry = affected.contains { contains(issue.path, in: [$0.asFoundPath]) }
+            if link && !checkedTargets.contains(issue.path) { continue }
+            if !related && !affectedEntry, inventory.outcome == .complete { continue }
+            throw ExitAssessmentError(message: "\(issue.path) · \(issue.reason) 请恢复可核实的入口后重查。")
+        }
+        return WithdrawalScope(
+            record: record, intent: intent, claims: claims, selected: selected, affected: affected,
+            coverage: inventory.indexes.filter { checkedHosts.contains($0.key) }.mapValues(\.coverage)
+        )
+    }
+
     func inspectAntigravityRequest(at capture: URL) async -> AntigravityRequestObservation? {
         try? await inspectAntigravityRequestResult(at: capture).get()
     }
@@ -605,7 +1017,7 @@ final class AppModel: ObservableObject {
     }
 
     func uninstallLegacyPiExtension() async -> Bool {
-        guard registryReady, legacyResidueReport.hasRemovablePiArtifacts else { return false }
+        guard registryReady, activeRun == nil, legacyResidueReport.hasRemovablePiArtifacts else { return false }
         do {
             legacyResidueReport = try legacyResidue.uninstallLegacyPiArtifacts(homeDirectory: homeDirectory)
             legacyResidueError = nil
@@ -1037,6 +1449,9 @@ final class AppModel: ObservableObject {
     }
 
     func addProjectScanRoot(_ url: URL) async {
+        guard activeRun == nil else { return }
+        activeRun = .projectionSync
+        defer { activeRun = nil }
         do {
             try await registry.addProjectScanRoot(url)
             projectScanRootError = nil
@@ -1049,6 +1464,9 @@ final class AppModel: ObservableObject {
     }
 
     func removeProjectScanRoot(canonicalPath: String) async {
+        guard activeRun == nil else { return }
+        activeRun = .projectionSync
+        defer { activeRun = nil }
         do {
             try await registry.removeProjectScanRoot(canonicalPath: canonicalPath)
             projectScanRootError = nil
@@ -1069,6 +1487,7 @@ final class AppModel: ObservableObject {
         installationCanonicalPath: String,
         targetIdentity: SkillIdentity
     ) async -> Bool {
+        guard activeRun == nil else { return false }
         let installation = readModel.unattributedInstallations
             .flatMap(\.installations)
             .first {
@@ -1083,6 +1502,8 @@ final class AppModel: ObservableObject {
             return false
         }
 
+        activeRun = .projectionSync
+        defer { activeRun = nil }
         do {
             let changed = try await registry.createSourceMapping(
                 installationCanonicalPath: installationCanonicalPath,
@@ -1105,6 +1526,9 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSourceMapping(installationCanonicalPath: String) async -> Bool {
+        guard activeRun == nil else { return false }
+        activeRun = .projectionSync
+        defer { activeRun = nil }
         do {
             let changed = try await registry.deleteSourceMapping(
                 installationCanonicalPath: installationCanonicalPath
@@ -1150,6 +1574,9 @@ final class AppModel: ObservableObject {
     // FAIL: 未确认与任务取消不改变现有受限恢复态；其余错误必须投影稳定反馈。
     // TEST: repo://ReefwardTests/AppModelTests.swift（未确认、取消、未分类错误与写失败）。
     func resetRegistry(confirmed: Bool) async {
+        guard activeRun == nil else { return }
+        activeRun = .projectionSync
+        defer { activeRun = nil }
         do {
             let backupURL = try await registryResetter.reset(confirmed: confirmed)
             registryRecovery = nil

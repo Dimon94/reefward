@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 import XCTest
 @testable import Reefward
@@ -213,7 +214,7 @@ final class ManagedProjectionTests: XCTestCase {
         try fixture.writeSkill("alpha", description: "另一个技能", body: "另一个正文")
         let other = fixture.desired("alpha", slug: "guide", levels: [.codex: .disabled])
         let blocked = try reconciler.reconcile(desiredSkills: [other], indexModes: [:], homeDirectory: fixture.home)
-        XCTAssertEqual(blocked.conflicts.map(\.reason), [.foreignManagedIdentity])
+        XCTAssertEqual(blocked.conflicts.map(\.reason), [.foreignManagedIdentity, .indexUnavailable(.invalidData(.catalog))])
         XCTAssertEqual(try fixture.snapshot(existing), before)
         let recovered = try reconciler.reconcile(desiredSkills: [disabled], indexModes: [:], homeDirectory: fixture.home)
         XCTAssertTrue(recovered.conflicts.isEmpty)
@@ -387,5 +388,294 @@ final class ManagedProjectionTests: XCTestCase {
             }
             return records
         }
+    }
+}
+
+extension ControlPlaneE2ETests {
+    @MainActor
+    func testLIB09Disk() async throws {
+        let fixture = try makeFixture()
+        let fm = FileManager.default
+        let reconciler = FileSystemProjectionReconciler()
+        let alpha = fixture.localIdentity("alpha")
+        let beta = fixture.localIdentity("beta")
+        let alphaSource = fixture.checkout.appendingPathComponent("alpha")
+        let resource = alphaSource.appendingPathComponent("guide.txt")
+        let shared = fixture.home.appendingPathComponent(".agents/skills/alpha-old")
+        let rule = fixture.home.appendingPathComponent(".gemini/GEMINI.md")
+        let outside = fixture.directory.appendingPathComponent("workspace/.agents/skills/project-copy")
+        let modes: [AgentHost: SkillIndexMode] = [.codex: .catalog, .antigravity: .cliTop5]
+        let alphaLevels: [AgentHost: ExposureLevel] = [.codex: .indexed, .antigravity: .indexed]
+        let betaLevels: [AgentHost: ExposureLevel] = [.codex: .indexed, .antigravity: .indexed]
+        func desired(_ identity: SkillIdentity, _ levels: [AgentHost: ExposureLevel],
+                     links: [ManagedSkillRecord.ConfirmedSharedLink] = [], available: Bool = true) -> DesiredManagedSkill {
+            DesiredManagedSkill(
+                identity: identity, upstreamCheckoutCanonicalPath: fixture.checkout.path,
+                upstreamSkillCanonicalPath: fixture.checkout.appendingPathComponent(identity.repositoryRelativePath).path,
+                directorySlug: identity.repositoryRelativePath, levelsByHost: levels,
+                actualSourceKey: available ? identity.sourceKey : nil, confirmedSharedLinks: links
+            )
+        }
+        func record(_ skill: DesiredManagedSkill) -> ManagedSkillRecord {
+            ManagedSkillRecord(skillSourceKey: skill.identity.sourceKey.registryValue,
+                               repositoryRelativePath: skill.identity.repositoryRelativePath,
+                               upstreamCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath,
+                               directorySlug: skill.directorySlug, confirmedSharedLinks: skill.confirmedSharedLinks)
+        }
+        func claims(_ skill: DesiredManagedSkill) -> [VisibilityClaim] {
+            skill.levelsByHost.sorted { $0.key < $1.key }.map {
+                VisibilityClaim(skillSourceKey: skill.identity.sourceKey.registryValue,
+                                repositoryRelativePath: skill.identity.repositoryRelativePath, host: $0.key, exposureLevel: $0.value)
+            }
+        }
+        func plan(_ intent: ExitIntent, _ selected: Set<AgentHost>, _ skills: [DesiredManagedSkill],
+                  extra: [EntryImpact] = [], coverageOverride: [AgentHost: ProjectionInspection.IndexCoverage] = [:]) throws -> WithdrawalPlan {
+            let inspections = try Dictionary(uniqueKeysWithValues: AgentHost.allCases.map { host in
+                (host, try reconciler.inspectEntries(for: host, desired: skills, requested: modes[host, default: .catalog],
+                                                     homeDirectory: fixture.home))
+            })
+            let scope = WithdrawalScope(
+                record: record(skills[0]), intent: intent, claims: claims(skills[0]), selected: selected,
+                affected: inspections.values.flatMap(\.entries) + extra,
+                coverage: inspections.mapValues(\.indexCoverage).merging(coverageOverride) { _, override in override }
+            )
+            return try reconciler.planWithdrawal(in: scope, desired: skills, modes: modes, homeDirectory: fixture.home)
+        }
+        func blocked(_ plan: WithdrawalPlan, at path: URL) -> Bool {
+            plan.hosts.values.joined().contains {
+                if case .blocked(let actual, _) = $0 { return actual == path.path }
+                return false
+            }
+        }
+        func apply(_ plan: WithdrawalPlan, count: Int) throws {
+            let report = try reconciler.withdraw(plan, homeDirectory: fixture.home)
+            let outcomes = report.hosts.values.joined()
+            XCTAssertFalse(outcomes.contains { if case .failed = $0 { true } else { false } }, "\(report)")
+            XCTAssertEqual(outcomes.filter { if case .withdrawn = $0 { true } else { false } }.count, count)
+        }
+        func reader(_ path: URL, target: URL?, reach: HostReach, host: AgentHost, link: Bool = true) -> EntryImpact {
+            EntryImpact(kind: .installation(link ? .symlink : .copy), asFoundPath: path.path, canonicalTarget: target?.path,
+                        scope: .project, projectRoot: outside.deletingLastPathComponent().path, identity: alpha,
+                        checkout: fixture.checkout.path, hostImpacts: [
+                            HostImpact(host: host, reach: reach, reachEvidence: [], authority: .unknown("隔离样本"), authorityEvidence: [])
+                        ], pathEvidence: [], recovery: nil)
+        }
+
+        try fixture.write("原件资源", at: resource)
+        try fixture.write("用户规则\r\n保留末行\n", at: rule)
+        try fm.setAttributes([.posixPermissions: 0o640], ofItemAtPath: rule.path)
+        let note = Data("LIB09 metadata".utf8)
+        let xattr = "com.reefward.lib09"
+        XCTAssertEqual(note.withUnsafeBytes { setxattr(rule.path, xattr, $0.baseAddress, $0.count, 0, 0) }, 0)
+        let originalRule = try Data(contentsOf: rule)
+        let active = desired(alpha, alphaLevels)
+        let other = desired(beta, betaLevels)
+        XCTAssertTrue(try reconciler.reconcile(desiredSkills: [active, other], indexModes: modes, homeDirectory: fixture.home).conflicts.isEmpty)
+        let codexA = fixture.projection(.codex, "alpha")
+        let antiA = fixture.projection(.antigravity, "alpha")
+        let codexB = fixture.projection(.codex, "beta")
+        let antiB = fixture.projection(.antigravity, "beta")
+        let stalePlan = try plan(.disable(.codex), [.codex], [active, other])
+        let aBody = codexA.appendingPathComponent("SKILL.md")
+        let originalBody = try Data(contentsOf: aBody)
+        let aMarker = codexA.appendingPathComponent(ManagedOwnershipMarker.fileName)
+        let originalMarker = try Data(contentsOf: aMarker)
+        try fixture.writeSkill("alpha", body: "保留我的本地改动", at: aBody)
+        let changed = try invocationTree(fixture.home)
+        let drift = try reconciler.withdraw(stalePlan, homeDirectory: fixture.home)
+        XCTAssertTrue(drift.hosts[.codex, default: []].contains { if case .failed = $0 { true } else { false } })
+        XCTAssertEqual(try invocationTree(fixture.home), changed)
+        XCTAssertTrue(try blocked(plan(.disable(.codex), [.codex], [active, other]), at: aBody))
+        try await seedDiskRegistry(fixture, records: [record(active), record(other)], claims: claims(active) + claims(other), modes: modes)
+        let startup = fixture.model()
+        await startup.start()
+        XCTAssertEqual(try invocationTree(fixture.home), changed)
+        let aInactive = desired(alpha, [.codex: .disabled, .antigravity: .indexed])
+        let disabledSync = try reconciler.reconcile(desiredSkills: [aInactive, other], indexModes: modes, homeDirectory: fixture.home)
+        XCTAssertTrue(disabledSync.conflicts.contains { $0.reason == .projectionBodyModified && $0.targetPath == aBody.path })
+        XCTAssertEqual(try invocationTree(fixture.home), changed)
+
+        var legacy = try JSONDecoder().decode(ManagedOwnershipMarker.self, from: originalMarker)
+        XCTAssertEqual(legacy.generatedBodySHA256, SHA256.hash(data: originalBody).map { String(format: "%02x", $0) }.joined())
+        legacy.generatedBodySHA256 = nil
+        let oldMarker = try JSONEncoder().encode(legacy)
+        try oldMarker.write(to: aMarker)
+        let noBaseline = try reconciler.reconcile(desiredSkills: [active, other], indexModes: modes, homeDirectory: fixture.home)
+        XCTAssertTrue(noBaseline.conflicts.contains { $0.reason == .projectionBodyUnverified })
+        try originalBody.write(to: aBody)
+        XCTAssertEqual(try reconciler.reconcile(desiredSkills: [active, other], indexModes: modes, homeDirectory: fixture.home).writeOperationsCount, 0)
+        XCTAssertEqual(try Data(contentsOf: aMarker), oldMarker)
+        try originalMarker.write(to: aMarker)
+        try fixture.writeSkill("alpha", description: "新上游描述", body: "新上游正文", at: alphaSource.appendingPathComponent("SKILL.md"))
+        await startup.rescan()
+        XCTAssertTrue(try fixture.text(aBody).contains("新上游正文"))
+        let regeneratedBody = try Data(contentsOf: aBody)
+        let regeneratedMarker = try JSONDecoder().decode(ManagedOwnershipMarker.self, from: Data(contentsOf: aMarker))
+        XCTAssertEqual(regeneratedMarker.generatedBodySHA256, SHA256.hash(data: regeneratedBody).map { String(format: "%02x", $0) }.joined())
+
+        let member = codexA.appendingPathComponent("guide.txt")
+        try fm.removeItem(at: member)
+        try fixture.link(fixture.checkout.appendingPathComponent("beta"), at: member)
+        XCTAssertTrue(try blocked(plan(.disable(.codex), [.codex], [active, other]), at: member))
+        try fm.removeItem(at: member)
+        try fixture.link(resource, at: member)
+        let alias = outside.deletingLastPathComponent().appendingPathComponent("candidate")
+        try fixture.link(codexA, at: alias)
+        let candidate = reader(alias, target: codexA, reach: .candidate(runtime: "fixture", version: "1"), host: .pi)
+        XCTAssertTrue(try blocked(plan(.disable(.codex), [.codex], [active, other], extra: [candidate]), at: alias))
+        XCTAssertEqual(try fixture.linkTarget(alias), codexA.path)
+        try fm.removeItem(at: alias)
+
+        try fixture.link(alphaSource, at: shared)
+        try fixture.writeSkill("project-copy", at: outside.appendingPathComponent("SKILL.md"))
+        let independent = reader(outside, target: outside, reach: .confirmed, host: .codex, link: false)
+        let disk = ProjectionDisk(home: fixture.home)
+        let confirmation = try XCTUnwrap(disk.sharedLink(at: shared.path, pointingTo: alphaSource.path))
+        let taking = desired(alpha, alphaLevels, links: [confirmation])
+        let competingIdentity = SkillIdentity(sourceKey: .remoteURL("example.invalid/competing"), repositoryRelativePath: "alpha")
+        let competing = desired(competingIdentity, [:], links: [confirmation])
+        XCTAssertTrue(try blocked(plan(.disable(.codex), [.codex], [taking, other, competing]), at: shared))
+        let ruleWithBoth = try Data(contentsOf: rule)
+        try fixture.writeSkill("beta", body: "本地保留正文", at: codexB.appendingPathComponent("SKILL.md"))
+        try fixture.writeSkill("beta", body: "本地保留正文", at: antiB.appendingPathComponent("SKILL.md"))
+        let antiBytes = try invocationTree(antiA)
+        let oldCatalog = try fixture.text(fixture.index(.codex, "catalog.tsv"))
+        let single = try plan(.disable(.codex), [.codex], [taking, other], extra: [independent])
+        XCTAssertEqual(single.endHandoffs, [confirmation])
+        XCTAssertTrue(single.hosts[.codex, default: []].contains { if case .retain(let entry, _) = $0 { entry == independent } else { false } })
+        try apply(single, count: 2)
+        let codexRows = try fixture.text(fixture.index(.codex, "catalog.tsv"))
+        XCTAssertEqual(codexRows, oldCatalog.split(separator: "\n").filter { !$0.hasSuffix(aBody.path) }.joined(separator: "\n") + "\n")
+        XCTAssertFalse(fixture.exists(codexA))
+        XCTAssertTrue(try fixture.text(antiA.appendingPathComponent("SKILL.md")).contains("新上游正文"))
+        XCTAssertEqual(try invocationTree(antiA), antiBytes)
+        XCTAssertEqual(try disk.sharedLink(at: shared.path, pointingTo: alphaSource.path), confirmation)
+        XCTAssertTrue(fixture.exists(outside.appendingPathComponent("SKILL.md")))
+
+        let retainedOnly = desired(alpha, [.codex: .disabled, .antigravity: .indexed], links: [confirmation])
+        let fullPlan = try plan(.disableAll, [.antigravity], [retainedOnly, other])
+        XCTAssertEqual(fullPlan.endHandoffs, [confirmation])
+        try apply(fullPlan, count: 2)
+        XCTAssertEqual(try Data(contentsOf: rule), ruleWithBoth)
+        let antiIndex = fixture.index(.antigravity, "index.json")
+        let query = Process()
+        query.executableURL = fixture.index(.antigravity, "search")
+        query.currentDirectoryURL = antiIndex.deletingLastPathComponent()
+        query.arguments = ["beta"]
+        let stdout = Pipe()
+        query.standardOutput = stdout
+        try query.run()
+        let found = stdout.fileHandleForReading.readDataToEndOfFile()
+        query.waitUntilExit()
+        XCTAssertEqual(query.terminationStatus, 0)
+        XCTAssertEqual(String(decoding: found, as: UTF8.self), antiB.appendingPathComponent("SKILL.md").path + "\n")
+        XCTAssertTrue(try fixture.text(antiB.appendingPathComponent("SKILL.md")).contains("本地保留正文"))
+
+        let secondBody = antiB.appendingPathComponent("SKILL.md")
+        let markdown = try SkillMarkdown(at: fixture.checkout.appendingPathComponent("beta/SKILL.md"))
+        try markdown.rendered(setting: "disable-model-invocation", to: "true").write(to: secondBody)
+        try fixture.write(String(decoding: ruleWithBoth, as: UTF8.self).replacingOccurrences(of: "需要为当前任务", with: "独立改动"), at: rule)
+        XCTAssertTrue(try blocked(plan(.release, Set(betaLevels.keys), [other]), at: rule))
+        try ruleWithBoth.write(to: rule)
+        let last = try plan(.release, Set(betaLevels.keys), [other])
+        XCTAssertTrue(blocked(last, at: codexB.appendingPathComponent("SKILL.md")))
+        XCTAssertTrue(last.hosts[.antigravity, default: []].contains { if case .withdraw(let entry) = $0 { entry.kind == .ruleSegment } else { false } })
+        try apply(plan(.disable(.antigravity), [.antigravity], [other]), count: 3)
+        XCTAssertEqual(try Data(contentsOf: rule), originalRule)
+        XCTAssertEqual(try fm.attributesOfItem(atPath: rule.path)[.posixPermissions] as? Int, 0o640)
+        var readNote = Data(count: note.count)
+        XCTAssertEqual(readNote.withUnsafeMutableBytes { getxattr(rule.path, xattr, $0.baseAddress, $0.count, 0, 0) }, note.count)
+        XCTAssertEqual(readNote, note)
+        XCTAssertFalse(fixture.exists(antiIndex))
+        XCTAssertEqual(try fixture.text(resource), "原件资源")
+
+        let parked = fixture.directory.appendingPathComponent("parked-checkout")
+        try fm.moveItem(at: fixture.checkout, to: parked)
+        let allOff = desired(alpha, [.codex: .disabled, .antigravity: .disabled], available: false)
+        let offlineOthers = desired(beta, [.codex: .indexed], available: false)
+        let unread: ProjectionInspection.IndexCoverage = .unknown(.inspectionFailed("隔离读障"), path: nil)
+        let none = try plan(.release, Set(allOff.levelsByHost.keys), [allOff, offlineOthers])
+        let beforePure = try invocationTree(fixture.home)
+        try await seedDiskRegistry(fixture, records: [record(allOff), record(offlineOthers)],
+                                   claims: claims(allOff) + claims(offlineOthers), modes: modes)
+        let offlineStartup = fixture.model()
+        await offlineStartup.start()
+        XCTAssertEqual(try invocationTree(fixture.home), beforePure)
+        XCTAssertEqual(offlineStartup.readModel.managedSkill(for: alpha)?.upstreamSkillCanonicalPath, alphaSource.path)
+        XCTAssertTrue(try blocked(plan(.release, Set(allOff.levelsByHost.keys), [allOff, offlineOthers],
+                                       coverageOverride: [.antigravity: unread]), at: antiIndex.deletingLastPathComponent()))
+        let offlineCatalog = fixture.index(.codex, "catalog.tsv")
+        let savedCatalog = try Data(contentsOf: offlineCatalog)
+        try fixture.write("不完整的索引", at: offlineCatalog)
+        XCTAssertTrue(try blocked(plan(.release, Set(allOff.levelsByHost.keys), [allOff, offlineOthers]),
+                                  at: offlineCatalog.deletingLastPathComponent()))
+        try savedCatalog.write(to: offlineCatalog)
+        let pure = try plan(.release, Set(allOff.levelsByHost.keys), [allOff, offlineOthers])
+        let intact = try invocationTree(fixture.home)
+        try apply(pure, count: 0)
+        XCTAssertEqual(try invocationTree(fixture.home), intact)
+        XCTAssertTrue(none.hosts[.antigravity, default: []].contains(.absent(antiIndex.deletingLastPathComponent().path)))
+        XCTAssertEqual(try fixture.linkTarget(shared), alphaSource.path)
+        XCTAssertTrue(try blocked(plan(.release, Set(allOff.levelsByHost.keys), [
+            desired(alpha, allOff.levelsByHost, links: [confirmation], available: false), offlineOthers
+        ]), at: shared))
+        XCTAssertTrue(try blocked(plan(.release, [], [desired(alpha, [:], available: false)]), at: alphaSource))
+        XCTAssertTrue(try blocked(plan(.release, [.codex], [desired(alpha, [.codex: .indexed], available: false)]), at: alphaSource))
+        try fixture.writeSkill("alpha", at: antiA.appendingPathComponent("SKILL.md"))
+        XCTAssertTrue(try blocked(plan(.release, Set(allOff.levelsByHost.keys), [allOff, offlineOthers]), at: antiA))
+        try fm.removeItem(at: antiA)
+        try fm.moveItem(at: parked, to: fixture.checkout)
+        try fm.removeItem(at: shared)
+        try fixture.link(alphaSource, at: shared)
+        let replacement = try XCTUnwrap(disk.sharedLink(at: shared.path, pointingTo: alphaSource.path))
+        XCTAssertNotEqual(replacement, confirmation)
+        XCTAssertTrue(try plan(.disable(.codex), [.codex], [
+            desired(alpha, [.codex: .disabled], links: [confirmation]), offlineOthers
+        ]).endHandoffs.isEmpty)
+
+        let gamma = fixture.localIdentity("gamma")
+        let partial = desired(gamma, [.codex: .manualOnly, .pi: .indexed])
+        let piConsumer = desired(beta, [.codex: .indexed, .pi: .indexed])
+        let gammaPi = fixture.projection(.pi, "gamma")
+        let piIndex = fixture.index(.pi, "catalog.tsv").deletingLastPathComponent()
+        XCTAssertTrue(try reconciler.reconcile(desiredSkills: [partial, piConsumer], indexModes: modes, homeDirectory: fixture.home).conflicts
+            .filter { $0.skillIdentity == gamma }.isEmpty)
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: piIndex.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: piIndex.path) }
+        let partialPlan = try plan(.release, [.codex, .pi], [partial, piConsumer])
+        let partialReport = try reconciler.withdraw(partialPlan, homeDirectory: fixture.home)
+        XCTAssertTrue(partialReport.hosts[.codex, default: []].contains { if case .withdrawn = $0 { true } else { false } })
+        XCTAssertTrue(partialReport.hosts[.pi, default: []].contains { if case .failed = $0 { true } else { false } })
+        XCTAssertTrue(partialReport.hosts[.pi, default: []].contains { if case .notExecuted = $0 { true } else { false } })
+        XCTAssertFalse(fixture.exists(fixture.projection(.codex, "gamma")))
+        XCTAssertTrue(fixture.exists(gammaPi.appendingPathComponent("SKILL.md")))
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: piIndex.path)
+        let retry = try plan(.release, [.codex, .pi], [partial, piConsumer])
+        XCTAssertTrue(retry.hosts[.codex, default: []].contains(.absent(fixture.projection(.codex, "gamma").path)))
+        let pending = retry.hosts[.pi, default: []].filter { if case .withdraw = $0 { true } else { false } }
+        XCTAssertEqual(pending.count, 2)
+        try apply(retry, count: 2)
+
+        let untouched = desired(alpha, [.codex: .indexed], links: [replacement])
+        XCTAssertTrue(try reconciler.reconcile(desiredSkills: [untouched, other], indexModes: modes, homeDirectory: fixture.home).conflicts
+            .filter { $0.skillIdentity == alpha }.isEmpty)
+        XCTAssertNil(try disk.sharedLink(at: shared.path, pointingTo: alphaSource.path))
+        let readback = "静态表仅余 Beta；CLI 实际命中 Beta/SKILL.md；其两处手改保留。规则段外字节、0640、扩展属性相同。"
+            + "旧链匹配、竞争及替换分别处理；独立项目入口与原件资源保留。失联确证无待撤物 0 写，未读、残留及待交接阻断。"
+            + "Codex 完成后 Pi 拒写，投影仍在；重查仅 Pi 的 \(pending.count) 项。启动和重扫分别保留手改、传播上游并更新摘要。"
+        recordLIB09Readback(readback)
+        print("LIB09 磁盘读回：\(readback)")
+    }
+
+    @MainActor
+    private func seedDiskRegistry(
+        _ fixture: Fixture, records: [ManagedSkillRecord], claims: [VisibilityClaim], modes: [AgentHost: SkillIndexMode]
+    ) async throws {
+        let persistence = Persistence(directoryURL: fixture.registry.deletingLastPathComponent())
+        _ = await persistence.loadRegistry()
+        var document = RegistryDocument(schemaVersion: 3, projectScanRoots: [], sourceMappings: [:],
+                                        checkoutObservations: [:], managedSkills: records, visibilityClaims: claims)
+        document.indexModes = modes
+        try await persistence.saveRegistry(document)
     }
 }

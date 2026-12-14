@@ -381,3 +381,280 @@ final class RegistryTests: XCTestCase {
         return url
     }
 }
+
+extension ControlPlaneE2ETests {
+    @MainActor
+    func testLIB09Registry() async throws {
+        var readback: [String] = []
+        for disableAll in [false, true] {
+            let fixture = try makeFixture()
+            let dataDirectory = fixture.registry.deletingLastPathComponent()
+            let alpha = fixture.checkout.appendingPathComponent("alpha")
+            let beta = fixture.checkout.appendingPathComponent("beta")
+            let shared = fixture.home.appendingPathComponent(".agents/skills/shared")
+            let retained = fixture.home.appendingPathComponent(".claude/skills/retained")
+            let replacement = shared.deletingLastPathComponent().appendingPathComponent("replacement")
+            let disk = ProjectionDisk(home: fixture.home)
+            try fixture.link(beta, at: shared)
+            let stale = try XCTUnwrap(disk.sharedLink(at: shared.path, pointingTo: beta.path))
+            try fixture.link(alpha, at: replacement)
+            try FileManager.default.removeItem(at: shared)
+            try FileManager.default.moveItem(at: replacement, to: shared)
+            try fixture.link(alpha, at: retained)
+            let ending = try XCTUnwrap(disk.sharedLink(at: shared.path, pointingTo: alpha.path))
+            let remaining = try XCTUnwrap(disk.sharedLink(at: retained.path, pointingTo: alpha.path))
+            XCTAssertNotEqual(ending, stale)
+
+            let project = fixture.directory.appendingPathComponent("project")
+            let copy = project.appendingPathComponent("alpha-copy")
+            try fixture.writeSkill("alpha-copy", at: copy.appendingPathComponent("SKILL.md"))
+            let roots = disableAll ? [] : [project]
+            let mappings: [String: SourceMappingRecord] = disableAll ? [:] : [
+                copy.path: .init(skillSourceKey: fixture.checkout.path, repositoryRelativePath: "alpha"),
+            ]
+            try await seedInvocationRegistry(
+                fixture, levels: [
+                    fixture.localIdentity("alpha"): [.codex: .indexed, .antigravity: .indexed, .pi: .disabled],
+                    fixture.localIdentity("beta"): [.codex: .indexed, .antigravity: .indexed],
+                ], roots: roots, checkout: fixture.checkout, sourceMappings: mappings
+            )
+            let registry = lib09Registry(for: fixture)
+            _ = await registry.load()
+            let observation = CheckoutObservation(
+                result: .failure, completedAt: Date(timeIntervalSince1970: 1_700_000_000), remoteTipSHA: nil,
+                identityDigest: .init(checkoutCanonicalPath: fixture.checkout.path, gitCommonDirIdentifier: "fixture",
+                                      normalizedRemoteURL: "example.com/fixture", branchName: "main",
+                                      upstreamRefName: "origin/main")
+            )
+            try await registry.recordCheckoutObservation(observation)
+            try await registry.setIndexMode(.cliTop5, for: .antigravity)
+            try await registry.setIndexMode(.cliTop5, for: .codex)
+            try await registry.setIndexMode(.catalog, for: .codex)
+            let record = ManagedSkillRecord(
+                skillSourceKey: fixture.checkout.path, repositoryRelativePath: "alpha",
+                upstreamCheckoutCanonicalPath: fixture.checkout.path, directorySlug: "alpha",
+                confirmedSharedLinks: [ending, remaining]
+            )
+            let other = ManagedSkillRecord(
+                skillSourceKey: fixture.checkout.path, repositoryRelativePath: "beta",
+                upstreamCheckoutCanonicalPath: fixture.checkout.path, directorySlug: "beta",
+                confirmedSharedLinks: [stale]
+            )
+            try await registry.upsertManagedSkill(record, initialClaims: [])
+            try await registry.upsertManagedSkill(other, initialClaims: [])
+            let original = try await lib09Reopen(fixture)
+            let homeBefore = try invocationTree(fixture.home)
+            let projectBefore = try invocationTree(project)
+            let upstreamBefore = try invocationTree(fixture.checkout)
+            let oldClaims = original.visibilityClaims.filter { $0.repositoryRelativePath == "alpha" }
+            let otherClaims = original.visibilityClaims.filter { $0.repositoryRelativePath == "beta" }
+            let selected: Set<AgentHost> = disableAll ? [.codex, .antigravity] : [.codex]
+            let change = ManagementChange.disable(selected, ending: [ending])
+            if !disableAll {
+                readback.append(try await checkLIB09RejectedWrites(
+                    fixture, registry: registry, original: original, record: record, claims: oldClaims,
+                    stale: stale, change: change
+                ))
+            }
+
+            try await registry.commitExit(for: record, claims: Array(oldClaims.reversed()), change: change)
+            let disabled = try await lib09Reopen(fixture)
+            let retainedRecord = ManagedSkillRecord(
+                skillSourceKey: fixture.checkout.path, repositoryRelativePath: "alpha",
+                upstreamCheckoutCanonicalPath: fixture.checkout.path, directorySlug: "alpha",
+                confirmedSharedLinks: [remaining]
+            )
+            let disabledClaims = [
+                lib09Claim(.codex, .disabled, for: record),
+                lib09Claim(.antigravity, disableAll ? .disabled : .indexed, for: record),
+                lib09Claim(.pi, .disabled, for: record),
+            ]
+            var expected = original
+            expected.managedSkills = original.managedSkills.map { $0 == record ? retainedRecord : $0 }
+            XCTAssertEqual(Set(disabled.visibilityClaims), Set(disabledClaims + otherClaims))
+            expected.visibilityClaims = disabled.visibilityClaims
+            XCTAssertEqual(disabled, expected)
+            XCTAssertEqual(disabled.indexModes, [.codex: .catalog, .antigravity: .cliTop5])
+            XCTAssertEqual(try disk.sharedLink(at: shared.path, pointingTo: alpha.path), ending)
+            let authorizationCounts = disabled.managedSkills.sorted { $0.directorySlug < $1.directorySlug }
+                .map { $0.confirmedSharedLinks?.count ?? 0 }
+            readback.append(
+                "\(disableAll ? "全停" : "单停")重开：\(lib09ClaimReadback(disabled))；"
+                + "接管=\(disabled.managedSkills.count)，Alpha/Beta 授权数=\(authorizationCounts)"
+            )
+
+            if disableAll {
+                try await registry.commitExit(for: retainedRecord, claims: disabledClaims, change: .release)
+            } else {
+                try await registry.commitExit(
+                    for: retainedRecord, claims: disabledClaims, change: .disable([.antigravity], ending: [])
+                )
+                let paused = try await lib09Reopen(fixture)
+                let pausedClaims = [
+                    lib09Claim(.codex, .disabled, for: record),
+                    lib09Claim(.antigravity, .disabled, for: record),
+                    lib09Claim(.pi, .disabled, for: record),
+                ]
+                XCTAssertEqual(Set(paused.visibilityClaims), Set(pausedClaims + otherClaims))
+                expected.visibilityClaims = paused.visibilityClaims
+                XCTAssertEqual(paused, expected)
+                let reopened = lib09Registry(for: fixture)
+                _ = await reopened.load()
+                let enabled = lib09Claim(.codex, .defaultManaged, for: record)
+                try await reopened.setVisibilityClaims([enabled])
+                let reenabled = try await lib09Reopen(fixture)
+                let enabledClaims = [enabled] + Array(pausedClaims.dropFirst())
+                XCTAssertEqual(Set(reenabled.visibilityClaims), Set(enabledClaims + otherClaims))
+                XCTAssertEqual(enabled.exposureLevel, .indexed)
+                expected.visibilityClaims = reenabled.visibilityClaims
+                XCTAssertEqual(reenabled, expected)
+                readback.append("停最后一处及仅重新启用 Codex：\(lib09ClaimReadback(paused)) → \(lib09ClaimReadback(reenabled))")
+
+                let externalBytes = try Data(contentsOf: fixture.registry)
+                do {
+                    try await registry.commitExit(for: retainedRecord, claims: pausedClaims, change: .release)
+                    XCTFail("另一实例更新登记后，旧实例不能覆盖磁盘。")
+                } catch let error as PersistenceError {
+                    XCTAssertEqual(error, .externallyModified(.init(kind: .externallyModified, evidenceURL: fixture.registry)))
+                }
+                let heldClaims = await registry.visibilityClaims()
+                let heldRecords = await registry.managedSkills()
+                XCTAssertEqual(heldClaims, paused.visibilityClaims)
+                XCTAssertEqual(heldRecords, paused.managedSkills)
+                XCTAssertEqual(try Data(contentsOf: fixture.registry), externalBytes)
+                readback.append("外部漂移：内存保持原全停，磁盘保持另一实例写入的仅 Codex 按需")
+
+                try await reopened.commitExit(for: retainedRecord, claims: enabledClaims, change: .release)
+                let fm = FileManager.default
+                try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: fixture.registry.path)
+                let unreadable = await Persistence(directoryURL: dataDirectory).loadRegistry()
+                try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fixture.registry.path)
+                XCTAssertEqual(unreadable, .restricted(.init(kind: .corrupt, evidenceURL: fixture.registry)))
+                readback.append("解除落盘后暂不可读：返回受限恢复，恢复读取后复验")
+            }
+
+            let released = try await lib09Reopen(fixture)
+            expected.managedSkills = [other]
+            expected.visibilityClaims = otherClaims
+            XCTAssertEqual(released, expected)
+            XCTAssertEqual(try invocationTree(fixture.home), homeBefore)
+            XCTAssertEqual(try invocationTree(project), projectBefore)
+            XCTAssertEqual(try invocationTree(fixture.checkout), upstreamBefore)
+            readback.append(
+                "\(disableAll ? "全停后解除" : "启用时解除")重开：\(lib09ClaimReadback(released))；"
+                + "登记=\(released.managedSkills.map(\.directorySlug))，根/映射/观察=\(released.projectScanRoots.count)/"
+                + "\(released.sourceMappings.count)/\(released.checkoutObservations.count)，隔离宿主、原件及项目内容相同"
+            )
+        }
+        readback.append(try await checkLIB09RegistrationOnlyRelease())
+        recordLIB09Readback(readback.joined(separator: "\n"))
+    }
+
+    @MainActor
+    private func checkLIB09RegistrationOnlyRelease() async throws -> String {
+        let fixture = try makeFixture()
+        let link = fixture.home.appendingPathComponent(".agents/skills/independent")
+        let alpha = fixture.checkout.appendingPathComponent("alpha")
+        try fixture.link(alpha, at: link)
+        try await seedInvocationRegistry(
+            fixture, levels: [fixture.localIdentity("alpha"): [.codex: .disabled]],
+            roots: [], checkout: fixture.checkout
+        )
+        let moved = fixture.directory.appendingPathComponent("moved-checkout")
+        try FileManager.default.moveItem(at: fixture.checkout, to: moved)
+        XCTAssertFalse(fixture.exists(fixture.checkout))
+        let homeBefore = try invocationTree(fixture.home)
+        let upstreamBefore = try invocationTree(moved)
+        let registry = lib09Registry(for: fixture)
+        guard case .ready(let original) = await registry.load() else {
+            XCTFail("失联夹具登记应可载入。")
+            return "失联夹具登记无法载入"
+        }
+        let record = try XCTUnwrap(original.managedSkills.first)
+        try await registry.commitExit(for: record, claims: original.visibilityClaims, change: .release)
+        let released = try await lib09Reopen(fixture)
+        XCTAssertEqual(released, .empty)
+        XCTAssertEqual(try invocationTree(fixture.home), homeBefore)
+        XCTAssertEqual(try fixture.linkTarget(link), alpha.path)
+        XCTAssertEqual(try invocationTree(moved), upstreamBefore)
+        return "调用方已准许仅去登记的失联夹具：重开登记=\(released.managedSkills.count)，主张=\(released.visibilityClaims.count)，隔离宿主和原件内容相同，独立断链保留"
+    }
+
+    @MainActor
+    private func checkLIB09RejectedWrites(
+        _ fixture: Fixture, registry: AppRegistry, original: RegistryDocument, record: ManagedSkillRecord,
+        claims: [VisibilityClaim], stale: ManagedSkillRecord.ConfirmedSharedLink, change: ManagementChange
+    ) async throws -> String {
+        let baseline = try Data(contentsOf: fixture.registry)
+        let differentAnchor = ManagedSkillRecord(
+            skillSourceKey: record.skillSourceKey, repositoryRelativePath: record.repositoryRelativePath,
+            upstreamCheckoutCanonicalPath: fixture.directory.appendingPathComponent("other-checkout").path,
+            directorySlug: record.directorySlug, confirmedSharedLinks: record.confirmedSharedLinks
+        )
+        let outdated = claims.map {
+            $0.host == .antigravity ? lib09Claim(.antigravity, .manualOnly, for: record) : $0
+        }
+        let rejections: [(ManagedSkillRecord, [VisibilityClaim], ManagementChange)] = [
+            (differentAnchor, claims, .release),
+            (record, claims.filter { $0.host != .antigravity }, change),
+            (record, original.visibilityClaims, .release),
+            (record, outdated, change),
+            (record, claims, .disable([.claude], ending: [])),
+            (record, claims, .disable([.codex], ending: [stale])),
+        ]
+        for (expected, snapshot, change) in rejections {
+            do {
+                try await registry.commitExit(for: expected, claims: snapshot, change: change)
+                XCTFail("锚点、旧档位或授权与登记不符时必须拒绝保存。")
+            } catch is ManagementExitError {
+                XCTAssertEqual(try Data(contentsOf: fixture.registry), baseline)
+            }
+        }
+
+        let denied = lib09Registry(for: fixture, persistence: Persistence(
+            directoryURL: fixture.registry.deletingLastPathComponent(),
+            beforeAtomicReplace: { throw CocoaError(.fileWriteNoPermission) }
+        ))
+        _ = await denied.load()
+        do {
+            try await denied.commitExit(for: record, claims: claims, change: change)
+            XCTFail("拒写时停用与结束授权均不能成功。")
+        } catch let error as PersistenceError {
+            XCTAssertEqual(error, .writeFailed(.init(kind: .writeFailed, evidenceURL: fixture.registry)))
+        }
+        let heldClaims = await denied.visibilityClaims()
+        let heldRecords = await denied.managedSkills()
+        XCTAssertEqual(heldClaims, original.visibilityClaims)
+        XCTAssertEqual(heldRecords, original.managedSkills)
+        XCTAssertEqual(try Data(contentsOf: fixture.registry), baseline)
+        let reopened = try await lib09Reopen(fixture)
+        XCTAssertEqual(reopened, original)
+        return "锚点/主张/未设档/替换链错配均拒绝；原子替换前拒写：磁盘字节相同，内存和重开均保留原主张及两条 Alpha 授权"
+    }
+
+    private func lib09Registry(for fixture: Fixture, persistence: Persistence? = nil) -> AppRegistry {
+        AppRegistry(
+            persistence: persistence ?? Persistence(directoryURL: fixture.registry.deletingLastPathComponent()),
+            homeDirectory: fixture.home, personalRoots: HostProfiles.personalSkillRoots(homeDirectory: fixture.home)
+        )
+    }
+
+    @MainActor
+    private func lib09Reopen(_ fixture: Fixture) async throws -> RegistryDocument {
+        let result = await lib09Registry(for: fixture).load()
+        let document: RegistryDocument?
+        if case .ready(let reopened) = result { document = reopened } else { document = nil }
+        return try XCTUnwrap(document, "隔离登记应可重开。")
+    }
+
+    private func lib09Claim(_ host: AgentHost, _ level: ExposureLevel, for record: ManagedSkillRecord) -> VisibilityClaim {
+        VisibilityClaim(skillSourceKey: record.skillSourceKey, repositoryRelativePath: record.repositoryRelativePath,
+                        host: host, exposureLevel: level)
+    }
+
+    private func lib09ClaimReadback(_ document: RegistryDocument) -> String {
+        document.visibilityClaims.map {
+            "\($0.repositoryRelativePath)/\($0.host.rawValue)=\($0.exposureLevel.rawValue)"
+        }.sorted().joined(separator: "，")
+    }
+}
