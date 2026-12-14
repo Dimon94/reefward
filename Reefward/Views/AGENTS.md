@@ -2,9 +2,21 @@
 
 主窗口通过 AppModel 浏览、接管和调控技能。Skill Read Model 提供身份、安装、检出与宿主事实。视图持有选择、展开和阅读状态。磁盘、Git 和 Registry 的操作由 AppModel 编排。
 
+## `MagpiePreview.swift` 文件合同（L3）
+
+预览从顶部「添加来源 → 预览 Magpie 迁移…」打开主窗口 sheet。顶部显示标题、库名、只读状态与少量操作：读取中仅「取消读取」，预览中「重新核实」与「关闭」，失败态仅「关闭」并由主区提供「另选目录」（不能原库重核）。有效空库与全部记录不可读均提供「另选目录」恢复动作。主区采用「全部 / 待核实 / 有冲突」三入口标签、搜索框（匹配名称、来源、标签与原件提示，自动展开命中组）、宿主筛选与「选择」开关。未发现宿主配置与部分记录缺口按需以横幅提示。空库、全部记录不可读、读取错误、无冲突、全核实与宿主+状态组合无匹配各有真实说明与恢复入口，组合无匹配不下全库结论。全部交互经 `AppModel.previewMagpie(_:)`。
+
+## `MagpiePreviewRows.swift` 文件合同（L3）
+
+复用「我的 Skill」来源卡片层级：已核实来源按来源卡片折叠，「原件待核实」逐条展示且不能整组选择。行正文优先技能名、锁定标记、状态标签与一句原因；行尾与组头仅渲染相关宿主芯片，不渲染无关空列。芯片以圆点与边框区分列名启用、仅共读（虚线）与状态不一/仅有旧规则。组头点击宿主芯片弹出组级宿主依据；行内点击技能名或具体宿主芯片一次即打开右侧详情并聚焦。默认浏览隐藏复选框，歧义行可经行内菜单单独改档并选中该项；进入选择模式后行内建议改为只读。底栏仅在选中时展开批调，只列当前可见、已选且明确可调项所对应宿主，无可调项时给简短原因，另报被筛掉或折叠的已选数量。
+
+## `MagpiePreviewDetail.swift` 文件合同（L3）
+
+右侧详情支持全技能视图与单宿主焦点视图一键切换。点技能名或具体宿主芯片一次即见原件状态（含锚点、缺失路径、冲突候选、旧线索与范围外「扫描范围」登记指引）、名单、启用、分发归属、控制粒度、预览建议、已有主张、残留提示、本次影响与共享停发约束。版本候选（如 Pi 历史候选）不赋权，且在单宿主焦点下仅于对应宿主证据中展示，不混入其他宿主。物理入口明细、旧规则与三种实际调用证据（逐宿主、逐工作区的首轮曝光、索引发现、显式调用，缺证逐格写「未知」）收于「入口与调用证据」次级展开区。技能详情、宿主芯片与组头 popover 共用同一条预览建议裁决。
+
 ## `ContentView.swift` 文件合同（L3）
 
-主窗口承载分组卡片、阅读器、扫描范围、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选请求的规则与裁剪观测，读取失败时显示原因。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新入口绑定用户选定的检出，确认页展示精确版本与受影响的技能。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
+主窗口承载分组卡片、阅读器、「添加来源」菜单（预览 Magpie 迁移）、扫描范围（添加 Project Scan Root）、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选请求的规则与裁剪观测，读取失败时显示原因。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新入口绑定用户选定的检出，确认页展示精确版本与受影响的技能。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
 
 ## `SkillCards.swift` 文件合同（L3）
 
@@ -42,4 +54,4 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。 Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。

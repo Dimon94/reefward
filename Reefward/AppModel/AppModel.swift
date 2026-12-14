@@ -98,6 +98,7 @@ final class AppModel: ObservableObject {
 
     /// 收起的来源仓库行集合（默认全部展开）。瞬态 UI 状态，不持久化。
     @Published private(set) var collapsedSources: Set<SkillSourceKey> = []
+    @Published private(set) var magpieMigration: MigrationState = .library
 
     var unscannedAntigravityPersonalRoutes: HostProfile.RouteProbe? {
         HostProfiles.antigravity.unscannedLegacyPersonalRoutes(home: homeDirectory, personalRoots: personalRoots)
@@ -115,6 +116,9 @@ final class AppModel: ObservableObject {
     private let gitInspector: any GitInspecting
     private let gitExecutor: any GitExecuting
     private let terminateApplication: () -> Void
+    private let magpieReader: any MagpieReading
+    private let originalVerdict: @Sendable (MagpieImport.OriginalEvidence) -> Original
+    private var magpieRequest: (root: URL, scope: MagpieImport.Scope)?
     private var checkScope: [CheckRunTarget] = []
     private var checkRunTargetsByPath: [String: CheckRunTarget] = [:]
     private var checkItemOutcomes: [String: CheckRunItemOutcome] = [:]
@@ -130,7 +134,9 @@ final class AppModel: ObservableObject {
         registryResetter: (any RegistryResetting)? = nil,
         projectionReconciler: any ProjectionReconciling = FileSystemProjectionReconciler(),
         legacyResidue: any LegacyResidueHandling = FileSystemLegacyResidueHandler(),
-        terminateApplication: @escaping () -> Void = {}
+        terminateApplication: @escaping () -> Void = {},
+        magpieReader: any MagpieReading = MagpieImportReader(),
+        originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:)
     ) {
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, personalRoots: personalRoots)
@@ -144,6 +150,8 @@ final class AppModel: ObservableObject {
         self.gitInspector = gitInspector
         self.gitExecutor = gitExecutor
         self.terminateApplication = terminateApplication
+        self.magpieReader = magpieReader
+        self.originalVerdict = originalVerdict
     }
 
     // MARK: - 启动流水线（ADR-0009 §13）
@@ -315,6 +323,7 @@ final class AppModel: ObservableObject {
             invalidMappings: contents.invalidMappings,
             issues: inventory.issues,
             scanOutcome: scanResult.outcome,
+            projectCheckouts: scanResult.projectCheckouts,
             projectScanRoots: projectScanRoots,
             checkoutCardsBySource: checkoutCardsBySource,
             managedSkills: desired.map { skill in
@@ -936,6 +945,95 @@ final class AppModel: ObservableObject {
     //       repo://ReefwardTests/ReefwardTests.swift::testContentViewRecoveryQuitDoesNotCallNSApplicationTerminate
     func requestQuit() {
         terminateApplication()
+    }
+
+
+    func previewMagpie(_ intent: PreviewIntent) async {
+        switch intent {
+        case .open(let root):
+            let token = UUID()
+            magpieRequest = nil
+            magpieMigration = .reading(token)
+            let scope = await magpieScope()
+            guard case .reading(token) = magpieMigration else { return }
+            magpieRequest = (root, scope)
+            await readMagpie(root: root, scope: scope, token: token)
+        case .recheck:
+            guard case .preview = magpieMigration, let request = magpieRequest else { return }
+            let token = UUID()
+            magpieMigration = .reading(token)
+            await readMagpie(root: request.root, scope: request.scope, token: token)
+        case .cancel:
+            magpieRequest = nil
+            magpieMigration = .library
+        default:
+            guard case .preview(var preview) = magpieMigration else { return }
+            preview.apply(intent)
+            magpieMigration = .preview(preview)
+        }
+    }
+
+    private func readMagpie(root: URL, scope: MagpieImport.Scope, token: UUID) async {
+        let outcome: Result<MagpieImport.Facts, MagpieImport.ReadProblem>
+        do {
+            outcome = .success(try await magpieReader.read(root: root, scope: scope))
+        } catch let problem as MagpieImport.ReadProblem {
+            outcome = .failure(problem)
+        } catch {
+            outcome = .failure(.unreadableManifest)
+        }
+        guard case .reading(token) = magpieMigration else { return }
+        switch outcome {
+        case .success(let facts):
+            let readModel = readModel
+            magpieMigration = .preview(MigrationPreview(
+                root: root, facts: facts, detectedHosts: detectedHosts(),
+                original: originalVerdict,
+                claims: { verdict in
+                    guard case .verified(.git(let key, let checkout, let path)) = verdict else { return nil }
+                    let identity = SkillIdentity(sourceKey: key, repositoryRelativePath: path)
+                    let originalPath = ((checkout.path as NSString).appendingPathComponent(path) as NSString).standardizingPath
+                    guard let managed = readModel.managedSkill(for: identity),
+                          managed.upstreamSkillCanonicalPath == originalPath else { return nil }
+                    return managed.levelsByHost
+                }
+            ))
+        case .failure(let problem):
+            magpieMigration = .failed(problem)
+        }
+    }
+
+    private func magpieScope() async -> MagpieImport.Scope {
+        let managed = await registry.managedSkills()
+        let mappings = await registry.sourceMappings()
+        let projectRoots = await registry.projectScanRoots().filter(\.passesGuardrails)
+        let discoveredCheckouts: Set<String>?
+        if case .complete = readModel.scanOutcome,
+           projectRoots == readModel.projectScanRoots.filter(\.passesGuardrails) {
+            discoveredCheckouts = readModel.projectCheckouts
+        } else {
+            discoveredCheckouts = nil
+        }
+        return MagpieImport.Scope(
+            homeDirectory: homeDirectory,
+            personalRoots: personalRoots.map { URL(fileURLWithPath: $0, isDirectory: true) },
+            projectRoots: projectRoots.map { URL(fileURLWithPath: $0.canonicalPath, isDirectory: true) },
+            discoveredCheckouts: discoveredCheckouts,
+            sourceMappings: mappings,
+            managedRecords: managed
+        )
+    }
+
+    private func detectedHosts() -> Set<AgentHost> {
+        let shared = Set(HostProfiles.all.flatMap(\.personalRootRelativePaths).filter { path in
+            HostProfiles.all.filter { $0.personalRootRelativePaths.contains(path) }.count > 1
+        })
+        return Set(HostProfiles.all.filter { profile in
+            profile.personalRootRelativePaths.filter { !shared.contains($0) }.contains { path in
+                guard let top = path.split(separator: "/").first else { return false }
+                return FileManager.default.fileExists(atPath: homeDirectory.appendingPathComponent(String(top)).path)
+            }
+        }.map(\.host))
     }
 
     func addProjectScanRoot(_ url: URL) async {
