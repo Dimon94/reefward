@@ -53,7 +53,7 @@ extension ProjectionDisk {
             ), nil)
         }
         let content = try? indexData(at: target, mode: actual)
-        let entryMatches = entry == SkillIndexArtifact.entry(for: actual)
+        let entryBody = SkillIndexArtifact.matchingBody(of: entry, for: actual)
         let cliIssue: SkillIndexIssue?
         do {
             cliIssue = actual == .cliTop5 ? try inspectSearchLink(at: target, bundle: bundle) : nil
@@ -62,7 +62,7 @@ extension ProjectionDisk {
         }
         let artifactIssue: SkillIndexIssue? = if content == nil {
             .invalidData(actual)
-        } else if !entryMatches {
+        } else if entryBody == nil {
             .invalidEntry
         } else {
             cliIssue
@@ -78,7 +78,7 @@ extension ProjectionDisk {
             requestedMode: requested, actualMode: actual, state: issue.map { .unavailable($0) } ?? .ready,
             cliStatus: cliStatus, indexedCount: content?.rows.count,
             l1EstimatedTokens: SkillIndexArtifact.l1Estimate(for: entry),
-            l2EstimatedTokens: entryMatches && cliIssue != .searchLinkMissing ? content?.l2Estimate : nil
+            l2EstimatedTokens: cliIssue == .searchLinkMissing ? nil : entryBody.flatMap { content?.l2Estimate(body: $0) }
         ), content?.rows)
     }
 

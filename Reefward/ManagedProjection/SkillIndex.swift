@@ -87,15 +87,14 @@ struct SkillIndexHealth: Equatable, Sendable {
 
 struct SkillIndexArtifact {
     private static let name = "reefward-skill-index"
-    private static let description = "在当前宿主按需查找由 Reefward 管理的技能。"
-    private static let frontmatter = "---\nname: \(name)\ndescription: \(description)\n---\n"
+    private static let description = "当用户提出写作、研究、分析等可能需要技能的业务任务时，先查 Reefward 技能索引寻找相关已安装技能。用户无需提供技能名。"
+    private static let previousDescription = "在当前宿主按需查找由 Reefward 管理的技能。"
     private static let columns = "name\tdescription\tskill_md_path"
 
     let rows: [SkillIndexRow]
-    let l2Estimate: Int
+    private let readCount: Int
 
     init(bytes: Data, mode: SkillIndexMode) throws {
-        let readCount: Int
         switch mode {
         case .catalog:
             guard let text = String(data: bytes, encoding: .utf8) else { throw SkillIndexIssue.invalidData(mode) }
@@ -111,16 +110,28 @@ struct SkillIndexArtifact {
             rows = try JSONDecoder().decode([SkillIndexRow].self, from: bytes)
             readCount = rows.map { $0.skill_md_path.count + 1 }.sorted(by: >).prefix(5).reduce(0, +)
         }
-        l2Estimate = Self.tokens(for: Self.body(for: mode).count + readCount)
     }
 
-    static func entry(for mode: SkillIndexMode) -> String {
-        frontmatter + body(for: mode)
+    static func entry(for mode: SkillIndexMode) -> Data {
+        Data((frontmatter(for: description) + body(for: mode)).utf8)
     }
 
-    static func l1Estimate(for entry: String?) -> Int? {
-        guard entry?.hasPrefix(frontmatter) == true else { return nil }
-        return tokens(for: name.count + 1 + description.count)
+    static func matchingBody(of entry: Data?, for mode: SkillIndexMode) -> String? {
+        guard let entry else { return nil }
+        if entry == Self.entry(for: mode) { return body(for: mode) }
+        let previous = previousBody(for: mode)
+        return entry == Data((frontmatter(for: previousDescription) + previous).utf8) ? previous : nil
+    }
+
+    static func l1Estimate(for entry: Data?) -> Int? {
+        guard let entry, let installedDescription = [description, previousDescription].first(where: {
+            entry.starts(with: frontmatter(for: $0).utf8)
+        }) else { return nil }
+        return tokens(for: name.count + 1 + installedDescription.count)
+    }
+
+    func l2Estimate(body: String) -> Int {
+        Self.tokens(for: body.count + readCount)
     }
 
     static func canRepresentPath(_ path: String) -> Bool {
@@ -144,7 +155,30 @@ struct SkillIndexArtifact {
         }
     }
 
+    private static func frontmatter(for description: String) -> String {
+        "---\nname: \(name)\ndescription: \(description)\n---\n"
+    }
+
     private static func body(for mode: SkillIndexMode) -> String {
+        let lookup: String
+        let openCandidate: String
+        switch mode {
+        case .catalog:
+            lookup = "打开同目录的 catalog.tsv，按名称和描述查找适合当前任务的技能。"
+            openCandidate = "打开 skill_md_path 指向的 SKILL.md"
+        case .cliTop5:
+            lookup = "在本 SKILL.md 所在的索引目录执行 `./search '关键词'`。使用一个非空关键词，程序最多返回五条技能路径，每行一条。"
+            openCandidate = "打开查询返回路径指向的 SKILL.md"
+        }
+        return """
+        \(lookup)
+        技能描述只用于挑选候选；如果当前任务是某条技能涵盖工作的一部分，也把它作为候选。
+        对相关候选，先\(openCandidate) 再回答，并按其中适用于当前任务的部分操作。
+        如果 Skill 正文引用了当前任务需要的章节指南、模板或规则，先读取对应资源，再按其中实际要求作答。
+        """
+    }
+
+    private static func previousBody(for mode: SkillIndexMode) -> String {
         switch mode {
         case .catalog:
             """

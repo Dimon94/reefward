@@ -288,7 +288,7 @@ struct ProjectionDisk {
         if (!blocked.isEmpty || scoped), indexExists {
             guard ownsIndex else { throw Blocked(reason: .indexUnavailable(.unmanagedTarget)) }
             guard let actual = try existingIndexMode(at: target),
-                  try indexEntry(at: target) == SkillIndexArtifact.entry(for: actual) else {
+                  try SkillIndexArtifact.matchingBody(of: indexEntry(at: target), for: actual) != nil else {
                 throw Blocked(reason: .indexUnavailable(.invalidEntry))
             }
             let root = target.deletingLastPathComponent()
@@ -323,7 +323,7 @@ struct ProjectionDisk {
         let rows = rowsBySlug.keys.sorted().compactMap { rowsBySlug[$0] }
         var entries: [String: Entry] = [
             ManagedOwnershipMarker.fileName: try markerFile(marker),
-            "SKILL.md": .file(Data(SkillIndexArtifact.entry(for: mode).utf8)),
+            "SKILL.md": .file(SkillIndexArtifact.entry(for: mode)),
             mode.dataFileName: .file(try SkillIndexArtifact.encode(rows, as: mode))
         ]
         var issue: SkillIndexIssue?
@@ -336,14 +336,14 @@ struct ProjectionDisk {
         return (rows.count, issue)
     }
 
-    func indexEntry(at target: URL) throws -> String? {
+    func indexEntry(at target: URL) throws -> Data? {
         let file = target.appendingPathComponent("SKILL.md")
         guard try itemType(file) == .typeRegular else { return nil }
-        return try? String(contentsOf: file, encoding: .utf8)
+        return try? Data(contentsOf: file)
     }
 
-    func existingIndexMode(at target: URL, entry: String? = nil) throws -> SkillIndexMode? {
-        if let entry, let mode = SkillIndexMode.allCases.first(where: { entry == SkillIndexArtifact.entry(for: $0) }) {
+    func existingIndexMode(at target: URL, entry: Data? = nil) throws -> SkillIndexMode? {
+        if let entry, let mode = SkillIndexMode.allCases.first(where: { SkillIndexArtifact.matchingBody(of: entry, for: $0) != nil }) {
             return mode
         }
         let modes = try SkillIndexMode.allCases.filter { try itemType(target.appendingPathComponent($0.dataFileName)) != nil }
@@ -446,7 +446,9 @@ struct ProjectionDisk {
             ? try resourceLinks(in: upstreamAgents, excluding: ["openai.yaml"]) : [:]
         if isolated { agents["openai.yaml"] = .file(Data(Self.implicitPolicy.utf8)) }
         if !agents.isEmpty { entries["agents"] = .directory(agents) }
-        entries["SKILL.md"] = .file(markdown.rendered(setting: "disable-model-invocation", to: isolated ? "true" : nil))
+        entries["SKILL.md"] = .file(markdown.rendered(
+            setting: "disable-model-invocation", to: isolated ? "true" : nil, forManagedProjection: true
+        ))
         return entries
     }
 
@@ -966,7 +968,7 @@ extension ProjectionDisk {
         let canonicalData = try SkillIndexArtifact.encode(rows, as: mode)
         guard try Set(fm.contentsOfDirectory(atPath: index.path)) == filenames,
               try readMarker(at: index) == marker,
-              try Data(contentsOf: entry) == Data(SkillIndexArtifact.entry(for: mode).utf8),
+              try SkillIndexArtifact.matchingBody(of: indexEntry(at: index), for: mode) != nil,
               try Data(contentsOf: dataFile) == canonicalData,
               try mode != .cliTop5 || inspectSearchLink(at: index, bundle: bundle) == nil else {
             throw WithdrawalProblem(path: index.path, recovery: "索引含改动、额外成员或无法核实的链接。请保留原表并核对后重查。")

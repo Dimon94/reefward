@@ -22,8 +22,11 @@ final class SkillIndexProjectionTests: XCTestCase {
             XCTAssertEqual(health.cliStatus, .notNeeded)
             XCTAssertEqual(health.indexedCount, count)
             XCTAssertEqual(catalog.split(whereSeparator: \.isNewline).count, count + 1)
-            XCTAssertEqual(health.l1EstimatedTokens, 12)
-            let body = entry.components(separatedBy: "\n---\n")[1]
+            let description = "当用户提出写作、研究、分析等可能需要技能的业务任务时，先查 Reefward 技能索引寻找相关已安装技能。用户无需提供技能名。"
+            let sections = entry.components(separatedBy: "\n---\n")
+            XCTAssertEqual(sections[0], "---\nname: reefward-skill-index\ndescription: \(description)")
+            XCTAssertEqual(health.l1EstimatedTokens, ("reefward-skill-index".count + 1 + description.count + 3) / 4)
+            let body = sections[1]
             XCTAssertEqual(health.l2EstimatedTokens, Int(ceil(Double(body.count + catalog.count) / 4)))
         }
     }

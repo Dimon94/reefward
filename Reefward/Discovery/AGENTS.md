@@ -14,6 +14,7 @@
 ## `SkillDiscovery.swift` 文件合同（L3）
 
 - `scanAll` 接收 Personal Skill Root 与 Project Scan Root 列表，返回 Skill、候选检出根、Scan Issue 和扫描完整度。`projectCheckouts` 只记录项目扫描在范围、排除规则和深度内实际到达的含 `.git` 目录或文件的检出。`SkillMarkdown` 为发现与静态索引解析同一份 `SKILL.md` frontmatter，展开多行描述，并允许限定读取的原文直接复用根字段解析。`DiscoveredSkill.verifiedName` 只保留已读到的 frontmatter 名称。受管投影用同一解析结果设置指定 frontmatter 键。
+- `SkillMarkdown.rendered` 在 `forManagedProjection` 模式下将单行未加引号且含冒号后接空格或制表符的 `description` 输出为 YAML 单引号字符串，保留已解析的值。投影生成与盘点共用该模式，已安装正文的隔离比较沿用默认渲染。
 - Discovery 跳过合法静态索引的整个目录，为合法受管投影保留 `managedMarker`。标记无效或不可读时跳过目录，记录 Scan Issue，并标记扫描为 partial。
 - `ManagedOwnershipMarker.isStructurallyValid` 校验 schema 版本及各产物标记的字段组合。Discovery、登记投影只读盘点和磁盘索引归属共用此判据。
 - 投影标记可带 `generatedBodySHA256`。旧标记继续解码。ManagedProjection 用摘要核实上次生成的正文；Discovery 的发现与归属仍取标记的身份字段。

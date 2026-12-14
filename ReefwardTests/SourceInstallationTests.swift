@@ -339,6 +339,15 @@ extension ControlPlaneE2ETests {
                 let marker = fixture.projection(.codex, "beta").appendingPathComponent(ManagedOwnershipMarker.fileName)
                 let markerBytes = try Data(contentsOf: marker)
                 let bRow = try XCTUnwrap(fixture.indexRows(.codex, mode).first)
+                let entry = fixture.index(.codex, "SKILL.md")
+                let oldBody = switch mode {
+                case .catalog:
+                    "打开同目录的 catalog.tsv，按名称和描述查找适合当前任务的技能。\n找到后读取 skill_md_path 指向的 SKILL.md，按其中的说明操作。"
+                case .cliTop5:
+                    "在本 SKILL.md 所在的索引目录执行 `./search '关键词'`。使用一个非空关键词，程序最多返回五条技能路径，每行一条。\n读取返回路径指向的 SKILL.md，按其中的说明操作。"
+                }
+                let oldEntry = "---\nname: reefward-skill-index\ndescription: 在当前宿主按需查找由 Reefward 管理的技能。\n---\n" + oldBody
+                try fixture.write(oldEntry, at: entry)
                 let body = fixture.body("beta")
                 try fixture.writeSkill("beta", description: "手写本地说明", body: "手写正文", at: body)
                 let edited = try Data(contentsOf: body)
@@ -356,6 +365,11 @@ extension ControlPlaneE2ETests {
                 XCTAssertEqual(try Data(contentsOf: body), edited)
                 let restarted = fixture.sourceModel()
                 await restarted.start()
+                let updatedEntry = try fixture.text(entry)
+                XCTAssertTrue(updatedEntry.contains("用户无需提供技能名。"))
+                XCTAssertTrue(updatedEntry.contains("也把它作为候选。"))
+                XCTAssertTrue(updatedEntry.contains("章节指南、模板或规则，先读取对应资源"))
+                XCTAssertTrue(updatedEntry.contains(mode == .catalog ? "skill_md_path" : "查询返回"))
                 XCTAssertEqual(try Data(contentsOf: body), edited)
                 XCTAssertEqual(try Data(contentsOf: marker), markerBytes)
                 XCTAssertEqual(try Data(contentsOf: fixture.index(.codex, mode.dataFileName)), bytes)
@@ -368,8 +382,16 @@ extension ControlPlaneE2ETests {
                 if mode == .cliTop5 { XCTAssertEqual(try fixture.runSearch("beta"), body.path) }
                 sourceEvidence("S10 \(mode) 装 A \(installA) · Registry \(claims.count) · 原行和正文、标记字节未改 · \(mode == .cliTop5 ? "CLI 实际命中 beta" : "静态表读回")")
                 if !installA {
-                    let corrupt = bRow.skill_md_path.replacingOccurrences(of: "/beta/", with: "/unknown/")
+                    let editedEntry = oldEntry + "\n手写入口"
+                    try fixture.write(editedEntry, at: entry)
+                    await restarted.rescan()
+                    XCTAssertTrue(restarted.projectionConflicts.contains { $0.reason == .indexUnavailable(.invalidEntry) })
+                    XCTAssertEqual(try fixture.text(entry), editedEntry)
                     let url = fixture.index(.codex, mode.dataFileName)
+                    XCTAssertEqual(try Data(contentsOf: url), bytes)
+
+                    let corrupt = bRow.skill_md_path.replacingOccurrences(of: "/beta/", with: "/unknown/")
+                    try fixture.write(oldEntry, at: entry)
                     let unknown = SkillIndexRow(name: bRow.name, description: bRow.description, skill_md_path: corrupt)
                     try SkillIndexArtifact.encode([unknown], as: mode).write(to: url)
                     let unverified = try Data(contentsOf: url)
@@ -380,8 +402,10 @@ extension ControlPlaneE2ETests {
                     XCTAssertFalse(readback.indexVerified)
                     XCTAssertTrue(readback.issues.contains { $0.contains(corrupt) && $0.contains("保留整份索引") })
                     XCTAssertEqual(try Data(contentsOf: url), unverified)
+                    XCTAssertEqual(try fixture.text(entry), oldEntry)
                     await restarted.rescan()
                     XCTAssertEqual(try Data(contentsOf: url), unverified)
+                    XCTAssertEqual(try fixture.text(entry), oldEntry)
                     sourceEvidence("S10 \(mode) 未核实旧行 · A 投影成功、索引失败 · 安装和重扫均保留索引原字节")
                 }
             }
@@ -419,6 +443,40 @@ extension ControlPlaneE2ETests {
                 sourceEvidence("S11 \(host.displayName) \(level.displayName) · 双原语与收录已读回 · 原生会话三项 Unknown")
             }
         }
+    }
+
+    @MainActor
+    func testPublicInstallQuotesInvalidPlainDescriptionInPiProjection() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.pi)
+        let description = #"Use when users want to: (1) draft "Methods" or revise an author's paper."#
+        let source = "---\nname: academic-paper-composer\ndescription: \(description)\n---\nOriginal body\n"
+        try fixture.write(source, at: fixture.checkout.appendingPathComponent("alpha/SKILL.md"))
+        try fixture.commit("Add composer description", at: fixture.checkout)
+        let model = fixture.sourceModel()
+        await model.start()
+
+        let choice = try await model.previewSource(fixtureAddress)[0]
+        let installed = try await completed(model.confirm(model.preview(choice.install(.pi))))
+        XCTAssertEqual(installed.selection.skill.id, choice.id)
+        XCTAssertTrue(installed.projectionVerified && installed.indexVerified)
+        let original = URL(fileURLWithPath: installed.selection.skill.originalPath).appendingPathComponent("SKILL.md")
+        XCTAssertEqual(try Data(contentsOf: original), Data(source.utf8))
+
+        let projected = fixture.projection(.pi, "alpha").appendingPathComponent("SKILL.md")
+        let body = try fixture.text(projected)
+        let quoted = #"description: 'Use when users want to: (1) draft "Methods" or revise an author''s paper.'"#
+        XCTAssertEqual(body, "---\nname: academic-paper-composer\n\(quoted)\ndisable-model-invocation: true\n---\nOriginal body\n")
+        let rows = try fixture.indexRows(.pi, .catalog)
+        XCTAssertEqual(rows.map(\.name), ["academic-paper-composer"])
+        XCTAssertEqual(rows.map(\.description), [description])
+        XCTAssertEqual(rows.map(\.skill_md_path), [projected.path])
+
+        let restarted = fixture.sourceModel()
+        await restarted.start()
+        XCTAssertEqual(restarted.reconciliationWriteOperationsCount, 0)
+        XCTAssertTrue(restarted.projectionConflicts.isEmpty)
+        sourceEvidence("Pi 按需投影 \(projected.path)\n\(body)原件字节与索引描述保留，重启零写。")
     }
 
     @MainActor

@@ -654,6 +654,7 @@ struct SkillMarkdown {
     let userInvocable: Bool
     private let frontmatter: [String]
     private let rootFieldOffsets: [(key: String, offset: Int)]
+    private let descriptionOffsetToQuote: Int?
     private let body: Substring
     private let indent: String
     init(at path: URL) throws {
@@ -693,6 +694,13 @@ struct SkillMarkdown {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: path.path])
         }
         self.description = description
+        if let field = rootFields.first(where: { $0.key == "description" }),
+           let first = field.value.trimmingCharacters(in: .whitespaces).first,
+           !"\"'|>[{!&*#".contains(first), description.contains(/:[ \t]/) {
+            descriptionOffsetToQuote = field.offset
+        } else {
+            descriptionOffsetToQuote = nil
+        }
         disablesModelInvocation = scalar("disable-model-invocation")?.trimmingCharacters(in: .whitespaces) == "true"
         userInvocable = scalar("user-invocable")?.trimmingCharacters(in: .whitespaces) == "true"
         frontmatter = header
@@ -700,13 +708,20 @@ struct SkillMarkdown {
         body = content[lines[closing].endIndex...]
     }
 
-    func rendered(setting key: String, to value: String?) -> Data {
+    func rendered(setting key: String, to value: String?, forManagedProjection: Bool = false) -> Data {
         var excluded = IndexSet()
         for field in rootFieldOffsets where field.key == key {
             let end = frontmatter[(field.offset + 1)...].prefix { $0.hasPrefix(indent + " ") }.endIndex
             excluded.insert(integersIn: field.offset..<end)
         }
-        var header = frontmatter.enumerated().compactMap { excluded.contains($0.offset) ? nil : $0.element }
+        var header = frontmatter.enumerated().compactMap { offset, line -> String? in
+            guard !excluded.contains(offset) else { return nil }
+            if forManagedProjection, offset == descriptionOffsetToQuote {
+                let escaped = description.replacingOccurrences(of: "'", with: "''")
+                return indent + "description: '" + escaped + "'"
+            }
+            return line
+        }
         if let value { header.append(indent + key + ": " + value) }
         return Data(("---\n" + header.joined(separator: "\n") + "\n---" + body).utf8)
     }
