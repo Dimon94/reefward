@@ -12,3 +12,7 @@
 - `unscannedLegacyPersonalRoutes(home:personalRoots:)` 复用 Antigravity CLI 的版本探针。按 Home 下的路径与本次个人扫描根判断覆盖，只返回根覆盖之外的路由，供详情披露影响 Unknown。
 - `projectEntryImpacts(at:)` 逐条匹配宿主的项目路由，将每个已确认影响或版本候选绑定到其路由根对应的工作区。同一宿主的匹配可以分属多个工作区。扫描根提供发现依据。
 - `nativeCommand(name:)` 用已核实名称生成宿主命令文本。名称未核实时传空值以显示格式。同名诊断使用 `NameCollisionEngine.groups(from:)`。核对调用时在同版本、同工作区的新会话检查宿主解析的目标路径与独有资源。命令提示和归因本身只提供复核线索。
+
+## 公开 Git 首装
+
+- `HostProfiles.availability` 用可执行命令或受支持 App 的可执行文件核实已安装宿主，并要求已有专属根写资格。目录、版本候选和档案本身不作为安装证据。

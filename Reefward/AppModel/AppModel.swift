@@ -11,6 +11,7 @@ enum AppRun: Equatable, Sendable {
     case updateCancelling
     case projectionSync
     case invocationInspection
+    case sourceInstall
 
     var disabledReason: String {
         switch self {
@@ -28,6 +29,80 @@ enum AppRun: Equatable, Sendable {
             return "正在调和受管技能。请等待同步完成。"
         case .invocationInspection:
             return "正在检查调用面。请等待检查完成。"
+        case .sourceInstall:
+            return "正在保存来源选择。请等待安装读回。"
+        }
+    }
+}
+
+struct SelectedSkill: Equatable, Hashable, Identifiable, Sendable {
+    let id: SkillIdentity
+    let checkoutPath: String
+    let revision: String
+    let name: String
+    let description: String
+
+    var originalPath: String { (checkoutPath as NSString).appendingPathComponent(id.repositoryRelativePath) }
+}
+
+enum TargetChoice: Equatable, Sendable {
+    case unselected, disabled, enabled(ExposureLevel)
+}
+
+struct Selection: Equatable, Sendable {
+    let skill: SelectedSkill
+    let targets: [AgentHost: TargetChoice]
+}
+
+struct InstallPreview: Equatable, Sendable {
+    let id: UUID
+    let selection: Selection
+    let destination: String
+    let impact: InstallationImpact?
+    let blockedPaths: [String]
+    fileprivate let record: ManagedSkillRecord?
+    fileprivate let basis: CheckoutBasis
+
+    fileprivate struct CheckoutBasis: Equatable, Sendable {
+        let directory: DiskDirectoryIdentity
+        let contents: String
+    }
+}
+
+struct InstallReadback: Equatable, Sendable {
+    let selection: Selection
+    let impact: InstallationImpact
+    let projectionVerified: Bool
+    let indexVerified: Bool
+    let ruleVerified: Bool
+    let issues: [String]
+}
+
+enum InstallResult: Equatable, Sendable {
+    case stored(SelectedSkill)
+    case installed(InstallReadback)
+    case incomplete(InstallReadback)
+}
+
+enum SourceInstallationError: LocalizedError {
+    case busy, expired, noSkills, scanIncomplete(String), sourceChanged(String), dirty(String)
+    case hostUnavailable(AgentHost), invalidSelection, differentRegistration(String), sharedEntry(String), installationChanged(String)
+    case saveFailed(String, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .busy: "另一个操作正在运行。请等待完成后再添加来源。"
+        case .expired: "本次确认已失效。请重新预览当前选择。"
+        case .noSkills: "仓库里没有可用的 Skill。请核对仓库地址。"
+        case .scanIncomplete(let path): "扫描不完整。请核对不可读或超出检出范围的路径：\(path)"
+        case .sourceChanged(let path): "检出的目录、来源、HEAD 或内容已变化。请重新读取原件：\(path)"
+        case .dirty(let path): "检出有本地修改。请核对并处理改动后重新预览：\(path)"
+        case .hostUnavailable(let host): "\(host.displayName) 尚未检测到可用安装。请安装后重新预览，或仅加入我的 Skill。"
+        case .invalidSelection: "请选择一条 Skill，并选择一个宿主或仅加入我的 Skill。"
+        case .differentRegistration(let path): "此技能已锚定另一份检出。请从已登记条目安装：\(path)"
+        case .sharedEntry(let path): "旧入口与所选宿主的安装冲突。请核对旧入口和分发归属，再重新预览：\(path)"
+        case .installationChanged(let path): "目标入口或索引影响已变化。请核对路径后重新预览：\(path)"
+        case .saveFailed(let path, let reason): "检出已保留：\(path)。无法保存选择。\(reason) 请修复后从当前检出重新选择。"
         }
     }
 }
@@ -152,6 +227,9 @@ final class AppModel: ObservableObject {
     /// 收起的来源仓库行集合（默认全部展开）。瞬态 UI 状态，不持久化。
     @Published private(set) var collapsedSources: Set<SkillSourceKey> = []
     @Published private(set) var magpieMigration: MigrationState = .library
+    @Published private var sourceSession: SourceSession?
+    var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
+    var pendingInstallPreview: InstallPreview? { sourceSession?.preview }
 
     var unscannedAntigravityPersonalRoutes: HostProfile.RouteProbe? {
         HostProfiles.antigravity.unscannedLegacyPersonalRoutes(home: homeDirectory, personalRoots: personalRoots)
@@ -168,6 +246,9 @@ final class AppModel: ObservableObject {
     private let audit: AuditEvidence
     private let gitInspector: any GitInspecting
     private let gitExecutor: any GitExecuting
+    private let sourceStorage: URL
+    private let hostSearchPaths: [URL]
+    private let hostApplications: [URL]
     private let terminateApplication: () -> Void
     private let magpieReader: any MagpieReading
     private let originalVerdict: @Sendable (MagpieImport.OriginalEvidence) -> Original
@@ -191,7 +272,9 @@ final class AppModel: ObservableObject {
         legacyResidue: any LegacyResidueHandling = FileSystemLegacyResidueHandler(),
         terminateApplication: @escaping () -> Void = {},
         magpieReader: any MagpieReading = MagpieImportReader(),
-        originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:)
+        originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
+        hostSearchPaths: [URL]? = nil,
+        hostApplications: [URL]? = nil
     ) {
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
@@ -204,6 +287,14 @@ final class AppModel: ObservableObject {
         self.audit = AuditEvidence(persistence: persistence)
         self.gitInspector = gitInspector
         self.gitExecutor = gitExecutor
+        sourceStorage = URL(fileURLWithPath: Discovery.resolveCanonical(persistence.directoryURL.path))
+        let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
+        let shellPaths = liveHome ? (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+            .filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: String($0)) } : []
+        self.hostSearchPaths = hostSearchPaths ?? ([homeDirectory.appendingPathComponent(".local/bin")] + shellPaths +
+            (liveHome ? ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(fileURLWithPath: $0) } : []))
+        self.hostApplications = hostApplications ?? ([homeDirectory.appendingPathComponent("Applications")] +
+            (liveHome ? [URL(fileURLWithPath: "/Applications")] : []))
         self.terminateApplication = terminateApplication
         self.magpieReader = magpieReader
         self.originalVerdict = originalVerdict
@@ -238,6 +329,7 @@ final class AppModel: ObservableObject {
         case reconcile
         case index(AgentHost)
         case takeover(TakeoverPreview)
+        case installation(InstallationImpact)
     }
 
     private struct DiscoveryRound {
@@ -272,10 +364,14 @@ final class AppModel: ObservableObject {
             synchronizeProjections(desired, indexModes: modes, refresh: projectionRefresh)
         }
         let projectScanRoots = await registry.projectScanRoots()
+        let projectPaths = projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
         let scanResult = Discovery.scanAll(
             personalRoots: personalRoots,
-            projectRoots: projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath),
-            discoverMarkerCheckouts: !isInvocationInspection
+            projectRoots: projectPaths,
+            discoverMarkerCheckouts: !isInvocationInspection,
+            selectedSkillRoots: Dictionary(uniqueKeysWithValues: projectPaths.compactMap { path in
+                retainedCheckout(containing: path).map { (path, $0) }
+            })
         ).includingManagedUpstreams(desired)
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
@@ -530,7 +626,7 @@ final class AppModel: ObservableObject {
     }
 
     func requestTakeover(for skillIdentity: SkillIdentity, initialLevel: ExposureLevel? = nil) {
-        guard registryReady, activeRun == nil else { return }
+        guard registryReady, activeRun == nil, retainedSourcePath(for: skillIdentity) == nil else { return }
         pendingTakeoverPreview = nil
         pendingExposureChange = nil
         projectionError = nil
@@ -1045,6 +1141,8 @@ final class AppModel: ObservableObject {
         projectionError = nil
         if case .index(let host) = refresh {
             projectionConflicts.removeAll { $0.host == host }
+        } else if case .installation(let impact) = refresh {
+            projectionConflicts.removeAll { $0.host == impact.target.host && $0.skillIdentity == impact.target.identity }
         } else {
             projectionConflicts = []
         }
@@ -1057,11 +1155,16 @@ final class AppModel: ObservableObject {
                 report = try projectionReconciler.reconcile(desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory)
             case .index(let host):
                 report = try projectionReconciler.reconcile(
-                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory, limitingTo: host
+                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory, scope: .host(host)
                 )
             case .takeover(let preview):
                 report = try projectionReconciler.executeTakeover(
                     preview: preview, desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory
+                )
+            case .installation(let impact):
+                report = try projectionReconciler.reconcile(
+                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
+                    scope: .authorized([impact.target], purpose: .install(impact))
                 )
             }
             projectionConflicts += report.conflicts
@@ -1446,6 +1549,264 @@ final class AppModel: ObservableObject {
                 return FileManager.default.fileExists(atPath: homeDirectory.appendingPathComponent(String(top)).path)
             }
         }.map(\.host))
+    }
+
+    private struct SourceSession {
+        let id = UUID()
+        var staged: StagedCheckout?
+        var choices: [SelectedSkill] = []
+        var previewRequest: UUID?
+        var preview: InstallPreview?
+    }
+
+    func availability(for host: AgentHost) -> HostProfiles.Availability {
+        HostProfiles.availability(for: host, searchPaths: hostSearchPaths, applications: hostApplications)
+    }
+
+    private func retainedCheckout(containing path: String) -> String? {
+        let prefix = sourceStorage.appendingPathComponent("Sources").path + "/"
+        guard path.hasPrefix(prefix), let name = path.dropFirst(prefix.count).split(separator: "/").first,
+              UUID(uuidString: String(name)) != nil else { return nil }
+        return prefix + name
+    }
+
+    func retainedSourcePath(for identity: SkillIdentity) -> String? {
+        let paths = readModel.projectScanRoots.filter(\.passesGuardrails).map(\.canonicalPath)
+            .filter { retainedCheckout(containing: $0) != nil }
+        guard let source = readModel.sourceItem(for: identity.sourceKey) else { return nil }
+        return source.checkouts.lazy.flatMap { source.skills(atCheckoutCanonicalPath: $0.canonicalPath) }
+            .first { $0.id == identity && paths.contains($0.canonicalPath) }?.canonicalPath
+    }
+
+    func previewSource(_ address: String) async throws -> [SelectedSkill] {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        cancelPreview()
+        let address = try PublicGitAddress(address)
+        let session = SourceSession()
+        sourceSession = session
+        let staged = try await gitExecutor.stagePublicRepository(address, at: sourceStorage)
+        defer {
+            if sourceSession?.staged != staged { staged.discard() }
+        }
+        guard sourceSession?.id == session.id else { throw SourceInstallationError.expired }
+        let root = Discovery.resolveCanonical(staged.temporary.path)
+        let facts = await gitInspector.inspectCheckout(at: root, scope: .localOnly)
+        guard sourceSession?.id == session.id else { throw SourceInstallationError.expired }
+        guard staged.stillOwnsTemporary, facts.checkoutPath == root, facts.inspectionFailure == nil, let head = facts.head,
+              facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == address.sourceKey else {
+            throw SourceInstallationError.sourceChanged(root)
+        }
+        let scan = Discovery.scanPublicCheckout(root)
+        guard case .complete = scan.outcome else {
+            throw SourceInstallationError.scanIncomplete(scan.issues.last?.path ?? root)
+        }
+        let choices = scan.skills.filter {
+            $0.repositoryRootPath == root && $0.canonicalPath == $0.asFoundPath && $0.managedMarker == nil
+        }.map { skill in
+            let relative = skill.canonicalPath == root ? "" : String(skill.canonicalPath.dropFirst(root.count + 1))
+            return SelectedSkill(id: SkillIdentity(sourceKey: address.sourceKey, repositoryRelativePath: relative),
+                                 checkoutPath: root, revision: head.sha, name: skill.name, description: skill.description)
+        }.sorted { $0.originalPath < $1.originalPath }
+        guard !choices.isEmpty else { throw SourceInstallationError.noSkills }
+        sourceSession?.staged = staged
+        sourceSession?.choices = choices
+        return choices
+    }
+
+    func previewRetainedSource(_ identity: SkillIdentity) async throws -> SelectedSkill {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        cancelPreview()
+        guard let path = retainedSourcePath(for: identity), let root = retainedCheckout(containing: path) else {
+            throw SourceInstallationError.invalidSelection
+        }
+        let session = SourceSession()
+        sourceSession = session
+        let facts = await gitInspector.inspectCheckout(at: root, scope: .localOnly)
+        guard sourceSession?.id == session.id else { throw SourceInstallationError.expired }
+        guard facts.checkoutPath == root, facts.inspectionFailure == nil, let head = facts.head,
+              facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == identity.sourceKey,
+              let entry = readModel.skillEntry(for: identity) else {
+            throw SourceInstallationError.sourceChanged(path)
+        }
+        let skill = SelectedSkill(id: identity, checkoutPath: root, revision: head.sha, name: entry.displayName,
+                                  description: readModel.descriptionsByPath[path] ?? "")
+        sourceSession?.choices = [skill]
+        return skill
+    }
+
+    func cancelPreview() {
+        guard activeRun != .sourceInstall else { return }
+        let staged = sourceSession?.staged
+        sourceSession = nil
+        staged?.discard()
+    }
+
+    func clearInstallSelection() {
+        sourceSession?.preview = nil
+        sourceSession?.previewRequest = nil
+    }
+
+    func preview(_ choice: Selection) async throws -> InstallPreview {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        guard !Task.isCancelled, let session = sourceSession, session.choices.contains(choice.skill) else {
+            throw SourceInstallationError.expired
+        }
+        let request = UUID()
+        sourceSession?.preview = nil
+        sourceSession?.previewRequest = request
+        let result = try await makeInstallPreview(choice, staged: session.staged, id: request)
+        guard !Task.isCancelled, sourceSession?.id == session.id, sourceSession?.previewRequest == request, activeRun == nil else {
+            throw SourceInstallationError.expired
+        }
+        sourceSession?.preview = result
+        return result
+    }
+
+    func confirm(_ preview: InstallPreview) async throws -> InstallResult {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        guard let session = sourceSession, session.preview == preview else { throw SourceInstallationError.expired }
+        activeRun = .sourceInstall
+        sourceSession?.preview = nil
+        defer { activeRun = nil }
+
+        let current = try await makeInstallPreview(preview.selection, staged: session.staged, id: preview.id)
+        guard current.basis == preview.basis, current.destination == preview.destination else {
+            throw SourceInstallationError.sourceChanged(preview.selection.skill.originalPath)
+        }
+        guard current == preview else {
+            throw SourceInstallationError.installationChanged(preview.impact?.target.entryPath ?? preview.destination)
+        }
+        if let blocked = preview.blockedPaths.first { throw SourceInstallationError.sharedEntry(blocked) }
+
+        let source = preview.selection.skill
+        let retained = SelectedSkill(id: source.id, checkoutPath: preview.destination, revision: source.revision,
+                                     name: source.name, description: source.description)
+        if let staged = session.staged {
+            try staged.retain()
+            sourceSession?.staged = nil
+        }
+        sourceSession?.choices = [retained]
+        let registration: AppRegistry.Registration
+        if let product = preview.impact, let record = preview.record {
+            let claim = VisibilityClaim(skillSourceKey: record.skillSourceKey, repositoryRelativePath: record.repositoryRelativePath,
+                                        host: product.target.host, exposureLevel: product.target.level)
+            registration = .managed(record, claim)
+        } else {
+            registration = .libraryOnly
+        }
+        do {
+            try await registry.register(skillRoot: URL(fileURLWithPath: retained.originalPath), as: registration)
+        } catch {
+            throw SourceInstallationError.saveFailed(retained.checkoutPath, error.localizedDescription)
+        }
+
+        await publishDiscovery(projectionRefresh: preview.impact.map { .installation($0) })
+        guard let impact = preview.impact else { return .stored(retained) }
+        let confirmedChoice = Selection(skill: retained, targets: preview.selection.targets)
+        let result = readInstallResult(confirmedChoice, impact: impact, inventory: readModel.entryInventory)
+        return result.issues.isEmpty ? .installed(result) : .incomplete(result)
+    }
+
+    private func makeInstallPreview(_ choice: Selection, staged: StagedCheckout?, id: UUID) async throws -> InstallPreview {
+        let targets = choice.targets.filter { $0.value != .unselected }
+        guard targets.count <= 1 else { throw SourceInstallationError.invalidSelection }
+        let skill = choice.skill
+        let basis = try await checkoutBasis(for: skill)
+        if let staged, staged.identity != basis.directory {
+            throw SourceInstallationError.sourceChanged(skill.checkoutPath)
+        }
+        let destination = staged?.destination.path ?? skill.checkoutPath
+        guard let target = targets.first else {
+            return InstallPreview(id: id, selection: choice, destination: destination, impact: nil,
+                                  blockedPaths: [], record: nil, basis: basis)
+        }
+        guard case .enabled(let level) = target.value, level != .disabled else { throw SourceInstallationError.invalidSelection }
+        let host = target.key
+        guard availability(for: host) == .installed else { throw SourceInstallationError.hostUnavailable(host) }
+        let round = await publishDiscovery()
+        let existing = round?.records.first {
+            $0.skillSourceKey == skill.id.sourceKey.registryValue && $0.repositoryRelativePath == skill.id.repositoryRelativePath
+        }
+        if let existing, existing.upstreamCheckoutCanonicalPath != destination {
+            throw SourceInstallationError.differentRegistration(existing.upstreamCheckoutCanonicalPath)
+        }
+        let relative = skill.id.repositoryRelativePath
+        let slug = existing?.directorySlug ?? (relative.isEmpty ? (skill.id.sourceKey.displayString as NSString).lastPathComponent :
+            (relative as NSString).lastPathComponent)
+        let record = existing ?? ManagedSkillRecord(skillSourceKey: skill.id.sourceKey.registryValue, repositoryRelativePath: relative,
+                                                    upstreamCheckoutCanonicalPath: destination, directorySlug: slug)
+        let desired = DesiredManagedSkill(identity: skill.id, upstreamCheckoutCanonicalPath: destination,
+                                          upstreamSkillCanonicalPath: (destination as NSString).appendingPathComponent(relative),
+                                          directorySlug: slug, levelsByHost: [host: level], actualSourceKey: skill.id.sourceKey,
+                                          confirmedSharedLinks: record.confirmedSharedLinks ?? [])
+        let mode = round?.modes[host] ?? .catalog
+        let olderLevel = round?.claims.first { claim in
+            claim.host == host && claim.skillSourceKey == record.skillSourceKey && claim.repositoryRelativePath == relative
+        }?.exposureLevel
+        let inventory = readModel.entryInventory
+        let oldEntries = inventory.entries.filter { entry in
+            guard entry.isInstallation, !entry.isExpectedPath else { return false }
+            if entry.identity == skill.id { return true }
+            let name = entry.canonicalTarget.flatMap { readModel.verifiedNamesByPath[$0] }
+                ?? (entry.asFoundPath as NSString).lastPathComponent
+            return name.caseInsensitiveCompare(skill.name) == .orderedSame
+        }
+        let impact = try projectionReconciler.previewInstallation(
+            desired, host: host, mode: mode, preserves: oldEntries,
+            maintainsRule: level == .indexed || olderLevel == .indexed, homeDirectory: homeDirectory
+        )
+        let blocked = oldEntries.filter { entry in
+            entry.scope == .personal && entry.asFoundPath != impact.target.entryPath &&
+                entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
+        }.map(\.asFoundPath)
+        return InstallPreview(id: id, selection: choice, destination: destination, impact: impact,
+                              blockedPaths: blocked, record: record, basis: basis)
+    }
+
+    private func checkoutBasis(for skill: SelectedSkill) async throws -> InstallPreview.CheckoutBasis {
+        let facts = await gitInspector.inspectCheckout(at: skill.checkoutPath, scope: .localOnly)
+        let path = skill.originalPath
+        guard facts.checkoutPath == skill.checkoutPath, facts.inspectionFailure == nil, facts.head?.sha == skill.revision,
+              facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == skill.id.sourceKey,
+              Discovery.resolveCanonical(path) == path,
+              let directory = DiskDirectoryIdentity(skill.checkoutPath) else {
+            throw SourceInstallationError.sourceChanged(path)
+        }
+        guard !facts.dirty.isDirty else { throw SourceInstallationError.dirty(skill.checkoutPath) }
+        guard let contents = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: skill.checkoutPath) else {
+            throw SourceInstallationError.scanIncomplete(path)
+        }
+        return InstallPreview.CheckoutBasis(directory: directory, contents: contents)
+    }
+
+    private func readInstallResult(_ choice: Selection, impact: InstallationImpact, inventory: EntryInventory) -> InstallReadback {
+        let target = impact.target
+        let conflicts = (projectionConflicts + inventory.conflicts).filter {
+            $0.skillIdentity == target.identity && $0.host == target.host
+        }
+        let entries = inventory.entries.filter { $0.involvedHosts.contains(target.host) }
+        let projectionVerified = entries.contains {
+            $0.isInstallation && $0.asFoundPath == target.entryPath && $0.checkout == target.physicalRoot &&
+                $0.hostImpacts.contains { $0.host == target.host && $0.authority == .verified(.reefward) }
+        } && !conflicts.contains { Discovery.contains($0.targetPath, inCheckout: target.entryPath) }
+        let rows = entries.filter { $0.kind == .indexRow(target.entryPath + "/SKILL.md") }
+        let index = inventory.indexes[target.host]
+        let indexVerified = if target.level == .indexed {
+            index?.coverage == .verified && index?.actualMode == impact.indexMode && rows.count == 1 &&
+                rows.first?.hostImpacts.contains { $0.host == target.host && $0.authority == .verified(.reefward) } == true
+        } else {
+            rows.isEmpty && (index?.coverage == .verified || index?.coverage == .notGenerated)
+        }
+        let ruleVerified = impact.rule.map { rule in
+            !conflicts.contains { $0.targetPath == rule.file.path }
+        } ?? true
+        var issues = conflicts.map { "\($0.targetPath) · \($0.recoverySuggestion)" }
+        if let projectionError { issues.append(projectionError) }
+        if !projectionVerified { issues.append("无法核实投影正文或资源：\(target.entryPath)") }
+        if !indexVerified { issues.append("索引读回与所选档位不符：\(impact.indexPath)") }
+        return InstallReadback(selection: choice, impact: impact, projectionVerified: projectionVerified,
+                               indexVerified: indexVerified && !conflicts.contains { Discovery.contains($0.targetPath, inCheckout: impact.indexPath) },
+                               ruleVerified: ruleVerified, issues: Array(Set(issues)).sorted())
     }
 
     func addProjectScanRoot(_ url: URL) async {

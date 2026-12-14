@@ -68,3 +68,7 @@
 - #87 的 AppModel 场景见 repo://ReefwardTests/InvocationInventoryE2ETests.swift、repo://ReefwardTests/InvocationRecoveryE2ETests.swift、repo://ReefwardTests/InvocationIndexTargetsE2ETests.swift、repo://ReefwardTests/InvocationIndexAliasesE2ETests.swift、repo://ReefwardTests/InvocationProjectPathsE2ETests.swift 和 repo://ReefwardTests/InvocationRepairE2ETests.swift。Antigravity 所选请求的只读样本见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testSelectedAntigravityNativeRequestSeparatesRuleAndTrimmedIndex`。详情和筛选界面由 #92 接入。
 
 端到端验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift。既有发现、映射和运行入口见 repo://ReefwardTests/AppModelTests.swift、repo://ReefwardTests/AppModelCollisionTests.swift。
+
+## 公开 Git 首装
+
+- 公开 Git 首装由 `previewSource`、`previewRetainedSource`、`preview`、`cancelPreview` 和 `confirm` 驱动。确认取走一次性预览并与 Check/Update 串行。复核同一检出、HEAD、原件、宿主安装事实与已披露影响。落位后保存失败留原件供重选。一次登记成功后只做限定调和和只读回查，发布已入库、已安装或待修复。

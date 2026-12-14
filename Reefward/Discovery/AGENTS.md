@@ -25,3 +25,7 @@
 ## `RootScan.visit` 遍历合同（L4、L6）
 
 - 别名复用本轮读到的相对目录成员，从各自原见扫描根计算深度，分别套用原见路径和 Canonical Path 的排除规则。祖先 Canonical Path 阻止环展开，首次经过 Canonical Path 的内容路径继续决定 `skills` 和候选检出根。测试见 repo://ReefwardTests/DiscoveryTests.swift 的 `testProjectDirectoryAliasesObserveTheirOwnDepthAndExclusions`。
+
+## 公开 Git 首装
+
+- `scanPublicCheckout` 在临时检出内找原件，外部链接受检出边界限制。受保留的所选根只读本目录的 Skill，保持原件的物理检出身份。扫描和正文指纹都报告读取失败。投影标记的可选生成摘要不参与归属。

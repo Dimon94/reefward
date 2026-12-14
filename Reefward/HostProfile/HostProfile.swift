@@ -190,6 +190,41 @@ struct HostProfile: Hashable, Sendable {
 }
 
 enum HostProfiles {
+    enum Availability: Equatable, Sendable {
+        case installed, absent, unknown
+    }
+
+    static func availability(for host: AgentHost, searchPaths: [URL], applications: [URL]) -> Availability {
+        guard all.first(where: { $0.host == host })?.verificationStatus.isWritable == true else { return .unknown }
+        let tools: [String] = switch host {
+        case .codex: ["codex"]
+        case .claude: ["claude"]
+        case .pi: ["pi"]
+        case .antigravity: ["antigravity", "agy"]
+        }
+        let apps: [String] = switch host {
+        case .codex: ["Codex"]
+        case .antigravity: ["Antigravity"]
+        case .claude, .pi: []
+        }
+        let disk = FileManager.default
+        func executable(_ url: URL) -> Bool {
+            var isDirectory: ObjCBool = false
+            return disk.fileExists(atPath: url.path, isDirectory: &isDirectory) &&
+                !isDirectory.boolValue && disk.isExecutableFile(atPath: url.path)
+        }
+        if searchPaths.contains(where: { directory in tools.contains { executable(directory.appendingPathComponent($0)) } }) ||
+            applications.contains(where: { directory in
+                apps.contains { name in
+                    let app = directory.appendingPathComponent(name + ".app")
+                    return Bundle(url: app)?.executableURL.map(executable) == true
+                }
+            }) {
+            return .installed
+        }
+        return .absent
+    }
+
     static let claudeCode = HostProfile(
         host: .claude,
         personalRootRelativePaths: [".claude/skills"],

@@ -1,6 +1,23 @@
 import CryptoKit
 import Foundation
 
+struct DiskDirectoryIdentity: Equatable, Sendable {
+    let volume: UInt64
+    let inode: UInt64
+    let created: Date
+
+    init?(_ path: String) {
+        guard let metadata = try? FileManager.default.attributesOfItem(atPath: path),
+              metadata[.type] as? FileAttributeType == .typeDirectory,
+              let volume = (metadata[.systemNumber] as? NSNumber)?.uint64Value,
+              let inode = (metadata[.systemFileNumber] as? NSNumber)?.uint64Value,
+              let created = metadata[.creationDate] as? Date else { return nil }
+        self.volume = volume
+        self.inode = inode
+        self.created = created
+    }
+}
+
 /// Discovery Scan 的产物状态（#3 resolution §8）。
 enum ScanOutcome: Sendable {
     case complete
@@ -162,7 +179,14 @@ enum Discovery {
         scanRoot(root, origin: .projectScanRoot)
     }
 
-    private static func scanRoot(_ root: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool = true) -> ScanResult {
+    static func scanPublicCheckout(_ root: String) -> ScanResult {
+        scanRoot(root, origin: .projectScanRoot, discoverMarkerCheckouts: false, checkoutBoundary: root)
+    }
+
+    private static func scanRoot(
+        _ root: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool = true,
+        selectedSkillOnly: Bool = false, checkoutBoundary: String? = nil
+    ) -> ScanResult {
         let fileManager = FileManager.default
         let link = try? fileManager.destinationOfSymbolicLink(atPath: root)
         var isDirectory: ObjCBool = false
@@ -190,7 +214,8 @@ enum Discovery {
         }
 
         let canonical = resolveCanonical(root)
-        var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin, discoverMarkerCheckouts: discoverMarkerCheckouts)
+        var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin, discoverMarkerCheckouts: discoverMarkerCheckouts,
+                            selectedSkillOnly: selectedSkillOnly, checkoutBoundary: checkoutBoundary)
         scan.visit(root, canonical: canonical, depth: 0, linkTarget: link, contributesContent: true)
         return ScanResult(
             outcome: scan.partial ? .partial : .complete,
@@ -203,10 +228,15 @@ enum Discovery {
     }
 
     /// 一次完整 Discovery Scan：Personal Skill Root 与全部持久 Project Scan Root 共用同一产物。
-    static func scanAll(personalRoots: [String], projectRoots: [String], discoverMarkerCheckouts: Bool = true) -> ScanResult {
+    static func scanAll(
+        personalRoots: [String], projectRoots: [String], discoverMarkerCheckouts: Bool = true,
+        selectedSkillRoots: [String: String] = [:]
+    ) -> ScanResult {
         let personalResult = scanPersonalRoots(personalRoots, discoverMarkerCheckouts: discoverMarkerCheckouts)
         let projectResults = projectRoots.map {
-            scanRoot($0, origin: .projectScanRoot, discoverMarkerCheckouts: discoverMarkerCheckouts)
+            let checkout = selectedSkillRoots[$0]
+            return scanRoot($0, origin: .projectScanRoot, discoverMarkerCheckouts: discoverMarkerCheckouts && checkout == nil,
+                            selectedSkillOnly: checkout != nil, checkoutBoundary: checkout)
         }
         let results = [personalResult] + projectResults
         let hasIncompleteResult = results.contains { result in
@@ -249,6 +279,8 @@ enum Discovery {
         let canonicalRoot: String
         let origin: DiscoveryOrigin
         let discoverMarkerCheckouts: Bool
+        let selectedSkillOnly: Bool
+        let checkoutBoundary: String?
         var skills: [DiscoveredSkill] = []
         var entryPaths: [DiscoveredEntryPath] = []
         var issues: [ScanIssue] = []
@@ -262,11 +294,14 @@ enum Discovery {
         private var contentVisited = Set<String>()
         private var contentsByCanonical: [String: DirectoryContents] = [:]
 
-        init(root: String, canonicalRoot: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool) {
+        init(root: String, canonicalRoot: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool,
+             selectedSkillOnly: Bool, checkoutBoundary: String?) {
             self.root = root
             self.canonicalRoot = canonicalRoot
             self.origin = origin
             self.discoverMarkerCheckouts = discoverMarkerCheckouts
+            self.selectedSkillOnly = selectedSkillOnly
+            self.checkoutBoundary = checkoutBoundary
         }
 
         mutating func visit(
@@ -276,6 +311,10 @@ enum Discovery {
             linkTarget: String?,
             contributesContent: Bool
         ) {
+            if let checkoutBoundary, !Discovery.contains(canonical, inCheckout: checkoutBoundary) {
+                recordIssue(at: path, reason: "链接指向检出范围以外。", affectsContents: contributesContent)
+                return
+            }
             ancestors.insert(canonical)
             defer { ancestors.remove(canonical) }
             let recordContent = contributesContent && contentVisited.insert(canonical).inserted
@@ -337,6 +376,7 @@ enum Discovery {
                     managedMarker: marker, verifiedName: metadata.name
                 ))
             case .children(let children):
+                if selectedSkillOnly { return }
                 for child in children {
                     let childPath = (path as NSString).appendingPathComponent(child)
                     let childCanonical = Discovery.resolveCanonical(childPath)
@@ -381,6 +421,12 @@ enum Discovery {
 
         private func readDirectory(at path: String) -> DirectoryContents {
             let markerPath = (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName)
+            let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
+            if let checkoutBoundary, [markerPath, skillMD].contains(where: {
+                !Discovery.contains(Discovery.resolveCanonical($0), inCheckout: checkoutBoundary)
+            }) {
+                return .unreadable("标记或 SKILL.md 指向检出范围以外。")
+            }
             let marker: ManagedOwnershipMarker?
             do {
                 marker = try Discovery.readManagedMarker(at: markerPath)
@@ -389,7 +435,6 @@ enum Discovery {
             }
             if marker?.kind == .skillIndex { return .index }
 
-            let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
             if marker != nil || fileManager.fileExists(atPath: skillMD) {
                 return .skill(metadata: Discovery.readSkillMetadata(at: skillMD), marker: marker)
             }
@@ -513,15 +558,24 @@ enum Discovery {
     /// 按相对路径排序后 SHA-256；软链接只记录链接目标字符串，绝不跟随（不读 Skill 目录外内容）。
     /// 任何条目读取失败或遇到非常规文件类型（socket/pipe/设备等）返回 nil——
     /// nil 表示内容未知，调用方记 Scan Issue 且该复制不参与聚合（fail closed）。
-    static func contentFingerprint(ofSkillAtCanonicalPath path: String) -> String? {
+    static func contains(_ path: String, inCheckout checkout: String) -> Bool {
+        path == checkout || path.hasPrefix(checkout + "/")
+    }
+
+    static func contentFingerprint(ofSkillAtCanonicalPath path: String, checkoutBoundary: String? = nil) -> String? {
         let fm = FileManager.default
         let rootURL = URL(fileURLWithPath: path, isDirectory: true)
         // .producesRelativePathURLs：枚举器会把根解析到真实路径（/tmp→/private/tmp 等），
         // 相对路径只能由枚举器自身给出，不能用字符串前缀自算。
+        var readFailed = false
         guard let enumerator = fm.enumerator(
             at: rootURL,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey],
-            options: [.producesRelativePathURLs]
+            options: [.producesRelativePathURLs],
+            errorHandler: { _, _ in
+                readFailed = true
+                return false
+            }
         ) else { return nil }
 
         enum EntryPayload { case file(Data), symlink(String) }
@@ -535,12 +589,17 @@ enum Discovery {
                 return nil
             }
             // 目录不贡献字节（其存在由文件相对路径隐含）；其余类型分支落空即 fail closed
+            if checkoutBoundary != nil, url.lastPathComponent == ".git" {
+                if values.isDirectory == true { enumerator.skipDescendants() }
+                continue
+            }
             if values.isDirectory == true { continue }
             let relativePath = url.relativePath
 
             if values.isSymbolicLink == true {
                 // 只记录链接目标字符串，绝不解析跟随
                 guard let dest = try? fm.destinationOfSymbolicLink(atPath: url.path) else { return nil }
+                if let checkoutBoundary, !contains(resolveCanonical(url.path), inCheckout: checkoutBoundary) { return nil }
                 entries.append((relativePath, .symlink(dest)))
             } else if values.isRegularFile == true {
                 guard let data = try? Data(contentsOf: url) else { return nil }
@@ -550,6 +609,7 @@ enum Discovery {
             }
         }
 
+        guard !readFailed else { return nil }
         entries.sort { $0.relativePath < $1.relativePath }
 
         var hasher = SHA256()

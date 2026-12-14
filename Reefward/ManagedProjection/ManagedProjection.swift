@@ -36,7 +36,45 @@ struct DesiredManagedSkill: Equatable, Sendable {
     let confirmedSharedLinks: [ManagedSkillRecord.ConfirmedSharedLink]
 }
 
-struct HostProjectionConflict: Hashable, Sendable {
+struct ProjectionTarget: Hashable, Sendable {
+    let identity: SkillIdentity
+    let physicalRoot: String
+    let host: AgentHost
+    let entryPath: String
+    let level: ExposureLevel
+}
+
+struct InstallationImpact: Equatable, Sendable {
+    let target: ProjectionTarget
+    let projectionIdentity: DiskDirectoryIdentity?
+    let indexMode: SkillIndexMode
+    let indexPath: String
+    let rule: DiscoveryRuleImpact?
+    let preservedEntries: [EntryImpact]
+
+    var maintainsProjection: Bool { projectionIdentity != nil }
+}
+
+enum ProjectionPurpose: Equatable, Sendable {
+    case install(InstallationImpact)
+    case refreshExisting
+}
+
+enum ProjectionScope: Equatable, Sendable {
+    case all
+    case host(AgentHost)
+    case authorized(Set<ProjectionTarget>, purpose: ProjectionPurpose)
+
+    func includes(_ host: AgentHost) -> Bool {
+        switch self {
+        case .all: true
+        case .host(let selected): host == selected
+        case .authorized(let targets, _): targets.contains { $0.host == host }
+        }
+    }
+}
+
+struct HostProjectionConflict: Hashable, Sendable, LocalizedError {
     enum Reason: Hashable, Sendable {
         case unmanagedTargetExists
         case foreignManagedIdentity
@@ -52,6 +90,7 @@ struct HostProjectionConflict: Hashable, Sendable {
         case upstreamSourceMismatch
         case invalidSlug
         case invalidIndexPath
+        case installationScopeChanged
         case indexUnavailable(SkillIndexIssue)
         case discoveryRuleConflict
         case discoveryRuleMissing
@@ -72,6 +111,8 @@ struct HostProjectionConflict: Hashable, Sendable {
     let targetPath: String
     let reason: Reason
 
+    var errorDescription: String? { "\(targetPath) · \(recoverySuggestion)" }
+
     var recoverySuggestion: String {
         switch reason {
         case .unmanagedTargetExists:
@@ -85,9 +126,9 @@ struct HostProjectionConflict: Hashable, Sendable {
         case .projectionLevelMismatch:
             return "投影实物与当前档位不一致。请在「调用面」核对差异路径，再点「重查」。"
         case .projectionBodyModified:
-            return "投影正文已修改。请保留修改，再移出该投影或恢复可核实的正文后重查。"
+            return "投影正文已修改，已保留当前文件。请保留需要的编辑，将投影目录移出宿主扫描范围，再重新扫描以从原件重建。"
         case .projectionBodyUnverified:
-            return "无法核实投影正文。请保留当前文件，再核对上次生成记录或原件后重查。"
+            return "无法核实投影正文的上次生成记录，已保留当前文件。请保留需要的编辑，将投影目录移出宿主扫描范围，再重新扫描以从原件重建。"
         case .projectionRetained:
             return "停用后仍有入口。请核对残留路径和其他消费者。"
         case .projectionCheckoutMismatch:
@@ -102,6 +143,8 @@ struct HostProjectionConflict: Hashable, Sendable {
             return "投影目录名无效。请使用有效目录名后重试同步。"
         case .invalidIndexPath:
             return "技能路径无法写入索引。请将此技能设为仅手动，或接管路径为单行且无制表符的技能。"
+        case .installationScopeChanged:
+            return "当前档位、原件或入口与已确认范围不同。请重新预览。"
         case .indexUnavailable(let issue):
             return "\(issue.localizedDescription) \(issue.recoverySuggestion)"
         case .discoveryRuleConflict:
@@ -199,6 +242,11 @@ struct WithdrawalReport: Equatable, Sendable {
 }
 
 protocol ProjectionReconciling: Sendable {
+    func previewInstallation(
+        _ skill: DesiredManagedSkill, host: AgentHost, mode: SkillIndexMode, preserves entries: [EntryImpact],
+        maintainsRule: Bool, homeDirectory: URL
+    ) throws -> InstallationImpact
+
     func previewTakeover(
         entry: SkillDirectoryEntry,
         existingClaims: [VisibilityClaim],
@@ -215,7 +263,7 @@ protocol ProjectionReconciling: Sendable {
     func reconcile(
         desiredSkills: [DesiredManagedSkill],
         indexModes: [AgentHost: SkillIndexMode],
-        homeDirectory: URL, limitingTo host: AgentHost?
+        homeDirectory: URL, scope: ProjectionScope
     ) throws -> ReconciliationReport
 
     func inspectIndex(
@@ -239,7 +287,7 @@ extension ProjectionReconciling {
         indexModes: [AgentHost: SkillIndexMode],
         homeDirectory: URL
     ) throws -> ReconciliationReport {
-        try reconcile(desiredSkills: desiredSkills, indexModes: indexModes, homeDirectory: homeDirectory, limitingTo: nil)
+        try reconcile(desiredSkills: desiredSkills, indexModes: indexModes, homeDirectory: homeDirectory, scope: .all)
     }
 }
 
@@ -248,6 +296,36 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
 
     init(bundle: Bundle = .main) {
         self.bundle = bundle
+    }
+
+    func previewInstallation(
+        _ skill: DesiredManagedSkill, host: AgentHost, mode: SkillIndexMode, preserves entries: [EntryImpact],
+        maintainsRule: Bool, homeDirectory: URL
+    ) throws -> InstallationImpact {
+        let disk = ProjectionDisk(home: homeDirectory, checkoutPaths: [skill.upstreamCheckoutCanonicalPath])
+        guard let root = disk.roots[host], ProjectionDisk.isValidSlug(skill.directorySlug) else {
+            throw TakeoverError.invalidSlug
+        }
+        let target = ProjectionDisk.target(for: skill, host: host, root: root)
+        let directory = URL(fileURLWithPath: target.entryPath)
+        let index = root.appendingPathComponent(ProjectionDisk.indexName)
+        do {
+            try disk.checkDirectoryPath(root)
+            try disk.checkOutsideCheckouts(directory)
+            let exists = try disk.itemType(directory) != nil
+            if exists {
+                try disk.requireOwnership(of: directory, matching: ProjectionDisk.marker(host: host, skill: skill))
+            }
+            let projectionIdentity = DiskDirectoryIdentity(directory.path)
+            guard !exists || projectionIdentity != nil else { throw ProjectionDisk.Blocked(reason: .installationScopeChanged) }
+            let rule = maintainsRule ? HostProfiles.all.first { $0.host == host }.flatMap {
+                DiscoveryRuleImpact(profile: $0, home: homeDirectory)
+            } : nil
+            return InstallationImpact(target: target, projectionIdentity: projectionIdentity, indexMode: mode,
+                                      indexPath: index.path, rule: rule, preservedEntries: entries)
+        } catch {
+            throw disk.conflict(skill, host, directory, error)
+        }
     }
 
     func planWithdrawal(
@@ -328,10 +406,10 @@ struct FileSystemProjectionReconciler: ProjectionReconciling {
 
     func reconcile(
         desiredSkills: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode],
-        homeDirectory: URL, limitingTo host: AgentHost?
+        homeDirectory: URL, scope: ProjectionScope
     ) throws -> ReconciliationReport {
         var disk = ProjectionDisk(home: homeDirectory, checkoutPaths: desiredSkills.map(\.upstreamCheckoutCanonicalPath))
-        return try disk.reconcile(desiredSkills, indexModes: indexModes, bundle: bundle, limitingTo: host)
+        return try disk.reconcile(desiredSkills, indexModes: indexModes, bundle: bundle, scope: scope)
     }
 
     func inspectIndex(

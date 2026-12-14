@@ -233,6 +233,42 @@ actor AppRegistry {
         document?.managedSkills ?? []
     }
 
+    enum Registration {
+        case libraryOnly
+        case managed(ManagedSkillRecord, VisibilityClaim)
+    }
+
+    func register(skillRoot: URL, as registration: Registration) async throws {
+        await beginMutation()
+        defer { endMutation() }
+        guard var updated = document else { throw ProjectScanRootError.notLoaded }
+        let asFound = skillRoot.standardizedFileURL.path
+        let canonical = Self.canonicalPath(asFound)
+        try validate(canonicalPath: canonical, asFoundPath: asFound)
+        if !updated.projectScanRoots.contains(where: { $0.canonicalPath == canonical }) {
+            updated.projectScanRoots.append(.init(canonicalPath: canonical, asFoundPath: asFound))
+        }
+        if case .managed(let record, let claim) = registration {
+            let original = (record.upstreamCheckoutCanonicalPath as NSString).appendingPathComponent(record.repositoryRelativePath)
+            guard original == canonical, claim.skillSourceKey == record.skillSourceKey,
+                  claim.repositoryRelativePath == record.repositoryRelativePath else {
+                throw PersistenceError.invalidDocument
+            }
+            if let existing = updated.managedSkills.first(where: {
+                $0.skillSourceKey == record.skillSourceKey && $0.repositoryRelativePath == record.repositoryRelativePath
+            }) {
+                guard existing == record else { throw PersistenceError.invalidDocument }
+            } else {
+                updated.managedSkills.append(record)
+            }
+            let slot = VisibilityClaimKey(claim)
+            updated.visibilityClaims.removeAll { VisibilityClaimKey($0) == slot }
+            updated.visibilityClaims.append(claim)
+        }
+        guard updated != document else { return }
+        try await save(updated, as: ProjectScanRootError.self)
+    }
+
     func upsertManagedSkill(
         _ record: ManagedSkillRecord,
         initialClaims: [VisibilityClaim]

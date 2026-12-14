@@ -126,10 +126,80 @@ protocol GitExecuting: Sendable {
     func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws
     func fastForward(to targetSHA: String, at checkoutPath: String) async throws
     func terminateInFlight()
+    func stagePublicRepository(_ address: PublicGitAddress, at directory: URL) async throws -> StagedCheckout
 }
 
 extension GitExecuting {
     func terminateInFlight() {}
+    func stagePublicRepository(_ address: PublicGitAddress, at directory: URL) async throws -> StagedCheckout {
+        throw PublicCheckoutError.unreachable
+    }
+}
+
+struct PublicGitAddress: Equatable, Sendable {
+    let url: URL
+    let sourceKey: SkillSourceKey
+
+    init(_ input: String) throws {
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: raw), parts.scheme?.lowercased() == "https",
+              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+              parts.query == nil, parts.fragment == nil, let url = parts.url,
+              let key = SkillSourceKey.normalize(remoteURL: url.absoluteString) else {
+            throw PublicCheckoutError.invalidAddress
+        }
+        self.url = url
+        sourceKey = key
+    }
+}
+
+enum PublicCheckoutError: LocalizedError {
+    case invalidAddress, unreachable, empty, landing(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidAddress: "请输入不含凭据的公开 HTTPS Git 仓库地址。"
+        case .unreachable: "无法匿名读取仓库。请检查地址、连接和仓库的公开权限后重试。"
+        case .empty: "仓库没有提交。请使用包含 Skill 的公开仓库。"
+        case .landing(let path): "无法保留检出。请核对位置是否可写或已被占用：\(path)"
+        }
+    }
+}
+
+struct StagedCheckout: Equatable, Sendable {
+    let temporary: URL
+    let destination: URL
+    let identity: DiskDirectoryIdentity
+
+    init(temporary: URL, destination: URL) throws {
+        let parent = temporary.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        guard Discovery.resolveCanonical(parent.path) == parent.path else { throw PublicCheckoutError.unreachable }
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+        guard let identity = DiskDirectoryIdentity(temporary.path) else { throw PublicCheckoutError.unreachable }
+        self.temporary = temporary
+        self.destination = destination
+        self.identity = identity
+    }
+
+    var stillOwnsTemporary: Bool { DiskDirectoryIdentity(temporary.path) == identity }
+
+    func retain() throws {
+        do {
+            let parent = destination.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            guard stillOwnsTemporary, Discovery.resolveCanonical(parent.path) == parent.path,
+                  renamex_np(temporary.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw PublicCheckoutError.landing(destination.path)
+            }
+        } catch {
+            throw PublicCheckoutError.landing(destination.path)
+        }
+    }
+
+    func discard() {
+        if stillOwnsTemporary { try? FileManager.default.removeItem(at: temporary) }
+    }
 }
 
 struct GitCommandOutput: Equatable, Sendable {
@@ -188,6 +258,43 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
 
     func terminateInFlight() {
         GitProcessRegistry.shared.terminateAll()
+    }
+
+    func stagePublicRepository(_ address: PublicGitAddress, at directory: URL) async throws -> StagedCheckout {
+        try await Task.detached {
+            let name = UUID().uuidString
+            let previews = directory.appendingPathComponent("SourcePreviews")
+            let checkout: StagedCheckout
+            do {
+                checkout = try StagedCheckout(temporary: previews.appendingPathComponent(name),
+                                              destination: directory.appendingPathComponent("Sources").appendingPathComponent(name))
+            } catch {
+                throw PublicCheckoutError.landing(previews.path)
+            }
+            do {
+                let timeout = max(timeoutSeconds, 30)
+                _ = try Self.runGit(
+                    ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                     "-c", "credential.helper=", "-c", "http.followRedirects=initial",
+                     "clone", "--template=", "--no-recurse-submodules", "--",
+                     address.url.absoluteString, checkout.temporary.path],
+                    at: previews.path, timeoutSeconds: timeout, anonymous: true
+                )
+                do {
+                    _ = try Self.runGit(["rev-parse", "--verify", "HEAD"], at: checkout.temporary.path,
+                                        timeoutSeconds: timeoutSeconds, anonymous: true)
+                } catch {
+                    throw PublicCheckoutError.empty
+                }
+                return checkout
+            } catch let error as PublicCheckoutError {
+                checkout.discard()
+                throw error
+            } catch {
+                checkout.discard()
+                throw PublicCheckoutError.unreachable
+            }
+        }.value
     }
 
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
@@ -529,7 +636,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         _ arguments: [String],
         at checkoutPath: String,
         timeoutSeconds: Double,
-        acceptedExitCodes: Set<Int32> = [0]
+        acceptedExitCodes: Set<Int32> = [0],
+        anonymous: Bool = false
     ) throws -> GitCommandOutput {
         let fm = FileManager.default
         let captureDirectory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -552,7 +660,13 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutHandle
         process.standardError = stderrHandle
-        var environment = currentEnvironment()
+        var environment = anonymous ? [
+            "PATH": "/usr/bin:/bin",
+            "HOME": captureDirectory.path,
+            "XDG_CONFIG_HOME": captureDirectory.path,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": "/dev/null"
+        ] : currentEnvironment()
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_ASKPASS"] = "/usr/bin/false"
         environment["SSH_ASKPASS"] = "/usr/bin/false"

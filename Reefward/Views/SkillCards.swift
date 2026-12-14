@@ -5,6 +5,8 @@ struct SkillCards<Actions: View>: View {
     let open: (SkillDirectoryNode, String) -> Void
     let update: (SkillDirectoryEntry, String) -> Void
     let addScanRoot: () -> Void
+    var addSource: () -> Void = {}
+    var installSource: (SkillIdentity) -> Void = { _ in }
     @ViewBuilder var toolbarActions: () -> Actions
 
     @State private var mappingInstallation: SkillInstallation?
@@ -39,7 +41,7 @@ struct SkillCards<Actions: View>: View {
             HStack(spacing: DesignTokens.Space.section) {
                 Image("ReefwardLogoRounded").resizable().frame(width: DesignTokens.Size.toolbarLogo, height: DesignTokens.Size.toolbarLogo).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text("Reefward").font(DesignTokens.Fonts.heading)
+                    Text("我的 Skill").font(DesignTokens.Fonts.heading)
                     Text("已接管 \(data.managedSkills.count) · 未接管 \(attributed.count + data.unattributedInstallations.count)")
                         .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 }
@@ -70,7 +72,7 @@ struct SkillCards<Actions: View>: View {
                         ExitDisclosure(model: model, phase: phase, dismiss: dismissExit)
                     }
                     if data.isEmpty {
-                        WelcomePanel(addProjectScanRoot: addScanRoot)
+                        WelcomePanel(addProjectScanRoot: addScanRoot, addSource: addSource)
                     } else if managed.isEmpty && discovered.isEmpty && unknown.isEmpty && isFiltering {
                         ContentUnavailableView {
                             Label("没有匹配的技能", systemImage: "magnifyingglass")
@@ -254,6 +256,10 @@ struct SkillCards<Actions: View>: View {
                                }) {
                         open(.skill(skill.id), skill.displayName)
                     }
+                    if model.retainedSourcePath(for: skill.id) != nil {
+                        Button("安装到宿主…") { installSource(skill.id) }
+                            .disabled(model.activeRun != nil)
+                    }
                 }
             }
         }
@@ -271,7 +277,11 @@ struct SkillCards<Actions: View>: View {
                 Text(data.sourceItem(for: entry.id.sourceKey)?.displayName ?? entry.id.sourceKey.displayString)
                     .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                 surfaceButton(node, entry.displayName)
-                if data.canRequestTakeover(for: entry.id) {
+                if model.retainedSourcePath(for: entry.id) != nil {
+                    Text("已入库，未安装").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    Button("安装到宿主…") { installSource(entry.id) }
+                        .disabled(model.activeRun != nil)
+                } else if data.canRequestTakeover(for: entry.id) {
                     Button("交给 Reefward 接管") {
                         mappingInstallation = nil
                         model.requestTakeover(for: entry.id)

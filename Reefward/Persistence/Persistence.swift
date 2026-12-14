@@ -649,14 +649,20 @@ private func isNormalizedSkillSourceKey(_ value: String) -> Bool {
     if value.hasPrefix("/") { return isNormalizedAbsolutePath(value) }
     guard value == value.trimmingCharacters(in: .whitespacesAndNewlines),
           !value.contains(where: \.isWhitespace),
-          !value.contains("://"), !value.contains("@"), !value.contains(":"),
+          !value.contains("://"), !value.contains("@"),
           !value.hasPrefix("/"), !value.hasSuffix("/"),
           !value.lowercased().hasSuffix(".git") else {
         return false
     }
     let parts = value.split(separator: "/", omittingEmptySubsequences: false)
-    return parts.count >= 2 && parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) &&
-        parts[0] == parts[0].lowercased()
+    guard parts.count >= 2, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+          parts[0] == parts[0].lowercased(), !parts.dropFirst().contains(where: { $0.contains(":") }) else { return false }
+    if parts[0].contains(":") {
+        guard let authority = URLComponents(string: "https://" + parts[0]), authority.host?.isEmpty == false,
+              authority.path.isEmpty, authority.query == nil, authority.fragment == nil else { return false }
+        return authority.port.map { (1...65535).contains($0) } ?? (authority.host?.hasPrefix("[") == true)
+    }
+    return true
 }
 
 actor Persistence {
@@ -675,7 +681,7 @@ actor Persistence {
 
     static let resetImpact = "将清空全部 Project Scan Root、来源映射、逐检出上次观察、接管记录与可见性主张。Project Scan Root、来源映射、接管记录与可见性主张需人工重建；观察可通过重新检查重建。不会删除 Skill Source、Skill Installation 或 Git 工作树。"
 
-    private let directoryURL: URL
+    nonisolated let directoryURL: URL
     private let registryURL: URL
     private let auditURL: URL
     private let beforeAtomicReplace: AtomicWriteHook

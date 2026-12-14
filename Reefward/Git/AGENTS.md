@@ -10,3 +10,7 @@
 `inspectCheckout(at:scope:)` 的 `git status` 禁用可选锁与文件监视器，避免只读检查刷新 Git 索引或触发仓库监视器。
 
 测试锚点: repo://ReefwardTests/GitEligibilityTests.swift（真实 git + file:// scratch；覆盖 fetch/ff-only、锁冲突原语与在途进程终止；零外网）。
+
+## 公开 Git 首装
+
+- `stagePublicRepository` 只接收不含凭据的公开 HTTPS 地址。匿名 clone 沿用进程 runner，以临时 HOME、无系统或用户 Git 配置、无凭据助手、无 hook 模板运行。`StagedCheckout` 保留同卷临时路径和无覆盖的最终路径。失败和取消只释放临时材料。

@@ -16,3 +16,7 @@
 - Audit v1 按 FIFO 保留最近 200 条。记录以 action 区分来源映射、Check Run terminal 与 Update Run。Update started 无 outcome，success、cancelled、failed 为 terminal，以同一 run ID 关联。failed reason 只接受 schema 自有的九个稳定 wire code，测试锁定该集合与 Runs 的 `UpdateRunFailureReason.rawValue` 一致。确认前失败保存 target 快照，确认后记录保存冻结计划。
 
 - 退出使用 `checkExitRegistry()` 对照已知字节，并在原子替换前用同一基线检测漂移。`verifyExitSave(_:)` 直接读盘，只接受与本次完整 v3 编码相同的结果。读取路径零文件写入，旧字节与不同外部字节分别返回。
+
+## 公开 Git 首装
+
+- `directoryURL` 供 AppModel 定位同卷 Git 暂存与保留目录。检出由 Git 原子落位。Registry 仍走 v3 的单一原子保存。

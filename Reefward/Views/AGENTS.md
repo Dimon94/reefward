@@ -59,3 +59,7 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 状态栏提供打开主窗口和退出动作。
 
 实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。 Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。 主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。
+
+## 公开 Git 首装
+
+- `ContentView.swift` 的空库和工具栏打开同一公开仓库预览。每次选择一条 Skill 和一个宿主或仅入库。确认区披露目标、旧入口、原件与版本。待修复状态分报投影、索引和个人规则。所保留原件可从库行重新安装。

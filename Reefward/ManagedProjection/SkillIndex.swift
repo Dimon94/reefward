@@ -16,6 +16,7 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
     case foreignTarget
     case invalidEntry
     case invalidData(SkillIndexMode)
+    case unverifiedPreviousRow(String)
     case helperMissing
     case helperNotExecutable
     case searchLinkMissing
@@ -35,6 +36,7 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
         case .foreignTarget: "技能索引路径属于其他受管产物。"
         case .invalidEntry: "技能索引的 SKILL.md 缺失或内容无效。"
         case .invalidData(let mode): "无法读取或解析技能索引的 \(mode.dataFileName)。"
+        case .unverifiedPreviousRow(let path): "无法核实旧索引行 \(path)，已保留整份索引。"
         case .helperMissing: "Reefward.app 缺少内置检索程序。"
         case .helperNotExecutable: "Reefward.app 的内置检索程序不可执行。"
         case .searchLinkMissing: "技能索引缺少 search 链接。"
@@ -51,6 +53,7 @@ enum SkillIndexIssue: LocalizedError, Hashable, Sendable {
         case .inspectionFailed: "检查宿主索引目录的读取权限后重试。"
         case .unmanagedTarget: "请保留现有内容，核对索引的归属标记后重查。"
         case .foreignTarget: "处理技能索引路径的冲突后重试同步。"
+        case .unverifiedPreviousRow: "请核对旧行目标与接管记录后重新预览。"
         case .helperMissing, .helperNotExecutable: "恢复完整的 Reefward.app 后修复索引，或切回静态索引。"
         case .invalidData(.cliTop5), .searchLinkMissing, .searchLinkMismatch: "修复此宿主的技能索引，或切回静态索引。"
         case .invalidEntry, .invalidData(.catalog), .modeMismatch: "重新调和此宿主的技能索引。"

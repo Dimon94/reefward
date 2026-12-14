@@ -10,7 +10,10 @@ DERIVED_DATA="$ROOT_DIR/.build/DerivedData"
 APP_BUNDLE="$DERIVED_DATA/Build/Products/Debug/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+VERIFY_HOME="${REEFWARD_VERIFY_HOME:-}"
+if [[ "$MODE" != --verify || -z "$VERIFY_HOME" ]]; then
+    pkill -x "$APP_NAME" >/dev/null 2>&1 || true
+fi
 
 build_app() {
     xcodebuild \
@@ -45,9 +48,18 @@ case "$MODE" in
         /usr/bin/log stream --info --style compact --predicate "subsystem == \"$BUNDLE_ID\""
         ;;
     --verify|verify)
-        open_app
-        sleep 1
-        pgrep -x "$APP_NAME" >/dev/null
+        if [[ "$MODE" == --verify && -n "$VERIFY_HOME" ]]; then
+            VERIFY_HOME="$(cd "$VERIFY_HOME" && pwd -P)"
+            env HOME="$VERIFY_HOME" CFFIXED_USER_HOME="$VERIFY_HOME" "$APP_BINARY" &
+            verify_pid=$!
+            trap 'kill "$verify_pid" 2>/dev/null || true' EXIT
+            sleep 1
+            kill -0 "$verify_pid"
+        else
+            open_app
+            sleep 1
+            pgrep -x "$APP_NAME" >/dev/null
+        fi
         ;;
     *)
         echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2

@@ -366,6 +366,11 @@ extension MagpiePreviewTests {
 private struct ReadOnlyPreviewProjections: ProjectionReconciling {
     enum UnexpectedOperation: Error { case takeover, exit }
 
+    func previewInstallation(_ skill: DesiredManagedSkill, host: AgentHost, mode: SkillIndexMode,
+                             preserves entries: [EntryImpact], maintainsRule: Bool, homeDirectory: URL) throws -> InstallationImpact {
+        throw UnexpectedOperation.takeover
+    }
+
     func previewTakeover(entry: SkillDirectoryEntry, existingClaims: [VisibilityClaim], homeDirectory: URL) throws -> TakeoverPreview {
         throw UnexpectedOperation.takeover
     }
@@ -376,7 +381,7 @@ private struct ReadOnlyPreviewProjections: ProjectionReconciling {
     }
 
     func reconcile(desiredSkills: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode],
-                   homeDirectory: URL, limitingTo host: AgentHost?) throws -> ReconciliationReport {
+                   homeDirectory: URL, scope: ProjectionScope) throws -> ReconciliationReport {
         .init(writeOperationsCount: 0, indexedCountByHost: [:], conflicts: [])
     }
 
