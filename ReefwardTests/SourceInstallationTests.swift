@@ -240,6 +240,67 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(try fixture.linkTarget(projectLink), target.path)
         XCTAssertEqual(try Data(contentsOf: fixture.registry), previousRegistry)
         sourceEvidence("S7 \(sharedImpact.scope) · \(sharedImpact.hostImpacts.map { ($0.host, $0.reach, $0.authority) }) · 项目候选 \(scoped.hostImpacts.map(\.reach)) · 原见链接和 Registry 保留")
+
+        try fixture.installTestHost(.claude)
+        try fixture.installTestHost(.pi)
+        let installed = try await fixture.installSourceSkill(0, with: model, host: .claude, level: .direct)
+        let original = URL(fileURLWithPath: installed.selection.skill.originalPath)
+        let library = fixture.directory.appendingPathComponent("magpie")
+        let manifest = library.appendingPathComponent("library.json")
+        let slot = library.appendingPathComponent("library/skills/alpha")
+        let codex = fixture.home.appendingPathComponent(".codex/skills/alpha")
+        let recorded = #"{"skills":[{"name":"alpha","source":{"kind":"folder","dir":"\#(original.path)"},"agents":["codex"]}],"sharedSkills":true}"#
+        try fixture.write(recorded, at: manifest)
+        try fixture.link(original, at: slot)
+        try FileManager.default.removeItem(at: shared)
+        try fixture.link(slot, at: shared)
+        try fixture.link(slot, at: codex)
+        let registry = try Data(contentsOf: fixture.registry)
+        let body = original.appendingPathComponent("SKILL.md")
+        let originalDigest = try digestAt(body)
+
+        let retained = try await model.previewRetainedSource(installed.selection.skill.id)
+        let unselected = try await model.preview(retained.install(.pi))
+        XCTAssertNil(unselected.magpieReview)
+        let missing = try await model.checkMagpieDistribution(at: library.appendingPathComponent("missing"), for: unselected)
+        guard case .failed(_, .missingManifest) = missing.magpieReview else { return XCTFail("应披露清单缺失") }
+        XCTAssertEqual(missing.disclosedEntries, unselected.disclosedEntries)
+        let verified = try await model.checkMagpieDistribution(at: library, for: missing)
+        XCTAssertEqual(verified.impact, unselected.impact)
+        XCTAssertEqual(verified.blockedPaths, [shared.path])
+        for path in [shared.path, codex.path] {
+            let entry = try XCTUnwrap(verified.disclosedEntries.first { $0.asFoundPath == path })
+            let host = try XCTUnwrap(entry.hostImpacts.first { $0.host == .codex })
+            XCTAssertEqual(host.authority, .verified(.external("Magpie 分发")))
+            XCTAssertFalse(host.authorityEvidence.isEmpty)
+        }
+        let unchanged = verified.disclosedEntries.flatMap(\.hostImpacts).filter { $0.host != .codex }
+        XCTAssertEqual(unchanged, unselected.disclosedEntries.flatMap(\.hostImpacts).filter { $0.host != .codex })
+        XCTAssertEqual(verified.disclosedEntries.first { $0.asFoundPath == projectLink.path },
+                       unselected.disclosedEntries.first { $0.asFoundPath == projectLink.path })
+        await reject("已失效") { _ = try await model.confirm(unselected) }
+        await reject("旧入口") { _ = try await model.confirm(verified) }
+
+        let renewed = try await model.preview(retained.install(.pi))
+        XCTAssertNil(renewed.magpieReview)
+        let stillVerified = try await model.checkMagpieDistribution(at: library, for: renewed)
+        let changed = recorded.replacingOccurrences(of: original.path, with: target.path)
+        try fixture.write(changed, at: manifest)
+        await reject("影响已变化") { _ = try await model.confirm(stillVerified) }
+        let again = try await model.preview(retained.install(.pi))
+        let foreign = try await model.checkMagpieDistribution(at: library, for: again)
+        XCTAssertEqual(foreign.disclosedEntries, again.disclosedEntries)
+        model.cancelPreview()
+        XCTAssertNil(model.pendingInstallPreview)
+        await reject("已失效") { _ = try await model.confirm(foreign) }
+        XCTAssertEqual(try Data(contentsOf: fixture.registry), registry)
+        XCTAssertEqual(try digestAt(body), originalDigest)
+        XCTAssertEqual(try fixture.text(manifest), changed)
+        XCTAssertEqual(try fixture.linkTarget(slot), original.path)
+        XCTAssertEqual(try fixture.linkTarget(shared), slot.path)
+        XCTAssertEqual(try fixture.linkTarget(codex), slot.path)
+        XCTAssertFalse(fixture.exists(fixture.projection(.pi, "alpha")))
+        sourceEvidence("S7 Magpie 选库 · Codex 两条入口归属有据 · 其他宿主与项目候选保留 · 清单缺失、异根、旧确认、共享阻断、确认前漂移与取消均已核对")
     }
 
     @MainActor

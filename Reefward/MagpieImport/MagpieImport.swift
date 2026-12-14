@@ -4,6 +4,20 @@ protocol MagpieReading: Sendable {
     func read(root: URL, scope: MagpieImport.Scope) async throws -> MagpieImport.Facts
 }
 
+final class MagpieLibraryAccess: Sendable {
+    let root: URL
+    private let accessing: Bool
+
+    init(_ root: URL) {
+        self.root = root
+        accessing = root.startAccessingSecurityScopedResource()
+    }
+
+    deinit {
+        if accessing { root.stopAccessingSecurityScopedResource() }
+    }
+}
+
 enum MagpieImport {
     struct Scope: Sendable {
         let homeDirectory: URL
@@ -171,8 +185,16 @@ enum MagpieImport {
         case independent, coupled(Reason), unknown(Reason)
     }
 
-    enum ReadProblem: Error, Equatable, Sendable {
+    enum ReadProblem: LocalizedError, Equatable, Sendable {
         case missingManifest, unreadableManifest, invalidManifest
+
+        var errorDescription: String? {
+            switch self {
+            case .missingManifest: "所选目录没有 Magpie 清单。请另选目录。"
+            case .unreadableManifest: "无法读取 Magpie 清单。检查权限后另选目录。"
+            case .invalidManifest: "Magpie 清单格式无法识别。请另选目录。"
+            }
+        }
     }
 
     struct OriginalEvidence: Sendable {

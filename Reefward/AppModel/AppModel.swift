@@ -60,8 +60,14 @@ struct InstallPreview: Equatable, Sendable {
     let destination: String
     let impact: InstallationImpact?
     let blockedPaths: [String]
+    let magpieReview: InstallMagpieReview?
     fileprivate let record: ManagedSkillRecord?
     fileprivate let basis: CheckoutBasis
+
+    var disclosedEntries: [EntryImpact] {
+        if case .checked(_, let entries) = magpieReview { return entries }
+        return impact?.preservedEntries ?? []
+    }
 
     fileprivate struct CheckoutBasis: Equatable, Sendable {
         let directory: DiskDirectoryIdentity
@@ -1488,15 +1494,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func readMagpie(root: URL, scope: MagpieImport.Scope, token: UUID) async {
-        let outcome: Result<MagpieImport.Facts, MagpieImport.ReadProblem>
+    private func magpieFacts(at root: URL, scope: MagpieImport.Scope) async -> Result<MagpieImport.Facts, MagpieImport.ReadProblem> {
         do {
-            outcome = .success(try await magpieReader.read(root: root, scope: scope))
+            return .success(try await magpieReader.read(root: root, scope: scope))
         } catch let problem as MagpieImport.ReadProblem {
-            outcome = .failure(problem)
+            return .failure(problem)
         } catch {
-            outcome = .failure(.unreadableManifest)
+            return .failure(.unreadableManifest)
         }
+    }
+
+    private func readMagpie(root: URL, scope: MagpieImport.Scope, token: UUID) async {
+        let outcome = await magpieFacts(at: root, scope: scope)
         guard case .reading(token) = magpieMigration else { return }
         switch outcome {
         case .success(let facts):
@@ -1557,6 +1566,7 @@ final class AppModel: ObservableObject {
         var choices: [SelectedSkill] = []
         var previewRequest: UUID?
         var preview: InstallPreview?
+        var magpieAccess: MagpieLibraryAccess?
     }
 
     func availability(for host: AgentHost) -> HostProfiles.Availability {
@@ -1646,6 +1656,15 @@ final class AppModel: ObservableObject {
         sourceSession?.previewRequest = nil
     }
 
+    func checkMagpieDistribution(at root: URL, for preview: InstallPreview) async throws -> InstallPreview {
+        guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
+        guard !Task.isCancelled, sourceSession?.preview == preview, !preview.disclosedEntries.isEmpty else {
+            throw SourceInstallationError.expired
+        }
+        sourceSession?.magpieAccess = MagpieLibraryAccess(root)
+        return try await self.preview(preview.selection)
+    }
+
     func preview(_ choice: Selection) async throws -> InstallPreview {
         guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
         guard !Task.isCancelled, let session = sourceSession, session.choices.contains(choice.skill) else {
@@ -1654,7 +1673,7 @@ final class AppModel: ObservableObject {
         let request = UUID()
         sourceSession?.preview = nil
         sourceSession?.previewRequest = request
-        let result = try await makeInstallPreview(choice, staged: session.staged, id: request)
+        let result = try await makeInstallPreview(choice, staged: session.staged, id: request, magpieAccess: session.magpieAccess)
         guard !Task.isCancelled, sourceSession?.id == session.id, sourceSession?.previewRequest == request, activeRun == nil else {
             throw SourceInstallationError.expired
         }
@@ -1664,12 +1683,18 @@ final class AppModel: ObservableObject {
 
     func confirm(_ preview: InstallPreview) async throws -> InstallResult {
         guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
-        guard let session = sourceSession, session.preview == preview else { throw SourceInstallationError.expired }
+        guard sourceSession?.preview == preview else { throw SourceInstallationError.expired }
+        let staged = sourceSession?.staged
         activeRun = .sourceInstall
         sourceSession?.preview = nil
         defer { activeRun = nil }
 
-        let current = try await makeInstallPreview(preview.selection, staged: session.staged, id: preview.id)
+        let current: InstallPreview
+        do {
+            let access = sourceSession?.magpieAccess
+            sourceSession?.magpieAccess = nil
+            current = try await makeInstallPreview(preview.selection, staged: staged, id: preview.id, magpieAccess: access)
+        }
         guard current.basis == preview.basis, current.destination == preview.destination else {
             throw SourceInstallationError.sourceChanged(preview.selection.skill.originalPath)
         }
@@ -1681,7 +1706,7 @@ final class AppModel: ObservableObject {
         let source = preview.selection.skill
         let retained = SelectedSkill(id: source.id, checkoutPath: preview.destination, revision: source.revision,
                                      name: source.name, description: source.description)
-        if let staged = session.staged {
+        if let staged {
             try staged.retain()
             sourceSession?.staged = nil
         }
@@ -1707,7 +1732,9 @@ final class AppModel: ObservableObject {
         return result.issues.isEmpty ? .installed(result) : .incomplete(result)
     }
 
-    private func makeInstallPreview(_ choice: Selection, staged: StagedCheckout?, id: UUID) async throws -> InstallPreview {
+    private func makeInstallPreview(
+        _ choice: Selection, staged: StagedCheckout?, id: UUID, magpieAccess: MagpieLibraryAccess?
+    ) async throws -> InstallPreview {
         let targets = choice.targets.filter { $0.value != .unselected }
         guard targets.count <= 1 else { throw SourceInstallationError.invalidSelection }
         let skill = choice.skill
@@ -1718,7 +1745,7 @@ final class AppModel: ObservableObject {
         let destination = staged?.destination.path ?? skill.checkoutPath
         guard let target = targets.first else {
             return InstallPreview(id: id, selection: choice, destination: destination, impact: nil,
-                                  blockedPaths: [], record: nil, basis: basis)
+                                  blockedPaths: [], magpieReview: nil, record: nil, basis: basis)
         }
         guard case .enabled(let level) = target.value, level != .disabled else { throw SourceInstallationError.invalidSelection }
         let host = target.key
@@ -1759,8 +1786,23 @@ final class AppModel: ObservableObject {
             entry.scope == .personal && entry.asFoundPath != impact.target.entryPath &&
                 entry.hostImpacts.contains { $0.host == host && $0.reach == .confirmed }
         }.map(\.asFoundPath)
+        let review: InstallMagpieReview?
+        if let magpieAccess, !oldEntries.isEmpty {
+            let root = magpieAccess.root
+            defer { withExtendedLifetime(magpieAccess) {} }
+            switch await magpieFacts(at: root, scope: magpieScope()) {
+            case .success(let facts):
+                review = .checked(root, InstallMagpieReview.disclose(
+                    oldEntries, for: skill, using: facts, links: inventory.discoveredLinks, original: originalVerdict
+                ))
+            case .failure(let problem):
+                review = .failed(root, problem)
+            }
+        } else {
+            review = nil
+        }
         return InstallPreview(id: id, selection: choice, destination: destination, impact: impact,
-                              blockedPaths: blocked, record: record, basis: basis)
+                              blockedPaths: blocked, magpieReview: review, record: record, basis: basis)
     }
 
     private func checkoutBasis(for skill: SelectedSkill) async throws -> InstallPreview.CheckoutBasis {

@@ -94,6 +94,7 @@
 		D94000000000000000000D01 /* MagpieImportOriginals.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000D02 /* MagpieImportOriginals.swift */; };
 		D94000000000000000000301 /* OriginalEvidence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000302 /* OriginalEvidence.swift */; };
 		D94000000000000000000401 /* MagpiePreviewState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000402 /* MagpiePreviewState.swift */; };
+		D94000000000000000000405 /* InstallMagpieReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000406 /* InstallMagpieReview.swift */; };
 		D94000000000000000000501 /* MagpiePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000502 /* MagpiePreview.swift */; };
 		D94000000000000000000E01 /* MagpiePreviewRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000E02 /* MagpiePreviewRows.swift */; };
 		D94000000000000000000F01 /* MagpiePreviewDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94000000000000000000F02 /* MagpiePreviewDetail.swift */; };
@@ -233,6 +234,7 @@
 		D94000000000000000000D02 /* MagpieImportOriginals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpieImportOriginals.swift; path = MagpieImport/MagpieImportOriginals.swift; sourceTree = "<group>"; };
 		D94000000000000000000302 /* OriginalEvidence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OriginalEvidence.swift; path = Identity/OriginalEvidence.swift; sourceTree = "<group>"; };
 		D94000000000000000000402 /* MagpiePreviewState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreviewState.swift; path = AppModel/MagpiePreviewState.swift; sourceTree = "<group>"; };
+		D94000000000000000000406 /* InstallMagpieReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InstallMagpieReview.swift; path = AppModel/InstallMagpieReview.swift; sourceTree = "<group>"; };
 		D94000000000000000000502 /* MagpiePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreview.swift; path = Views/MagpiePreview.swift; sourceTree = "<group>"; };
 		D94000000000000000000E02 /* MagpiePreviewRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreviewRows.swift; path = Views/MagpiePreviewRows.swift; sourceTree = "<group>"; };
 		D94000000000000000000F02 /* MagpiePreviewDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpiePreviewDetail.swift; path = Views/MagpiePreviewDetail.swift; sourceTree = "<group>"; };
@@ -348,6 +350,7 @@
 				D94000000000000000000D02 /* MagpieImportOriginals.swift */,
 				D94000000000000000000302 /* OriginalEvidence.swift */,
 				D94000000000000000000402 /* MagpiePreviewState.swift */,
+				D94000000000000000000406 /* InstallMagpieReview.swift */,
 				D94000000000000000000502 /* MagpiePreview.swift */,
 				D94000000000000000000E02 /* MagpiePreviewRows.swift */,
 				D94000000000000000000F02 /* MagpiePreviewDetail.swift */,
@@ -567,6 +570,7 @@
 				D94000000000000000000D01 /* MagpieImportOriginals.swift in Sources */,
 				D94000000000000000000301 /* OriginalEvidence.swift in Sources */,
 				D94000000000000000000401 /* MagpiePreviewState.swift in Sources */,
+				D94000000000000000000405 /* InstallMagpieReview.swift in Sources */,
 				D94000000000000000000501 /* MagpiePreview.swift in Sources */,
 				D94000000000000000000E01 /* MagpiePreviewRows.swift in Sources */,
 				D94000000000000000000F01 /* MagpiePreviewDetail.swift in Sources */,

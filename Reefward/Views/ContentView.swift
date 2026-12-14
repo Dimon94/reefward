@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var showsRecentActivity = false
     @State private var updateRequest: UpdateRequest?
     @State private var showsMagpieImporter = false
-    @State private var magpieAccess: URL?
+    @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
 
     private enum SourceSheet: Identifiable, Hashable {
@@ -71,7 +71,7 @@ struct ContentView: View {
             MagpiePreview(model: model, openRoot: openMagpie)
         }
         .onChange(of: { if case .library = model.magpieMigration { return true } else { return false } }()) { _, closed in
-            if closed { releaseMagpieAccess() }
+            if closed { magpieAccess = nil }
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -168,14 +168,12 @@ struct ContentView: View {
     }
 
     private func openMagpie(_ url: URL) {
-        releaseMagpieAccess()
-        if url.startAccessingSecurityScopedResource() { magpieAccess = url }
-        Task { await model.previewMagpie(.open(url)) }
-    }
-
-    private func releaseMagpieAccess() {
-        magpieAccess?.stopAccessingSecurityScopedResource()
-        magpieAccess = nil
+        let access = MagpieLibraryAccess(url)
+        magpieAccess = access
+        Task {
+            defer { withExtendedLifetime(access) {} }
+            await model.previewMagpie(.open(access.root))
+        }
     }
 
     private func requestUpdate(_ skill: SkillDirectoryEntry, _ path: String) {
@@ -1528,6 +1526,7 @@ private struct PublicSourcePanel: View {
     @State private var level = ExposureLevel.indexed
     @State private var activity: Task<Void, Never>?
     @State private var fetching = false
+    @State private var choosingMagpieLibrary = false
     @State private var issue: String?
     @State private var result: InstallResult?
 
@@ -1693,10 +1692,9 @@ private struct PublicSourcePanel: View {
                     Text(rule.instruction)
                     Text("此宿主最后一项退出按需搜索后移除受管段。")
                 }
-                if !impact.preservedEntries.isEmpty {
+                if !preview.disclosedEntries.isEmpty {
                     DisclosureGroup("保留的旧入口") {
-                        ForEach(impact.preservedEntries.indices, id: \.self) { index in
-                            let entry = impact.preservedEntries[index]
+                        ForEach(Array(preview.disclosedEntries.enumerated()), id: \.offset) { _, entry in
                             Text("\(entry.scope == .personal ? "个人" : "项目") · \(entry.asFoundPath)")
                             if let project = entry.projectRoot { Text(project) }
                             Text("关联目标 · \(entry.canonicalTarget ?? "Unknown")")
@@ -1707,6 +1705,30 @@ private struct PublicSourcePanel: View {
                                 }
                             }
                             if let recovery = entry.recovery { Text(recovery) }
+                        }
+                    }
+                    Button("核对 Magpie 分发…") { choosingMagpieLibrary = true }
+                        .disabled(model.activeRun != nil)
+                        .fileImporter(isPresented: $choosingMagpieLibrary, allowedContentTypes: [.folder]) { result in
+                            guard case .success(let url) = result else { return }
+                            activity?.cancel()
+                            issue = nil
+                            activity = Task {
+                                do { _ = try await model.checkMagpieDistribution(at: url, for: preview) }
+                                catch { if !Task.isCancelled { issue = error.localizedDescription } }
+                            }
+                        }
+                        .fileDialogMessage("选择 Magpie 库目录。Reefward 只读核对本次预览中的入口。")
+                        .fileDialogConfirmationLabel("核对分发")
+                    if let review = preview.magpieReview {
+                        switch review {
+                        case .checked(let root, let entries):
+                            Text(entries == impact.preservedEntries ? "没有可补充的分发证据 · \(root.lastPathComponent)"
+                                 : "已核对分发 · \(root.lastPathComponent)")
+                                .font(.caption).foregroundStyle(.secondary).help(root.path)
+                        case .failed(let root, let problem):
+                            Text("\(problem.localizedDescription) · \(root.path)")
+                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         }
                     }
                 }

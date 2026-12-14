@@ -5,6 +5,7 @@
 ## 成员与调用合同（L3–L6）
 
 - `MagpieImport.swift` 提供 `MagpieReading.read(root:scope:) async throws -> MagpieImport.Facts`。单次读取的 `root` 指向用户选定的旧库，`Scope` 冻结本轮允许读取的个人根、项目根、当前项目检出发现结果，以及 Registry 的来源映射和接管记录快照。已登记的原件仅授权对应仓内路径。选择旧库仅授权该库内的读取。范围外链接保留原见路径和链接文本，目标保持 Unknown。
+- `MagpieLibraryAccess` 管理目录选择器返回的短期 security scope。迁移页和安装来源会话各自持有本轮访问，释放时结束授权。
 - `MagpieImportReader.swift` 解码所选库的 `library.json`，编排库位、宿主入口和历史线索的盘点。个人入口由 HostProfile 按 `Scope.homeDirectory` 归因，读取仍受所选范围约束。有效空库返回空清单。缺清单、不可读和格式错误分别抛出 `ReadProblem`。单个坏记录、重复库位、未知宿主和旧规则缺口进入 `Facts.gaps`，其余记录照常返回。
 - `MagpieScopedDisk.swift` 在每次读取前核对范围。遇到软链接时先取得链接文本，再核对解析后路径。个人范围来自 `HostProfiles.personalSkillRoots`。检出的 Git 来源只读精确的 `.git/config`，此权限不延伸到同检出的其他原件。
 - `MagpieImportEntries.swift` 核实现有入口与逐宿主分发归属。当前入口与配置吻合时才记录 Magpie 分发归属。Reefward 所有权标记、接管记录和宿主槽位吻合时保留物理归属与依据。逐条旧记录只有核实相同来源键、仓内路径与物理检出后才记录 Reefward 分发归属。异源时记录冲突，原件未核实时保留 Unknown。项目名单独立于个人本机关闭。版本候选只描述已见路径。范围外的旧命令路径留在历史证据和范围缺口中。
