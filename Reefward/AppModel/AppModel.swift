@@ -300,6 +300,7 @@ final class AppModel: ObservableObject {
     private let hostApplications: [URL]
     private let terminateApplication: () -> Void
     private let magpieReader: any MagpieReading
+    private let previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)?
     private let originalVerdict: @Sendable (MagpieImport.OriginalEvidence) -> Original
     private var magpieRequest: (root: URL, scope: MagpieImport.Scope)?
     private var checkScope: [CheckRunTarget] = []
@@ -322,6 +323,7 @@ final class AppModel: ObservableObject {
         legacyResidue: any LegacyResidueHandling = FileSystemLegacyResidueHandler(),
         terminateApplication: @escaping () -> Void = {},
         magpieReader: any MagpieReading = MagpieImportReader(),
+        previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)? = nil,
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
         hostSearchPaths: [URL]? = nil,
         hostApplications: [URL]? = nil
@@ -347,6 +349,7 @@ final class AppModel: ObservableObject {
             (liveHome ? [URL(fileURLWithPath: "/Applications")] : []))
         self.terminateApplication = terminateApplication
         self.magpieReader = magpieReader
+        self.previewMagpieScope = previewMagpieScope
         self.originalVerdict = originalVerdict
     }
 
@@ -1742,7 +1745,8 @@ final class AppModel: ObservableObject {
             let token = UUID()
             magpieRequest = nil
             magpieMigration = .reading(token)
-            let scope = await magpieScope()
+            let readScope = previewMagpieScope ?? magpieScope
+            let scope = await readScope()
             guard case .reading(token) = magpieMigration else { return }
             magpieRequest = (root, scope)
             await readMagpie(root: root, scope: scope, token: token)

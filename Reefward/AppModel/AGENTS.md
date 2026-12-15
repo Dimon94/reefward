@@ -15,7 +15,7 @@
 ## `AppModel.swift` 的 Magpie 预览入口（L3）
 
 - `previewMagpie(_:)` 是迁移预览的唯一意图入口。打开时冻结读取范围：个人根、通过护栏的项目根、匹配扫描范围的完整项目检出集合、来源映射和接管记录。重核沿用同一范围。读取经注入的 `MagpieReading`，原件裁决经注入的 `SkillDirectory.original(for:)`。
-- 打开时先发令牌，再异步取得范围。取范围后和读库后均核对令牌。预览可重核，失败可另选或关闭。重核和关闭清空选择与调整。
+- 打开时先发令牌，再异步取得范围。`previewMagpieScope` 只允许替换预览打开时的主 actor 范围读取，默认调用 `magpieScope()`。LIB-01 安装直接调用 `magpieScope()`。取范围后和读库后均核对令牌。预览可重核，失败可另选或关闭。重核和关闭清空选择与调整。
 - 已有主张按已核实的 Skill Identity 和接管记录的物理原件取 Registry 逐宿主档位。已核实的目录原件可用 `Record.managedFolderOriginal` 关联主张，仍按目录分组。逐宿主入口事实决定分发归属，并作为调整资格的前提。无法关联接管记录时主张为 Unknown。`detectedHosts` 只记录宿主独占个人根的顶层配置目录是否存在，共享根不计。安装和启用另行核实。
 
 ## `AppModel.swift` 文件合同（L3）

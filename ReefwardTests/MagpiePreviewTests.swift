@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import XCTest
 @testable import Reefward
@@ -33,7 +34,10 @@ final class MagpiePreviewTests: XCTestCase {
     }
 
     @MainActor
-    private func makeModel(_ reader: any MagpieReading = MagpiePreviewFixtures.Reader { MagpiePreviewTests.facts }) -> AppModel {
+    private func makeModel(
+        _ reader: any MagpieReading = MagpiePreviewFixtures.Reader { MagpiePreviewTests.facts },
+        previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)? = nil
+    ) -> AppModel {
         let home = tmp.appendingPathComponent("home")
         try? FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
         return AppModel(
@@ -41,6 +45,7 @@ final class MagpiePreviewTests: XCTestCase {
             homeDirectory: home,
             persistence: Persistence(directoryURL: tmp.appendingPathComponent("data")),
             magpieReader: reader,
+            previewMagpieScope: previewMagpieScope,
             originalVerdict: { Self.verdicts[$0.recordID] ?? .missing }
         )
     }
@@ -181,19 +186,33 @@ final class MagpiePreviewTests: XCTestCase {
 
     @MainActor
     func testCancelWhileOpeningScopeDropsTheOpen() async throws {
-        let model = makeModel(MagpiePreviewFixtures.Reader {
-            XCTFail("取范围时取消的请求不得进入读取器")
+        let readCount = OSAllocatedUnfairLock(initialState: 0)
+        let (scopeEntries, scopeEntered) = AsyncStream<CheckedContinuation<MagpieImport.Scope, Never>>.makeStream()
+        let reader = MagpiePreviewFixtures.Reader {
+            readCount.withLock { $0 += 1 }
             return Self.facts
-        })
-        let (started, signal) = AsyncStream<Void>.makeStream()
-        let opening = Task { @MainActor in
-            signal.yield(())
-            await model.previewMagpie(.open(MagpiePreviewFixtures.root))
         }
-        var events = started.makeAsyncIterator()
-        _ = await events.next()
+        let model = makeModel(reader, previewMagpieScope: {
+            await withCheckedContinuation { continuation in
+                scopeEntered.yield(continuation)
+            }
+        })
+        let opening = Task { await model.previewMagpie(.open(MagpiePreviewFixtures.root)) }
+        var entries = scopeEntries.makeAsyncIterator()
+        let entry = await entries.next()
+        let scope = try XCTUnwrap(entry)
+        switch model.magpieMigration {
+        case .reading: break
+        default: XCTFail("等待范围时应处于读取状态")
+        }
         await model.previewMagpie(.cancel)
+        switch model.magpieMigration {
+        case .library: break
+        default: XCTFail("范围仍挂起时取消应立即回库")
+        }
+        scope.resume(returning: MagpiePreviewFixtures.scope)
         await opening.value
+        XCTAssertEqual(readCount.withLock { $0 }, 0, "取范围时取消的请求不得进入读取器")
         guard case .library = model.magpieMigration else { return XCTFail("取范围时取消应留在库") }
     }
 
