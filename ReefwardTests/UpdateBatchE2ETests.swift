@@ -22,6 +22,7 @@ final class UpdateBatchE2ETests: XCTestCase {
         let model = fixture.model(git: git)
         let probe = ExitWindowProbe(ContentView(model: model))
         defer { probe.close() }
+        try await waitFor { model.canStartCheckRun }
         _ = try await probe.element("检查更新", enabled: true)
         XCTAssertEqual(model.selectedUpdatePaths, [])
         XCTAssertEqual(model.readModel.checkoutCards(for: fixture.key(alpha, model: model)).map(\.id).sorted(),
