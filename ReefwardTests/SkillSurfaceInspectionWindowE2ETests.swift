@@ -339,7 +339,7 @@ extension ControlPlaneE2ETests {
             XCTAssertNotNil(summary, target)
         }
         try await attachSkillSurfaceWindow(driver, named: "checkout-index-summary")
-        try await driver.press("完整路径、归属与依据")
+        try await driver.press("完整路径、归属与依据", diagnosticSheetTitle: "调用面 · alpha")
         for target in targets { _ = try await driver.element("复制路径 \(target)") }
         _ = try await driver.element(catalog.path)
         try await driver.press("关闭")
@@ -416,20 +416,31 @@ final class SkillSurfaceWindowDriver {
         pasteboard.releaseGlobally()
     }
 
-    private func roots() -> [NSObject] { (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host] }
+    private func roots() -> [(name: String, node: NSObject)] {
+        (window.attachedSheet?.contentView.map { [("sheet", $0 as NSObject)] } ?? []) + [("host", host)]
+    }
+
+    private func axString(_ key: String, of node: NSObject) -> String? {
+        node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
+    }
+
+    private func axChildren(of node: NSObject) -> [NSObject] {
+        let count = node.accessibilityArrayAttributeCount(.children)
+        return node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count).compactMap { $0 as? NSObject }
+    }
+
     func find(_ matches: (String) -> Bool) -> NSObject? {
         func descend(_ node: NSObject) -> NSObject? {
             let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
-                node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
+                axString(key, of: node)
             }
             if values.contains(where: matches) { return node }
-            let count = node.accessibilityArrayAttributeCount(.children)
-            for case let child as NSObject in node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count) {
+            for child in axChildren(of: node) {
                 if let match = descend(child) { return match }
             }
             return nil
         }
-        for root in roots() { if let match = descend(root) { return match } }
+        for root in roots() { if let match = descend(root.node) { return match } }
         return nil
     }
     func label(of node: NSObject) -> String {
@@ -449,13 +460,62 @@ final class SkillSurfaceWindowDriver {
     func element(_ text: String, exact: Bool = true) async throws -> NSObject {
         try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
     }
-    func press(_ text: String) async throws {
-        let control: NSObject = try await waitFor(text) {
-            guard let control = find({ $0 == text }),
-                  (control as AnyObject).isAccessibilityEnabled?() == true else { return nil }
-            return control
+    func press(_ text: String, diagnosticSheetTitle: String? = nil) async throws {
+        let control: NSObject
+        do {
+            control = try await waitFor(text) {
+                guard let control = find({ $0 == text }),
+                      (control as AnyObject).isAccessibilityEnabled?() == true else { return nil }
+                return control
+            }
+        } catch {
+            if let diagnosticSheetTitle {
+                printPressFailure(text, sheetTitle: diagnosticSheetTitle, phase: "waitFor", pressResult: nil)
+            }
+            throw error
         }
-        XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
+        let pressed = (control as AnyObject).accessibilityPerformPress?()
+        if pressed != true, let diagnosticSheetTitle {
+            printPressFailure(text, sheetTitle: diagnosticSheetTitle, phase: "press", pressResult: pressed)
+        }
+        XCTAssertEqual(pressed, true, text)
+    }
+
+    private func printPressFailure(_ text: String, sheetTitle: String, phase: String, pressResult: Bool?) {
+        var nodes: [[String: Any]] = []
+        var headingRoots = Set<String>()
+        let pressSelector = NSSelectorFromString("accessibilityPerformPress")
+
+        func visit(_ node: NSObject, root: String) {
+            let label = axString("accessibilityLabel", of: node)
+            let title = axString("accessibilityTitle", of: node)
+            let value = axString("accessibilityValue", of: node)
+            let role = axString("accessibilityRole", of: node)
+            let values = [label, title, value].compactMap { $0 }
+            if values.contains(sheetTitle) { headingRoots.insert(root) }
+            let exact = values.contains(text)
+            let nearby = values.contains { $0.contains("完整路径") || $0.contains("归属与依据") }
+            if exact || nearby || role == "AXDisclosureTriangle" {
+                nodes.append([
+                    "root": root, "match": exact ? "exact" : nearby ? "near" : "role",
+                    "role": role as Any? ?? NSNull(), "label": label as Any? ?? NSNull(),
+                    "title": title as Any? ?? NSNull(), "value": value as Any? ?? NSNull(),
+                    "enabled": (node as AnyObject).isAccessibilityEnabled?() as Any? ?? NSNull(),
+                    "pressSelector": node.responds(to: pressSelector),
+                ])
+            }
+            for child in axChildren(of: node) { visit(child, root: root) }
+        }
+
+        for root in roots() { visit(root.node, root: root.name) }
+        let evidence: [String: Any] = [
+            "phase": phase, "target": text, "pressResult": pressResult as Any? ?? NSNull(),
+            "sheetAttached": window.attachedSheet != nil, "sheetTitle": window.attachedSheet?.title as Any? ?? NSNull(),
+            "expectedHeading": sheetTitle, "headingRoots": headingRoots.sorted(), "matchesInSearchOrder": nodes,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys]) {
+            print("REEFWARD_AX_DISCLOSURE \(String(decoding: data, as: UTF8.self))")
+        }
     }
 
     func openSurface(_ text: String, model: AppModel) async throws {
