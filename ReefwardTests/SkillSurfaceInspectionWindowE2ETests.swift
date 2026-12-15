@@ -437,7 +437,7 @@ final class SkillSurfaceWindowDriver {
             node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
         }.joined(separator: " ")
     }
-    func waitFor<Value>(_ description: String, _ read: () async -> Value?) async throws -> Value {
+    func waitFor<Value>(_ description: String, _ read: @MainActor () async -> Value?) async throws -> Value {
         let deadline = ContinuousClock.now + .seconds(8)
         while ContinuousClock.now < deadline {
             if let value = await read() { return value }
