@@ -16,15 +16,9 @@ final class ControlPlaneE2ETests: XCTestCase {
         let shared = fixture.home.appendingPathComponent(".agents/skills/alpha")
         let before = try Data(contentsOf: markdown)
         let model = fixture.model()
-        let host = NSHostingView(rootView: ContentView(model: model).frame(width: 1060, height: 640))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 640),
-                              styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        NSApp.accessibilitySetValue(true, forAttribute: .init(rawValue: "AXEnhancedUserInterface"))
-        host.sizingOptions = []
-        window.contentView = host
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        defer { window.orderOut(nil) }
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        let host = driver.host
 
         func find(_ label: String) -> NSObject? {
             func descend(_ node: NSObject) -> NSObject? {
@@ -88,10 +82,13 @@ final class ControlPlaneE2ETests: XCTestCase {
         try await press("收起步骤")
 
         try await press("交给 Reefward 接管")
-        for verified in Fixture.hosts {
-            _ = try await element("\(verified.displayName) · 按需搜索 · \(fixture.projection(verified, "alpha").path)")
-        }
-        _ = try await element("将移除共享旧链接 \(shared.path)。Codex、Pi、Antigravity 共读此链接，移除后将失去这个入口。")
+        let preview = try XCTUnwrap(model.pendingTakeoverPreview)
+        XCTAssertNil(preview.installation)
+        XCTAssertEqual(preview.entries.first { $0.asFoundPath == shared.path }?.involvedHosts, [.codex, .pi, .antigravity])
+        _ = try await element(shared.path)
+        try await driver.choose("Antigravity", in: "选择一个宿主")
+        _ = try await element("按需搜索 · \(fixture.projection(.antigravity, "alpha").path)")
+        XCTAssertNil(model.pendingTakeoverPreview?.installation?.replacedLink)
         try attach("S2-共享根行内披露")
         try await press("取消")
         XCTAssertNil(model.pendingTakeoverPreview)
@@ -103,15 +100,24 @@ final class ControlPlaneE2ETests: XCTestCase {
         XCTAssertEqual(try fixture.git(["status", "--porcelain"], at: fixture.checkout), "")
 
         try await press("交给 Reefward 接管")
+        try await driver.choose("Antigravity", in: "选择一个宿主")
         try await press("确认接管")
         let identity = fixture.localIdentity("alpha")
+        _ = try await element("Antigravity · 按需搜索", enabled: true)
+        XCTAssertEqual(model.readModel.managedSkill(for: identity)?.levelsByHost, [.antigravity: .indexed])
+        XCTAssertEqual(try fixture.linkTarget(shared), upstream.path)
+        for verified in Fixture.hosts where verified != .antigravity {
+            XCTAssertFalse(fixture.exists(fixture.projection(verified, "alpha")))
+        }
         for (verified, level) in [(AgentHost.codex, ExposureLevel.direct), (.claude, .manualOnly), (.pi, .disabled)] {
+            try await press("\(verified.displayName) · 未启用")
+            try await press("启用")
             try await press("\(verified.displayName) · 按需搜索")
             try await press("\(verified.displayName) · \(level.displayName)")
             if level == .disabled {
                 _ = try await element("停用 alpha 在 \(verified.displayName) 上的入口")
                 try await press("确认停用")
-                _ = try await element("已停用 alpha 在 \(verified.displayName) 上的入口。")
+                _ = try await element("已撤回 alpha 在 \(verified.displayName) 上的受管入口，旧链仍可能被调用。")
                 try await press("关闭")
             }
             _ = try await element("\(verified.displayName) · \(level.displayName)", enabled: true)
@@ -124,7 +130,7 @@ final class ControlPlaneE2ETests: XCTestCase {
             if after == .indexed { try await press("确认切换") }
             if after == .disabled {
                 try await press("确认停用")
-                _ = try await element("已停用 alpha 在 Antigravity 上的入口。")
+                _ = try await element("已撤回 alpha 在 Antigravity 上的受管入口，旧链仍可能被调用。")
                 try attach("LIB09-档位停用确认结果")
                 try await press("关闭")
             }
@@ -133,6 +139,7 @@ final class ControlPlaneE2ETests: XCTestCase {
         }
         let others = model.readModel.managedSkill(for: identity)?.levelsByHost.filter { $0.key != .antigravity }
         XCTAssertEqual(others, [.codex: .direct, .claude: .manualOnly, .pi: .disabled])
+        XCTAssertEqual(try fixture.linkTarget(shared), upstream.path)
         XCTAssertFalse(fixture.exists(fixture.home.appendingPathComponent(".gemini/GEMINI.md")))
         try attach("Antigravity 四档切换")
         try await press("阅读 alpha")
@@ -153,10 +160,15 @@ final class ControlPlaneE2ETests: XCTestCase {
         _ = try await element("Pi · 目录冲突")
         _ = try await element("本地有未提交修改 · 暂停更新")
         try attach("目录冲突与逐检出阻断")
+        let independent = Set([fixture.projection(.pi, "alpha").path, fixture.projection(.claude, "local-note").path])
+        func assertRetainedRows() {
+            XCTAssertEqual(model.readModel.managedSkills.map(\.id), [identity])
+            XCTAssertEqual(Set(model.readModel.unattributedInstallations.flatMap(\.installations).map(\.asFoundPath)), independent)
+        }
         try FileManager.default.moveItem(at: fixture.checkout, to: fixture.directory.appendingPathComponent("moved"))
         try await press("重试同步")
         _ = try await element("上游目录未找到 · 保留现有投影")
-        _ = try await element("已接管 1 · 未接管 2")
+        assertRetainedRows()
         XCTAssertNil(find("同名共存组 · 3"))
         XCTAssertTrue(fixture.exists(fixture.projection(.codex, "alpha")))
         try attach("上游缺失保留投影")
@@ -165,7 +177,7 @@ final class ControlPlaneE2ETests: XCTestCase {
         try fixture.git(["remote", "add", "origin", "https://example.invalid/foreign/skills.git"], at: fixture.checkout)
         try await press("重试同步")
         _ = try await element("上游来源与接管记录不一致或无法确认。请恢复原来源后重试同步。")
-        _ = try await element("已接管 1 · 未接管 2")
+        assertRetainedRows()
         try attach("上游异源保留投影")
     }
 
