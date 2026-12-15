@@ -358,16 +358,11 @@ struct SkillSurfaceSheet: View {
         let key = title.components(separatedBy: " · ")[0]
         let expanded = Binding(get: { openEvidence.contains(key) },
                                set: { if $0 { openEvidence.insert(key) } else { openEvidence.remove(key) } })
-        return DisclosureGroup(isExpanded: expanded) {
+        return DisclosureGroup(title, isExpanded: expanded) {
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) { content() }
-                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Button(title) { expanded.wrappedValue.toggle() }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityValue(expanded.wrappedValue ? "已展开" : "已收起")
         }
+        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
