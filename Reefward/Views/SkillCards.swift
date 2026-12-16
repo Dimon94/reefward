@@ -185,6 +185,16 @@ struct SkillCards<Actions: View>: View {
                 }
             }
         }
+        // 预览在惰性列表中按需创建。标题已可见时，取消按钮的快捷键仍可能尚未注册。
+        .onKeyPress(.escape) {
+            switch model.exitPhase {
+            case .review, .attention, .finished:
+                dismissExit()
+                return .handled
+            case .applying, nil:
+                return .ignored
+            }
+        }
         .sheet(isPresented: $showsBatchExposure, onDismiss: { model.cancelBatchExposure() }) {
             BatchExposurePanel(model: model, skills: batchVisible)
         }

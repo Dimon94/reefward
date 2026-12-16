@@ -180,7 +180,7 @@ private struct ExitReview: View {
         }
         HStack {
             Spacer()
-            Button("取消", action: dismiss).keyboardShortcut(.cancelAction)
+            Button("取消", action: dismiss)
             Button("重查") { Task { await model.recheckExit() } }.disabled(model.activeRun != nil)
             Button(preview.intent.confirmTitle) { Task { await model.confirmExit() } }
                 .buttonStyle(.borderedProminent).disabled(model.activeRun != nil)
@@ -282,7 +282,7 @@ private struct ExitOutcome: View {
             if !finished || report.registration == .unverified {
                 Button("重查") { Task { await model.recheckExit() } }.disabled(model.activeRun != nil)
             }
-            Button("关闭", action: dismiss).keyboardShortcut(.cancelAction)
+            Button("关闭", action: dismiss)
         }
     }
 
