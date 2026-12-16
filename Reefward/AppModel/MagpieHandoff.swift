@@ -212,7 +212,10 @@ struct MagpieHandoff {
             }
         }
         guard selected.count == 1, let entry = selected.first, let impact = choice.installation,
-              let old = choice.entries.first(where: { $0.asFoundPath == impact.target.entryPath }),
+              let old = choice.entries.first(where: {
+                  $0.scope == .personal &&
+                  InstallMagpieReview.path($0.asFoundPath) == InstallMagpieReview.path(impact.target.entryPath)
+              }),
               old.identity == choice.skillIdentity, old.checkout == choice.upstreamCheckoutCanonicalPath,
               old.canonicalTarget == path, old.involvedHosts == [host],
               let link = links[old.asFoundPath],

@@ -332,8 +332,6 @@ final class AppModel: ObservableObject {
         hostSearchPaths: [URL]? = nil,
         hostApplications: [URL]? = nil
     ) {
-        let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
-        let homeDirectory = homeDirectory.standardizedFileURL
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
@@ -346,6 +344,7 @@ final class AppModel: ObservableObject {
         self.gitInspector = gitInspector
         self.gitExecutor = gitExecutor
         sourceStorage = URL(fileURLWithPath: Discovery.resolveCanonical(persistence.directoryURL.path))
+        let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
         let shellPaths = liveHome ? (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
             .filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: String($0)) } : []
         self.hostSearchPaths = hostSearchPaths ?? ([homeDirectory.appendingPathComponent(".local/bin")] + shellPaths +

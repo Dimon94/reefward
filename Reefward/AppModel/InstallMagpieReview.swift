@@ -68,6 +68,6 @@ enum InstallMagpieReview: Equatable, Sendable {
     }
 
     static func path(_ raw: String) -> String {
-        URL(fileURLWithPath: raw).standardizedFileURL.path
+        MagpieImportReader.ScopedDisk.path(raw)
     }
 }

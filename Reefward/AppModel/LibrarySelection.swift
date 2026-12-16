@@ -92,7 +92,8 @@ enum LibrarySelection {
         do {
             if try disk.itemType(destination) == .typeSymbolicLink,
                let old = preview.entries.first(where: {
-                   $0.scope == .personal && $0.asFoundPath == projection.entryPath &&
+                   $0.scope == .personal &&
+                       InstallMagpieReview.path($0.asFoundPath) == InstallMagpieReview.path(projection.entryPath) &&
                        $0.canonicalTarget == path && $0.involvedHosts == [host] &&
                        !$0.hostImpacts.contains { impact in
                            switch impact.authority {
@@ -101,7 +102,7 @@ enum LibrarySelection {
                            }
                        }
                }),
-               let link = try disk.sharedLink(at: old.asFoundPath, pointingTo: path) {
+               let link = try disk.sharedLink(at: destination.path, pointingTo: path) {
                 try disk.checkDirectoryPath(root)
                 try disk.checkOutsideCheckouts(destination)
                 let rule = level != .indexed ? nil : HostProfiles.all.first { $0.host == host }.flatMap {
@@ -111,7 +112,7 @@ enum LibrarySelection {
                     target: projection, projectionIdentity: nil,
                     indexMode: readModel.indexHealthByHost[host]?.requestedMode ?? .catalog,
                     indexPath: root.appendingPathComponent(ProjectionDisk.indexName).path,
-                    rule: rule, preservedEntries: preview.entries.filter { $0.asFoundPath != link.path },
+                    rule: rule, preservedEntries: preview.entries.filter { $0.asFoundPath != old.asFoundPath },
                     replacedLink: link
                 )
             } else {
