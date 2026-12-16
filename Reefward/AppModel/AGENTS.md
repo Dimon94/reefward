@@ -87,7 +87,8 @@
 
 - `prepareMagpieExport`、`confirmMagpieExport` 从当前迁移预览绑定记录、独立目标与文件清单。确认一次消费。迁出完成后用新目录的物理身份按本地来源登记；登记失败保留完整目录，重试只写登记。
 - `reviewExportedMagpieHandoff` 独立复验旧记录的专属入口和新原件。只有原见宿主、唯一旧记录、实际 Magpie 分发和单宿主停发均核实才使用同一 `ExternalHandoffPreview`、`recheckMagpieStop` 和 `confirmTakeover`。共享、项目和未知入口保留，不转用旧入口写权。
-- 隔离验收见 repo://ReefwardTests/MagpieHandoffE2ETests.swift 的 `testLIB08` 系列。
+- 复核时仍在分发可再次读取同一入口。迁出后的接管已写入投影及索引但登记失败时，当前预览保留已核实的停发和投影证据。重试核对原件、名单、投影物理身份及内容、索引和 Registry，完全一致时只补登记。
+- 隔离验收见 repo://ReefwardTests/MagpieExportE2ETests.swift 的 `testLIB08` 系列。
 
 ## 本地来源、单宿主接管与批量设档
 

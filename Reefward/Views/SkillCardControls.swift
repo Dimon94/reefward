@@ -85,7 +85,7 @@ struct TakeoverImpact: View {
                         .fileDialogMessage("选择 Magpie 库目录。Reefward 只读取分发事实。")
                     if let handoff = model.magpieHandoff {
                         Button("复核停发") { Task { await model.recheckMagpieStop() } }
-                            .disabled(handoff.state != .awaitingStop)
+                            .disabled(!handoff.state.canRecheckStop)
                     }
                 }.disabled(model.activeRun != nil)
                 if let handoff = model.magpieHandoff {

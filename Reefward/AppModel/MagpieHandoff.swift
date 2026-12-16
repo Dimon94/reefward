@@ -34,6 +34,13 @@ enum HandoffEntryState: Equatable, Sendable {
     case blocked(HandoffBlock)
     case failed(String)
 
+    var canRecheckStop: Bool {
+        switch self {
+        case .awaitingStop, .blocked(.stillDistributed): true
+        default: false
+        }
+    }
+
     var message: String {
         switch self {
         case .awaitingStop: "已核对 Magpie 分发。请在 Magpie 停发所选宿主，再复核停发。"
@@ -66,7 +73,7 @@ struct ExternalHandoffPreview: Equatable, Sendable {
     }
 
     func stopState(_ facts: MagpieImport.Facts, originalVerdict: (MagpieImport.OriginalEvidence) -> Original,
-                   disk: ProjectionDisk, approved: EntryReadback?) -> HandoffEntryState {
+                   disk: ProjectionDisk, approved: EntryReadback?, hasVerifiedProjection: Bool = false) -> HandoffEntryState {
         guard let record = facts.records.first(where: { $0.id == recordID }),
               stillMatches(record.originalEvidence, originalVerdict: originalVerdict) else {
             return .blocked(.unknown("旧库记录或原件已变化。"))
@@ -86,10 +93,14 @@ struct ExternalHandoffPreview: Equatable, Sendable {
         do {
             occupied = try disk.itemType(URL(fileURLWithPath: target.entryPath)) != nil
         } catch { return .blocked(.unknown(error.localizedDescription)) }
-        if listed || occupied {
+        if listed || (occupied && !hasVerifiedProjection) {
             return .blocked(.stillDistributed(listed: listed, bodyPresent: occupied))
         }
-        if let other = facts.entries.first(where: { $0.hostsByRecord[recordID]?[host]?.reach == .profile }) {
+        if let other = facts.entries.first(where: { entry in
+            guard entry.hostsByRecord[recordID]?[host]?.reach == .profile else { return false }
+            return !hasVerifiedProjection || entry.location.scope != .personal ||
+                InstallMagpieReview.path(entry.location.asFoundURL.path) != InstallMagpieReview.path(target.entryPath)
+        }) {
             return .blocked(.unknown("仍有入口可供所选宿主读取：\(other.location.asFoundURL.path)。"))
         }
         return .stopped(approved ?? EntryReadback(stoppedAt: Date(), remainingAgents: remaining))
@@ -106,6 +117,29 @@ private extension MagpieImport.Record {
 }
 
 struct MagpieHandoff {
+    struct RegistrationRetry {
+        let stop: EntryReadback
+        let directory: DiskDirectoryIdentity
+        let fingerprint: String
+
+        init?(stop: EntryReadback, path: String) {
+            let path = Discovery.resolveCanonical(path)
+            guard let directory = DiskDirectoryIdentity(path),
+                  let fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path)
+            else { return nil }
+            self.stop = stop
+            self.directory = directory
+            self.fingerprint = fingerprint
+        }
+
+        func matches(_ path: String) -> Bool {
+            Self(stop: stop, path: path).map {
+                $0.directory == directory && $0.fingerprint == fingerprint
+            } == true
+        }
+    }
+
+    var registrationRetry: RegistrationRetry? = nil
     let preview: ExternalHandoffPreview?
     private let blockedEntries: [String]
     var entries: [String] { preview?.entries ?? blockedEntries }

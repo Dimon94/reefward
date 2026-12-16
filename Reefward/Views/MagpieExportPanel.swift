@@ -103,11 +103,15 @@ struct MagpieExportPanel: View {
                         }
                     }
                 }
-                if handoff.state == .awaitingStop {
+                if handoff.registrationRetry != nil {
+                    Button("重试接管登记") { Task { await model.confirmTakeover() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!model.canConfirmTakeover)
+                } else if handoff.state.canRecheckStop {
                     Button("复核停发") { Task { await model.recheckMagpieStop() } }
                         .disabled(model.activeRun != nil)
                 }
-                if case .stopped = handoff.state {
+                if case .stopped = handoff.state, handoff.registrationRetry == nil {
                     Button("确认接管") { Task { await model.confirmTakeover() } }
                         .buttonStyle(.borderedProminent)
                         .disabled(!model.canConfirmTakeover)
@@ -122,7 +126,8 @@ struct MagpieExportPanel: View {
                                 reviewingHost = host
                                 Task { await model.reviewExportedMagpieHandoff(for: host) }
                             }
-                            .disabled(model.readModel.managedSkill(for: receipt.identity) != nil)
+                            .disabled(model.readModel.managedSkill(for: receipt.identity) != nil ||
+                                      model.magpieHandoff?.registrationRetry != nil)
                         }
                     }
                 } else {

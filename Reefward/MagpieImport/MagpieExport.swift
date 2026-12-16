@@ -45,7 +45,12 @@ struct MagpieExport: Equatable, Sendable {
         let base = Self.canonicalURL(folder)
         let target = base.appendingPathComponent(source.lastPathComponent, isDirectory: true)
         destination = target
-        guard let parent = DiskDirectoryIdentity(base.path),
+        let requestedTarget = folder.standardizedFileURL.appendingPathComponent(target.lastPathComponent)
+        guard !HostProfiles.all.contains(where: {
+                  !$0.projectEntryImpacts(at: target.path).isEmpty ||
+                  !$0.projectEntryImpacts(at: requestedTarget.path).isEmpty
+              }),
+              let parent = DiskDirectoryIdentity(base.path),
               !Discovery.contains(target.path, inCheckout: Self.canonicalURL(library).path),
               !protectedRoots.contains(where: {
                   Discovery.contains(target.path, inCheckout: Self.canonicalURL($0).path)

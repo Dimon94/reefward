@@ -771,7 +771,7 @@ final class AppModel: ObservableObject {
         guard activeRun == nil, pendingTakeoverPreview?.installation != nil else { return false }
         guard let handoff = magpieHandoff else { return true }
         if case .stopped = handoff.state { return true }
-        return false
+        return handoff.registrationRetry != nil
     }
 
     func reviewMagpieHandoff(at library: URL) async {
@@ -798,7 +798,7 @@ final class AppModel: ObservableObject {
     }
 
     func recheckMagpieStop() async {
-        guard registryReady, activeRun == nil, magpieHandoff?.state == .awaitingStop else { return }
+        guard registryReady, activeRun == nil, magpieHandoff?.state.canRecheckStop == true else { return }
         activeRun = .invocationInspection
         defer { activeRun = nil }
         _ = await refreshHandoff(approvedStop: nil)
@@ -824,12 +824,24 @@ final class AppModel: ObservableObject {
             magpieHandoff?.state = .blocked(.unknown("原件已变化。"))
             return nil
         }
-        let state = approved.stopState(facts, originalVerdict: originalVerdict,
-                                       disk: ProjectionDisk(home: homeDirectory), approved: approvedStop)
+        let disk = ProjectionDisk(home: homeDirectory)
+        let retry = magpieHandoff?.registrationRetry
+        if let retry {
+            let entry = URL(fileURLWithPath: approved.target.entryPath)
+            guard (try? disk.itemType(entry)) == .typeDirectory, retry.matches(entry.path),
+                  current.desired == selection.desired, let impact = selection.installation,
+                  (round.modes[approved.host] ?? .catalog) == impact.indexMode else {
+                magpieHandoff?.state = .failed("已写入的投影或预期索引已变化，无法补登记。")
+                return nil
+            }
+        }
+        let state = approved.stopState(facts, originalVerdict: originalVerdict, disk: disk,
+                                       approved: approvedStop, hasVerifiedProjection: retry != nil)
         guard case .stopped = state else {
             magpieHandoff?.state = state
             return nil
         }
+        if retry != nil { return round }
         guard let impact = current.installation, impact.target == approved.target,
               impact.replacedLink == nil, !impact.maintainsProjection, approvedStop == nil || current == selection else {
             magpieHandoff?.state = .blocked(.unknown(current.issue ?? "入口或安装影响已变化。"))
@@ -841,12 +853,19 @@ final class AppModel: ObservableObject {
     }
 
     private func confirmMagpieHandoff() async {
-        guard case .stopped(let readback) = magpieHandoff?.state, let approved = magpieHandoff?.preview,
+        let retry = magpieHandoff?.registrationRetry
+        let stop: EntryReadback? = switch magpieHandoff?.state {
+        case .stopped(let readback): readback
+        default: retry?.stop
+        }
+        guard let readback = stop, let approved = magpieHandoff?.preview,
               let round = await refreshHandoff(approvedStop: readback),
               let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
         let target = impact.target
         let desired = round.desired + [skill]
-        let report = synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
+        let report = retry == nil
+            ? synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
+            : nil
         var artifacts: [String] = []
         do {
             let observed = try projectionReconciler.inspectEntries(for: target.host, desired: desired,
@@ -862,7 +881,7 @@ final class AppModel: ObservableObject {
                 ? rows.count == 1 && observed.indexCoverage == .verified && observed.health.actualMode == impact.indexMode
                 : rows.isEmpty && (observed.indexCoverage == .verified || observed.indexCoverage == .notGenerated)
             let conflict = ((report?.conflicts ?? []) + observed.conflicts).first { $0.skillIdentity == target.identity }
-            guard report != nil, conflict == nil, projection, indexOK else {
+            guard report != nil || retry != nil, conflict == nil, projection, indexOK else {
                 let reason = conflict?.localizedDescription ?? projectionError ?? "投影或索引读回不符。"
                 magpieHandoff?.state = .failed(MagpieHandoff.failure(target, reason, artifacts))
                 return
@@ -872,6 +891,11 @@ final class AppModel: ObservableObject {
                 upstreamCheckoutCanonicalPath: target.physicalRoot, directorySlug: skill.directorySlug)
             record.externalHandoff = .init(host: target.host, entryPath: target.entryPath, distributor: .magpie,
                                            entryID: approved.recordID.rawValue, stoppedAt: readback.stoppedAt)
+            if retry != nil {
+                try await registry.checkRegistryBytes()
+            } else if approved.relocatedOriginal != nil {
+                magpieHandoff?.registrationRetry = .init(stop: readback, path: target.entryPath)
+            }
             try await registry.upsertManagedSkill(record, initialClaims: makeClaims([target.host: target.level], for: target.identity))
             do {
                 try await registry.checkRegistryBytes()
@@ -1958,7 +1982,8 @@ final class AppModel: ObservableObject {
 
     func reviewExportedMagpieHandoff(for host: AgentHost) async {
         guard registryReady, activeRun == nil, let receipt = exportedMagpieOriginal, receipt.registered,
-              let request = magpieRequest, request.root == receipt.export.library else { return }
+              let request = magpieRequest, request.root == receipt.export.library,
+              magpieHandoff?.registrationRetry == nil else { return }
         cancelTakeover()
         activeRun = .invocationInspection
         defer { activeRun = nil }
