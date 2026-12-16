@@ -31,12 +31,7 @@ enum InstallMagpieReview: Equatable, Sendable {
 
             let impacts = entry.hostImpacts.map { impact -> HostImpact in
                 guard impact.reach == .confirmed, case .unknown = impact.authority else { return impact }
-                let byRecord = observed.hostsByRecord.compactMapValues { $0[impact.host] }
-                guard !byRecord.values.contains(where: { fact in
-                    fact.physicalAuthority != nil || fact.evidence.contains { $0.kind == .conflict }
-                }), let fact = byRecord.first(where: { id, fact in
-                    records.contains(id) && fact.hasEnabledDistribution && fact.authority == .known(.magpie)
-                })?.value else { return impact }
+                guard let fact = distribution(observed, host: impact.host, records: records) else { return impact }
                 let evidence = fact.evidence.filter { $0.kind == .observed }.flatMap { reason in
                     reason.locations.map { EntryEvidence(location: $0.path, detail: reason.detail) }
                 }
@@ -50,7 +45,18 @@ enum InstallMagpieReview: Equatable, Sendable {
         }
     }
 
-    private static func matches(_ observed: MagpieImport.Entry, entry: EntryImpact, target: String, link: String) -> Bool {
+    static func distribution(_ observed: MagpieImport.Entry, host: AgentHost,
+                             records: Set<MagpieImport.RecordID>) -> MagpieImport.HostFact? {
+        let byRecord = observed.hostsByRecord.compactMapValues { $0[host] }
+        guard !byRecord.values.contains(where: { fact in
+            fact.physicalAuthority != nil || fact.evidence.contains { $0.kind == .conflict }
+        }), let fact = byRecord.first(where: { id, fact in
+            records.contains(id) && fact.hasEnabledDistribution && fact.authority == .known(.magpie)
+        })?.value else { return nil }
+        return fact
+    }
+
+    static func matches(_ observed: MagpieImport.Entry, entry: EntryImpact, target: String, link: String) -> Bool {
         let location = observed.location
         guard path(location.asFoundURL.path) == path(entry.asFoundPath), location.scope == entry.scope,
               location.kind == .link, location.position == nil, observed.linkDestination == link,
@@ -61,7 +67,7 @@ enum InstallMagpieReview: Equatable, Sendable {
         return location.projectRoots.isEmpty
     }
 
-    private static func path(_ raw: String) -> String {
+    static func path(_ raw: String) -> String {
         URL(fileURLWithPath: raw).standardizedFileURL.path
     }
 }

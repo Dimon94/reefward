@@ -334,6 +334,7 @@ struct ManagedSkillReadModel: Identifiable, Sendable {
     let isUpstreamAvailable: Bool
     let levelsByHost: [AgentHost: ExposureLevel]
     let conflicts: [HostProjectionConflict]
+    var handoff: ManagedSkillRecord.ExternalHandoff? = nil
 
     func verificationStatus(for host: AgentHost) -> HostVerificationStatus? {
         HostProfiles.all.first { $0.host == host }?.verificationStatus

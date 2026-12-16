@@ -83,6 +83,7 @@ enum ProjectionScope: Equatable, Sendable {
 
 struct HostProjectionConflict: Hashable, Sendable, LocalizedError {
     enum Reason: Hashable, Sendable {
+        case externalEntryReturned
         case unmanagedTargetExists
         case foreignManagedIdentity
         case projectionMissing
@@ -129,6 +130,8 @@ struct HostProjectionConflict: Hashable, Sendable, LocalizedError {
 
     var recoverySuggestion: String {
         switch reason {
+        case .externalEntryReturned:
+            return "外部入口重新出现。请核对 Magpie 分发，停发并移走外部入口后重新扫描。"
         case .unmanagedTargetExists:
             return "目标路径已有安装。请处理该安装后重试同步。"
         case .foreignManagedIdentity:

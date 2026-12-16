@@ -409,6 +409,10 @@ struct SkillCards<Actions: View>: View {
                 surfaceButton(node, entry.displayName)
                 if model.retainedSourcePath(for: entry.id) != nil {
                     Text(model.isLocalSource(entry.id) ? "本地文件夹 · 已入库" : "已入库，未安装").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                    if model.isLocalSource(entry.id), !entry.installations.isEmpty, data.canRequestTakeover(for: entry.id) {
+                        Button("交给 Reefward 接管") { model.requestTakeover(for: entry.id) }
+                            .disabled(model.activeRun != nil)
+                    }
                     Button("安装到宿主…") { installSource(entry.id) }
                         .disabled(model.activeRun != nil)
                 } else if data.canRequestTakeover(for: entry.id) {

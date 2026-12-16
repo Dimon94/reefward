@@ -19,6 +19,8 @@ struct TakeoverSelectionPreview: Equatable, Sendable {
     let selectedOriginal: String?
     let host: AgentHost?
     let level: ExposureLevel
+    var targetPath: String?
+    var desired: DesiredManagedSkill?
     var installation: InstallationImpact?
     var entries: [EntryImpact] = []
     var issue: String?
@@ -76,13 +78,16 @@ enum LibrarySelection {
         guard level != .disabled, let root = disk.roots[host], ProjectionDisk.isValidSlug(slug) else { return preview }
         let skill = DesiredManagedSkill(
             identity: identity, upstreamCheckoutCanonicalPath: target.checkout, upstreamSkillCanonicalPath: path,
-            directorySlug: slug, levelsByHost: [host: level], actualSourceKey: identity.sourceKey, confirmedSharedLinks: []
+            directorySlug: slug, levelsByHost: [host: level], actualSourceKey: identity.sourceKey, confirmedSharedLinks: [],
+            localDirectory: readModel.projectScanRoots.first { $0.canonicalPath == path }?.localSkillDirectory
         )
         guard disk.upstreamCheckout(for: skill) == target.checkout, DiskDirectoryIdentity(path) == directory else {
             preview.issue = "原件已变化。请恢复登记路径后重查。"
             return preview
         }
+        preview.desired = skill
         let projection = ProjectionDisk.target(for: skill, host: host, root: root)
+        preview.targetPath = projection.entryPath
         let destination = URL(fileURLWithPath: projection.entryPath)
         do {
             if try disk.itemType(destination) == .typeSymbolicLink,

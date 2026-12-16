@@ -8,7 +8,7 @@
 
 ## 文件合同（L3）
 
-- `ManagedProjection.swift` 定义接管、调和和检查入口及冲突报告。调和、确认接管都接收 `[AgentHost: SkillIndexMode]`，缺省的宿主项使用 `.catalog`。诊断动作以 `.host` 限定目标专属根，其余宿主和共享旧链接留给完整调和。
+- `ManagedProjection.swift` 定义接管、调和和检查入口及冲突报告。`externalEntryReturned` 用于交接后外部占位的冲突提示，不改变写入资格。调和、确认接管都接收 `[AgentHost: SkillIndexMode]`，缺省的宿主项使用 `.catalog`。诊断动作以 `.host` 限定目标专属根，其余宿主和共享旧链接留给完整调和。
 - `inspectEntries(for:desired:requested:homeDirectory:)` 接收该宿主的完整期望集，返回本次磁盘事实。投影用专属路径、标记种类与宿主、身份及检出锚点核实归属。缺件保留登记身份和检出。目录已见但缺正文时，保留宿主归因和目录证据，目标为空。启用中的投影按当前宿主档位和同一生成规则核对正文、策略文件与资源链接。已确认旧链逐路保留宿主影响，其他共享和项目入口由 Discovery 提供。
 - `EntryImpact.swift` 定义逐路径共享值。`locationID` 组合个人或项目范围、项目工作区与原见路径，供安装入口列表区分同路径的不同范围。`EntryKind.indexRow` 携带行的目标路径。`identity` 与 `checkout` 对应实际目标。`registrations` 保留该路径对应的全部接管锚点，包括缺件及冲突的登记。`HostImpact` 按宿主及可达依据区分已确认和版本候选，并记录分发归属与证据。未见或未核实的登记投影和规则段由盘点填 `expectedHosts`，保留路径依据及恢复方向。投影按实际路径判定，规则按已见段判定。所有字段只供盘点和执行前复核。
 - `ProjectionDisk.swift` 按目标标记和实际上游来源键裁决写入。同路径接管复核旧链接后原子交换。共享根只移除已确认且身份未变的旧链接。索引移除仅作用于当前宿主拥有的目录。相同文件字节、链接目标和目录成员对应零写入。

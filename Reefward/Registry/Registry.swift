@@ -320,8 +320,8 @@ actor AppRegistry {
         try await saveManagedState(from: document, records: document.managedSkills, replacingClaims: claims)
     }
 
-    func checkExitRegistry() async throws {
-        try await persistence.checkExitRegistry()
+    func checkRegistryBytes() async throws {
+        try await persistence.checkRegistryBytes()
     }
 
     func commitExit(for expected: ManagedSkillRecord, claims: [VisibilityClaim], change: ManagementChange) async throws {
@@ -353,11 +353,7 @@ actor AppRegistry {
                 )
             }
             if !ending.isEmpty {
-                updated.managedSkills[recordIndex] = ManagedSkillRecord(
-                    skillSourceKey: expected.skillSourceKey, repositoryRelativePath: expected.repositoryRelativePath,
-                    upstreamCheckoutCanonicalPath: expected.upstreamCheckoutCanonicalPath, directorySlug: expected.directorySlug,
-                    confirmedSharedLinks: confirmedLinks.filter { !ending.contains($0) }
-                )
+                updated.managedSkills[recordIndex].confirmedSharedLinks = confirmedLinks.filter { !ending.contains($0) }
             }
         case .release:
             updated.managedSkills.remove(at: recordIndex)

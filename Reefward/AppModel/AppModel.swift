@@ -256,6 +256,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var activeRun: AppRun?
     @Published private(set) var updateBatchResult: UpdateBatchResult?
     @Published var searchQuery = ""
+    @Published private(set) var magpieHandoff: MagpieHandoff?
+    private var handoffAccess: MagpieLibraryAccess?
     @Published private(set) var pendingTakeoverPreview: TakeoverSelectionPreview?
     @Published private(set) var pendingBatchExposure: BatchExposurePreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
@@ -371,7 +373,7 @@ final class AppModel: ObservableObject {
             registryReady = false
             readModel = .empty()
             checkScope = []
-            pendingTakeoverPreview = nil
+            cancelTakeover()
             pendingExposureChange = nil
             pendingUpdateBatch = nil
             selectedUpdatePaths = []
@@ -571,14 +573,29 @@ final class AppModel: ObservableObject {
                 let sources = contents.sources.first { $0.id == skill.identity.sourceKey }
                 let entry = sources?.skills(atCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath)
                     .first { $0.id == skill.identity }
+                let handoff = managedRecords.first {
+                    $0.skillSourceKey == skill.identity.sourceKey.registryValue &&
+                        $0.repositoryRelativePath == skill.identity.repositoryRelativePath
+                }?.externalHandoff
+                var conflicts = (isInvocationInspection ? inventory.conflicts : projectionConflicts)
+                    .filter { $0.skillIdentity == skill.identity }
+                if let handoff {
+                    conflicts = conflicts.map { conflict in
+                        guard conflict.host == handoff.host,
+                              Discovery.contains(conflict.targetPath, inCheckout: handoff.entryPath),
+                              conflict.reason == .unmanagedTargetExists ||
+                            conflict.reason == .foreignManagedIdentity else { return conflict }
+                        return HostProjectionConflict(skillIdentity: skill.identity, host: handoff.host,
+                            targetPath: handoff.entryPath, reason: .externalEntryReturned)
+                    }
+                }
                 return ManagedSkillReadModel(
                     id: skill.identity,
                     upstreamSkillCanonicalPath: skill.upstreamSkillCanonicalPath,
                     displayName: entry?.displayName ?? skill.directorySlug,
                     isUpstreamAvailable: entry != nil && skill.actualSourceKey == skill.identity.sourceKey,
                     levelsByHost: skill.levelsByHost,
-                    conflicts: (isInvocationInspection ? inventory.conflicts : projectionConflicts)
-                        .filter { $0.skillIdentity == skill.identity }
+                    conflicts: conflicts, handoff: handoff
                 )
             },
             visibilityClaims: claims,
@@ -718,10 +735,12 @@ final class AppModel: ObservableObject {
         for identity: SkillIdentity, original: String? = nil, host: AgentHost? = nil,
         initialLevel: ExposureLevel? = nil
     ) {
-        guard registryReady, activeRun == nil, retainedSourcePath(for: identity) == nil else { return }
-        pendingTakeoverPreview = nil
+        guard registryReady, activeRun == nil, retainedSourcePath(for: identity) == nil || isLocalSource(identity) else { return }
+        let needsReview = magpieHandoff != nil && pendingTakeoverPreview?.skillIdentity == identity
+        cancelTakeover()
         pendingExposureChange = nil
         projectionError = nil
+        if needsReview { magpieHandoff = .blocked(.unknown("接管选择已变化。")) }
         if readModel.canRequestTakeover(for: identity) {
             pendingTakeoverPreview = takeoverPreview(for: identity, original: original, host: host, level: initialLevel)
         }
@@ -737,6 +756,8 @@ final class AppModel: ObservableObject {
     }
 
     func cancelTakeover() {
+        handoffAccess = nil
+        magpieHandoff = nil
         pendingTakeoverPreview = nil
     }
 
@@ -744,12 +765,137 @@ final class AppModel: ObservableObject {
         pendingTakeoverPreview?.installation?.rule
     }
 
-    func confirmTakeover() async {
-        guard registryReady, activeRun == nil, let preview = pendingTakeoverPreview,
-              let installation = preview.installation else { return }
-        pendingTakeoverPreview = nil
+    var canConfirmTakeover: Bool {
+        guard activeRun == nil, pendingTakeoverPreview?.installation != nil else { return false }
+        guard let handoff = magpieHandoff else { return true }
+        if case .stopped = handoff.state { return true }
+        return false
+    }
+
+    func reviewMagpieHandoff(at library: URL) async {
+        guard registryReady, activeRun == nil, let selection = pendingTakeoverPreview else { return }
         activeRun = .invocationInspection
         defer { activeRun = nil }
+        let access = MagpieLibraryAccess(library)
+        handoffAccess = access
+        guard await publishDiscovery() != nil, handoffAccess === access else { return }
+        let result = await magpieFacts(at: library, scope: magpieScope())
+        guard handoffAccess === access else { return }
+        guard let current = takeoverPreview(for: selection.skillIdentity, original: selection.selectedOriginal,
+                                            host: selection.host, level: selection.level) else {
+            magpieHandoff = .blocked(.unknown("无法核实原件。"))
+            return
+        }
+        pendingTakeoverPreview = current
+        switch result {
+        case .failure(let error): magpieHandoff = .blocked(.unknown(error.localizedDescription))
+        case .success(let facts):
+            magpieHandoff = .review(current, library: library, facts: facts, links: readModel.entryInventory.discoveredLinks,
+                                    original: originalVerdict)
+        }
+    }
+
+    func recheckMagpieStop() async {
+        guard registryReady, activeRun == nil, magpieHandoff?.state == .awaitingStop else { return }
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        _ = await refreshHandoff(approvedStop: nil)
+    }
+
+    private func refreshHandoff(approvedStop: EntryReadback?) async -> DiscoveryRound? {
+        guard let access = handoffAccess, let approved = magpieHandoff?.preview,
+              let selection = pendingTakeoverPreview, let path = selection.selectedOriginal,
+              let round = await publishDiscovery(), handoffAccess === access else { return nil }
+        let result = await magpieFacts(at: access.root, scope: magpieScope())
+        guard handoffAccess === access, !Task.isCancelled else { return nil }
+        guard case .success(let facts) = result else {
+            if case .failure(let error) = result { magpieHandoff = .blocked(.unknown(error.localizedDescription)) }
+            return nil
+        }
+        guard readModel.canRequestTakeover(for: selection.skillIdentity),
+              let current = takeoverPreview(for: selection.skillIdentity, original: path,
+                                            host: approved.host, level: approved.level),
+              current.originalDirectory == selection.originalDirectory,
+              current.upstreamCheckoutCanonicalPath == approved.target.physicalRoot,
+              Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: approved.target.physicalRoot)
+                == approved.fingerprint else {
+            magpieHandoff?.state = .blocked(.unknown("原件已变化。"))
+            return nil
+        }
+        let state = approved.stopState(facts, originalVerdict: originalVerdict,
+                                       disk: ProjectionDisk(home: homeDirectory), approved: approvedStop)
+        guard case .stopped = state else {
+            magpieHandoff?.state = state
+            return nil
+        }
+        guard let impact = current.installation, impact.target == approved.target,
+              impact.replacedLink == nil, !impact.maintainsProjection, approvedStop == nil || current == selection else {
+            magpieHandoff?.state = .blocked(.unknown(current.issue ?? "入口或安装影响已变化。"))
+            return nil
+        }
+        pendingTakeoverPreview = current
+        magpieHandoff?.state = state
+        return round
+    }
+
+    private func confirmMagpieHandoff() async {
+        guard case .stopped(let readback) = magpieHandoff?.state, let approved = magpieHandoff?.preview,
+              let round = await refreshHandoff(approvedStop: readback),
+              let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
+        let target = impact.target
+        let desired = round.desired + [skill]
+        let report = synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
+        var artifacts: [String] = []
+        do {
+            let observed = try projectionReconciler.inspectEntries(for: target.host, desired: desired,
+                requested: impact.indexMode, homeDirectory: homeDirectory)
+            let projection = observed.entries.contains {
+                $0.isInstallation && $0.asFoundPath == target.entryPath && $0.identity == target.identity &&
+                    $0.hostImpacts.contains { $0.authority == .verified(.reefward) }
+            }
+            let rows = observed.entries.filter { $0.kind == .indexRow(target.entryPath + "/SKILL.md") }
+            if projection { artifacts.append(target.entryPath) }
+            if !rows.isEmpty { artifacts.append(impact.indexPath) }
+            let indexOK = target.level == .indexed
+                ? rows.count == 1 && observed.indexCoverage == .verified && observed.health.actualMode == impact.indexMode
+                : rows.isEmpty && (observed.indexCoverage == .verified || observed.indexCoverage == .notGenerated)
+            let conflict = ((report?.conflicts ?? []) + observed.conflicts).first { $0.skillIdentity == target.identity }
+            guard report != nil, conflict == nil, projection, indexOK else {
+                let reason = conflict?.localizedDescription ?? projectionError ?? "投影或索引读回不符。"
+                magpieHandoff?.state = .failed(MagpieHandoff.failure(target, reason, artifacts))
+                return
+            }
+            var record = ManagedSkillRecord(skillSourceKey: target.identity.sourceKey.registryValue,
+                repositoryRelativePath: target.identity.repositoryRelativePath,
+                upstreamCheckoutCanonicalPath: target.physicalRoot, directorySlug: skill.directorySlug)
+            record.externalHandoff = .init(host: target.host, entryPath: target.entryPath, distributor: .magpie,
+                                           entryID: approved.recordID.rawValue, stoppedAt: readback.stoppedAt)
+            try await registry.upsertManagedSkill(record, initialClaims: makeClaims([target.host: target.level], for: target.identity))
+            do {
+                try await registry.checkRegistryBytes()
+            } catch {
+                magpieHandoff?.state = .failed("Registry 登记结果待核实 · " + target.entryPath + " · " + error.localizedDescription)
+                return
+            }
+            cancelTakeover()
+            await publishDiscovery()
+        } catch {
+            let reason = (error as? PersistenceError).map { ProjectScanRootError.persistence($0).reason }
+                ?? error.localizedDescription
+            magpieHandoff?.state = .failed(MagpieHandoff.failure(target, reason, artifacts))
+        }
+    }
+
+    func confirmTakeover() async {
+        guard registryReady, canConfirmTakeover, let preview = pendingTakeoverPreview,
+              let installation = preview.installation else { return }
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        if magpieHandoff != nil {
+            await confirmMagpieHandoff()
+            return
+        }
+        cancelTakeover()
         let identity = preview.skillIdentity
         let target = installation.target
         guard await publishDiscovery() != nil, readModel.canRequestTakeover(for: identity),
@@ -815,7 +961,7 @@ final class AppModel: ObservableObject {
                     issues.append("\(row.name) · \(row.host.displayName) 的撤回影响已变化。请重新预览。")
                     continue
                 }
-                try await registry.checkExitRegistry()
+                try await registry.checkRegistryBytes()
                 await applyConfirmedExit(current)
                 switch exitPhase {
                 case .finished: exitPhase = nil
@@ -880,7 +1026,7 @@ final class AppModel: ObservableObject {
     private func setExposureLevels(_ levels: [AgentHost: ExposureLevel], for identity: SkillIdentity) async -> Bool {
         guard registryReady, activeRun == nil, readModel.managedSkill(for: identity)?.isUpstreamAvailable == true
         else { return false }
-        pendingTakeoverPreview = nil
+        cancelTakeover()
         pendingExposureChange = nil
         if let impact = firstDiscoveryRule(for: levels) {
             pendingExposureChange = ExposureChangePreview(identity: identity, levels: levels, discoveryRule: impact)
@@ -950,7 +1096,7 @@ final class AppModel: ObservableObject {
                 ))
                 return
             }
-            try await registry.checkExitRegistry()
+            try await registry.checkRegistryBytes()
             guard !Task.isCancelled, case .review = exitPhase else { return }
         } catch {
             if case .review = exitPhase {

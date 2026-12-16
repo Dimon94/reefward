@@ -28,6 +28,7 @@ struct SkillNameButton: View {
 struct TakeoverImpact: View {
     @ObservedObject var model: AppModel
     let preview: TakeoverSelectionPreview
+    @State private var choosingLibrary = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
@@ -62,15 +63,37 @@ struct TakeoverImpact: View {
             }
             if let impact = preview.installation {
                 Text("\(impact.target.level.displayName) · \(impact.target.entryPath)").textSelection(.enabled)
-                if impact.replacedLink != nil { Text("在所选宿主的专属路径替换旧链接。") }
+                if impact.replacedLink != nil && model.magpieHandoff == nil { Text("在所选宿主的专属路径替换旧链接。") }
             }
             if let issue = preview.issue {
                 Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled)
             }
-            ForEach(Array(preview.entries.enumerated()), id: \.offset) { _, entry in
+            ForEach(Array((model.magpieHandoff?.entries.isEmpty == false ? [] : preview.entries).enumerated()), id: \.offset) { _, entry in
                 Text(entry.asFoundPath).textSelection(.enabled)
                 ForEach(entry.hostImpacts) { impact in
                     Text("\(impact.host.displayName) · \(impact.reachDescription) · \(takeoverAuthority(impact.authority))")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if preview.host != nil {
+                HStack {
+                    Button("核对 Magpie 分发…") { choosingLibrary = true }
+                        .fileImporter(isPresented: $choosingLibrary, allowedContentTypes: [.folder]) { result in
+                            guard case .success(let url) = result else { return }
+                            Task { await model.reviewMagpieHandoff(at: url) }
+                        }
+                        .fileDialogMessage("选择 Magpie 库目录。Reefward 只读取分发事实。")
+                    if let handoff = model.magpieHandoff {
+                        Button("复核停发") { Task { await model.recheckMagpieStop() } }
+                            .disabled(handoff.state != .awaitingStop)
+                    }
+                }.disabled(model.activeRun != nil)
+                if let handoff = model.magpieHandoff {
+                    ForEach(handoff.entries, id: \.self) { row in
+                        Text("核对时 · " + row).textSelection(.enabled)
+                    }
+                    Text(handoff.state.message).textSelection(.enabled)
+                    Text("取消 Reefward 预览不会撤销你在 Magpie 内已执行的停发。如需恢复，请在 Magpie 内重新启用该宿主。")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -81,7 +104,7 @@ struct TakeoverImpact: View {
                 Spacer()
                 Button("取消") { model.cancelTakeover() }
                 Button("确认接管") { Task { await model.confirmTakeover() } }
-                    .buttonStyle(.borderedProminent).disabled(model.activeRun != nil || preview.installation == nil)
+                    .buttonStyle(.borderedProminent).disabled(!model.canConfirmTakeover)
             }
         }
         .font(DesignTokens.Fonts.caption)
@@ -209,6 +232,10 @@ struct ManagedRow<Surface: View>: View {
                      ?? "上游目录未找到 · 保留现有投影")
                     .foregroundStyle(DesignTokens.Status.warning)
                 Text(skill.upstreamSkillCanonicalPath).font(DesignTokens.Fonts.evidence).textSelection(.enabled)
+            }
+            if let handoff = skill.handoff, !skill.conflicts.contains(where: { $0.host == handoff.host }) {
+                Text("\(handoff.host.displayName) · 已交接 · Magpie 停发读回 \(handoff.stoppedAt.formatted()) · \(handoff.entryPath)")
+                    .font(DesignTokens.Fonts.caption).textSelection(.enabled)
             }
             ForEach(skill.conflicts.filter { $0.reason != .upstreamMissing && $0.reason != .upstreamSourceMismatch }, id: \.self) { conflict in
                 let review = syncConflicts.contains(conflict) ? conflict.recoverySuggestion : conflict.inspectionReview

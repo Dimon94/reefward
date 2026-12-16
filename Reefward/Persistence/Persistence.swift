@@ -179,6 +179,15 @@ struct SourceMappingRecord: Codable, Equatable, Sendable {
 }
 
 struct ManagedSkillRecord: Codable, Equatable, Hashable, Sendable {
+    struct ExternalHandoff: Codable, Hashable, Sendable {
+        enum Distributor: String, Codable, Sendable { case magpie }
+        let host: AgentHost
+        let entryPath: String
+        let distributor: Distributor
+        let entryID: String
+        let stoppedAt: Date
+    }
+
     struct ConfirmedSharedLink: Codable, Equatable, Hashable, Sendable {
         let path: String
         let device: Int32
@@ -191,7 +200,8 @@ struct ManagedSkillRecord: Codable, Equatable, Hashable, Sendable {
     let repositoryRelativePath: String
     let upstreamCheckoutCanonicalPath: String
     let directorySlug: String
-    let confirmedSharedLinks: [ConfirmedSharedLink]?
+    var confirmedSharedLinks: [ConfirmedSharedLink]?
+    var externalHandoff: ExternalHandoff?
 
     init(
         skillSourceKey: String, repositoryRelativePath: String, upstreamCheckoutCanonicalPath: String,
@@ -210,6 +220,7 @@ struct ManagedSkillRecord: Codable, Equatable, Hashable, Sendable {
             isNormalizedAbsolutePath(upstreamCheckoutCanonicalPath) &&
             !directorySlug.isEmpty && directorySlug != "." && directorySlug != ".." &&
             !directorySlug.contains("/") && !directorySlug.contains("\0") &&
+            (externalHandoff.map { isNormalizedAbsolutePath($0.entryPath) && !$0.entryID.isEmpty } ?? true) &&
             (confirmedSharedLinks?.allSatisfy { isNormalizedAbsolutePath($0.path) } ?? true)
     }
 }
@@ -751,15 +762,15 @@ actor Persistence {
         }
     }
 
-    func checkExitRegistry() throws {
+    func checkRegistryBytes() throws {
         guard let knownRegistryBytes else { throw PersistenceError.notLoaded }
-        guard try readExitRegistryBytes() == knownRegistryBytes else {
+        guard try readRegistryBytes() == knownRegistryBytes else {
             throw PersistenceError.externallyModified(.init(kind: .externallyModified, evidenceURL: registryURL))
         }
     }
 
     func verifyExitSave(_ expected: RegistryDocument) throws -> Bool {
-        let bytes = try readExitRegistryBytes()
+        let bytes = try readRegistryBytes()
         if bytes == (try encodeRegistry(expected)) {
             _ = remember(.ready(expected), bytes: bytes)
             return true
@@ -770,7 +781,7 @@ actor Persistence {
         return false
     }
 
-    private func readExitRegistryBytes() throws -> Data {
+    private func readRegistryBytes() throws -> Data {
         do {
             return try Data(contentsOf: registryURL)
         } catch CocoaError.fileReadNoSuchFile {

@@ -11,7 +11,7 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
 - 技术栈：原生 Xcode macOS App、SwiftUI、Swift 6、macOS 14+。
 - 运行入口：`Reefward/App/ReefwardApp.swift`；稳定本地入口为 `script/build_and_run.sh`。
 - 分发：本地构建；App Sandbox 关闭。签名、公证和 GitHub Releases 尚未实现。
-- 持久状态：Persistence actor 读写 `~/Library/Application Support/com.dimon.reefward/registry.json` 与独立的 `audit-history.json`。Registry v3 持有扫描根、所选本地原件的物理锚点、来源映射、逐检出观察、接管记录、四档主张与逐宿主索引偏好。v1/v2 校验后保留一次迁移前原字节并原子写入 v3，迁移时接管记录为空。运行、确认计划和当次检出选择为瞬态。
+- 持久状态：Persistence actor 读写 `~/Library/Application Support/com.dimon.reefward/registry.json` 与独立的 `audit-history.json`。Registry v3 持有扫描根、所选本地原件的物理锚点、来源映射、逐检出观察、接管记录及可选的 Magpie 交接事实、四档主张与逐宿主索引偏好。v1/v2 校验后保留一次迁移前原字节并原子写入 v3，迁移时接管记录为空。运行、确认计划和当次检出选择为瞬态。
 - 外部系统：通过唯一 Git seam 调用本机 `git`，全部命令非交互、屏蔽仓库 hooks，且带单调时钟秒级 timeout；Check Run 只顺序 fetch，Update Run 只 fetch 单 upstream 并对被选工作树执行 `merge --ff-only <精确 SHA>`。App 退出时通过同一 seam 尽力终止在途 Git 子进程；重启不恢复 run。公开 GitHub 仓库只用于 Issues；本地代码尚未推送。
 
 ## 当前链路
@@ -49,7 +49,8 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
       -> ManagedProjection 按已确认入口调和 → 只读扫描和磁盘回读 → 安装完成或待修复
       -> 技能索引 → 读取各宿主磁盘状态和已接管的按需主张 → 显式选择先保存，修复沿用偏好 → 调和目标专属根并读回
       -> 本地文件夹 → 扫描所选范围 → 单项登记原位置与目录锚点 → 重开后按相同锚点读取
-      -> 行内接管预览 → 选定实际原件与单个宿主 → 复核目标并登记 → 限定调和，保留共享入口
+      -> 行内接管预览 → 选定实际原件与单个宿主 → 普通接管复核目标并登记 → 限定调和，保留共享入口
+          -> Magpie 交接 → 只读核对 → 用户在 Magpie 停发 → 复核名单与空路径 → 确认重读 → 限定安装并读回 → 登记并读回
       -> 批量设档 → 可见已接管技能、宿主默认档位与逐项覆盖 → 确认有效目标 → 限定调和或按退出合同撤回
       -> 技能名称 → 居中只读文件阅读器；MenuBarView 打开主窗口
 
@@ -62,6 +63,8 @@ LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Disc
 Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的个人扫描根派生，随宿主选择单独显示。来源不明安装的详情由 SkillReadModel 用原见路径定位本轮节点，标题和点名命令沿用该节点。
 
 个人清单和安装归因按 HostProfile 的 Home 相对根判定宿主。项目清单按逐路由工作区保留宿主影响，同一路径可以属于多个工作区。
+
+LIB-07 在同一接管面板核对个人专属链接。MagpieImport 提供范围内事实，AppModel 绑定本次原件、宿主、档位和路径。ManagedProjection 只向已停发的空路径安装。交接事实用于卡片展示和复扫冲突提示。隔离回归见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。真实 Magpie 再同步及宿主调用仍为 Unknown。
 
 LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限定撤回和登记读回。ManagedProjection 持有每次撤回的计划及逐项结果。Registry 一次提交接管关系和旧主张差异。Persistence 在退出首写前核对已知登记字节，直接读盘核实本次落盘结果。AppModel 保留结果及实际差异重查。主窗 `ExitDisclosure` 在列表级呈现预览与结果，三个退出入口共用确认；真实窗口观察嵌入对应 S 场景，`testLIB09Window` 另验隔离宿主目录、焦点与零写。隔离验收见 repo://ReefwardTests/ExitScenarioTests.swift，`python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 XCTest 并导出实际读回。
 

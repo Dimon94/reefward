@@ -127,6 +127,11 @@ enum MagpiePreviewFixtures {
             ))
         }
         func inventory() throws -> [String: EntryState] {
+            try Self.inventory(at: root)
+        }
+
+        static func inventory(at root: URL) throws -> [String: EntryState] {
+            let fm = FileManager.default
             let paths = try fm.subpathsOfDirectory(atPath: root.path)
             var result = [String: EntryState]()
             for relative in paths {
