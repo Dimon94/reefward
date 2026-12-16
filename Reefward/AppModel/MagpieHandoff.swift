@@ -120,21 +120,21 @@ struct MagpieHandoff {
     struct RegistrationRetry {
         let stop: EntryReadback
         let directory: DiskDirectoryIdentity
-        let fingerprint: String
+        let contents: [String: MagpieExport.Item]
 
         init?(stop: EntryReadback, path: String) {
             let path = Discovery.resolveCanonical(path)
             guard let directory = DiskDirectoryIdentity(path),
-                  let fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path)
+                  let contents = try? MagpieExport.tree(at: URL(fileURLWithPath: path))
             else { return nil }
             self.stop = stop
             self.directory = directory
-            self.fingerprint = fingerprint
+            self.contents = contents
         }
 
         func matches(_ path: String) -> Bool {
             Self(stop: stop, path: path).map {
-                $0.directory == directory && $0.fingerprint == fingerprint
+                $0.directory == directory && $0.contents == contents
             } == true
         }
     }

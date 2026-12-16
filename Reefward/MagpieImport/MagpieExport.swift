@@ -46,15 +46,12 @@ struct MagpieExport: Equatable, Sendable {
         let target = base.appendingPathComponent(source.lastPathComponent, isDirectory: true)
         destination = target
         let requestedTarget = folder.standardizedFileURL.appendingPathComponent(target.lastPathComponent)
-        guard !HostProfiles.all.contains(where: {
-                  !$0.projectEntryImpacts(at: target.path).isEmpty ||
-                  !$0.projectEntryImpacts(at: requestedTarget.path).isEmpty
-              }),
-              let parent = DiskDirectoryIdentity(base.path),
-              !Discovery.contains(target.path, inCheckout: Self.canonicalURL(library).path),
-              !protectedRoots.contains(where: {
-                  Discovery.contains(target.path, inCheckout: Self.canonicalURL($0).path)
-              }), Discovery.enclosingWorkTreeRoot(of: base.path) == nil else {
+        let reserved = [library] + protectedRoots
+        guard [target, requestedTarget].allSatisfy({ path in
+                  !HostProfiles.all.contains { !$0.projectEntryImpacts(at: path.path, matchingFilesystem: true).isEmpty } &&
+                  !reserved.contains { Self.isInside(path, root: $0) || Self.isInside(path, root: Self.canonicalURL($0)) }
+              }), let parent = DiskDirectoryIdentity(base.path),
+              Discovery.enclosingWorkTreeRoot(of: base.path) == nil else {
             throw Failure.invalidDestination(base.path)
         }
         self.parent = parent
@@ -112,36 +109,57 @@ struct MagpieExport: Equatable, Sendable {
         if errno != ENOENT { throw Failure.invalidDestination(url.path) }
     }
 
-    private static func contents(_ root: URL) throws -> [String: Item] {
+    private static func isInside(_ path: URL, root: URL) -> Bool {
+        let components = root.standardizedFileURL.pathComponents
+        let prefix = path.pathComponents.prefix(components.count)
+        guard prefix.count == components.count else { return false }
+        if prefix.elementsEqual(components) { return true }
+        guard zip(prefix, components).allSatisfy({ $0.caseInsensitiveCompare($1) == .orderedSame }) else {
+            return false
+        }
+        let ancestor = Discovery.resolveCanonical(NSString.path(withComponents: Array(prefix)))
+        guard let identity = DiskDirectoryIdentity(ancestor) else { return false }
+        return identity == DiskDirectoryIdentity(Discovery.resolveCanonical(root.path))
+    }
+
+    static func tree(at root: URL, independent: Bool = false) throws -> [String: Item] {
         let fm = FileManager.default
-        var pending: [(url: URL, prefix: String)] = [(root, "")]
+        var pending: [(url: URL, relative: String)] = [(root, "")]
         var items: [String: Item] = [:]
-        while let directory = pending.popLast() {
-            for file in try fm.contentsOfDirectory(at: directory.url, includingPropertiesForKeys: nil) {
-                let relative = directory.prefix + file.lastPathComponent
-                let path = file.path
-                let metadata = try fm.attributesOfItem(atPath: path)
-                guard let mode = metadata[.posixPermissions] as? Int,
-                      file.lastPathComponent != ".git", file.lastPathComponent != ManagedOwnershipMarker.fileName
-                else { throw Failure.invalidItem(path) }
-                switch metadata[.type] as? FileAttributeType {
-                case .typeDirectory:
-                    items[relative] = .directory(mode)
-                    pending.append((file, relative + "/"))
-                case .typeRegular:
-                    items[relative] = .file(mode, SHA256.hash(data: try Data(contentsOf: file)))
-                case .typeSymbolicLink:
-                    let link = try fm.destinationOfSymbolicLink(atPath: path)
-                    let lexical = file.deletingLastPathComponent().appendingPathComponent(link).standardizedFileURL
+        while let (entry, relative) = pending.popLast() {
+            let path = entry.path
+            let metadata = try fm.attributesOfItem(atPath: path)
+            guard let mode = metadata[.posixPermissions] as? Int,
+                  !independent || relative.isEmpty ||
+                    (entry.lastPathComponent != ".git" && entry.lastPathComponent != ManagedOwnershipMarker.fileName)
+            else { throw Failure.invalidItem(path) }
+            switch metadata[.type] as? FileAttributeType {
+            case .typeDirectory:
+                items[relative] = .directory(mode)
+                let prefix = relative.isEmpty ? "" : relative + "/"
+                pending += try fm.contentsOfDirectory(at: entry, includingPropertiesForKeys: nil)
+                    .map { ($0, prefix + $0.lastPathComponent) }
+            case .typeRegular:
+                items[relative] = .file(mode, SHA256.hash(data: try Data(contentsOf: entry)))
+            case .typeSymbolicLink:
+                let link = try fm.destinationOfSymbolicLink(atPath: path)
+                if independent {
+                    let lexical = entry.deletingLastPathComponent().appendingPathComponent(link).standardizedFileURL
                     guard !link.hasPrefix("/"), Discovery.contains(lexical.path, inCheckout: root.path),
                           Discovery.contains(Discovery.resolveCanonical(path), inCheckout: root.path),
                           fm.fileExists(atPath: path) else { throw Failure.legacyDependency(path) }
-                    items[relative] = .link(link)
-                default:
-                    throw Failure.invalidItem(path)
                 }
+                items[relative] = .link(link)
+            default:
+                throw Failure.invalidItem(path)
             }
         }
+        return items
+    }
+
+    private static func contents(_ root: URL) throws -> [String: Item] {
+        var items = try tree(at: root, independent: true)
+        items.removeValue(forKey: "")
         let body = root.appendingPathComponent("SKILL.md")
         guard items["SKILL.md"] != nil, let text = try? String(contentsOf: body, encoding: .utf8),
               (try? SkillMarkdown(content: text, path: body)) != nil else {

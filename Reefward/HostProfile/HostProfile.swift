@@ -111,22 +111,33 @@ struct HostProfile: Hashable, Sendable {
         }
     }
 
-    func projectEntryImpacts(at path: String) -> [(workspace: String, reach: HostReach)] {
+    func projectEntryImpacts(at path: String, matchingFilesystem: Bool = false) -> [(workspace: String, reach: HostReach)] {
         let expandedPath = (path as NSString).expandingTildeInPath
         let routePath = expandedPath.hasSuffix("/") ? expandedPath : expandedPath + "/"
         return routes(in: .project).flatMap { route in
-            let workspaces = Set(route.roots.flatMap { Self.workspaces(in: routePath, matching: $0) })
+            let workspaces = Set(route.roots.flatMap {
+                Self.workspaces(in: routePath, matching: $0, matchingFilesystem: matchingFilesystem)
+            })
             return workspaces.sorted().map { ($0, route.reach) }
         }
     }
 
-    private static func workspaces(in routePath: String, matching root: String) -> [String] {
+    private static func workspaces(in routePath: String, matching root: String,
+                                   matchingFilesystem: Bool) -> [String] {
+        let route = "/\(root)/"
+        let options: String.CompareOptions = matchingFilesystem ? [.caseInsensitive] : [.literal]
         var start = routePath.startIndex
         var workspaces: [String] = []
-        while let match = routePath.range(of: "/\(root)/", range: start..<routePath.endIndex) {
-            let workspace = routePath[..<match.lowerBound]
-            workspaces.append(workspace.isEmpty ? "/" : String(workspace))
+        while let match = routePath.range(of: route, options: options, range: start..<routePath.endIndex) {
             start = routePath.index(before: match.upperBound)
+            let prefix = routePath[..<match.lowerBound]
+            if routePath[match] != route {
+                let selected = Discovery.resolveCanonical(String(routePath[..<start]))
+                let expected = Discovery.resolveCanonical(String(prefix) + "/" + root)
+                guard let identity = DiskDirectoryIdentity(selected), identity == DiskDirectoryIdentity(expected)
+                else { continue }
+            }
+            workspaces.append(prefix.isEmpty ? "/" : String(prefix))
         }
         return workspaces
     }

@@ -85,6 +85,15 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(try f.text(projectedBody), originalBody + "\nuser edit")
         XCTAssertEqual(try Data(contentsOf: f.registry), registry)
         try f.write(originalBody, at: projectedBody)
+        for path in [projectedBody, projection] {
+            let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path.path)[.posixPermissions] as? Int)
+            let changed = mode & ~0o222
+            try FileManager.default.setAttributes([.posixPermissions: changed], ofItemAtPath: path.path)
+            await model.confirmTakeover()
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path.path)[.posixPermissions] as? Int, changed)
+            XCTAssertEqual(try Data(contentsOf: f.registry), registry, "\(path.lastPathComponent) 权限变化后仍补登记")
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path.path)
+        }
         await model.confirmTakeover()
         XCTAssertEqual(DiskDirectoryIdentity(projection.path), directory)
         XCTAssertEqual(try Data(contentsOf: index), originalIndex)
@@ -117,17 +126,37 @@ extension ControlPlaneE2ETests {
         await model.start()
         await model.previewMagpie(.open(library))
         let id = MagpieImport.RecordID(rawValue: "skills[0]")
-        for route in [".claude/skills", ".agents/skills", ".pi/skills", ".agent/skills"] {
-            let workspace = f.directory.appendingPathComponent("workspace/" + route)
+        let sensitive = try XCTUnwrap(folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames)
+        var protectedRoutes = [".claude/skills", ".agents/skills", ".pi/skills", ".agent/skills"]
+        if !sensitive { protectedRoutes += [".CLAUDE/skills", ".CODEX/SKILLS", ".AGENTS/SKILLS"] }
+        var protected = try protectedRoutes.enumerated().map { i, route in
+            let workspace = f.directory.appendingPathComponent("workspace-\(i)/" + route)
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            return workspace
+        }
+        let alias = f.directory.appendingPathComponent("project-alias")
+        try f.link(protected[0], at: alias)
+        protected.append(alias)
+        if !sensitive {
+            let personal = f.home.appendingPathComponent(".PI/AGENT/SKILLS")
+            try FileManager.default.createDirectory(at: personal, withIntermediateDirectories: true)
+            protected.append(personal)
+            protected.append(library.deletingLastPathComponent().appendingPathComponent("MAGPIE"))
+        }
+        for workspace in protected {
             let before = try MagpiePreviewFixtures.Disk.inventory(at: f.directory)
             do {
                 let preview = try await model.prepareMagpieExport(id, in: workspace)
                 try await model.confirmMagpieExport(preview)
-                XCTFail("仅确认迁出即可写入宿主入口：\(route)")
+                XCTFail("仅确认迁出即可写入受保护目录：\(workspace.path)")
             } catch MagpieExport.Failure.invalidDestination {}
-            XCTAssertEqual(try MagpiePreviewFixtures.Disk.inventory(at: f.directory), before)
+            XCTAssertTrue(try MagpiePreviewFixtures.Disk.inventory(at: f.directory) == before, workspace.path)
         }
+        let ordinary = f.directory.appendingPathComponent(sensitive ? "ordinary/.CLAUDE/skills" : "ordinary/.claude/skills-old")
+        try FileManager.default.createDirectory(at: ordinary, withIntermediateDirectories: true)
+        _ = try await model.prepareMagpieExport(id, in: ordinary)
+        model.cancelMagpieExport()
         let external = source.appendingPathComponent("external.txt")
         try f.link(library.appendingPathComponent("library/skills/beta/SKILL.md"), at: external)
         do {
