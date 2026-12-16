@@ -83,6 +83,10 @@ extension MagpiePreview {
         let group: MigrationGroup
         let preview: MigrationPreview
         let detail: DetailTarget?
+        let model: AppModel
+        let exportRecord: MagpieImport.RecordID?
+        let toggleExport: (MagpieImport.RecordID) -> Void
+        let closeExport: () -> Void
         let send: (PreviewIntent) -> Void
         let open: (MagpieImport.RecordID, AgentHost?) -> Void
 
@@ -100,8 +104,13 @@ extension MagpiePreview {
                             preview: preview,
                             detail: detail?.recordID == row.id ? detail : nil,
                             send: send,
+                            export: { toggleExport(row.id) },
+                            exportDisabled: model.activeRun != nil,
                             open: { open(row.id, $0) }
                         )
+                        if exportRecord == row.id {
+                            MagpieExportPanel(model: model, row: row, close: closeExport).id(row.id)
+                        }
                     }
                 }
             }
@@ -189,6 +198,8 @@ extension MagpiePreview {
         let preview: MigrationPreview
         let detail: DetailTarget?
         let send: (PreviewIntent) -> Void
+        let export: () -> Void
+        let exportDisabled: Bool
         let open: (AgentHost?) -> Void
 
         private var isLocked: Bool { row.base.values.contains(.manualOnly) }
@@ -246,6 +257,11 @@ extension MagpiePreview {
                         .accessibilityLabel("\(row.record.name) · \(host.displayName)：\(mark.meaning)")
                         .help("\(host.displayName)：\(mark.meaning)。点击查看该宿主依据")
                     }
+                }
+
+                if row.original == .legacyOnly, !preview.isPicking {
+                    Button("迁出原件…", action: export)
+                        .disabled(exportDisabled)
                 }
 
                 ForEach(row.ambiguousHosts, id: \.self) { host in

@@ -200,15 +200,18 @@ enum MagpieImport {
     struct OriginalEvidence: Sendable {
         let recordID: RecordID
         let legacyCopy: Finding<Bool>
+        let legacyDirectory: URL?
         let candidates: [OriginalCandidate]
         let gaps: [Reason]
         let absence: Reason?
         let legacyBodyDependency: Reason?
 
         init(recordID: RecordID, legacyCopy: Finding<Bool>, candidates: [OriginalCandidate],
-             gaps: [Reason], absence: Reason? = nil, legacyBodyDependency: Reason? = nil) {
+             gaps: [Reason], absence: Reason? = nil, legacyBodyDependency: Reason? = nil,
+             legacyDirectory: URL? = nil) {
             self.recordID = recordID
             self.legacyCopy = legacyCopy
+            self.legacyDirectory = legacyDirectory
             self.candidates = candidates
             self.gaps = gaps
             self.absence = absence

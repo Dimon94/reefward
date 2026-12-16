@@ -105,7 +105,8 @@ extension MagpieImportReader.Inventory {
             legacy = .unknown(reason)
         }
         return (.init(recordID: id, legacyCopy: legacy, candidates: candidates, gaps: gaps,
-                      legacyBodyDependency: legacyBodyDependency), rules)
+                      legacyBodyDependency: legacyBodyDependency,
+                      legacyDirectory: legacy == .known(true) ? FS.url(physical) : nil), rules)
     }
 
     func folderCheckout(for original: Original) -> SourceAnchor? {

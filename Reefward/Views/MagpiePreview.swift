@@ -11,6 +11,7 @@ struct MagpiePreview: View {
     @State private var choosingRoot = false
     @State private var query = ""
     @State private var detail: DetailTarget?
+    @State private var exportRecord: MagpieImport.RecordID?
 
     private var readingToken: UUID? {
         if case .reading(let token) = model.magpieMigration { return token }
@@ -43,6 +44,7 @@ struct MagpiePreview: View {
         }
         .frame(minWidth: 1040, minHeight: 640)
         .background(DesignTokens.Brand.themeBackground)
+        .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result { openRoot(url) }
         }
@@ -50,6 +52,7 @@ struct MagpiePreview: View {
             if token != nil {
                 query = ""
                 detail = nil
+                closeExport()
             }
         }
         .onChange(of: query) { _, text in
@@ -80,10 +83,10 @@ struct MagpiePreview: View {
                             .help(preview.root.path)
                         Text("·").foregroundStyle(.secondary)
                     }
-                    Label("只读", systemImage: "lock")
+                    Label("旧库只读", systemImage: "lock")
                         .font(DesignTokens.Fonts.caption)
                         .foregroundStyle(.secondary)
-                        .help("只读预览：不会复制、停发或写入任何宿主，也不会改动旧库。")
+                        .help("预览不会写入。确认迁出时，只将所选原件复制到指定位置。")
                 }
             }
             Spacer()
@@ -283,6 +286,10 @@ struct MagpiePreview: View {
                         group: group,
                         preview: preview,
                         detail: detail,
+                        model: model,
+                        exportRecord: exportRecord,
+                        toggleExport: toggleExport,
+                        closeExport: closeExport,
                         send: send,
                         open: { id, host in detail = DetailTarget(recordID: id, host: host) }
                     )
@@ -293,13 +300,24 @@ struct MagpiePreview: View {
         }
     }
 
+    private func toggleExport(_ id: MagpieImport.RecordID) {
+        let wasOpen = exportRecord == id
+        closeExport()
+        if !wasOpen { exportRecord = id }
+    }
+
+    private func closeExport() {
+        model.cancelMagpieExport()
+        exportRecord = nil
+    }
+
     private func footerBar(_ preview: MigrationPreview) -> some View {
         HStack {
             Text(preview.isPicking ? "勾选来源或技能以批量调整歧义项" : "退出后清空本次建议")
                 .font(DesignTokens.Fonts.caption)
                 .foregroundStyle(.secondary)
             Spacer()
-            Text("只读预览，不会写入")
+            Text("预览不写入，迁出需确认")
                 .font(DesignTokens.Fonts.captionSmall)
                 .foregroundStyle(.secondary)
         }

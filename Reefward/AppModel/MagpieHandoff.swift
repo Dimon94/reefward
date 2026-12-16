@@ -52,13 +52,23 @@ struct ExternalHandoffPreview: Equatable, Sendable {
     let recordID: MagpieImport.RecordID
     let fingerprint: String
     let entries: [String]
+    var relocatedOriginal: MagpieExportReceipt? = nil
     var host: AgentHost { target.host }
     var level: ExposureLevel { target.level }
+
+    private func stillMatches(_ evidence: MagpieImport.OriginalEvidence,
+                              originalVerdict: (MagpieImport.OriginalEvidence) -> Original) -> Bool {
+        if let relocatedOriginal {
+            let export = relocatedOriginal.export
+            return export.sourceMatches(evidence) && export.destinationMatches(relocatedOriginal.directory)
+        }
+        return originalVerdict(evidence) == .verified(original)
+    }
 
     func stopState(_ facts: MagpieImport.Facts, originalVerdict: (MagpieImport.OriginalEvidence) -> Original,
                    disk: ProjectionDisk, approved: EntryReadback?) -> HandoffEntryState {
         guard let record = facts.records.first(where: { $0.id == recordID }),
-              originalVerdict(record.originalEvidence) == .verified(original) else {
+              stillMatches(record.originalEvidence, originalVerdict: originalVerdict) else {
             return .blocked(.unknown("旧库记录或原件已变化。"))
         }
         // 停发会删除实物，不能用入口盘点中的缺行推断名单已移除。
@@ -180,6 +190,46 @@ struct MagpieHandoff {
         else { return .blocked(unknown, entries: rows) }
         let preview = ExternalHandoffPreview(original: anchor, target: impact.target, recordID: record.id,
                                              fingerprint: fingerprint, entries: rows)
+        return Self(preview: preview, blockedEntries: [], state: .awaitingStop)
+    }
+}
+
+extension MagpieHandoff {
+    static func reviewRelocated(_ receipt: MagpieExportReceipt, record: MagpieImport.Record,
+                                facts: MagpieImport.Facts, target: ProjectionTarget) -> Self {
+        let host = target.host
+        let export = receipt.export
+        let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
+        let rows = observed.map { entry in
+            let readers = AgentHost.allCases.filter { entry.hostsByRecord[record.id]?[$0]?.reach == .profile }
+            return entry.location.asFoundURL.path + " · " + readers.map(\.displayName).joined(separator: "、")
+        }
+        if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal), entries: rows) }
+        let selected = observed.filter { $0.hostsByRecord[record.id]?[host]?.reach == .profile }
+        for entry in selected {
+            let location = entry.location
+            guard location.scope == .personal, location.kind == .link else {
+                return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
+            }
+            guard entry.sharedConstraint == .independent else {
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path]), entries: rows)
+            }
+        }
+        let path = export.destination.path
+        guard selected.count == 1, let entry = selected.first,
+              entry.recordIDs == [record.id],
+              entry.location.projectRoots.isEmpty, entry.location.position == nil,
+              Discovery.resolveCanonical(entry.location.asFoundURL.deletingLastPathComponent().path) ==
+                Discovery.resolveCanonical((target.entryPath as NSString).deletingLastPathComponent),
+              entry.location.asFoundURL.lastPathComponent == (target.entryPath as NSString).lastPathComponent,
+              case .known(let linkedSource) = entry.target,
+              MagpieExport.canonicalURL(linkedSource) == export.source,
+              InstallMagpieReview.distribution(entry, host: host, records: [record.id])?.control == .agentList,
+              let fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: path)
+        else { return .blocked(.unknown("无法核实 Magpie 分发归属。"), entries: rows) }
+        let preview = ExternalHandoffPreview(original: .folder(root: export.destination, skill: export.destination),
+                                             target: target, recordID: record.id, fingerprint: fingerprint,
+                                             entries: rows, relocatedOriginal: receipt)
         return Self(preview: preview, blockedEntries: [], state: .awaitingStop)
     }
 }

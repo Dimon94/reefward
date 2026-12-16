@@ -150,7 +150,7 @@ struct MigrationRow: Identifiable, Sendable {
     var recovery: String? {
         switch original {
         case .verified: return nil
-        case .legacyOnly: return "需要先迁出原件。本次不会复制文件。"
+        case .legacyOnly: return "用「迁出原件…」选择独立位置，旧库会保留。"
         case .missing: return "找回原件后重新核实。"
         case .conflict(let reasons):
             return (["请对照检出位置核对原件，保留未选宿主的入口。"] + reasons.map(\.detail)).joined(separator: "\n")

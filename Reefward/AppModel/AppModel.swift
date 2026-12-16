@@ -278,6 +278,8 @@ final class AppModel: ObservableObject {
     /// 收起的来源仓库行集合（默认全部展开）。瞬态 UI 状态，不持久化。
     @Published private(set) var collapsedSources: Set<SkillSourceKey> = []
     @Published private(set) var magpieMigration: MigrationState = .library
+    @Published private(set) var exportedMagpieOriginal: MagpieExportReceipt?
+    private var pendingMagpieExport: MagpieExport?
     @Published private var sourceSession: SourceSession?
     var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
     var pendingInstallPreview: InstallPreview? { sourceSession?.preview }
@@ -1885,9 +1887,115 @@ final class AppModel: ObservableObject {
     }
 
 
+    func prepareMagpieExport(_ id: MagpieImport.RecordID, in folder: URL) async throws -> MagpieExport {
+        guard registryReady, activeRun == nil, let request = magpieRequest,
+              case .preview(let migration) = magpieMigration,
+              let row = migration.rows[id], row.original == .legacyOnly,
+              let source = row.record.originalEvidence.legacyDirectory else { throw MagpieExport.Failure.originalChanged }
+        pendingMagpieExport = nil
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        let roots = personalRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let prepared = try await Task.detached(priority: .userInitiated) {
+            try MagpieExport(recordID: id, library: request.root, source: source, folder: folder, protectedRoots: roots)
+        }.value
+        guard !Task.isCancelled, magpieRequest?.root == request.root else { throw SourceInstallationError.expired }
+        pendingMagpieExport = prepared
+        return prepared
+    }
+
+    func cancelMagpieExport() {
+        guard activeRun != .sourceInstall else { return }
+        pendingMagpieExport = nil
+        if let saved = exportedMagpieOriginal, handoffAccess?.root == saved.export.library,
+           pendingTakeoverPreview == nil || pendingTakeoverPreview?.skillIdentity == saved.identity {
+            cancelTakeover()
+        }
+    }
+
+    func confirmMagpieExport(_ approved: MagpieExport) async throws {
+        guard registryReady, activeRun == nil, pendingMagpieExport == approved,
+              let request = magpieRequest, request.root == approved.library else { throw SourceInstallationError.expired }
+        pendingMagpieExport = nil
+        activeRun = .sourceInstall
+        defer { activeRun = nil }
+        let result = await magpieFacts(at: request.root, scope: request.scope)
+        guard !Task.isCancelled, case .success(let facts) = result,
+              let record = facts.records.first(where: { $0.id == approved.recordID }) else {
+            throw MagpieExport.Failure.originalChanged
+        }
+        let directory = try await Task.detached(priority: .userInitiated) {
+            guard approved.sourceMatches(record.originalEvidence) else { throw MagpieExport.Failure.originalChanged }
+            return try approved.publish()
+        }.value
+        await registerMagpieExport(MagpieExportReceipt(export: approved, directory: directory))
+    }
+
+    func retryMagpieExportRegistration() async {
+        guard registryReady, activeRun == nil, let receipt = exportedMagpieOriginal, !receipt.registered else { return }
+        activeRun = .sourceInstall
+        defer { activeRun = nil }
+        await registerMagpieExport(receipt)
+    }
+
+    private func registerMagpieExport(_ saved: MagpieExportReceipt) async {
+        var receipt = saved
+        do {
+            guard receipt.export.destinationMatches(receipt.directory) else {
+                throw SourceInstallationError.sourceChanged(receipt.export.destination.path)
+            }
+            try await registry.register(skillRoot: receipt.export.destination, as: .libraryOnly,
+                                        localDirectory: receipt.directory)
+            try await registry.checkRegistryBytes()
+            receipt.registered = true
+            receipt.registrationProblem = nil
+            await publishDiscovery()
+        } catch {
+            receipt.registrationProblem = error.localizedDescription
+        }
+        exportedMagpieOriginal = receipt
+    }
+
+    func reviewExportedMagpieHandoff(for host: AgentHost) async {
+        guard registryReady, activeRun == nil, let receipt = exportedMagpieOriginal, receipt.registered,
+              let request = magpieRequest, request.root == receipt.export.library else { return }
+        cancelTakeover()
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        let access = MagpieLibraryAccess(request.root)
+        handoffAccess = access
+        guard await publishDiscovery() != nil, handoffAccess === access else { return }
+        let result = await magpieFacts(at: request.root, scope: request.scope)
+        guard handoffAccess === access, !Task.isCancelled else { return }
+        guard case .success(let facts) = result,
+              let record = facts.records.first(where: { $0.id == receipt.export.recordID }),
+              receipt.export.sourceMatches(record.originalEvidence),
+              receipt.export.destinationMatches(receipt.directory) else {
+            magpieHandoff = .blocked(.unknown("旧库或独立原件已变化。"))
+            return
+        }
+        let path = receipt.export.destination.path
+        let limited = record.rules.contains {
+            ($0.host == nil || $0.host == host) &&
+                ($0.effect == .explicitManualOnly || $0.effect == .implicitDisabled)
+        }
+        let level: ExposureLevel = limited ? .manualOnly : .defaultManaged
+        guard let current = takeoverPreview(for: receipt.identity, original: path, host: host, level: level),
+              let desired = current.desired,
+              let root = ProjectionDisk(home: homeDirectory).roots[host] else {
+            magpieHandoff = .blocked(.unknown("无法核实新原件或目标宿主。"))
+            return
+        }
+        pendingTakeoverPreview = current
+        let target = ProjectionDisk.target(for: desired, host: host, root: root)
+        magpieHandoff = .reviewRelocated(receipt, record: record, facts: facts, target: target)
+    }
+
     func previewMagpie(_ intent: PreviewIntent) async {
+        guard activeRun != .sourceInstall else { return }
         switch intent {
         case .open(let root):
+            clearMagpieExport()
             let token = UUID()
             magpieRequest = nil
             magpieMigration = .reading(token)
@@ -1902,6 +2010,7 @@ final class AppModel: ObservableObject {
             magpieMigration = .reading(token)
             await readMagpie(root: request.root, scope: request.scope, token: token)
         case .cancel:
+            clearMagpieExport()
             magpieRequest = nil
             magpieMigration = .library
         default:
@@ -1909,6 +2018,11 @@ final class AppModel: ObservableObject {
             preview.apply(intent)
             magpieMigration = .preview(preview)
         }
+    }
+
+    private func clearMagpieExport() {
+        cancelMagpieExport()
+        exportedMagpieOriginal = nil
     }
 
     private func magpieFacts(at root: URL, scope: MagpieImport.Scope) async -> Result<MagpieImport.Facts, MagpieImport.ReadProblem> {
