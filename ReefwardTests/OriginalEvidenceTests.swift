@@ -48,9 +48,13 @@ final class OriginalEvidenceTests: XCTestCase {
     }
 
     func testRepositoryRootSkillLinkRetainsItsCheckout() {
+        let checkout = NSURL(fileURLWithPath: self.checkout.path, isDirectory: true) as URL
         let root = SourceAnchor.git(sourceKey: sourceKey, checkout: checkout, relativePath: "")
         let link = candidate(root, reference: .known(.libraryLink(target: checkout)))
         XCTAssertEqual(SkillDirectory.original(for: evidence(candidates: [link])), .verified(root))
+        assertConflict(evidence: evidence(candidates: [
+            candidate(root, reference: .known(.libraryLink(target: siblingCheckout)))
+        ]), locations: [checkout, siblingCheckout])
     }
 
     func testHistoryAndPartialReadsRemainUnknownWithTheirReasons() {

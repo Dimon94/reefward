@@ -213,7 +213,7 @@ final class RegistryTests: XCTestCase {
         let unavailableRoots = await registry.projectScanRoots()
         let unavailable = try XCTUnwrap(unavailableRoots.first)
         XCTAssertFalse(unavailable.isAvailable)
-        XCTAssertEqual(unavailable.unavailableReason, "目录不存在或不可读")
+        XCTAssertEqual(unavailable.unavailableReason, "目录不可用。请恢复登记的原件后重查。")
 
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         let revivedRoots = await registry.projectScanRoots()

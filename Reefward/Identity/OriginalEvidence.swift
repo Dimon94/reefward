@@ -77,7 +77,7 @@ private extension SourceAnchor {
     var skillURL: URL {
         switch self {
         case let .git(_, checkout, relativePath):
-            return checkout.appendingPathComponent(relativePath, isDirectory: true)
+            return relativePath.isEmpty ? checkout : checkout.appendingPathComponent(relativePath, isDirectory: true)
         case let .folder(_, skill): return skill
         }
     }
