@@ -120,6 +120,51 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testLIB08RefusesVacantHostRoots() async throws {
+        let (f, library, source, folder) = try exportFixture()
+        let renamed = source.deletingLastPathComponent().appendingPathComponent("skills")
+        try FileManager.default.moveItem(at: source, to: renamed)
+        let manifest = library.appendingPathComponent("library.json")
+        try f.write(try f.text(manifest).replacingOccurrences(of: #""name":"legacy""#, with: #""name":"skills""#),
+                    at: manifest)
+        try f.writeSkill("skills", at: renamed.appendingPathComponent("SKILL.md"))
+        try f.writeSkill("child", at: renamed.appendingPathComponent("child/SKILL.md"))
+        let model = f.model()
+        await model.start()
+        await model.previewMagpie(.open(library))
+        let id = MagpieImport.RecordID(rawValue: "skills[0]")
+        let sensitive = try XCTUnwrap(folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            .volumeSupportsCaseSensitiveNames)
+        let routes = [
+            ("project/.claude", "project/.CLAUDE"),
+            ("candidate/.codex", "candidate/.CODEX"),
+            ("home/.pi/agent", "home/.PI/AGENT")
+        ]
+        for (standard, variant) in routes {
+            let selected = f.directory.appendingPathComponent(sensitive ? standard : variant)
+            try FileManager.default.createDirectory(at: selected, withIntermediateDirectories: true)
+            let paths = sensitive ? [standard] : [standard, variant]
+            let before = try MagpiePreviewFixtures.Disk.inventory(at: f.directory)
+            for path in paths {
+                let parent = f.directory.appendingPathComponent(path)
+                XCTAssertEqual(DiskDirectoryIdentity(parent.path), DiskDirectoryIdentity(selected.path))
+                do {
+                    let preview = try await model.prepareMagpieExport(id, in: parent)
+                    try await model.confirmMagpieExport(preview)
+                    XCTFail("迁出创建了尚不存在的宿主根：\(parent.path)")
+                } catch MagpieExport.Failure.invalidDestination {}
+                XCTAssertTrue(try MagpiePreviewFixtures.Disk.inventory(at: f.directory) == before, parent.path)
+            }
+        }
+        let allowed = f.directory.appendingPathComponent(sensitive ? "plain/.CLAUDE" : "plain/not-claude")
+        try FileManager.default.createDirectory(at: allowed, withIntermediateDirectories: true)
+        let preview = try await model.prepareMagpieExport(id, in: allowed)
+        try await model.confirmMagpieExport(preview)
+        XCTAssertTrue(f.exists(preview.destination.appendingPathComponent("child/SKILL.md")))
+        XCTAssertTrue(model.exportedMagpieOriginal?.registered == true)
+    }
+
+    @MainActor
     func testLIB08RefusesExternalLinksAndLateOccupation() async throws {
         let (f, library, source, folder) = try exportFixture()
         let model = f.model()

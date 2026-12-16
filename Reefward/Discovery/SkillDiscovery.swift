@@ -16,6 +16,26 @@ struct DiskDirectoryIdentity: Codable, Hashable, Sendable {
         self.inode = inode
         self.created = created.timeIntervalSinceReferenceDate
     }
+
+    static func matches(_ lhs: String, _ rhs: String, allowingVacantLeaf: Bool) -> Bool {
+        let left = DiskDirectoryIdentity(Discovery.resolveCanonical(lhs))
+        let right = DiskDirectoryIdentity(Discovery.resolveCanonical(rhs))
+        if let left { return left == right }
+        guard allowingVacantLeaf, right == nil else { return false }
+
+        let leftURL = URL(fileURLWithPath: lhs)
+        let rightURL = URL(fileURLWithPath: rhs)
+        let parent = leftURL.deletingLastPathComponent()
+        let otherParent = rightURL.deletingLastPathComponent()
+        let leaf = leftURL.lastPathComponent
+        let otherLeaf = rightURL.lastPathComponent
+        guard let directory = DiskDirectoryIdentity(Discovery.resolveCanonical(parent.path)),
+              directory == DiskDirectoryIdentity(Discovery.resolveCanonical(otherParent.path)),
+              leaf.caseInsensitiveCompare(otherLeaf) == .orderedSame else { return false }
+        if leaf == otherLeaf { return true }
+        let volume = try? parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        return volume?.volumeSupportsCaseSensitiveNames != true
+    }
 }
 
 /// Discovery Scan 的产物状态（#3 resolution §8）。

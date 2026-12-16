@@ -132,10 +132,10 @@ struct HostProfile: Hashable, Sendable {
             start = routePath.index(before: match.upperBound)
             let prefix = routePath[..<match.lowerBound]
             if routePath[match] != route {
-                let selected = Discovery.resolveCanonical(String(routePath[..<start]))
-                let expected = Discovery.resolveCanonical(String(prefix) + "/" + root)
-                guard let identity = DiskDirectoryIdentity(selected), identity == DiskDirectoryIdentity(expected)
-                else { continue }
+                let selected = String(routePath[..<start])
+                let expected = String(prefix) + "/" + root
+                guard DiskDirectoryIdentity.matches(selected, expected,
+                    allowingVacantLeaf: match.upperBound == routePath.endIndex) else { continue }
             }
             workspaces.append(prefix.isEmpty ? "/" : String(prefix))
         }

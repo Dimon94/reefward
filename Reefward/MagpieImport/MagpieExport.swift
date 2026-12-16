@@ -117,9 +117,8 @@ struct MagpieExport: Equatable, Sendable {
         guard zip(prefix, components).allSatisfy({ $0.caseInsensitiveCompare($1) == .orderedSame }) else {
             return false
         }
-        let ancestor = Discovery.resolveCanonical(NSString.path(withComponents: Array(prefix)))
-        guard let identity = DiskDirectoryIdentity(ancestor) else { return false }
-        return identity == DiskDirectoryIdentity(Discovery.resolveCanonical(root.path))
+        let ancestor = NSString.path(withComponents: Array(prefix))
+        return DiskDirectoryIdentity.matches(ancestor, root.path, allowingVacantLeaf: prefix.count == path.pathComponents.count)
     }
 
     static func tree(at root: URL, independent: Bool = false) throws -> [String: Item] {

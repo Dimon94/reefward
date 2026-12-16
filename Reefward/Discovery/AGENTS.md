@@ -5,6 +5,7 @@
 成员清单:
 - `SkillDiscovery.swift`：`ScanOutcome`、`ScanIssue`、`DiscoveryOrigin`、`ManagedArtifactKind`、`ManagedOwnershipMarker`、`DiscoveredSkill`、`DiscoveredEntryPath`、`ScanResult` 值类型与 `Discovery` 命名空间。
 - 公开入口：`Discovery.personalSkillRoots`（由 `HostProfiles.personalSkillRoots()` 派生）、`scanAll(personalRoots:projectRoots:)`、`scanPersonalRoots(_:)`、`scanProjectRoot(_:)`、`skillMarkdown(atCanonicalPath:)`、`contentFingerprint(ofSkillAtCanonicalPath:)`。
+- `DiskDirectoryIdentity.matches` 比较现存目录物理身份。校验尚未创建的末级目录时，只有父目录确为同一物理目录才按末级名称比较。卷不区分大小写或无法核实该能力时，大小写变体按可能相同处理。
 - 关键事实：`DiscoveredSkill.name` = frontmatter `name`，缺失或空白时回退 as-found 安装目录名（只作展示元数据）；`repositoryRootPath` = 最内层工作树根 canonical 路径（nil = 复制投影）；`ScanResult.candidateSourceRoots` 保留扫描中发现的 `.git` 工作树根，即使其 Skill 暂时为空；`contentFingerprint` 只为复制投影计算，覆盖全部常规文件的相对路径与字节，软链接只记目标字符串不跟随，读取不完整 = nil + Scan Issue（partial）；Project Scan Root 只扫描根下 10 层，集中排除 `.git`、依赖和构建产物目录，denylist 命中记 Scan Issue 但仍属 complete 的可信扫描几何，第 11 层截断另标记 partial；Personal Skill Root 不套用该 denylist 或深度上限，也不一刀切隐藏目录；root 不存在 = 正常空态。
 
 反模式: 不调用 git 子进程；不把 Scan Issue 当 Skill；不用缓存或上次观察替代实时遍历；不在 Discovery 做身份归因或指纹聚合；内容指纹永不用于来源归因；读取不完整不得产出可合并指纹。
