@@ -64,8 +64,8 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
-    private func handoffSample() async throws -> (HandoffSample, AppModel) {
-        let sample = HandoffSample(f: try makeFixture())
+    private func handoffSample(in root: URL? = nil, usingPrivatePaths: Bool = false) async throws -> (HandoffSample, AppModel) {
+        let sample = HandoffSample(f: try makeFixture(in: root))
         let f = sample.f
         try sample.list(true)
         try f.link(sample.original, at: sample.slot)
@@ -74,9 +74,20 @@ extension ControlPlaneE2ETests {
         let beta = sample.library.appendingPathComponent("library/skills/beta")
         try f.link(f.checkout.appendingPathComponent("beta"), at: beta)
         try f.link(beta, at: f.projection(.codex, "beta"))
-        let model = f.model()
+        let model: AppModel
+        let checkout: URL
+        if usingPrivatePaths {
+            model = AppModel(
+                homeDirectory: URL(fileURLWithPath: "/private" + f.home.path, isDirectory: true),
+                persistence: Persistence(directoryURL: f.registry.deletingLastPathComponent())
+            )
+            checkout = URL(fileURLWithPath: "/private" + f.checkout.path, isDirectory: true)
+        } else {
+            model = f.model()
+            checkout = f.checkout
+        }
         await model.start()
-        await model.addProjectScanRoot(f.checkout)
+        await model.addProjectScanRoot(checkout)
         return (sample, model)
     }
 
@@ -116,6 +127,37 @@ extension ControlPlaneE2ETests {
             $0.reason == .externalEntryReturned && $0.recoverySuggestion.contains("外部入口重新出现")
         } == true)
         XCTAssertEqual(try s.f.linkTarget(s.codex), s.slot.path)
+    }
+
+    @MainActor
+    func testLIB07HandoffThroughSystemPathAlias() async throws {
+        let (s, model) = try await handoffSample(in: URL(fileURLWithPath: "/tmp", isDirectory: true), usingPrivatePaths: true)
+        let slotAlias = "/tmp/\(s.f.directory.lastPathComponent)/home/.config/magpie/library/skills/alpha"
+        try FileManager.default.removeItem(at: s.codex)
+        try FileManager.default.createSymbolicLink(atPath: s.codex.path, withDestinationPath: slotAlias)
+        XCTAssertEqual(try s.f.linkTarget(s.codex), slotAlias)
+        let before = try s.inventory()
+        await s.review(model)
+        XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop)
+        XCTAssertFalse(model.canConfirmTakeover)
+        XCTAssertEqual(try s.inventory(), before)
+
+        try FileManager.default.removeItem(at: s.codex)
+        try s.f.link(s.library.appendingPathComponent("library/skills/beta"), at: s.codex)
+        let retargeted = try s.inventory()
+        await s.review(model)
+        guard case .blocked = model.magpieHandoff?.state else { return XCTFail("更换目标后仍允许交接") }
+        XCTAssertFalse(model.canConfirmTakeover)
+        XCTAssertEqual(try s.inventory(), retargeted)
+
+        try FileManager.default.removeItem(at: s.codex)
+        try FileManager.default.createSymbolicLink(atPath: s.codex.path, withDestinationPath: slotAlias)
+        try await s.stopped(model)
+        let protected = try s.inventory(protectedOnly: true)
+        await model.confirmTakeover()
+        XCTAssertEqual(model.readModel.managedSkill(for: s.id)?.handoff?.host, .codex)
+        try s.verifyProjection()
+        XCTAssertEqual(try s.inventory(protectedOnly: true), protected)
     }
 
     @MainActor

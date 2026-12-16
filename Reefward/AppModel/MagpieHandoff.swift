@@ -78,7 +78,6 @@ struct ExternalHandoffPreview: Equatable, Sendable {
               stillMatches(record.originalEvidence, originalVerdict: originalVerdict) else {
             return .blocked(.unknown("旧库记录或原件已变化。"))
         }
-        // 停发会删除实物，不能用入口盘点中的缺行推断名单已移除。
         let list = record.rules.filter {
             $0.origin == .library && ($0.effect == .distributionSetting || $0.effect == .unresolved)
         }

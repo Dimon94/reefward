@@ -840,8 +840,8 @@ final class ControlPlaneE2ETests: XCTestCase {
         }
     }
 
-    func makeFixture() throws -> Fixture {
-        let root = ProcessInfo.processInfo.environment["REEFWARD_ISSUE91_TEST_HOME"].map {
+    func makeFixture(in preferredRoot: URL? = nil) throws -> Fixture {
+        let root = preferredRoot ?? ProcessInfo.processInfo.environment["REEFWARD_ISSUE91_TEST_HOME"].map {
             URL(fileURLWithPath: $0).appendingPathComponent("tmp")
         } ?? FileManager.default.temporaryDirectory
         let directory = root.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
