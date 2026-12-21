@@ -22,7 +22,7 @@ DUAL_INDEX = ["static-table", "cli-top5"]
 
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
-PRODUCER = "val01-baseline"
+PRODUCER_RE = re.compile(r"^VAL-[0-9]{2}$")
 
 FIXTURE_DIR = Path("docs/acceptance/fixtures/val-01-fixture")
 FIXTURE_NAME = "reefward-val01-fixture"
@@ -93,7 +93,7 @@ def check_entries(doc, failures):
     seen_evidence_ids = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
-    summary = {"dual_index_rows": 0}
+    summary = {"dual_index_rows": 0, "entries_with_evidence": 0}
 
     for index, row in enumerate(entries):
         label = row_label(row, index)
@@ -122,8 +122,9 @@ def check_entries(doc, failures):
             if key not in allowed:
                 failures.add(f"{label}.{key}", "出现必填字段与 input 之外的字段")
 
-        if row.get("producer") != PRODUCER:
-            failures.add(f"{label}.producer", f"应为 {PRODUCER}，实际为 {row.get('producer')!r}")
+        producer = row.get("producer")
+        if not isinstance(producer, str) or not PRODUCER_RE.fullmatch(producer):
+            failures.add(f"{label}.producer", f"应为 VAL- 后接恰好两位数字，实际为 {producer!r}")
         if row.get("status") not in STATUSES:
             failures.add(f"{label}.status", f"应为 {STATUSES} 之一，实际为 {row.get('status')!r}")
         for field in ("host_version", "workspace", "session", "reefward_commit", "resource_id"):
@@ -158,6 +159,10 @@ def check_entries(doc, failures):
         if "evidence" in row and not isinstance(evidence, list):
             failures.add(f"{label}.evidence", f"应为数组，实际为 {type(evidence).__name__}")
         if isinstance(evidence, list):
+            if not evidence:
+                failures.add(f"{label}.evidence", "每行至少需要一个证据对象")
+            else:
+                summary["entries_with_evidence"] += 1
             for position, item in enumerate(evidence):
                 epath = f"{label}.evidence[{position}]"
                 if not isinstance(item, dict):
@@ -317,6 +322,7 @@ def main():
         "observations": sorted({row.get("observation") for row in entries if isinstance(row, dict)}),
         "indexed_skill_index_modes": DUAL_INDEX,
         "dual_index_rows": entry_summary["dual_index_rows"],
+        "entries_with_evidence": entry_summary["entries_with_evidence"],
         "fixture_checked": fixture_checked,
         "fixture": {"name": FIXTURE_NAME, "resource_id": FIXTURE_RESOURCE} if fixture_checked else None,
     }
