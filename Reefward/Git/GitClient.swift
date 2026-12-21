@@ -139,29 +139,91 @@ extension GitExecuting {
 struct PublicGitAddress: Equatable, Sendable {
     let url: URL
     let sourceKey: SkillSourceKey
+    let branch: String?
+    let subpath: String?
 
     init(_ input: String) throws {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { throw PublicCheckoutError.invalidAddress }
+        if !raw.contains("://") {
+            let segments = raw.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard segments.count == 2, Self.isValidGitHubOwner(segments[0]) else {
+                throw PublicCheckoutError.invalidAddress
+            }
+            var repo = segments[1]
+            if repo.lowercased().hasSuffix(".git") { repo.removeLast(4) }
+            guard Self.isValidGitHubRepo(repo),
+                  let url = URL(string: "https://github.com/\(segments[0])/\(repo).git"),
+                  let key = SkillSourceKey.normalize(remoteURL: url.absoluteString) else {
+                throw PublicCheckoutError.invalidAddress
+            }
+            self.url = url
+            self.sourceKey = key
+            self.branch = nil
+            self.subpath = nil
+            return
+        }
         guard let parts = URLComponents(string: raw), parts.scheme?.lowercased() == "https",
               let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
-              parts.query == nil, parts.fragment == nil, let url = parts.url,
-              let key = SkillSourceKey.normalize(remoteURL: url.absoluteString) else {
+              parts.query == nil, parts.fragment == nil, let url = parts.url else {
+            throw PublicCheckoutError.invalidAddress
+        }
+        let pathSegments = parts.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        if host.lowercased() == "github.com", parts.port == nil, pathSegments.count >= 3, pathSegments[2] == "tree" {
+            guard pathSegments.count >= 4, Self.isValidGitHubOwner(pathSegments[0]) else {
+                throw PublicCheckoutError.invalidAddress
+            }
+            var repo = pathSegments[1]
+            if repo.lowercased().hasSuffix(".git") { repo.removeLast(4) }
+            let parsedBranch = pathSegments[3]
+            let remaining = Array(pathSegments.dropFirst(4))
+            guard Self.isValidGitHubRepo(repo), !parsedBranch.isEmpty, !parsedBranch.hasPrefix("-"),
+                  parsedBranch != ".", parsedBranch != "..",
+                  !remaining.contains("."), !remaining.contains(".."),
+                  let cloneURL = URL(string: "https://github.com/\(pathSegments[0])/\(repo).git"),
+                  let key = SkillSourceKey.normalize(remoteURL: cloneURL.absoluteString) else {
+                throw PublicCheckoutError.invalidAddress
+            }
+            self.url = cloneURL
+            self.sourceKey = key
+            self.branch = parsedBranch
+            self.subpath = remaining.isEmpty ? nil : remaining.joined(separator: "/")
+            return
+        }
+        guard let key = SkillSourceKey.normalize(remoteURL: url.absoluteString) else {
             throw PublicCheckoutError.invalidAddress
         }
         self.url = url
-        sourceKey = key
+        self.sourceKey = key
+        self.branch = nil
+        self.subpath = nil
+    }
+
+    private static func isValidGitHubOwner(_ value: String) -> Bool {
+        !value.isEmpty && !value.hasPrefix("-") && !value.hasSuffix("-") && value.unicodeScalars.allSatisfy {
+            ($0.value >= 48 && $0.value <= 57) || ($0.value >= 65 && $0.value <= 90) ||
+                ($0.value >= 97 && $0.value <= 122) || $0.value == 45
+        }
+    }
+
+    private static func isValidGitHubRepo(_ value: String) -> Bool {
+        !value.isEmpty && value != "." && value != ".." && !value.hasPrefix("-") && value.unicodeScalars.allSatisfy {
+            ($0.value >= 48 && $0.value <= 57) || ($0.value >= 65 && $0.value <= 90) ||
+                ($0.value >= 97 && $0.value <= 122) || $0.value == 45 || $0.value == 46 || $0.value == 95
+        }
     }
 }
 
 enum PublicCheckoutError: LocalizedError {
-    case invalidAddress, unreachable, empty, landing(String)
+    case invalidAddress, unreachable, empty, landing(String), branchNotFound(String)
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: "请输入不含凭据的公开 HTTPS Git 仓库地址。"
+        case .invalidAddress: "请输入不含凭据的公开 HTTPS Git 仓库地址或 GitHub owner/repo 简写。"
         case .unreachable: "无法匿名读取仓库。请检查地址、连接和仓库的公开权限后重试。"
         case .empty: "仓库没有提交。请使用包含 Skill 的公开仓库。"
         case .landing(let path): "无法保留检出。请核对位置是否可写或已被占用：\(path)"
+        case .branchNotFound(let branch): "无法在远程仓库找到分支「\(branch)」。请核对分支名（含斜杠的分支名请改用仓库根地址）后重试。"
         }
     }
 }
@@ -273,11 +335,17 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             }
             do {
                 let timeout = max(timeoutSeconds, 30)
+                var cloneArguments = [
+                    "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                    "-c", "credential.helper=", "-c", "http.followRedirects=initial",
+                    "clone", "--template=", "--no-recurse-submodules"
+                ]
+                if let branch = address.branch {
+                    cloneArguments += ["--branch", branch]
+                }
+                cloneArguments += ["--", address.url.absoluteString, checkout.temporary.path]
                 _ = try Self.runGit(
-                    ["-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                     "-c", "credential.helper=", "-c", "http.followRedirects=initial",
-                     "clone", "--template=", "--no-recurse-submodules", "--",
-                     address.url.absoluteString, checkout.temporary.path],
+                    cloneArguments,
                     at: previews.path, timeoutSeconds: timeout, anonymous: true
                 )
                 do {
@@ -290,6 +358,15 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             } catch let error as PublicCheckoutError {
                 checkout.discard()
                 throw error
+            } catch let error as GitCommandError {
+                checkout.discard()
+                if let branch = address.branch, case .commandFailed(_, let stderr) = error {
+                    let message = stderr.lowercased()
+                    if message.contains("remote branch") && message.contains("not found") {
+                        throw PublicCheckoutError.branchNotFound(branch)
+                    }
+                }
+                throw PublicCheckoutError.unreachable
             } catch {
                 checkout.discard()
                 throw PublicCheckoutError.unreachable

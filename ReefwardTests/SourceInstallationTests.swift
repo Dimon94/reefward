@@ -648,6 +648,112 @@ extension ControlPlaneE2ETests {
         }
     }
 
+    @MainActor
+    func testBatchInstallWithGitHubShorthandAndRememberedHosts() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        try fixture.installTestHost(.claude)
+        let model = fixture.sourceModel()
+        await model.start()
+
+        let choices = try await model.previewSource("vercel-labs/agent-skills")
+        XCTAssertEqual(choices.map(\.id.repositoryRelativePath), ["alpha", "beta", "gamma"])
+        let selection = Selection(
+            skills: choices,
+            targets: [.codex: .enabled(.indexed), .claude: .enabled(.indexed)]
+        )
+        let preview = try await model.preview(selection)
+        XCTAssertTrue(preview.canConfirm)
+        XCTAssertEqual(preview.items.count, 6)
+        guard case .batchInstalled(let batch) = try await model.confirm(preview) else {
+            return XCTFail("批量多技能多宿主安装应全部完成")
+        }
+        XCTAssertEqual(batch.items.count, 6)
+        XCTAssertTrue(batch.allVerified)
+        let retainedRoots = Set(batch.selection.skills.map(\.checkoutPath))
+        XCTAssertEqual(retainedRoots.count, 1)
+        XCTAssertEqual(model.readModel.projectScanRoots.count, 3)
+        XCTAssertEqual(model.readModel.managedSkills.count, 3)
+        for skill in choices {
+            XCTAssertEqual(Set(model.readModel.visibilityClaims(for: skill.id).map(\.host)), [.codex, .claude])
+        }
+        XCTAssertEqual(try fixture.indexRows(.codex, .catalog).map(\.name).sorted(), ["alpha", "beta", "gamma"])
+        XCTAssertEqual(try fixture.indexRows(.claude, .catalog).map(\.name).sorted(), ["alpha", "beta", "gamma"])
+        XCTAssertFalse(fixture.exists(URL(fileURLWithPath: choices[0].checkoutPath)))
+        XCTAssertEqual(model.rememberedInstallHosts, [.codex, .claude])
+
+        let restarted = fixture.sourceModel()
+        await restarted.start()
+        XCTAssertEqual(restarted.rememberedInstallHosts, [.codex, .claude])
+        try FileManager.default.removeItem(at: fixture.hostExecutable(.claude))
+        XCTAssertEqual(restarted.rememberedInstallHosts, [.codex])
+    }
+
+    @MainActor
+    func testGitHubTreeURLClonesBranchAndPreselectsSubpath() async throws {
+        let fixture = try makeFixture()
+        let defaultBranch = try fixture.git(["rev-parse", "--abbrev-ref", "HEAD"], at: fixture.checkout)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try fixture.git(["checkout", "-b", "feature-skills"], at: fixture.checkout)
+        try fixture.writeSkill("target-skill", at: fixture.checkout.appendingPathComponent("nested/target-skill/SKILL.md"))
+        try fixture.commit("Add branch skill", at: fixture.checkout)
+        try fixture.git(["checkout", defaultBranch], at: fixture.checkout)
+
+        let model = fixture.sourceModel()
+        await model.start()
+        let choices = try await model.previewSource("https://github.com/owner/repo/tree/feature-skills/nested/target-skill")
+        XCTAssertEqual(model.sourcePreferredSubpath, "nested/target-skill")
+        XCTAssertTrue(choices.contains { $0.id.repositoryRelativePath == "nested/target-skill" })
+        XCTAssertEqual(model.preselectedSourceChoices.map(\.id.repositoryRelativePath), ["nested/target-skill"])
+        model.cancelPreview()
+    }
+
+    @MainActor
+    func testBatchLibraryOnlyInstallWithoutHosts() async throws {
+        let fixture = try makeFixture()
+        let model = fixture.sourceModel()
+        await model.start()
+
+        let choices = try await model.previewSource("owner/repo")
+        let selected = Array(choices.prefix(2))
+        let preview = try await model.preview(Selection(skills: selected, targets: [:]))
+        XCTAssertTrue(preview.canConfirm)
+        guard case .storedBatch(let stored) = try await model.confirm(preview) else {
+            return XCTFail("多技能仅入库应返回 storedBatch")
+        }
+        XCTAssertEqual(stored.count, 2)
+        XCTAssertEqual(Set(stored.map(\.checkoutPath)).count, 1)
+        XCTAssertEqual(model.readModel.projectScanRoots.count, 2)
+        XCTAssertTrue(model.readModel.managedSkills.isEmpty)
+        XCTAssertTrue(model.rememberedInstallHosts.isEmpty)
+    }
+
+    @MainActor
+    func testBatchInstallBlocksDuplicateSlugAndPreservesStagedCheckout() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        try fixture.writeSkill("shared-a", at: fixture.checkout.appendingPathComponent("group-a/shared/SKILL.md"))
+        try fixture.writeSkill("shared-b", at: fixture.checkout.appendingPathComponent("group-b/shared/SKILL.md"))
+        try fixture.commit("Add colliding slug skills", at: fixture.checkout)
+
+        let model = fixture.sourceModel()
+        await model.start()
+        let choices = try await model.previewSource("owner/repo")
+        let colliding = choices.filter { $0.id.repositoryRelativePath.hasSuffix("/shared") }
+        XCTAssertEqual(colliding.count, 2)
+
+        let preview = try await model.preview(Selection(skills: colliding, targets: [.codex: .enabled(.indexed)]))
+        XCTAssertFalse(preview.canConfirm)
+        XCTAssertTrue(preview.issues.contains { $0.contains("同一个宿主路径") })
+        await reject("同一个宿主路径") { _ = try await model.confirm(preview) }
+        XCTAssertTrue(fixture.exists(URL(fileURLWithPath: colliding[0].checkoutPath)))
+
+        let resolved = try await model.preview(Selection(skill: colliding[0], targets: [.codex: .enabled(.indexed)]))
+        XCTAssertTrue(resolved.canConfirm)
+        _ = try await completed(model.confirm(resolved))
+        XCTAssertEqual(model.readModel.managedSkills.map(\.id), [colliding[0].id])
+    }
+
     private func sourceEvidence(_ text: String) {
         let attachment = XCTAttachment(string: text)
         attachment.name = "LIB01-readback"
@@ -750,7 +856,20 @@ private struct SourceFixtureGit: GitExecuting {
         let name = UUID().uuidString
         let staged = try StagedCheckout(temporary: directory.appendingPathComponent("SourcePreviews/" + name),
                                         destination: directory.appendingPathComponent("Sources/" + name))
-        try fixture.git(["clone", "--no-local", "--", fixture.checkout.path, staged.temporary.path], at: fixture.directory)
+        var cloneArguments = ["clone", "--no-local"]
+        if let branch = address.branch {
+            cloneArguments += ["--branch", branch]
+        }
+        cloneArguments += ["--", fixture.checkout.path, staged.temporary.path]
+        do {
+            try fixture.git(cloneArguments, at: fixture.directory)
+        } catch {
+            staged.discard()
+            if let branch = address.branch {
+                throw PublicCheckoutError.branchNotFound(branch)
+            }
+            throw error
+        }
         try fixture.git(["remote", "set-url", "origin", address.url.absoluteString], at: staged.temporary)
         if address.url.host == "noskill.invalid" {
             for slug in ["alpha", "beta", "gamma"] {
