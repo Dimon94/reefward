@@ -1,6 +1,11 @@
 import Foundation
 
 struct EntryInventory: Sendable {
+    struct IndexedEntry: Sendable {
+        let index: Int
+        let entry: EntryImpact
+    }
+
     let outcome: ScanOutcome
     let entries: [EntryImpact]
     let issues: [ScanIssue]
@@ -12,6 +17,13 @@ struct EntryInventory: Sendable {
     let ordinaryProjectDiscoveries: [String: [Original.DiscoveryPath]]
     let discoveredLinks: [String: String]
     let discoveredMarkers: [String: ManagedOwnershipMarker]
+    let originalsByIdentity: [SkillIdentity: [Original]]
+    let installationsByIdentity: [SkillIdentity: [IndexedEntry]]
+    let unattributedInstallationsByTarget: [String: [IndexedEntry]]
+    let indexRowsByTarget: [String: [IndexedEntry]]
+    let indexRowsByIdentity: [SkillIdentity: [IndexedEntry]]
+    let unattributedIndexRowsByCanonicalTarget: [String: [IndexedEntry]]
+    let ruleSegments: [EntryImpact]
     private let parsedSkillPaths: Set<String>
 
     var unidentifiedGaps: [EntryImpact] {
@@ -21,7 +33,8 @@ struct EntryInventory: Sendable {
     static func relatedRules(
         in scopedEntries: [EntryImpact], indexRows: [EntryImpact], indexedHosts: Set<AgentHost> = []
     ) -> [EntryImpact] {
-        scopedEntries.filter { entry in
+        guard !scopedEntries.isEmpty, !indexRows.isEmpty || !indexedHosts.isEmpty else { return [] }
+        return scopedEntries.filter { entry in
             guard entry.kind == .ruleSegment else { return false }
             let consumers = Set(entry.pathEvidence.map(\.location))
             return entry.involvedHosts.contains { host in
@@ -31,6 +44,18 @@ struct EntryInventory: Sendable {
                 }
             }
         }
+    }
+
+    func relatedRules(
+        inWorkspace workspace: String?, indexRows: [EntryImpact], indexedHosts: Set<AgentHost> = []
+    ) -> [EntryImpact] {
+        guard !ruleSegments.isEmpty, !indexRows.isEmpty || !indexedHosts.isEmpty else { return [] }
+        let scopedRuleSegments = if let workspace {
+            ruleSegments.filter { $0.isInWorkspace(workspace) }
+        } else {
+            ruleSegments
+        }
+        return Self.relatedRules(in: scopedRuleSegments, indexRows: indexRows, indexedHosts: indexedHosts)
     }
 
     func indexMembership(for host: AgentHost, entries: [EntryImpact]) -> SurfaceReport.IndexMembership {
@@ -79,6 +104,49 @@ struct EntryInventory: Sendable {
         self.ordinaryProjectDiscoveries = ordinaryProjectDiscoveries
         self.discoveredLinks = discoveredLinks
         self.discoveredMarkers = discoveredMarkers
+        self.originalsByIdentity = Dictionary(grouping: originals, by: \.identity)
+        var installationsByIdentity: [SkillIdentity: [IndexedEntry]] = [:]
+        var unattributedInstallationsByTarget: [String: [IndexedEntry]] = [:]
+        var indexRowsByTarget: [String: [IndexedEntry]] = [:]
+        var indexRowsByIdentity: [SkillIdentity: [IndexedEntry]] = [:]
+        var unattributedIndexRowsByCanonicalTarget: [String: [IndexedEntry]] = [:]
+        var ruleSegments: [EntryImpact] = []
+        for (index, entry) in entries.enumerated() {
+            let indexed = IndexedEntry(index: index, entry: entry)
+            switch entry.kind {
+            case .installation:
+                var identities: Set<SkillIdentity> = []
+                if let identity = entry.identity {
+                    identities.insert(identity)
+                }
+                for registration in entry.registrations {
+                    identities.insert(registration.identity)
+                }
+                for identity in identities {
+                    installationsByIdentity[identity, default: []].append(indexed)
+                }
+                if entry.identity == nil, let target = entry.canonicalTarget {
+                    unattributedInstallationsByTarget[target, default: []].append(indexed)
+                }
+            case .indexRow(let target):
+                indexRowsByTarget[target, default: []].append(indexed)
+                if let identity = entry.identity {
+                    indexRowsByIdentity[identity, default: []].append(indexed)
+                } else if let canonicalTarget = entry.canonicalTarget {
+                    unattributedIndexRowsByCanonicalTarget[canonicalTarget, default: []].append(indexed)
+                }
+            case .ruleSegment:
+                ruleSegments.append(entry)
+            case .legacyHint:
+                break
+            }
+        }
+        self.installationsByIdentity = installationsByIdentity
+        self.unattributedInstallationsByTarget = unattributedInstallationsByTarget
+        self.indexRowsByTarget = indexRowsByTarget
+        self.indexRowsByIdentity = indexRowsByIdentity
+        self.unattributedIndexRowsByCanonicalTarget = unattributedIndexRowsByCanonicalTarget
+        self.ruleSegments = ruleSegments
     }
 
     func blockedParent(of path: String) -> String? {
