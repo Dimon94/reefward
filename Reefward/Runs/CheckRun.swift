@@ -49,6 +49,20 @@ enum CheckRunItemOutcome: Equatable, Sendable {
 struct CheckRunItemResult: Equatable, Sendable {
     let checkoutPath: String
     let outcome: CheckRunItemOutcome
+    let facts: CheckoutGitFacts?
+    let observation: CheckoutObservation?
+
+    init(
+        checkoutPath: String,
+        outcome: CheckRunItemOutcome,
+        facts: CheckoutGitFacts? = nil,
+        observation: CheckoutObservation? = nil
+    ) {
+        self.checkoutPath = checkoutPath
+        self.outcome = outcome
+        self.facts = facts
+        self.observation = observation
+    }
 }
 
 enum CheckRunOutcome: String, Equatable, Sendable {
@@ -116,13 +130,10 @@ final class CheckRunner: Sendable {
                 var succeeded = 0
                 var failed = 0
                 for target in targets {
-                    let outcome = await check(target)
-                    if outcome == .success { succeeded += 1 } else { failed += 1 }
+                    let result = await check(target)
+                    if result.outcome == .success { succeeded += 1 } else { failed += 1 }
                     progress = CheckRunProgress(completed: progress.completed + 1, total: progress.total)
-                    continuation.yield(.item(
-                        CheckRunItemResult(checkoutPath: target.facts.checkoutPath, outcome: outcome),
-                        progress
-                    ))
+                    continuation.yield(.item(result, progress))
                 }
 
                 let outcome: CheckRunOutcome = failed == 0 ? .complete : (succeeded == 0 ? .failed : .partial)
@@ -145,29 +156,34 @@ final class CheckRunner: Sendable {
         }
     }
 
-    private func check(_ target: CheckRunTarget) async -> CheckRunItemOutcome {
+    private func check(_ target: CheckRunTarget) async -> CheckRunItemResult {
+        let checkoutPath = target.facts.checkoutPath
         guard let identity = CheckoutEligibility.identityDigest(
             facts: target.facts,
             sourceKey: target.sourceKey
         ), let upstream = target.facts.upstream else {
-            return .discarded
+            return CheckRunItemResult(checkoutPath: checkoutPath, outcome: .discarded)
         }
         do {
             try await gitExecutor.fetch(
                 remote: upstream.remoteName,
                 upstreamRef: upstream.ref,
-                at: target.facts.checkoutPath
+                at: checkoutPath
             )
         } catch {
             let currentFacts = await gitInspector.inspectCheckout(
-                at: target.facts.checkoutPath,
+                at: checkoutPath,
                 scope: .localOnly
             )
             guard CheckoutEligibility.identityDigest(
                 facts: currentFacts,
                 sourceKey: target.sourceKey
             ) == identity else {
-                return .discarded
+                return CheckRunItemResult(
+                    checkoutPath: checkoutPath,
+                    outcome: .discarded,
+                    facts: currentFacts
+                )
             }
             let observation = CheckoutObservation(
                 result: .failure,
@@ -178,18 +194,31 @@ final class CheckRunner: Sendable {
             do {
                 try await registry.recordCheckoutObservation(observation)
             } catch {
-                return .failed(.observationWriteFailed)
+                return CheckRunItemResult(
+                    checkoutPath: checkoutPath,
+                    outcome: .failed(.observationWriteFailed),
+                    facts: currentFacts
+                )
             }
-            return .failed(.fetchFailed)
+            return CheckRunItemResult(
+                checkoutPath: checkoutPath,
+                outcome: .failed(.fetchFailed),
+                facts: currentFacts,
+                observation: observation
+            )
         }
 
         let facts = await gitInspector.inspectCheckout(
-            at: target.facts.checkoutPath,
+            at: checkoutPath,
             scope: .afterSuccessfulCheck
         )
         guard CheckoutEligibility.identityDigest(facts: facts, sourceKey: target.sourceKey) == identity,
               let remoteTipSHA = facts.upstream?.sha else {
-            return .discarded
+            return CheckRunItemResult(
+                checkoutPath: checkoutPath,
+                outcome: .discarded,
+                facts: facts.withRelativePosition(.unknown)
+            )
         }
         let observation = CheckoutObservation(
             result: .success,
@@ -199,9 +228,18 @@ final class CheckRunner: Sendable {
         )
         do {
             try await registry.recordCheckoutObservation(observation)
-            return .success
+            return CheckRunItemResult(
+                checkoutPath: checkoutPath,
+                outcome: .success,
+                facts: facts,
+                observation: observation
+            )
         } catch {
-            return .failed(.observationWriteFailed)
+            return CheckRunItemResult(
+                checkoutPath: checkoutPath,
+                outcome: .failed(.observationWriteFailed),
+                facts: facts.withRelativePosition(.unknown)
+            )
         }
     }
 

@@ -512,10 +512,22 @@ final class AppModel: ObservableObject {
         let availableLocalPaths = Set(projectScanRoots.filter {
             $0.localSkillDirectory != nil && $0.isAvailable
         }.map(\.canonicalPath))
+        let observations = await registry.checkoutObservations().filter { checkoutPath, _ in
+            !checkoutPathsRequiringNewCheck.contains(checkoutPath)
+        }
+        let updateRunFactsByPath = Dictionary(
+            updateRunFacts.map { ($0.checkoutPath, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        func inspectionScope(for path: String) -> GitInspectionScope {
+            observations[path]?.result == .success && updateRunFactsByPath[path] == nil
+                ? .afterSuccessfulCheck
+                : .localOnly
+        }
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
         for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() where localDirectories[path] == nil {
             if cancelled { return nil }
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
+            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
         }
         if cancelled { return nil }
         let desired = DesiredManagedSkill.fromRegistry(
@@ -569,8 +581,7 @@ final class AppModel: ObservableObject {
             .sorted()
         for path in checkoutPaths where factsByCheckoutPath[path] == nil && localDirectories[path] == nil {
             if cancelled { return nil }
-            // local-only 先读实时身份与 remote-tracking SHA；新鲜成功观察才解锁相对位置。
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: .localOnly)
+            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
         }
         let mappings = await registry.sourceMappings()
         let contents = SkillDirectory.contents(
@@ -579,6 +590,7 @@ final class AppModel: ObservableObject {
             mappings: mappings,
             managedRecords: managedRecords, localSkillPaths: availableLocalPaths
         )
+        var verifiedUpdatePaths: Set<String> = []
         for checked in updateRunFacts {
             guard let source = contents.sources.first(where: { source in
                 source.checkouts.contains { $0.canonicalPath == checked.checkoutPath }
@@ -586,30 +598,22 @@ final class AppModel: ObservableObject {
                 matchesUpdateFacts(local, checked, sourceKey: source.id) else { continue }
             // Update Run 的重查或 post-verify 是本次刷新一次性事实；不写 Observation，也不跨刷新保留。
             factsByCheckoutPath[checked.checkoutPath] = checked
-        }
-        let observations = await registry.checkoutObservations().filter { checkoutPath, _ in
-            !checkoutPathsRequiringNewCheck.contains(checkoutPath)
+            verifiedUpdatePaths.insert(checked.checkoutPath)
         }
         for source in contents.sources {
             for checkout in source.checkouts {
-                guard let observation = observations[checkout.canonicalPath],
-                      let localFacts = factsByCheckoutPath[checkout.canonicalPath],
-                      CheckoutEligibility.observationIsFresh(
-                          observation,
-                          facts: localFacts,
-                          sourceKey: source.id
-                      ) else { continue }
-                if cancelled { return nil }
-                let checkedFacts = await gitInspector.inspectCheckout(
-                    at: checkout.canonicalPath,
-                    scope: .afterSuccessfulCheck
-                )
-                if CheckoutEligibility.observationIsFresh(
-                    observation,
-                    facts: checkedFacts,
-                    sourceKey: source.id
-                ) {
-                    factsByCheckoutPath[checkout.canonicalPath] = checkedFacts
+                guard !verifiedUpdatePaths.contains(checkout.canonicalPath),
+                      let facts = factsByCheckoutPath[checkout.canonicalPath],
+                      facts.relativePosition != .unknown else { continue }
+                let isFresh = observations[checkout.canonicalPath].map { observation in
+                    CheckoutEligibility.observationIsFresh(
+                        observation,
+                        facts: facts,
+                        sourceKey: source.id
+                    )
+                } ?? false
+                if !isFresh {
+                    factsByCheckoutPath[checkout.canonicalPath] = facts.withRelativePosition(.unknown)
                 }
             }
         }
@@ -622,19 +626,11 @@ final class AppModel: ObservableObject {
                 let checkOutcome = belongsToDisplayedRun
                     ? checkItemOutcomes[checkout.canonicalPath]
                     : nil
-                let storedObservation = observations[checkout.canonicalPath]
-                let displayedObservation: CheckoutObservation? = storedObservation.flatMap { observation -> CheckoutObservation? in
-                    guard CheckoutEligibility.observationMatchesIdentity(
-                        observation,
-                        facts: facts,
-                        sourceKey: source.id
-                    ) else { return nil }
-                    return observation.result == .failure || CheckoutEligibility.observationIsFresh(
-                        observation,
-                        facts: facts,
-                        sourceKey: source.id
-                    ) ? observation : nil
-                }
+                let displayedObservation = displayedObservation(
+                    observations[checkout.canonicalPath],
+                    facts: facts,
+                    sourceKey: source.id
+                )
                 return CheckoutCardReadModel(
                     facts: facts,
                     state: CheckoutEligibility.evaluate(facts: facts, sourceKey: source.id),
@@ -1697,17 +1693,97 @@ final class AppModel: ObservableObject {
             switch event {
             case .started(let progress):
                 checkRunProgress = progress
-                await publishDiscovery()
+                applyCheckRunStarted()
             case .item(let item, let progress):
                 checkItemOutcomes[item.checkoutPath] = item.outcome
                 if item.outcome == .success {
                     checkoutPathsRequiringNewCheck.remove(item.checkoutPath)
                 }
                 checkRunProgress = progress
-                await publishDiscovery()
+                applyCheckRunItem(item)
             case .finished(let summary):
                 checkRunSummary = summary
+                checkRunProgress = nil
+                readModel.updateCheckoutCards { _, card in
+                    guard card.isChecking else { return card }
+                    return CheckoutCardReadModel(
+                        facts: card.facts,
+                        state: card.state,
+                        observation: card.observation,
+                        checkOutcome: card.checkOutcome,
+                        isChecking: false
+                    )
+                }
                 auditHistory = await audit.history()
+            }
+        }
+    }
+
+    private func displayedObservation(
+        _ storedObservation: CheckoutObservation?,
+        facts: CheckoutGitFacts,
+        sourceKey: SkillSourceKey
+    ) -> CheckoutObservation? {
+        storedObservation.flatMap { observation -> CheckoutObservation? in
+            guard CheckoutEligibility.observationMatchesIdentity(
+                observation,
+                facts: facts,
+                sourceKey: sourceKey
+            ) else { return nil }
+            return observation.result == .failure || CheckoutEligibility.observationIsFresh(
+                observation,
+                facts: facts,
+                sourceKey: sourceKey
+            ) ? observation : nil
+        }
+    }
+
+    private func applyCheckRunStarted() {
+        readModel.updateCheckoutCards { sourceKey, card in
+            let currentTarget = CheckRunTarget(sourceKey: sourceKey, facts: card.facts)
+            let belongsToDisplayedRun = checkRunTargetsByPath[card.id]?.matches(currentTarget) ?? false
+            let checkOutcome = belongsToDisplayedRun ? checkItemOutcomes[card.id] : nil
+            return CheckoutCardReadModel(
+                facts: card.facts,
+                state: card.state,
+                observation: card.observation,
+                checkOutcome: checkOutcome,
+                isChecking: checkRunProgress != nil &&
+                    belongsToDisplayedRun && checkOutcome == nil &&
+                    CheckRunner.notApplicableState(for: currentTarget) == nil
+            )
+        }
+    }
+
+    private func applyCheckRunItem(_ item: CheckRunItemResult) {
+        readModel.updateCheckoutCards { sourceKey, card in
+            guard card.id == item.checkoutPath else { return card }
+            let updatedFacts = item.facts ?? card.facts
+            let currentTarget = CheckRunTarget(sourceKey: sourceKey, facts: updatedFacts)
+            let belongsToDisplayedRun = checkRunTargetsByPath[card.id]?.matches(currentTarget) ?? false
+            let checkOutcome = belongsToDisplayedRun ? checkItemOutcomes[card.id] : nil
+            let candidateObservation: CheckoutObservation?
+            if let observation = item.observation {
+                candidateObservation = observation
+            } else if checkoutPathsRequiringNewCheck.contains(card.id) {
+                candidateObservation = nil
+            } else {
+                candidateObservation = card.observation
+            }
+            return CheckoutCardReadModel(
+                facts: updatedFacts,
+                state: CheckoutEligibility.evaluate(facts: updatedFacts, sourceKey: sourceKey),
+                observation: displayedObservation(candidateObservation, facts: updatedFacts, sourceKey: sourceKey),
+                checkOutcome: checkOutcome,
+                isChecking: checkRunProgress != nil &&
+                    belongsToDisplayedRun && checkOutcome == nil &&
+                    CheckRunner.notApplicableState(for: currentTarget) == nil
+            )
+        }
+        if let updatedFacts = item.facts {
+            checkScope = checkScope.map { target in
+                guard target.facts.checkoutPath == item.checkoutPath else { return target }
+                return CheckRunTarget(sourceKey: target.sourceKey, facts: updatedFacts)
             }
         }
     }

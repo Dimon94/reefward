@@ -35,10 +35,10 @@ struct SkillReadModel: Sendable {
     private let unattributedByID: [String: UnattributedInstallationItem]
     private let unattributedPathsByID: [String: Set<String>]
     private let visibilityClaimsByKey: [VisibilityClaimIdentityKey: [VisibilityClaim]]
-    let skillNodes: [SkillDirectoryNode]
+    private(set) var skillNodes: [SkillDirectoryNode]
     let descriptionsByPath: [String: String]
     /// 按 Skill Source Key 保存逐检出卡片；卡片只投影实时事实与纯函数裁决。
-    private let checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
+    private var checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
     private let nameCollisionsByMemberID: [String: NameCollisionReadModel]
     /// 是否为空态（无任何 Skill 且无 Issue）。
     let isEmpty: Bool
@@ -112,22 +112,14 @@ struct SkillReadModel: Sendable {
                 repositoryRelativePath: $0.repositoryRelativePath
             )
         }
-        var skillNodes = Self.makeDirectoryNodes(
+        self.skillNodes = Self.makeSkillNodes(
             sources: sources,
             unattributedInstallations: unattributedInstallations,
             invalidMappings: invalidMappings,
             checkoutCardsBySource: checkoutCardsBySource,
             sourcesByKey: sourcesByKey,
-            collapsedSources: []
-        ).filter {
-            switch $0 {
-            case .skill, .unattributedInstallation: true
-            case .source, .invalidMapping: false
-            }
-        }
-        let known = Set(skillNodes)
-        skillNodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
-        self.skillNodes = skillNodes
+            managedSkills: managedSkills
+        )
         self.nameCollisionsByMemberID = Self.makeNameCollisionPresentations(
             sources: sources,
             unattributedInstallations: unattributedInstallations
@@ -281,6 +273,48 @@ struct SkillReadModel: Sendable {
 
     func checkoutCards(for sourceKey: SkillSourceKey) -> [CheckoutCardReadModel] {
         checkoutCardsBySource[sourceKey] ?? []
+    }
+
+    mutating func updateCheckoutCards(
+        _ transform: (SkillSourceKey, CheckoutCardReadModel) -> CheckoutCardReadModel
+    ) {
+        for (sourceKey, cards) in checkoutCardsBySource {
+            checkoutCardsBySource[sourceKey] = cards.map { transform(sourceKey, $0) }
+        }
+        skillNodes = Self.makeSkillNodes(
+            sources: sources,
+            unattributedInstallations: unattributedInstallations,
+            invalidMappings: invalidMappings,
+            checkoutCardsBySource: checkoutCardsBySource,
+            sourcesByKey: sourcesByKey,
+            managedSkills: managedSkills
+        )
+    }
+
+    private static func makeSkillNodes(
+        sources: [SkillSourceItem],
+        unattributedInstallations: [UnattributedInstallationItem],
+        invalidMappings: [SourceMappingProjection],
+        checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]],
+        sourcesByKey: [SkillSourceKey: SkillSourceItem],
+        managedSkills: [ManagedSkillReadModel]
+    ) -> [SkillDirectoryNode] {
+        var skillNodes = makeDirectoryNodes(
+            sources: sources,
+            unattributedInstallations: unattributedInstallations,
+            invalidMappings: invalidMappings,
+            checkoutCardsBySource: checkoutCardsBySource,
+            sourcesByKey: sourcesByKey,
+            collapsedSources: []
+        ).filter {
+            switch $0 {
+            case .skill, .unattributedInstallation: true
+            case .source, .invalidMapping: false
+            }
+        }
+        let known = Set(skillNodes)
+        skillNodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
+        return skillNodes
     }
 
     private static func sourceRank(

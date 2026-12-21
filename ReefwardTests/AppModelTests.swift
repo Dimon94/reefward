@@ -2302,4 +2302,189 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(item.record.target?.skillSourceKey, target.id.sourceKey.registryValue)
         XCTAssertEqual(item.record.installationCanonicalPath, copy.path)
     }
+
+    @MainActor
+    func testCheckNowWithTwentyCheckoutsInspectsEachCheckoutAtMostOnce() async throws {
+        var personalRoots: [String] = []
+        var initialByPath: [String: CheckoutGitFacts] = [:]
+        var checkedByPath: [String: CheckoutGitFacts] = [:]
+        for index in 0..<20 {
+            let repo = tmp.appendingPathComponent("check-20-\(index)")
+            try makeWorkTree(at: repo)
+            try writeSkill(at: repo.appendingPathComponent("skills/skill-\(index)"), name: "skill-\(index)")
+            personalRoots.append(repo.path)
+            let remoteURL = "https://example.com/team/repo-\(index).git"
+            initialByPath[repo.path] = checkoutFacts(path: repo.path, remoteURL: remoteURL)
+            checkedByPath[repo.path] = updateFacts(
+                path: repo.path,
+                remoteURL: remoteURL,
+                headSHA: String(repeating: "a", count: 40),
+                remoteTipSHA: String(repeating: "b", count: 40),
+                relativePosition: .behindOnly(1)
+            )
+        }
+        let git = CountingCheckGitClient(initialByPath: initialByPath, checkedByPath: checkedByPath)
+        let model = AppModel(
+            personalRoots: personalRoots,
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("check-20-data")),
+            gitInspector: git,
+            gitExecutor: git
+        )
+        await model.start()
+        await git.resetInspectionCounts()
+
+        await model.checkNow()
+
+        let totalInspections = await git.totalInspectionCount
+        let fetchCount = await git.fetchCount
+        XCTAssertLessThanOrEqual(totalInspections, 20)
+        XCTAssertEqual(totalInspections, 20)
+        XCTAssertEqual(fetchCount, 20)
+        XCTAssertEqual(
+            model.checkRunSummary,
+            CheckRunSummary(outcome: .complete, succeeded: 20, failed: 0, skipped: 0)
+        )
+        XCTAssertNil(model.checkRunProgress)
+        for source in model.readModel.sources {
+            for card in model.readModel.checkoutCards(for: source.id) {
+                XCTAssertEqual(card.state, .updateAvailable)
+                XCTAssertFalse(card.isChecking)
+                XCTAssertEqual(card.checkOutcome, .success)
+                XCTAssertNotNil(card.observation)
+            }
+        }
+        let firstPath = try XCTUnwrap(personalRoots.first)
+        model.setUpdateSelected(true, checkoutPath: firstPath)
+        XCTAssertTrue(model.selectedUpdatePaths.contains(firstPath))
+    }
+
+    @MainActor
+    func testPublishDiscoveryWithFreshObservationsInspectsEachCheckoutOnce() async throws {
+        var personalRoots: [String] = []
+        var factsByPath: [String: CheckoutGitFacts] = [:]
+        var observations: [String: CheckoutObservation] = [:]
+        let completedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        for index in 0..<5 {
+            let repo = tmp.appendingPathComponent("fresh-\(index)")
+            try makeWorkTree(at: repo)
+            try writeSkill(at: repo.appendingPathComponent("skills/skill-\(index)"), name: "skill-\(index)")
+            personalRoots.append(repo.path)
+            let remoteURL = "https://example.com/team/fresh-\(index).git"
+            let sourceKey = SkillSourceKey.remoteURL("example.com/team/fresh-\(index)")
+            let tip = index < 4 ? String(repeating: "c", count: 40) : String(repeating: "d", count: 40)
+            let facts = updateFacts(
+                path: repo.path,
+                remoteURL: remoteURL,
+                headSHA: String(repeating: "a", count: 40),
+                remoteTipSHA: tip,
+                relativePosition: .behindOnly(1)
+            )
+            factsByPath[repo.path] = facts
+            let digest = try XCTUnwrap(CheckoutEligibility.identityDigest(facts: facts, sourceKey: sourceKey))
+            observations[repo.path] = CheckoutObservation(
+                result: .success,
+                completedAt: completedAt,
+                remoteTipSHA: String(repeating: "c", count: 40),
+                identityDigest: digest
+            )
+        }
+        let dataDirectory = tmp.appendingPathComponent("fresh-data")
+        let persistence = Persistence(directoryURL: dataDirectory)
+        _ = await persistence.loadRegistry()
+        try await persistence.saveRegistry(RegistryDocument(
+            schemaVersion: RegistryDocument.currentSchemaVersion,
+            projectScanRoots: [],
+            sourceMappings: [:],
+            checkoutObservations: observations,
+            visibilityClaims: []
+        ))
+        let git = CountingCheckGitClient(initialByPath: factsByPath, checkedByPath: factsByPath)
+        let model = AppModel(
+            personalRoots: personalRoots,
+            persistence: Persistence(directoryURL: dataDirectory),
+            gitInspector: git,
+            gitExecutor: git
+        )
+
+        await model.start()
+
+        let startCounts = await git.inspectionCountsByPath
+        XCTAssertEqual(startCounts.count, 5)
+        for (path, count) in startCounts {
+            XCTAssertEqual(count, 1, "start() 不得重复检查 \(path)")
+        }
+        for index in 0..<5 {
+            let sourceKey = SkillSourceKey.remoteURL("example.com/team/fresh-\(index)")
+            let card = try XCTUnwrap(model.readModel.checkoutCards(for: sourceKey).first)
+            if index < 4 {
+                XCTAssertEqual(card.state, .updateAvailable)
+                XCTAssertEqual(card.observation?.completedAt, completedAt)
+            } else {
+                XCTAssertEqual(card.state, .checkUnknown)
+                XCTAssertNil(card.observation)
+            }
+        }
+
+        await git.resetInspectionCounts()
+        await model.rescan()
+
+        let rescanCounts = await git.inspectionCountsByPath
+        XCTAssertEqual(rescanCounts.count, 5)
+        for (path, count) in rescanCounts {
+            XCTAssertEqual(count, 1, "rescan() 不得重复检查 \(path)")
+        }
+    }
+
+    private actor CountingCheckGitClient: GitInspecting, GitExecuting {
+        let initialByPath: [String: CheckoutGitFacts]
+        let checkedByPath: [String: CheckoutGitFacts]
+        private(set) var inspectionCountsByPath: [String: Int] = [:]
+        private(set) var fetchCount = 0
+
+        var totalInspectionCount: Int {
+            inspectionCountsByPath.values.reduce(0, +)
+        }
+
+        init(
+            initialByPath: [String: CheckoutGitFacts],
+            checkedByPath: [String: CheckoutGitFacts]
+        ) {
+            self.initialByPath = initialByPath
+            self.checkedByPath = checkedByPath
+        }
+
+        func resetInspectionCounts() {
+            inspectionCountsByPath = [:]
+        }
+
+        func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {
+            fetchCount += 1
+        }
+
+        func fastForward(to targetSHA: String, at checkoutPath: String) async throws {
+            XCTFail("Check Run fake 不应执行 fast-forward")
+        }
+
+        func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+            inspectionCountsByPath[checkoutPath, default: 0] += 1
+            if scope == .afterSuccessfulCheck, let checked = checkedByPath[checkoutPath] {
+                return checked
+            }
+            if let initial = initialByPath[checkoutPath] {
+                return initial.withRelativePosition(.unknown)
+            }
+            return CheckoutGitFacts(
+                checkoutPath: checkoutPath,
+                gitCommonDirectory: nil,
+                head: nil,
+                originRemoteURL: nil,
+                upstream: nil,
+                dirty: .clean,
+                relativePosition: .unknown,
+                worktrees: [],
+                siblingBranchConflict: false,
+                inspectionFailure: .notAWorkTree
+            )
+        }
+    }
 }
