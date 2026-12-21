@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 from collections import Counter
 from functools import lru_cache
@@ -10,6 +11,8 @@ from tree_sitter_language_pack import get_parser
 
 
 PARSERS = json.loads(Path(__file__).with_name("languages.json").read_text())
+WORKFLOW_USES_SHA_PREFIX_RE = re.compile(rb"^\s*(?:-\s*)?uses:\s*['\"]?\S+@[0-9a-f]{40}['\"]?\s+$")
+WORKFLOW_VERSION_COMMENT_RE = re.compile(rb"^#\s*v?\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?\s*$")
 
 
 def git(*args, data=None):
@@ -40,7 +43,7 @@ def grammar(path, source):
     return None
 
 
-def syntax_comments(language, source, offset=0):
+def syntax_comments(language, source, offset=0, path=None):
     if language == "gitignore":
         for row, line in enumerate(source.splitlines(), 1):
             if line.startswith(b"#"):
@@ -55,6 +58,15 @@ def syntax_comments(language, source, offset=0):
             value = source[node.start_byte:node.end_byte]
             if node.start_byte == 0 and language in ("bash", "python", "javascript", "ruby") and value.startswith(b"#!"):
                 continue
+            if (
+                language == "yaml"
+                and path is not None
+                and path.parts[:2] == (".github", "workflows")
+                and WORKFLOW_VERSION_COMMENT_RE.match(value)
+            ):
+                line_start = source.rfind(b"\n", 0, node.start_byte) + 1
+                if WORKFLOW_USES_SHA_PREFIX_RE.match(source[line_start:node.start_byte]):
+                    continue
             yield row + 1, value
         elif language == "html" and kind == "raw_text":
             tag = node.parent.named_children[0]
@@ -79,7 +91,7 @@ def comments(path, mode, oid):
         return ()
     source = git("cat-file", "blob", oid)
     language = grammar(path, source)
-    return syntax_comments(language, source) if language else ()
+    return syntax_comments(language, source, path=path) if language else ()
 
 
 def main():

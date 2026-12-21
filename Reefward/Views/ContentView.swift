@@ -140,8 +140,6 @@ struct ContentView: View {
                     .padding(DesignTokens.Space.section)
             }
         }
-        .toolbarBackground(DesignTokens.Brand.themeBackground, for: .windowToolbar)
-        .toolbarBackground(.visible, for: .windowToolbar)
     }
 
     @ViewBuilder
@@ -183,18 +181,8 @@ struct ContentView: View {
 }
 
 private struct SkillIndexSheet: View {
-    private struct RequestSelection {
-        let id = UUID()
-        let file: URL
-    }
-
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var showsRequestImporter = false
-    @State private var requestSelection: RequestSelection?
-    @State private var requestResult: Result<AntigravityRequestObservation, AntigravityRequestFailure>?
-
-    private var isReadingRequest: Bool { requestSelection != nil && requestResult == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
@@ -218,18 +206,6 @@ private struct SkillIndexSheet: View {
         .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 630, height: 495)
         .task { await model.refreshIndexHealth() }
-        .fileImporter(isPresented: $showsRequestImporter, allowedContentTypes: [.data]) { result in
-            if case .success(let url) = result { requestSelection = RequestSelection(file: url) }
-        }
-        .task(id: requestSelection?.id) {
-            guard let capture = requestSelection?.file else { return }
-            requestResult = nil
-            let scoped = capture.startAccessingSecurityScopedResource()
-            defer { if scoped { capture.stopAccessingSecurityScopedResource() } }
-            let result = await model.inspectAntigravityRequestResult(at: capture)
-            guard !Task.isCancelled else { return }
-            requestResult = result
-        }
     }
 
     @ViewBuilder
@@ -276,37 +252,17 @@ private struct SkillIndexSheet: View {
                 .disabled(model.activeRun != nil || !model.registryReady)
             }
             if host == .antigravity {
-                antigravityRequest
+                AntigravityRequestObserverView(
+                    model: model,
+                    title: "宿主请求观测",
+                    emptyText: "尚无宿主观测",
+                    loadingText: "正在读取所选请求…",
+                    showsTimestamp: true,
+                    pathDisplay: .full
+                )
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var antigravityRequest: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
-            Text("宿主请求观测").font(DesignTokens.Fonts.heading)
-            switch requestResult {
-            case .success(let observation):
-                Text(observation.rulePresent ? "个人短规则已进入请求" : "个人短规则未进入请求")
-                switch observation.indexStatus {
-                case .included: Text("普通索引已进入技能段")
-                case .trimmed: Text("普通索引已被预算裁剪")
-                case .notListed: Text("普通索引未列入技能段")
-                }
-                if let time = observation.requestedAt {
-                    Text("请求时间 \(time.formatted(date: .abbreviated, time: .standard))")
-                } else {
-                    Text("请求时间未知")
-                }
-                Text("\(observation.source.path) · 请求 \(observation.requestIndex)").textSelection(.enabled)
-            case .failure(let failure):
-                Text(failure.localizedDescription).foregroundStyle(DesignTokens.Status.error)
-            case nil:
-                Text(isReadingRequest ? "正在读取所选请求…" : "尚无宿主观测").foregroundStyle(.secondary)
-            }
-            Button("选择 Antigravity 会话记录…") { showsRequestImporter = true }
-                .disabled(isReadingRequest)
-        }
     }
 
     private func modeName(_ mode: SkillIndexMode) -> String {
@@ -442,14 +398,7 @@ private struct ResultBanner: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.bannerTint(color),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
-        }
+        .reefwardTintedSurface(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -637,10 +586,7 @@ struct NameCollisionBlock: View {
             .foregroundStyle(DesignTokens.Status.warning)
             .padding(.horizontal, DesignTokens.Space.block)
             .padding(.vertical, DesignTokens.Space.inline)
-            .background(
-                DesignTokens.Surface.bannerTint(DesignTokens.Status.warning),
-                in: Capsule()
-            )
+            .reefwardTintedSurface(DesignTokens.Status.warning, in: Capsule())
 
             ForEach(collision.diagnosticTexts, id: \.self) { diagnostic in
                 Text(diagnostic)
@@ -726,10 +672,7 @@ struct CheckoutCard: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.card,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     @ViewBuilder
@@ -963,7 +906,7 @@ struct SourceMappingEditor: View {
         }
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
     }
 
     private var filteredGroups: [MappingTargetGroup] {
@@ -1238,10 +1181,7 @@ private struct AuditRecordDetailView: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.card,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func detailText(_ value: String) -> some View {

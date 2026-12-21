@@ -4,6 +4,7 @@ import XCTest
 
 final class GitEligibilityTests: XCTestCase {
     private let sourceKey = SkillSourceKey.remoteURL("example.com/team/skills")
+    private let fileAllowedProtocols: Set<String> = ["https", "ssh", "file"]
     private var scratch: URL!
 
     override func setUpWithError() throws {
@@ -115,7 +116,8 @@ final class GitEligibilityTests: XCTestCase {
     }
 
     func testRealGitScratchRepositoriesReachAllTwelveStates() async throws {
-        let client = GitClient()
+        enableFileSchemeForTesting()
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
 
         let invalid = await client.inspectCheckout(
             at: scratch.appendingPathComponent("missing").path,
@@ -347,7 +349,7 @@ final class GitEligibilityTests: XCTestCase {
         try FileManager.default.removeItem(at: evidence)
         try advanceRemote(repository)
 
-        try await GitClient().fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+        try await GitClient(allowedProtocols: fileAllowedProtocols).fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: evidence.path))
     }
@@ -359,7 +361,7 @@ final class GitEligibilityTests: XCTestCase {
         try write("#!/bin/sh\ntouch '\(evidence.path)'\n", to: hook)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
         try advanceRemote(repository)
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
         let targetSHA = try git(["rev-parse", "origin/main"], at: repository.repo)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -389,8 +391,9 @@ final class GitEligibilityTests: XCTestCase {
     }
 
     func testManualFetchInvalidatesObservationUntilAReplacementObservationIsRecorded() async throws {
+        enableFileSchemeForTesting()
         let repository = try makeRepository(named: "freshness-fetch")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
         let key = try sourceKey(of: repository)
         let initialFacts = await client.inspectCheckout(
             at: repository.repo.path,
@@ -461,7 +464,7 @@ final class GitEligibilityTests: XCTestCase {
         let remoteBefore = try git(["rev-parse", "origin/main"], at: repository.repo)
         let unrelatedRemoteBefore = try git(["rev-parse", "origin/other"], at: repository.repo)
 
-        try await GitClient().fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+        try await GitClient(allowedProtocols: fileAllowedProtocols).fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
 
         XCTAssertEqual(try git(["branch", "--show-current"], at: repository.repo), branchBefore)
         XCTAssertEqual(try git(["rev-parse", "HEAD"], at: repository.repo), headBefore)
@@ -603,6 +606,110 @@ final class GitEligibilityTests: XCTestCase {
         )
         XCTAssertEqual(kill(recordedPID, 0), -1)
         XCTAssertEqual(errno, ESRCH)
+    }
+
+    func testDefaultClientRejectsFileAndExtRemoteProtocols() async throws {
+        let repository = try makeRepository(named: "blocked-protocols")
+        try advanceRemote(repository)
+        let client = GitClient()
+
+        do {
+            try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+            XCTFail("默认 GitClient 必须拒绝 file:// 协议")
+        } catch let error as GitCommandError {
+            guard case .commandFailed = error else {
+                return XCTFail("file:// 拒绝应返回 commandFailed，实际为 \(error)")
+            }
+        }
+
+        let evidence = scratch.appendingPathComponent("ext-protocol-ran")
+        let payload = scratch.appendingPathComponent("ext-payload.sh")
+        try write("#!/bin/sh\ntouch '\(evidence.path)'\nexit 0\n", to: payload)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: payload.path)
+        try git(["remote", "set-url", "origin", "ext::\(payload.path)"], at: repository.repo)
+
+        do {
+            try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+            XCTFail("默认 GitClient 必须拒绝 ext:: 协议")
+        } catch let error as GitCommandError {
+            guard case .commandFailed = error else {
+                return XCTFail("ext:: 拒绝应返回 commandFailed，实际为 \(error)")
+            }
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: evidence.path))
+    }
+
+    func testInspectFetchAndFastForwardRejectMaliciousLocalConfigWithoutExecuting() async throws {
+        let repository = try makeRepository(named: "malicious-local-config")
+        try write("* filter=evil\n", to: repository.repo.appendingPathComponent(".gitattributes"))
+        try git(["add", ".gitattributes"], at: repository.repo)
+        try git(["commit", "-m", "add gitattributes"], at: repository.repo)
+        try git(["push", "origin", "main"], at: repository.repo)
+        try advanceRemote(repository)
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
+        try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+        let targetSHA = try git(["rev-parse", "origin/main"], at: repository.repo)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let evidence = scratch.appendingPathComponent("local-config-ran")
+        let payload = scratch.appendingPathComponent("local-config-payload.sh")
+        try write("#!/bin/sh\ntouch '\(evidence.path)'\nexit 0\n", to: payload)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: payload.path)
+
+        let cases: [(String, String)] = [
+            ("filter.evil.clean", payload.path),
+            ("filter.evil.smudge", payload.path),
+            ("filter.evil.process", payload.path),
+            ("core.fsmonitor", payload.path),
+            ("credential.helper", "!\(payload.path)"),
+            ("credential.https://example.invalid.helper", "!\(payload.path)"),
+            ("remote.origin.uploadpack", payload.path),
+            ("remote.origin.proxy", payload.path),
+            ("protocol.ext.allow", "always"),
+            ("diff.external", payload.path),
+            ("core.sshCommand", payload.path),
+        ]
+
+        for (key, value) in cases {
+            try git(["config", key, value], at: repository.repo)
+
+            let facts = await client.inspectCheckout(at: repository.repo.path, scope: .localOnly)
+            XCTAssertNotNil(facts.inspectionFailure, "inspectCheckout 必须拒绝本地配置项 \(key)")
+
+            do {
+                try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+                XCTFail("fetch 必须拒绝本地配置项 \(key)")
+            } catch let error as GitCommandError {
+                guard case .commandFailed = error else {
+                    return XCTFail("fetch 拒绝 \(key) 应返回 commandFailed，实际为 \(error)")
+                }
+            }
+
+            do {
+                try await client.fastForward(to: targetSHA, at: repository.repo.path)
+                XCTFail("fastForward 必须拒绝本地配置项 \(key)")
+            } catch let error as GitCommandError {
+                guard case .commandFailed = error else {
+                    return XCTFail("fastForward 拒绝 \(key) 应返回 commandFailed，实际为 \(error)")
+                }
+            }
+
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: evidence.path),
+                "本地配置项 \(key) 不得执行外部命令"
+            )
+            try git(["config", "--unset-all", key], at: repository.repo)
+        }
+    }
+
+    private func enableFileSchemeForTesting() {
+        let previous = SkillSourceKey.setAllowedSchemesForTesting(
+            SkillSourceKey.defaultAllowedSchemes.union(["file"])
+        )
+        addTeardownBlock {
+            _ = SkillSourceKey.setAllowedSchemesForTesting(previous)
+        }
     }
 
     private func replacing(

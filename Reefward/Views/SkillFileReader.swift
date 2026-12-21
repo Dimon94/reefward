@@ -87,8 +87,7 @@ struct SkillFileReader: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(maxWidth: DesignTokens.Size.readerWidth, maxHeight: DesignTokens.Size.readerHeight)
-        .background(DesignTokens.Brand.themeBackground, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(.quaternary))
+        .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear {
@@ -179,7 +178,7 @@ private struct MarkdownBody: View {
                         text.font(level == 1 ? DesignTokens.Fonts.panelTitle : DesignTokens.Fonts.heading)
                     } else if case .codeBlock = kinds.first {
                         text.font(DesignTokens.Fonts.markdown).padding(DesignTokens.Space.block)
-                            .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+                            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                     } else if let ordinal = kinds.compactMap({ kind -> Int? in
                         if case .listItem(let number) = kind { return number }
                         return nil
