@@ -24,7 +24,18 @@ struct SkillReadModel: Sendable {
     let managedSkills: [ManagedSkillReadModel]
     let entryInventory: EntryInventory
     let verifiedNamesByPath: [String: String]
-    private let visibilityClaims: [VisibilityClaim]
+    private struct VisibilityClaimIdentityKey: Hashable, Sendable {
+        let skillSourceKey: String
+        let repositoryRelativePath: String
+    }
+
+    private let sourcesByKey: [SkillSourceKey: SkillSourceItem]
+    private let skillEntriesByID: [SkillIdentity: SkillDirectoryEntry]
+    private let managedSkillsByID: [SkillIdentity: ManagedSkillReadModel]
+    private let unattributedByID: [String: UnattributedInstallationItem]
+    private let unattributedPathsByID: [String: Set<String>]
+    private let visibilityClaimsByKey: [VisibilityClaimIdentityKey: [VisibilityClaim]]
+    let skillNodes: [SkillDirectoryNode]
     let descriptionsByPath: [String: String]
     /// 按 Skill Source Key 保存逐检出卡片；卡片只投影实时事实与纯函数裁决。
     private let checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
@@ -74,10 +85,49 @@ struct SkillReadModel: Sendable {
         self.projectScanRoots = projectScanRoots
         self.checkoutCardsBySource = checkoutCardsBySource
         self.managedSkills = managedSkills
-        self.visibilityClaims = visibilityClaims
         self.descriptionsByPath = descriptionsByPath
         self.entryInventory = entryInventory ?? EntryInventory(outcome: scanOutcome, entries: [], issues: issues)
         self.verifiedNamesByPath = verifiedNamesByPath
+        let sourcesByKey = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        self.sourcesByKey = sourcesByKey
+        self.skillEntriesByID = Dictionary(
+            sources.lazy.flatMap(\.skills).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        self.managedSkillsByID = Dictionary(
+            managedSkills.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let unattributedByID = Dictionary(
+            unattributedInstallations.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        self.unattributedByID = unattributedByID
+        self.unattributedPathsByID = unattributedByID.mapValues { item in
+            Set([item.canonicalPath] + item.installations.map(\.canonicalPath))
+        }
+        self.visibilityClaimsByKey = Dictionary(grouping: visibilityClaims) {
+            VisibilityClaimIdentityKey(
+                skillSourceKey: $0.skillSourceKey,
+                repositoryRelativePath: $0.repositoryRelativePath
+            )
+        }
+        var skillNodes = Self.makeDirectoryNodes(
+            sources: sources,
+            unattributedInstallations: unattributedInstallations,
+            invalidMappings: invalidMappings,
+            checkoutCardsBySource: checkoutCardsBySource,
+            sourcesByKey: sourcesByKey,
+            collapsedSources: []
+        ).filter {
+            switch $0 {
+            case .skill, .unattributedInstallation: true
+            case .source, .invalidMapping: false
+            }
+        }
+        let known = Set(skillNodes)
+        skillNodes += managedSkills.map { SkillDirectoryNode.skill($0.id) }.filter { !known.contains($0) }
+        self.skillNodes = skillNodes
         self.nameCollisionsByMemberID = Self.makeNameCollisionPresentations(
             sources: sources,
             unattributedInstallations: unattributedInstallations
@@ -86,14 +136,36 @@ struct SkillReadModel: Sendable {
             issues.isEmpty && managedSkills.isEmpty
     }
 
+    var totalSkillNodeCount: Int {
+        skillNodes.count
+    }
+
     // L4 IN: 当前 Skill Read Model 与瞬态收起集合。
     // OUT: 无分组标题的平铺目录；父来源行带其连续子 Skill 行。
     // INVARIANT: 静默顺序固定为需要处理、可更新、尚未检查、无需更新、仅本地；同档按最严重 Checkout Git State。
     //            卡片缺失来源与来源不明行无 Checkout 可比较，依次排在具体「需要处理」状态后、下一档前。
     // TEST: repo://ReefwardTests/AppModelTests.swift::testDirectoryNodesUseFiveQuietPrioritiesAndRefreshWithStates。
     func directoryNodes(collapsedSources: Set<SkillSourceKey>) -> [SkillDirectoryNode] {
+        Self.makeDirectoryNodes(
+            sources: sources,
+            unattributedInstallations: unattributedInstallations,
+            invalidMappings: invalidMappings,
+            checkoutCardsBySource: checkoutCardsBySource,
+            sourcesByKey: sourcesByKey,
+            collapsedSources: collapsedSources
+        )
+    }
+
+    private static func makeDirectoryNodes(
+        sources: [SkillSourceItem],
+        unattributedInstallations: [UnattributedInstallationItem],
+        invalidMappings: [SourceMappingProjection],
+        checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]],
+        sourcesByKey: [SkillSourceKey: SkillSourceItem],
+        collapsedSources: Set<SkillSourceKey>
+    ) -> [SkillDirectoryNode] {
         var roots: [(node: SkillDirectoryNode, tier: Int, severity: Int, name: String, key: String)] = sources.map { source in
-            let rank = sourceRank(for: source.id)
+            let rank = sourceRank(for: source.id, checkoutCardsBySource: checkoutCardsBySource)
             return (.source(source.id), rank.tier, rank.severity, source.displayName, source.id.displayString)
         }
         roots.append(contentsOf: unattributedInstallations.map {
@@ -120,7 +192,7 @@ struct SkillReadModel: Sendable {
         for root in roots {
             nodes.append(root.node)
             guard case .source(let sourceKey) = root.node,
-                  let source = sourceItem(for: sourceKey) else { continue }
+                  let source = sourcesByKey[sourceKey] else { continue }
             guard !collapsedSources.contains(source.id) else { continue }
             nodes.append(contentsOf: source.skills.map { .skill($0.id) })
         }
@@ -155,15 +227,15 @@ struct SkillReadModel: Sendable {
     }
 
     func sourceItem(for key: SkillSourceKey) -> SkillSourceItem? {
-        sources.first { $0.id == key }
+        sourcesByKey[key]
     }
 
     func skillEntry(for identity: SkillIdentity) -> SkillDirectoryEntry? {
-        sources.flatMap(\.skills).first { $0.id == identity }
+        skillEntriesByID[identity]
     }
 
     func managedSkill(for identity: SkillIdentity) -> ManagedSkillReadModel? {
-        managedSkills.first { $0.id == identity }
+        managedSkillsByID[identity]
     }
 
     func canRequestTakeover(for identity: SkillIdentity) -> Bool {
@@ -173,10 +245,12 @@ struct SkillReadModel: Sendable {
     }
 
     func visibilityClaims(for identity: SkillIdentity) -> [VisibilityClaim] {
-        visibilityClaims.filter {
-            $0.skillSourceKey == identity.sourceKey.registryValue &&
-                $0.repositoryRelativePath == identity.repositoryRelativePath
-        }
+        visibilityClaimsByKey[
+            VisibilityClaimIdentityKey(
+                skillSourceKey: identity.sourceKey.registryValue,
+                repositoryRelativePath: identity.repositoryRelativePath
+            )
+        ] ?? []
     }
 
     func description(for node: SkillDirectoryNode) -> String? {
@@ -198,15 +272,22 @@ struct SkillReadModel: Sendable {
     }
 
     func unattributedItem(for id: String) -> UnattributedInstallationItem? {
-        unattributedInstallations.first { $0.id == id }
+        unattributedByID[id]
+    }
+
+    func unattributedPaths(for id: String) -> Set<String> {
+        unattributedPathsByID[id] ?? []
     }
 
     func checkoutCards(for sourceKey: SkillSourceKey) -> [CheckoutCardReadModel] {
         checkoutCardsBySource[sourceKey] ?? []
     }
 
-    private func sourceRank(for sourceKey: SkillSourceKey) -> (tier: Int, severity: Int) {
-        guard let state = checkoutCards(for: sourceKey).map(\.state).min(by: Self.stateComesBefore) else {
+    private static func sourceRank(
+        for sourceKey: SkillSourceKey,
+        checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
+    ) -> (tier: Int, severity: Int) {
+        guard let state = (checkoutCardsBySource[sourceKey] ?? []).map(\.state).min(by: Self.stateComesBefore) else {
             return (0, CheckoutGitState.allCases.count)
         }
         return Self.stateRank(state)

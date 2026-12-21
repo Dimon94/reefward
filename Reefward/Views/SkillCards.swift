@@ -32,7 +32,7 @@ struct SkillCards<Actions: View>: View {
 
     var body: some View {
         let matched = Set(data.matches(filter))
-        let total = data.matches(LibraryFilter()).count
+        let total = isFiltering ? data.totalSkillNodeCount : matched.count
         let sources = data.librarySources
         let attributed = data.sources.flatMap(\.skills).filter { $0.managedRecord == nil }
         let managed = data.managedSkills.filter { matched.contains(.skill($0.id)) }
