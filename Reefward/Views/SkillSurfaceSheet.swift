@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 extension EntryImpact {
     var scopeTitle: String {
@@ -54,9 +53,6 @@ struct SkillSurfaceSheet: View {
     @State var workspace = ""
     @State private var inspection: Task<Void, Never>?
     @State private var refreshAfterRun = false
-    @State private var showsRequestImporter = false
-    @State private var requestFile: RequestFile?
-    @State private var requestResult: Result<AntigravityRequestObservation, AntigravityRequestFailure>?
 
     init(model: AppModel, selection: SkillSurfaceSelection) {
         self.model = model
@@ -129,7 +125,18 @@ struct SkillSurfaceSheet: View {
                         originals(report)
                         nameConflicts(report)
                         hostHints
-                        if host == .antigravity { antigravityRequest }
+                        if host == .antigravity {
+                            section("Antigravity 选定记录 · 仅解释规则与裁剪") {
+                                AntigravityRequestObserverView(
+                                    model: model,
+                                    emptyText: "尚未选择记录",
+                                    loadingText: "正在读取所选记录…",
+                                    pathDisplay: .fileName,
+                                    footerNote: "此记录不填写三项观测。",
+                                    resetKey: [host.rawValue, workspace]
+                                )
+                            }
+                        }
                     } else {
                         section("无法定位原选择") {
                             Text("请关闭详情并从列表重新选择技能。")
@@ -149,20 +156,6 @@ struct SkillSurfaceSheet: View {
             guard model.canInspectInvocationSurface, refreshAfterRun else { return }
             refreshAfterRun = false
             inspect()
-        }
-        .onChange(of: host) { requestFile = nil; requestResult = nil }
-        .onChange(of: workspace) { requestFile = nil; requestResult = nil }
-        .fileImporter(isPresented: $showsRequestImporter, allowedContentTypes: [.data]) { result in
-            if case .success(let url) = result { requestFile = RequestFile(url: url) }
-        }
-        .task(id: requestFile?.id) {
-            guard let url = requestFile?.url else { return }
-            requestResult = nil
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let result = await model.inspectAntigravityRequestResult(at: url)
-            guard !Task.isCancelled else { return }
-            requestResult = result
         }
     }
 
@@ -376,31 +369,6 @@ struct SkillSurfaceSheet: View {
         }
     }
 
-    private var antigravityRequest: some View {
-        section("Antigravity 选定记录 · 仅解释规则与裁剪") {
-            switch requestResult {
-            case .success(let observation):
-                Text(observation.rulePresent ? "个人短规则已进入请求" : "个人短规则未进入请求")
-                switch observation.indexStatus {
-                case .included: Text("普通索引已进入技能段")
-                case .trimmed: Text("普通索引已被预算裁剪")
-                case .notListed: Text("普通索引未列入技能段")
-                }
-                Text("\(observation.source.lastPathComponent) · 请求 \(observation.requestIndex)")
-            case .failure(let failure):
-                Text(failure.localizedDescription).foregroundStyle(DesignTokens.Status.error)
-            case nil:
-                Text(requestFile == nil ? "尚未选择记录" : "正在读取所选记录…").foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("此记录不填写三项观测。").foregroundStyle(.secondary)
-                Spacer()
-                Button("选择 Antigravity 会话记录…") { showsRequestImporter = true }
-                    .disabled(requestFile != nil && requestResult == nil)
-            }
-        }
-    }
-
     func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
             Text(title).font(DesignTokens.Fonts.heading)
@@ -447,11 +415,6 @@ struct SkillSurfaceSheet: View {
         case .legacyHint: "宿主级线索"
         }
     }
-}
-
-private struct RequestFile: Identifiable {
-    let id = UUID()
-    let url: URL
 }
 
 extension HostImpact {
