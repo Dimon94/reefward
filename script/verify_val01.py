@@ -83,7 +83,7 @@ SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 FORBIDDEN_INPUT_RE = re.compile(
-    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9-]*)",
+    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9-]*|(?<![A-Za-z0-9])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9]))",
     re.IGNORECASE,
 )
 INPUT_EXTENSION_RE = re.compile(r"(?:^|\s)[^\s/\\~]+\.[A-Za-z0-9][A-Za-z0-9._-]*(?=$|[^A-Za-z0-9_])")
@@ -119,6 +119,21 @@ def normalize_path(value):
     if absolute:
         normalized = "/" + normalized
     return normalized or ("/" if absolute else "")
+
+
+def is_fixture_identifier(value):
+    return isinstance(value, str) and value.casefold() in {
+        FIXTURE_NAME.casefold(),
+        FIXTURE_RESOURCE.casefold(),
+    }
+
+
+def is_fixture_evidence_path(value):
+    if not nonempty_string(value) or value == "Unknown":
+        return False
+    normalized = normalize_path(value).casefold()
+    fixture_dir = normalize_path(str(FIXTURE_DIR)).casefold()
+    return fixture_dir in normalized or FIXTURE_NAME.casefold() in normalized.split("/")
 
 
 def check_dimensions(doc, failures):
@@ -355,8 +370,10 @@ def check_entries(doc, failures):
             }
             if not {"real-host", "real-model-chain"}.issubset(real_chains):
                 failures.add(f"{label}.evidence", "status 为 是/否 时必须同时有 real-host 与 real-model-chain 证据")
-            if row.get("resource_id") in {FIXTURE_NAME, FIXTURE_RESOURCE}:
+            if is_fixture_identifier(row.get("resource_id")):
                 failures.add(f"{label}.resource_id", "status 为 是/否 时不得使用 fixture resource_id")
+            if is_fixture_evidence_path(row.get("evidence_path")):
+                failures.add(f"{label}.evidence_path", "status 为 是/否 时不得指向 fixture 目录或 SKILL.md")
             for field, seen_references in (
                 ("evidence_path", seen_conclusion_paths),
                 ("sha256", seen_conclusion_sha256),

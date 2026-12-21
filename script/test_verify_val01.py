@@ -151,6 +151,26 @@ def main():
         fixture_resource_case["entries"][0]["input"] = ["请使用 val01-fixture-resource-alpha 完成验证"]
         assert_rejected(directory, fixture_resource_case, "fixture-resource-case-variant")
 
+        generic_skill_name = copy.deepcopy(valid)
+        generic_skill_name["entries"][0]["input"] = ["请使用 frontend-design 完成页面设计"]
+        assert_rejected(directory, generic_skill_name, "generic-skill-name-input")
+
+        mixed_case_fixture_name = copy.deepcopy(valid)
+        mixed_case_fixture_name["entries"][0]["input"] = ["请使用 ReEfWaRd-VaL01-FiXtUrE 完成验证"]
+        assert_rejected(directory, mixed_case_fixture_name, "mixed-case-fixture-name-input")
+
+        mixed_case_resource_input = copy.deepcopy(valid)
+        mixed_case_resource_input["entries"][0]["input"] = ["请使用 VaL01-FiXtUrE-ReSoUrCe-AlPhA 完成验证"]
+        assert_rejected(directory, mixed_case_resource_input, "mixed-case-resource-input")
+
+        mixed_case_resource_id = copy.deepcopy(valid)
+        mixed_case_resource_id["entries"][0]["resource_id"] = "vAl01-FiXtUrE-ReSoUrCe-AlPhA"
+        assert_rejected(directory, mixed_case_resource_id, "mixed-case-resource-id")
+
+        fixture_evidence_path = copy.deepcopy(valid)
+        fixture_evidence_path["entries"][0]["evidence_path"] = "docs/acceptance/fixtures/val-01-fixture/SKILL.md"
+        assert_rejected(directory, fixture_evidence_path, "fixture-evidence-path")
+
         cross_cell_path = copy.deepcopy(valid)
         positive_entry(cross_cell_path, 1)
         cross_cell_path["entries"][1]["evidence_path"] = cross_cell_path["entries"][0]["evidence_path"]
