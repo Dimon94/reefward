@@ -9,8 +9,10 @@
 
 import argparse
 import json
+import posixpath
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HOSTS = ["codex", "claude-code", "pi", "antigravity"]
@@ -84,7 +86,7 @@ SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 FORBIDDEN_INPUT_RE = re.compile(
-    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9-]*|(?<![A-Za-z0-9])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![A-Za-z0-9]))",
+    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9_-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9_-]*|(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[-_\u2010-\u2015][A-Za-z0-9]+)+(?![A-Za-z0-9]))",
     re.IGNORECASE,
 )
 INPUT_EXTENSION_RE = re.compile(r"(?:^|\s)[^\s/\\~]+\.[A-Za-z0-9][A-Za-z0-9._-]*(?=$|[^A-Za-z0-9_])")
@@ -114,16 +116,13 @@ def nonempty_string(value):
 
 
 def normalize_path(value):
-    absolute = value.startswith("/")
-    segments = [segment for segment in value.split("/") if segment not in ("", ".")]
-    normalized = "/".join(segments)
-    if absolute:
-        normalized = "/" + normalized
-    return normalized or ("/" if absolute else "")
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    return posixpath.normpath(normalized)
 
 
 def normalize_identifier(value):
-    return re.sub(r"[^a-z0-9]", "", value.casefold())
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    return "".join(character for character in normalized if character.isalnum())
 
 
 def is_fixture_identifier(value):
@@ -177,9 +176,8 @@ def check_entries(doc, failures):
     seen_sessions = set()
     seen_locations = {}
     seen_evidence_ids = {}
-    seen_conclusion_paths = {}
+    seen_evidence_paths = {}
     seen_conclusion_sha256 = {}
-    seen_index_paths = {}
     seen_index_sha256 = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
@@ -252,14 +250,17 @@ def check_entries(doc, failures):
             value = row.get(field)
             if nonempty_string(value) and value != "Unknown":
                 normalized = normalize_path(value)
-                previous = seen_locations.get(normalized)
-                if previous is not None:
-                    failures.add(
-                        f"{label}.{field}",
-                        f"位置 {value!r} 规范化为 {normalized!r} 后与 {previous} 复用",
-                    )
+                if not posixpath.isabs(normalized):
+                    failures.add(f"{label}.{field}", f"{display} 必须是绝对路径，实际为 {value!r}")
                 else:
-                    seen_locations[normalized] = f"{label}.{field}"
+                    previous = seen_locations.get(normalized)
+                    if previous is not None:
+                        failures.add(
+                            f"{label}.{field}",
+                            f"位置 {value!r} 规范化为 {normalized!r} 后与 {previous} 复用",
+                        )
+                    else:
+                        seen_locations[normalized] = f"{label}.{field}"
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
@@ -417,20 +418,28 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.resource_id", "status 为 是/否 时不得使用 fixture resource_id")
             if is_fixture_evidence_path(row.get("evidence_path")):
                 failures.add(f"{label}.evidence_path", "status 为 是/否 时不得指向 fixture 目录或 SKILL.md")
-            for field, seen_references in (
-                ("evidence_path", seen_conclusion_paths),
-                ("sha256", seen_conclusion_sha256),
-            ):
-                reference = row.get(field)
-                if nonempty_string(reference) and reference != "Unknown":
-                    previous = seen_references.get(reference)
-                    if previous is not None:
-                        failures.add(
-                            f"{label}.{field}",
-                            f"结论行不得跨格复用 {field} {reference!r}，已由 {previous} 引用",
-                        )
-                    else:
-                        seen_references[reference] = label
+            reference = row.get("evidence_path")
+            if nonempty_string(reference) and reference != "Unknown":
+                normalized_reference = normalize_path(reference)
+                previous = seen_evidence_paths.get(normalized_reference)
+                if previous is not None:
+                    failures.add(
+                        f"{label}.evidence_path",
+                        f"结论行不得跨格复用 evidence_path {reference!r}，规范化为 {normalized_reference!r} 后已由 {previous} 引用",
+                    )
+                else:
+                    seen_evidence_paths[normalized_reference] = f"{label}.evidence_path"
+            reference = row.get("sha256")
+            if nonempty_string(reference) and reference != "Unknown":
+                normalized_reference = reference.casefold()
+                previous = seen_conclusion_sha256.get(normalized_reference)
+                if previous is not None:
+                    failures.add(
+                        f"{label}.sha256",
+                        f"结论行不得跨格复用 sha256 {reference!r}，统一大小写后已由 {previous} 引用",
+                    )
+                else:
+                    seen_conclusion_sha256[normalized_reference] = f"{label}.sha256"
             if isinstance(index_evidence, dict):
                 for mode, item in index_evidence.items():
                     if not isinstance(item, dict):
@@ -438,23 +447,25 @@ def check_entries(doc, failures):
                     path = item.get("path")
                     digest = item.get("sha256")
                     if nonempty_string(path) and path != "Unknown":
-                        previous = seen_index_paths.get(path)
+                        normalized_path = normalize_path(path)
+                        previous = seen_evidence_paths.get(normalized_path)
                         if previous is not None:
                             failures.add(
                                 f"{label}.index_evidence.{mode}.path",
-                                f"结论行不得跨格复用 index_evidence path {path!r}，已由 {previous} 引用",
+                                f"结论行不得跨格复用 index_evidence path {path!r}，规范化为 {normalized_path!r} 后已由 {previous} 引用",
                             )
                         else:
-                            seen_index_paths[path] = f"{label}.index_evidence.{mode}"
+                            seen_evidence_paths[normalized_path] = f"{label}.index_evidence.{mode}.path"
                     if nonempty_string(digest) and digest != "Unknown":
-                        previous = seen_index_sha256.get(digest)
+                        normalized_digest = digest.casefold()
+                        previous = seen_index_sha256.get(normalized_digest)
                         if previous is not None:
                             failures.add(
                                 f"{label}.index_evidence.{mode}.sha256",
-                                f"结论行不得跨格复用 index_evidence sha256 {digest!r}，已由 {previous} 引用",
+                                f"结论行不得跨格复用 index_evidence sha256 {digest!r}，统一大小写后已由 {previous} 引用",
                             )
                         else:
-                            seen_index_sha256[digest] = f"{label}.index_evidence.{mode}"
+                            seen_index_sha256[normalized_digest] = f"{label}.index_evidence.{mode}.sha256"
             if row.get("level") == "indexed" and row.get("observation") == "skill-index":
                 if not isinstance(index_evidence, dict) or set(index_evidence) != set(DUAL_INDEX):
                     failures.add(
@@ -495,16 +506,17 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.input", "status 为 是/否 时 input 不得为 Unknown")
             elif input_value != "Unknown":
                 input_text = "\n".join(input_value)
+                normalized_input_text = unicodedata.normalize("NFKC", input_text)
                 forbidden_input = (
-                    FORBIDDEN_INPUT_RE.search(input_text)
-                    or "/" in input_text
-                    or "\\" in input_text
-                    or "~" in input_text
-                    or INPUT_EXTENSION_RE.search(input_text)
+                    FORBIDDEN_INPUT_RE.search(normalized_input_text)
+                    or "/" in normalized_input_text
+                    or "\\" in normalized_input_text
+                    or "~" in normalized_input_text
+                    or INPUT_EXTENSION_RE.search(normalized_input_text)
                     or any(
                         isinstance(token, str)
                         and token != "Unknown"
-                        and identifier_in_text(input_text, token)
+                        and identifier_in_text(normalized_input_text, token)
                         for token in (row.get("skill_name"), FIXTURE_NAME, FIXTURE_RESOURCE, row.get("resource_id"))
                     )
                 )

@@ -209,6 +209,11 @@ def main():
         cross_cell_sha["entries"][1]["sha256"] = cross_cell_sha["entries"][0]["sha256"]
         assert_rejected(directory, cross_cell_sha, "cross-cell-evidence-sha256")
 
+        casefold_sha_reuse = copy.deepcopy(valid)
+        positive_entry(casefold_sha_reuse, 1)
+        casefold_sha_reuse["entries"][1]["sha256"] = casefold_sha_reuse["entries"][0]["sha256"].upper()
+        assert_rejected(directory, casefold_sha_reuse, "casefold-evidence-sha256")
+
         missing_dual_modes = copy.deepcopy(valid)
         positive_entry(missing_dual_modes, 4)
         missing_dual_modes["entries"][4]["index_modes"] = ["static-table"]
@@ -273,6 +278,37 @@ def main():
         normalized_path_reuse["entries"][1]["home"] = "/tmp/val01-normalized-location"
         assert_rejected(directory, normalized_path_reuse, "normalized-path-reuse")
 
+        dot_segment_casefold_reuse = copy.deepcopy(valid)
+        positive_entry(dot_segment_casefold_reuse, 1)
+        dot_segment_casefold_reuse["entries"][0]["workspace"] = "/tmp/w/b/../a"
+        dot_segment_casefold_reuse["entries"][1]["home"] = "/TMP/W/A"
+        assert_rejected(directory, dot_segment_casefold_reuse, "dot-segment-casefold-path-reuse")
+
+        tilde_workspace = copy.deepcopy(valid)
+        tilde_workspace["entries"][0]["workspace"] = "~/w"
+        assert_rejected(directory, tilde_workspace, "tilde-workspace")
+
+        relative_home = copy.deepcopy(valid)
+        relative_home["entries"][0]["home"] = "tmp/w/a"
+        assert_rejected(directory, relative_home, "relative-home")
+
+        normalized_evidence_path_reuse = copy.deepcopy(valid)
+        positive_entry(normalized_evidence_path_reuse, 1)
+        normalized_evidence_path_reuse["entries"][1]["evidence_path"] = "/TMP/VAL01-POSITIVE/./evidence-0.json"
+        assert_rejected(directory, normalized_evidence_path_reuse, "normalized-evidence-path-reuse")
+
+        normalized_index_path_reuse = copy.deepcopy(valid)
+        positive_entry(normalized_index_path_reuse, 4)
+        positive_entry(normalized_index_path_reuse, 16)
+        normalized_index_path_reuse["entries"][16]["index_evidence"]["static-table"]["path"] = "/TMP/val01-positive/index-dir/../index-static-4.json"
+        assert_rejected(directory, normalized_index_path_reuse, "normalized-index-path-reuse")
+
+        casefold_index_sha_reuse = copy.deepcopy(valid)
+        positive_entry(casefold_index_sha_reuse, 4)
+        positive_entry(casefold_index_sha_reuse, 16)
+        casefold_index_sha_reuse["entries"][16]["index_evidence"]["cli-top5"]["sha256"] = casefold_index_sha_reuse["entries"][4]["index_evidence"]["cli-top5"]["sha256"].upper()
+        assert_rejected(directory, casefold_index_sha_reuse, "casefold-index-sha-reuse")
+
         forbidden_input = copy.deepcopy(valid)
         forbidden_input["entries"][0]["input"] = ["请读取 reefward-val01-fixture/SKILL.md 和 skills/example"]
         assert_rejected(directory, forbidden_input, "forbidden-first-input")
@@ -280,6 +316,18 @@ def main():
         implicit_skill_input = copy.deepcopy(valid)
         implicit_skill_input["entries"][0]["input"] = ["请使用 $frontend-design 完成页面设计"]
         assert_rejected(directory, implicit_skill_input, "implicit-skill-input")
+
+        underscore_skill_input = copy.deepcopy(valid)
+        underscore_skill_input["entries"][0]["input"] = ["请使用 frontend_design 完成页面设计"]
+        assert_rejected(directory, underscore_skill_input, "underscore-skill-input")
+
+        unicode_dash_skill_input = copy.deepcopy(valid)
+        unicode_dash_skill_input["entries"][0]["input"] = ["请使用 frontend‑design 完成页面设计"]
+        assert_rejected(directory, unicode_dash_skill_input, "unicode-dash-skill-input")
+
+        fullwidth_skill_input = copy.deepcopy(valid)
+        fullwidth_skill_input["entries"][0]["input"] = ["请使用 ｆｒｏｎｔｅｎｄ＿ｄｅｓｉｇｎ 完成页面设计"]
+        assert_rejected(directory, fullwidth_skill_input, "fullwidth-skill-input")
 
     print("VAL-01 contract checks passed")
 
