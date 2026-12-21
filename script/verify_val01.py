@@ -55,6 +55,7 @@ MINIMUM_FIELDS = [
     "observation",
     "producer",
     "status",
+    "skill_name",
     "host_version",
     "version_source",
     "workspace",
@@ -121,11 +122,19 @@ def normalize_path(value):
     return normalized or ("/" if absolute else "")
 
 
+def normalize_identifier(value):
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
 def is_fixture_identifier(value):
-    return isinstance(value, str) and value.casefold() in {
-        FIXTURE_NAME.casefold(),
-        FIXTURE_RESOURCE.casefold(),
+    return isinstance(value, str) and normalize_identifier(value) in {
+        normalize_identifier(FIXTURE_NAME),
+        normalize_identifier(FIXTURE_RESOURCE),
     }
+
+
+def identifier_in_text(text, value):
+    return normalize_identifier(value) in normalize_identifier(text)
 
 
 def is_fixture_evidence_path(value):
@@ -170,6 +179,8 @@ def check_entries(doc, failures):
     seen_evidence_ids = {}
     seen_conclusion_paths = {}
     seen_conclusion_sha256 = {}
+    seen_index_paths = {}
+    seen_index_sha256 = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
     summary = {"dual_index_rows": 0, "entries_with_evidence": 0}
@@ -196,7 +207,7 @@ def check_entries(doc, failures):
         for field in minimum:
             if field not in row:
                 failures.add(f"{label}.{field}", "必填字段缺失")
-        allowed = set(minimum) | {"input"}
+        allowed = set(minimum) | {"input", "index_evidence"}
         for key in row:
             if key not in allowed:
                 failures.add(f"{label}.{key}", "出现必填字段与 input 之外的字段")
@@ -220,6 +231,14 @@ def check_entries(doc, failures):
         ):
             if field in row and not nonempty_string(row.get(field)):
                 failures.add(f"{label}.{field}", f"应为非空字符串（基线缺证时用 Unknown），实际为 {row.get(field)!r}")
+
+        skill_name = row.get("skill_name")
+        status = row.get("status")
+        if status:
+            if skill_name not in ("Unknown", FIXTURE_NAME):
+                failures.add(f"{label}.skill_name", f"skill_name 必须是 Unknown 或冻结名称 {FIXTURE_NAME!r}")
+            if status in ("是", "否") and skill_name == "Unknown":
+                failures.add(f"{label}.skill_name", "status 为 是/否 时 skill_name 不得为 Unknown")
 
         session = row.get("session")
         if isinstance(session, str) and session in seen_sessions:
@@ -309,6 +328,30 @@ def check_entries(doc, failures):
                     else:
                         seen_evidence_ids[eid] = label
 
+        index_evidence = row.get("index_evidence")
+        if "index_evidence" in row:
+            if not isinstance(index_evidence, dict):
+                failures.add(f"{label}.index_evidence", "应为按索引模式键控的对象")
+            else:
+                unknown_modes = set(index_evidence) - set(INDEX_MODES)
+                if unknown_modes:
+                    failures.add(f"{label}.index_evidence", f"包含非法索引模式 {sorted(unknown_modes)!r}")
+                for mode, item in index_evidence.items():
+                    mode_path = f"{label}.index_evidence.{mode}"
+                    if not isinstance(item, dict):
+                        failures.add(mode_path, "索引证据必须是对象")
+                        continue
+                    if set(item) != {"path", "sha256"}:
+                        failures.add(mode_path, "索引证据必须恰有 path 与 sha256 字段")
+                    path = item.get("path")
+                    digest = item.get("sha256")
+                    if not nonempty_string(path) or path == "Unknown":
+                        failures.add(f"{mode_path}.path", "索引证据 path 必须是非空实值")
+                    elif is_fixture_evidence_path(path):
+                        failures.add(f"{mode_path}.path", "索引证据不得指向 fixture 目录或 SKILL.md")
+                    if not nonempty_string(digest) or digest == "Unknown" or not SHA256_RE.fullmatch(digest):
+                        failures.add(f"{mode_path}.sha256", "索引证据 sha256 必须是 64 位十六进制摘要")
+
         status = row.get("status")
         reason = row.get("unknown_reason")
         if status == "Unknown":
@@ -388,7 +431,43 @@ def check_entries(doc, failures):
                         )
                     else:
                         seen_references[reference] = label
+            if isinstance(index_evidence, dict):
+                for mode, item in index_evidence.items():
+                    if not isinstance(item, dict):
+                        continue
+                    path = item.get("path")
+                    digest = item.get("sha256")
+                    if nonempty_string(path) and path != "Unknown":
+                        previous = seen_index_paths.get(path)
+                        if previous is not None:
+                            failures.add(
+                                f"{label}.index_evidence.{mode}.path",
+                                f"结论行不得跨格复用 index_evidence path {path!r}，已由 {previous} 引用",
+                            )
+                        else:
+                            seen_index_paths[path] = f"{label}.index_evidence.{mode}"
+                    if nonempty_string(digest) and digest != "Unknown":
+                        previous = seen_index_sha256.get(digest)
+                        if previous is not None:
+                            failures.add(
+                                f"{label}.index_evidence.{mode}.sha256",
+                                f"结论行不得跨格复用 index_evidence sha256 {digest!r}，已由 {previous} 引用",
+                            )
+                        else:
+                            seen_index_sha256[digest] = f"{label}.index_evidence.{mode}"
             if row.get("level") == "indexed" and row.get("observation") == "skill-index":
+                if not isinstance(index_evidence, dict) or set(index_evidence) != set(DUAL_INDEX):
+                    failures.add(
+                        f"{label}.index_evidence",
+                        f"indexed+skill-index 结论必须分别提供 {DUAL_INDEX} 的 index_evidence",
+                    )
+                elif all(isinstance(index_evidence.get(mode), dict) for mode in DUAL_INDEX):
+                    index_paths = [index_evidence[mode].get("path") for mode in DUAL_INDEX]
+                    index_shas = [index_evidence[mode].get("sha256") for mode in DUAL_INDEX]
+                    if index_paths[0] == index_paths[1]:
+                        failures.add(f"{label}.index_evidence", "两种索引模式必须使用独立 path")
+                    if index_shas[0] == index_shas[1]:
+                        failures.add(f"{label}.index_evidence", "两种索引模式必须使用独立 sha256")
                 index_result_items = [
                     item for item in evidence_items
                     if isinstance(item, dict) and item.get("kind") == "index-result"
@@ -425,8 +504,8 @@ def check_entries(doc, failures):
                     or any(
                         isinstance(token, str)
                         and token != "Unknown"
-                        and token.casefold() in input_text.casefold()
-                        for token in (row.get("resource_id"), FIXTURE_NAME, FIXTURE_RESOURCE)
+                        and identifier_in_text(input_text, token)
+                        for token in (row.get("skill_name"), FIXTURE_NAME, FIXTURE_RESOURCE, row.get("resource_id"))
                     )
                 )
                 if forbidden_input and row.get("status") != "Unknown":

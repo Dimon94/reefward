@@ -42,6 +42,7 @@ def positive_entry(document, index=0):
     entry.update(
         {
             "status": "是",
+            "skill_name": "reefward-val01-fixture",
             "host_version": "codex 1.0",
             "version_source": "codex --version",
             "workspace": f"/tmp/val01-positive-workspace-{index}",
@@ -62,6 +63,17 @@ def positive_entry(document, index=0):
             ],
         }
     )
+    if entry["observation"] == "skill-index":
+        entry["index_evidence"] = {
+            "static-table": {
+                "path": f"/tmp/val01-positive/index-static-{index}.json",
+                "sha256": f"{index + 101:064x}",
+            },
+            "cli-top5": {
+                "path": f"/tmp/val01-positive/index-cli-{index}.json",
+                "sha256": f"{index + 201:064x}",
+            },
+        }
     if entry["observation"] == "implicit-exposure":
         entry["input"] = ["把列表渲染重构成组合式函数并补回归测试"]
     else:
@@ -167,6 +179,22 @@ def main():
         mixed_case_resource_id["entries"][0]["resource_id"] = "vAl01-FiXtUrE-ReSoUrCe-AlPhA"
         assert_rejected(directory, mixed_case_resource_id, "mixed-case-resource-id")
 
+        generic_skill_name_field = copy.deepcopy(valid)
+        generic_skill_name_field["entries"][0]["skill_name"] = "humanizer"
+        assert_rejected(directory, generic_skill_name_field, "generic-skill-name-field")
+
+        skill_name_separator_variant = copy.deepcopy(valid)
+        skill_name_separator_variant["entries"][0]["skill_name"] = "reefward_val01_fixture"
+        assert_rejected(directory, skill_name_separator_variant, "skill-name-separator-variant")
+
+        input_separator_variant = copy.deepcopy(valid)
+        input_separator_variant["entries"][0]["input"] = ["请使用 reefward_val01_fixture 完成验证"]
+        assert_rejected(directory, input_separator_variant, "input-separator-variant")
+
+        resource_separator_variant = copy.deepcopy(valid)
+        resource_separator_variant["entries"][0]["resource_id"] = "VAL01＿FIXTURE＿RESOURCE＿ALPHA"
+        assert_rejected(directory, resource_separator_variant, "resource-separator-variant")
+
         fixture_evidence_path = copy.deepcopy(valid)
         fixture_evidence_path["entries"][0]["evidence_path"] = "docs/acceptance/fixtures/val-01-fixture/SKILL.md"
         assert_rejected(directory, fixture_evidence_path, "fixture-evidence-path")
@@ -190,6 +218,43 @@ def main():
         positive_entry(missing_dual_note, 4)
         missing_dual_note["entries"][4]["evidence"][0]["note"] = "公开入口读回 static-table 索引模式。"
         assert_rejected(directory, missing_dual_note, "missing-dual-index-note")
+
+        missing_index_evidence = copy.deepcopy(valid)
+        positive_entry(missing_index_evidence, 4)
+        del missing_index_evidence["entries"][4]["index_evidence"]
+        assert_rejected(directory, missing_index_evidence, "missing-index-evidence")
+
+        missing_index_mode = copy.deepcopy(valid)
+        positive_entry(missing_index_mode, 4)
+        del missing_index_mode["entries"][4]["index_evidence"]["cli-top5"]
+        assert_rejected(directory, missing_index_mode, "missing-index-mode")
+
+        reused_index_path = copy.deepcopy(valid)
+        positive_entry(reused_index_path, 4)
+        reused_index_path["entries"][4]["index_evidence"]["cli-top5"]["path"] = reused_index_path["entries"][4]["index_evidence"]["static-table"]["path"]
+        assert_rejected(directory, reused_index_path, "reused-index-path")
+
+        reused_index_sha = copy.deepcopy(valid)
+        positive_entry(reused_index_sha, 4)
+        reused_index_sha["entries"][4]["index_evidence"]["cli-top5"]["sha256"] = reused_index_sha["entries"][4]["index_evidence"]["static-table"]["sha256"]
+        assert_rejected(directory, reused_index_sha, "reused-index-sha256")
+
+        cross_cell_index_path = copy.deepcopy(valid)
+        positive_entry(cross_cell_index_path, 4)
+        positive_entry(cross_cell_index_path, 16)
+        cross_cell_index_path["entries"][16]["index_evidence"]["static-table"]["path"] = cross_cell_index_path["entries"][4]["index_evidence"]["static-table"]["path"]
+        assert_rejected(directory, cross_cell_index_path, "cross-cell-index-path")
+
+        cross_cell_index_sha = copy.deepcopy(valid)
+        positive_entry(cross_cell_index_sha, 4)
+        positive_entry(cross_cell_index_sha, 16)
+        cross_cell_index_sha["entries"][16]["index_evidence"]["cli-top5"]["sha256"] = cross_cell_index_sha["entries"][4]["index_evidence"]["cli-top5"]["sha256"]
+        assert_rejected(directory, cross_cell_index_sha, "cross-cell-index-sha256")
+
+        fixture_index_path = copy.deepcopy(valid)
+        positive_entry(fixture_index_path, 4)
+        fixture_index_path["entries"][4]["index_evidence"]["static-table"]["path"] = "docs/acceptance/fixtures/val-01-fixture/catalog.tsv"
+        assert_rejected(directory, fixture_index_path, "fixture-index-path")
 
         reused_workspace = copy.deepcopy(valid)
         reused_workspace["entries"][1]["workspace"] = valid["entries"][0]["workspace"]
