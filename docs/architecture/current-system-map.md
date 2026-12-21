@@ -64,7 +64,7 @@ Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的�
 
 个人清单和安装归因按 HostProfile 的 Home 相对根判定宿主。项目清单按逐路由工作区保留宿主影响，同一路径可以属于多个工作区。
 
-LIB-07 在同一接管面板核对个人专属链接。MagpieImport 提供范围内事实，AppModel 绑定本次原件、宿主、档位和路径。ManagedProjection 只向已停发的空路径安装。交接事实用于卡片展示和复扫冲突提示。隔离回归见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。真实 Magpie 再同步及宿主调用仍为 Unknown。
+LIB-07 在同一接管面板核对个人专属链接。MagpieImport 提供范围内事实，AppModel 绑定本次原件、宿主、档位和路径。ManagedProjection 只向已停发的空路径安装。交接事实用于卡片展示和复扫冲突提示。隔离回归覆盖停发复核、再同步冲突与旧库离线对照，见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。真实 Magpie 再同步和宿主新会话调用仍为 Unknown。
 
 LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限定撤回和登记读回。ManagedProjection 持有每次撤回的计划及逐项结果。Registry 一次提交接管关系和旧主张差异。Persistence 在退出首写前核对已知登记字节，直接读盘核实本次落盘结果。AppModel 保留结果及实际差异重查。主窗 `ExitDisclosure` 在列表级呈现预览与结果，三个退出入口共用确认；真实窗口观察嵌入对应 S 场景，`testLIB09Window` 另验隔离宿主目录、焦点与零写。隔离验收见 repo://ReefwardTests/ExitScenarioTests.swift，`python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 XCTest 并导出实际读回。
 
@@ -125,7 +125,7 @@ xcodebuild test \
 ./script/build_and_run.sh --verify
 ``
 
-`.github/workflows/ci.yml` 已配置相同测试入口；远程 workflow 运行仍为 Unknown。
+`.github/workflows/ci.yml` 已配置相同测试入口。已读回的通过证据是 head `7807b98e6740f14ffbc248a30c06cd62b89b4822`、CI run `50732504330`，执行 388 项测试且 0 失败；当前 main head `6a80083caaf4b7f31a25b9bfa115eb7da1b43066` 的 CI run `50780158346` 仍排队，后续提交按对应 head 读回。Comment lint 与 Hygiene 的结果同样按对应提交读取。
 
 ## PROTOCOL
 
