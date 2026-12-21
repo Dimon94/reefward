@@ -282,6 +282,12 @@ final class ControlPlaneE2ETests: XCTestCase {
 
     @MainActor
     func testS5ConfirmedFastForwardRecompilesProjectionsAndReader() async throws {
+        let previous = SkillSourceKey.setAllowedSchemesForTesting(
+            SkillSourceKey.defaultAllowedSchemes.union(["file"])
+        )
+        addTeardownBlock {
+            _ = SkillSourceKey.setAllowedSchemesForTesting(previous)
+        }
         let fixture = try makeFixture()
         let remote = fixture.directory.appendingPathComponent("remote.git")
         let peer = fixture.directory.appendingPathComponent("peer")
@@ -293,7 +299,8 @@ final class ControlPlaneE2ETests: XCTestCase {
         let upstream = fixture.checkout.appendingPathComponent("alpha")
         try fixture.link(upstream, at: fixture.home.appendingPathComponent(".agents/skills/alpha"))
 
-        let model = fixture.model()
+        let gitClient = GitClient(allowedProtocols: ["https", "ssh", "file"])
+        let model = fixture.model(gitInspector: gitClient, gitExecutor: gitClient)
         await model.start()
         let identity = try XCTUnwrap(model.readModel.sources.first?.skills.first?.id)
         let node = SkillDirectoryNode.skill(identity)
@@ -871,8 +878,17 @@ final class ControlPlaneE2ETests: XCTestCase {
         var registry: URL { directory.appendingPathComponent("data/registry.json") }
 
         @MainActor
-        func model(persistence: Persistence? = nil) -> AppModel {
-            AppModel(homeDirectory: home, persistence: persistence ?? Persistence(directoryURL: registry.deletingLastPathComponent()))
+        func model(
+            persistence: Persistence? = nil,
+            gitInspector: any GitInspecting = GitClient(),
+            gitExecutor: any GitExecuting = GitClient()
+        ) -> AppModel {
+            AppModel(
+                homeDirectory: home,
+                persistence: persistence ?? Persistence(directoryURL: registry.deletingLastPathComponent()),
+                gitInspector: gitInspector,
+                gitExecutor: gitExecutor
+            )
         }
 
         func localIdentity(_ skill: String) -> SkillIdentity {

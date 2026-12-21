@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // L3 COORD: Reefward/Identity/SkillIdentity.swift
 // POS: Identity 模块（纯函数，ADR-0009 §2）。owns Skill Identity、Skill Source Key 规范化、
@@ -20,19 +21,50 @@ enum SkillSourceKey: Hashable, Sendable {
         }
     }
 
+    static let defaultAllowedSchemes: Set<String> = ["https", "http", "ssh", "git"]
+
+    private static let allowedSchemesOverride = OSAllocatedUnfairLock<Set<String>?>(initialState: nil)
+
+    static func setAllowedSchemesForTesting(_ schemes: Set<String>?) -> Set<String>? {
+        allowedSchemesOverride.withLock { current in
+            defer { current = schemes }
+            return current
+        }
+    }
+
     /// 规范化远程 URL：忽略协议与认证方式、去 `.git` 尾缀、host 小写、路径大小写不归一。
     /// 无法解析出 host 与仓库路径时返回 nil（Discovery 层据此不生成来源）。
     static func normalize(remoteURL raw: String) -> SkillSourceKey? {
+        normalize(
+            remoteURL: raw,
+            allowedSchemes: allowedSchemesOverride.withLock { $0 } ?? defaultAllowedSchemes
+        )
+    }
+
+    static func normalize(remoteURL raw: String, allowedSchemes: Set<String>) -> SkillSourceKey? {
         var rest = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rest.isEmpty else { return nil }
 
         if let schemeRange = rest.range(of: "://") {
+            let scheme = String(rest[..<schemeRange.lowerBound]).lowercased()
+            guard allowedSchemes.contains(scheme) else { return nil }
             rest = String(rest[schemeRange.upperBound...])
         } else {
             // scp 风格：git@github.com:owner/repo.git
             let first = rest.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard first.count == 2, first[0].contains("@") else { return nil }
-            rest = first[0] + "/" + first[1]
+            guard first.count == 2, !first[1].hasPrefix(":") else { return nil }
+            let userHost = first[0].split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+            guard userHost.count == 2 else { return nil }
+            let user = userHost[0]
+            let host = userHost[1]
+            guard !user.isEmpty, !host.isEmpty,
+                  !user.hasPrefix("-"), !host.hasPrefix("-"),
+                  !user.contains("/"), !host.contains("/"), !host.contains("@"),
+                  !user.contains(where: \.isWhitespace),
+                  !host.contains(where: \.isWhitespace) else {
+                return nil
+            }
+            rest = String(host) + "/" + String(first[1])
         }
 
         if let atIndex = rest.lastIndex(of: "@") {
@@ -42,6 +74,10 @@ enum SkillSourceKey: Hashable, Sendable {
         let parts = rest.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty else { return nil }
         let host = parts[0].lowercased()
+        guard !host.hasPrefix("-"),
+              !host.contains(where: \.isWhitespace) else {
+            return nil
+        }
         var path = String(parts[1])
         while path.hasSuffix("/") { path.removeLast() }
         if path.lowercased().hasSuffix(".git") { path.removeLast(4) }

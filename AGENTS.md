@@ -31,7 +31,7 @@
 
 <project>
 定位：Reefward 是面向 Codex 与 Claude Code 的本地 macOS Agent Skill 管理与安全同步应用。
-当前技术基线为原生 Xcode macOS App、SwiftUI、Swift 6、macOS 14+。稳定验证入口是 `repo://script/build_and_run.sh --verify` 与 `xcodebuild test -project Reefward.xcodeproj -scheme Reefward -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO`。
+当前技术基线为原生 Xcode macOS App、SwiftUI、Swift 6、macOS 14+。稳定验证入口是 `repo://script/build_and_run.sh --verify` 与 `xcodebuild test -project Reefward.xcodeproj -scheme Reefward -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO`。本地提交前钩子与卫生检查入口：`bash tools/install-hooks.sh`、`python3 -B tools/check-governance.py`、`bash tools/check-git.sh`、`bash tools/check-structure.sh` 与 `tools/*.test.*`。
 规划功能、撰写 PRD 或 issue、设计界面，以及变更产品定位、目标用户、核心体验或品牌方向前，读取 repo://docs/product/vision.md。只读任务在报告中列出愿景缺口；已授权的变更涉及愿景时，在写入授权范围内同步该文档，授权判定见 repo://docs/agents/development-workflow.md 第 8 节。
 事实证据优先级：运行证据和持久状态 > 源码与测试 > 仓库文档和 accepted ADR > 当前官方文档 > 推理。此顺序用于判断现状，不授予修改权限，也不把既有缺陷变成应保留的合同。
 </project>
@@ -57,7 +57,7 @@
 </workflow>
 
 <forge>
-Issue、代码和 CI/CD 计划归 GitHub，项目坐标 `Dimon94/reefward`；公开远程仓库已创建，代码尚未推送。Issue 约定见 repo://docs/agents/issue-tracker.md。触发：建/读/评/列 issue、取 ticket、发布 PRD、triage 标签、wayfinder 地图与 ticket 编排。
+Issue、代码和 CI/CD 均托管在 GitHub，项目坐标 `Dimon94/reefward`；GitHub Actions 运行 `repo://.github/workflows/ci.yml`、`repo://.github/workflows/comment-lint.yml` 与 `repo://.github/workflows/hygiene.yml`。Issue 约定见 repo://docs/agents/issue-tracker.md。触发：建/读/评/列 issue、取 ticket、发布 PRD、triage 标签、wayfinder 地图与 ticket 编排。
 程序化访问使用 GitHub CLI `gh`。远程写入、创建仓库、push、PR 和 workflow 操作的授权见 repo://docs/agents/development-workflow.md 第 8 节。
 </forge>
 

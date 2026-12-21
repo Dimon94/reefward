@@ -311,11 +311,15 @@ private final class GitProcessRegistry: Sendable {
 }
 
 struct GitClient: GitInspecting, GitExecuting, Sendable {
+    static let defaultAllowedProtocols: Set<String> = ["https", "ssh"]
+
     // L5 PARAM: timeoutSeconds 为单条 Git 命令上限；默认 3 秒。超时终止并 fail closed。
     let timeoutSeconds: Double
+    let allowedProtocols: Set<String>
 
-    init(timeoutSeconds: Double = 3) {
+    init(timeoutSeconds: Double = 3, allowedProtocols: Set<String> = Self.defaultAllowedProtocols) {
         self.timeoutSeconds = timeoutSeconds
+        self.allowedProtocols = allowedProtocols
     }
 
     func terminateInFlight() {
@@ -346,7 +350,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 cloneArguments += ["--", address.url.absoluteString, checkout.temporary.path]
                 _ = try Self.runGit(
                     cloneArguments,
-                    at: previews.path, timeoutSeconds: timeout, anonymous: true
+                    at: previews.path, timeoutSeconds: timeout, anonymous: true,
+                    allowedProtocols: ["https"]
                 )
                 do {
                     _ = try Self.runGit(["rev-parse", "--verify", "HEAD"], at: checkout.temporary.path,
@@ -376,7 +381,12 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
 
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
         await Task.detached {
-            GitClient.inspect(checkoutPath: checkoutPath, scope: scope, timeoutSeconds: timeoutSeconds)
+            GitClient.inspect(
+                checkoutPath: checkoutPath,
+                scope: scope,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
         }.value
     }
 
@@ -389,10 +399,17 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         let branch = upstreamRef.dropFirst(prefix.count)
         let refspec = "+refs/heads/\(branch):refs/remotes/\(upstreamRef)"
         _ = try await Task.detached {
-            try GitClient.runGit(
-                ["fetch", "--no-tags", "--", remote, refspec],
+            try GitClient.validateLocalConfig(
                 at: checkoutPath,
-                timeoutSeconds: timeoutSeconds
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+            try GitClient.runGit(
+                ["-c", "protocol.ext.allow=never", "-c", "remote.\(remote).uploadpack=git-upload-pack",
+                 "fetch", "--no-tags", "--", remote, refspec],
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
             )
         }.value
     }
@@ -403,10 +420,16 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             throw GitCommandError.commandFailed(exitCode: -1, stderr: "目标 SHA 不是完整 Git 对象名")
         }
         _ = try await Task.detached {
+            try GitClient.validateLocalConfig(
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
             try GitClient.runGit(
                 ["merge", "--ff-only", "--", targetSHA],
                 at: checkoutPath,
-                timeoutSeconds: timeoutSeconds
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
             )
         }.value
     }
@@ -414,7 +437,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
     private static func inspect(
         checkoutPath: String,
         scope: GitInspectionScope,
-        timeoutSeconds: Double
+        timeoutSeconds: Double,
+        allowedProtocols: Set<String>
     ) -> CheckoutGitFacts {
         let canonicalPath = canonical(checkoutPath)
         let topLevel: String
@@ -422,7 +446,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             topLevel = try runGit(
                 ["rev-parse", "--show-toplevel"],
                 at: canonicalPath,
-                timeoutSeconds: timeoutSeconds
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
             ).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch let error as GitCommandError {
             let failure: GitInspectionFailure
@@ -438,11 +463,17 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
 
         do {
             let root = canonical(topLevel)
+            try validateLocalConfig(
+                at: root,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
             let status = try runGit(
                 ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2",
                  "--branch", "-z", "--untracked-files=all", "--ignore-submodules=none"],
                 at: root,
-                timeoutSeconds: timeoutSeconds
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
             )
             let parsed = parseStatus(status.stdout)
             guard let head = parsed.head else {
@@ -708,13 +739,82 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 
+    private static func validateLocalConfig(
+        at checkoutPath: String,
+        timeoutSeconds: Double,
+        allowedProtocols: Set<String>
+    ) throws {
+        let output = try runGit(
+            ["config", "--list", "--show-scope", "--null"],
+            at: checkoutPath,
+            timeoutSeconds: timeoutSeconds,
+            allowedProtocols: allowedProtocols
+        )
+        let records = output.stdout.split(separator: "\0", omittingEmptySubsequences: false)
+        var index = 0
+        while index + 1 < records.count {
+            let scope = records[index]
+            let entry = records[index + 1]
+            index += 2
+            guard scope == "local" || scope == "worktree" else { continue }
+            let key: String
+            let value: String?
+            if let newline = entry.firstIndex(of: "\n") {
+                key = String(entry[..<newline])
+                value = String(entry[entry.index(after: newline)...])
+            } else {
+                key = String(entry)
+                value = nil
+            }
+            if isBlockedLocalConfig(key: key, value: value) {
+                throw GitCommandError.commandFailed(
+                    exitCode: -1,
+                    stderr: "拒绝执行包含不安全本地 Git 配置项的仓库：\(key)"
+                )
+            }
+        }
+    }
+
+    private static func isBlockedLocalConfig(key: String, value: String?) -> Bool {
+        let lower = key.lowercased()
+        if lower == "core.fsmonitor" {
+            guard let value else { return true }
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !normalized.isEmpty && normalized != "false" && normalized != "0" && normalized != "no"
+        }
+        if lower == "core.sshcommand" || lower == "core.askpass" || lower == "diff.external" ||
+            lower == "credential.helper" || lower == "protocol.allow" {
+            return true
+        }
+        if lower.hasPrefix("filter."),
+           lower.hasSuffix(".clean") || lower.hasSuffix(".smudge") || lower.hasSuffix(".process") {
+            return true
+        }
+        if lower.hasPrefix("credential."), lower.hasSuffix(".helper") {
+            return true
+        }
+        if lower.hasPrefix("remote."),
+           lower.hasSuffix(".uploadpack") || lower.hasSuffix(".receivepack") || lower.hasSuffix(".proxy") {
+            return true
+        }
+        if lower.hasPrefix("protocol."), lower.hasSuffix(".allow") {
+            return true
+        }
+        if lower.hasPrefix("diff."),
+           lower.hasSuffix(".textconv") || lower.hasSuffix(".command") {
+            return true
+        }
+        return false
+    }
+
     // L6 CHAIN: 固定非交互环境 → 启动 → 秒级等待 → timeout 终止 → 单次 exit/stderr 归一化。
     private static func runGit(
         _ arguments: [String],
         at checkoutPath: String,
         timeoutSeconds: Double,
         acceptedExitCodes: Set<Int32> = [0],
-        anonymous: Bool = false
+        anonymous: Bool = false,
+        allowedProtocols: Set<String> = defaultAllowedProtocols
     ) throws -> GitCommandOutput {
         let fm = FileManager.default
         let captureDirectory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -731,9 +831,22 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             try? stderrHandle.close()
         }
 
+        let sortedProtocols = allowedProtocols.sorted()
+        var baseArguments = [
+            "-c", "core.hooksPath=/dev/null",
+            "-c", "core.fsmonitor=false",
+            "-c", "core.pager=cat",
+            "-c", "protocol.allow=never",
+            "-c", "protocol.ext.allow=never",
+        ]
+        for proto in sortedProtocols {
+            baseArguments.append(contentsOf: ["-c", "protocol.\(proto).allow=always"])
+        }
+        baseArguments.append(contentsOf: ["-C", checkoutPath])
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-c", "core.hooksPath=/dev/null", "-C", checkoutPath] + arguments
+        process.arguments = baseArguments + arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutHandle
         process.standardError = stderrHandle
@@ -748,6 +861,7 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         environment["GIT_ASKPASS"] = "/usr/bin/false"
         environment["SSH_ASKPASS"] = "/usr/bin/false"
         environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes"
+        environment["GIT_ALLOW_PROTOCOL"] = sortedProtocols.joined(separator: ":")
         environment["LC_ALL"] = "C"
         process.environment = environment
 

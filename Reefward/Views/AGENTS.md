@@ -18,6 +18,10 @@
 
 主窗口承载分组卡片、阅读器、「添加来源」菜单（预览 Magpie 迁移）、扫描范围（添加 Project Scan Root）、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选请求的规则与裁剪观测，读取失败时显示原因。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新 sheet 绑定 AppModel 当前确认。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
 
+## `AntigravityRequestObserverView.swift` 文件合同（L3）
+
+供 `ContentView.swift` 的技能索引面板与 `SkillSurfaceSheet.swift` 复用的 Antigravity 会话记录只读观测视图。经 `.fileImporter` 选择记录并以每次独立 UUID 驱动 `.task(id:)`，在读取前后配对调用 `startAccessingSecurityScopedResource()` 与 `stopAccessingSecurityScopedResource()`，调用 `AppModel.inspectAntigravityRequestResult(at:)` 并在写回结果前检查 `Task.isCancelled`。通过显式参数适配标题、空态与加载文案、请求时间、完整路径或文件名以及底部说明；`resetKey` 变化或宿主面板关闭时立即清空状态并取消进行中的读取。
+
 ## `SkillCards.swift` 文件合同（L3）
 
 技能列表在常驻视图处理 Esc。退出预览、待处理和结果共用按钮的取消或关闭动作，焦点回发起控件。执行中或无退出面板时不消费 Esc。

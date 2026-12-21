@@ -103,6 +103,17 @@ final class IdentityTests: XCTestCase {
         XCTAssertNil(SkillSourceKey.normalize(remoteURL: ""))
         XCTAssertNil(SkillSourceKey.normalize(remoteURL: "not a url"))
         XCTAssertNil(SkillSourceKey.normalize(remoteURL: "https://github.com/"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "ext::sh -c touch /tmp/pwn"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "ext::sh -c touch /tmp/pwn https://github.com/a/b"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "fd::1/owner/repo"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "file:///tmp/repo.git"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "file://localhost/tmp/repo.git"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "ftp://example.com/owner/repo.git"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "javascript://example.com/owner/repo"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "user@host::owner/repo"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "-oProxyCommand=sh@host:owner/repo"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "git@-example.com:owner/repo.git"))
+        XCTAssertNil(SkillSourceKey.normalize(remoteURL: "https://-example.com/owner/repo.git"))
     }
 
     // MARK: - Host Attribution（#3 resolution §6）
