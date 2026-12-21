@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""确定性校验 VAL-01 机器可读 48 格账本与 fixture 对照技能。
+
+仅使用 Python 标准库。默认读取 docs/acceptance/val-01-ledger.json；
+--fixture 追加校验 docs/acceptance/fixtures/val-01-fixture/SKILL.md。
+全部校验通过时向 stdout 输出 JSON 摘要并返回 0；
+任一失败向 stderr 输出具体字段并返回非零。
+"""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+HOSTS = ["codex", "claude-code", "pi", "antigravity"]
+LEVELS = ["always", "indexed", "manual", "disabled"]
+OBSERVATIONS = ["implicit-exposure", "skill-index", "explicit-invocation"]
+STATUSES = ["是", "否", "Unknown"]
+INDEX_MODES = ["static-table", "cli-top5"]
+DUAL_INDEX = ["static-table", "cli-top5"]
+
+MMF = "VAL-01"
+SCHEMA_VERSION = 1
+PRODUCER_RE = re.compile(r"^VAL-[0-9]{2}$")
+
+FIXTURE_DIR = Path("docs/acceptance/fixtures/val-01-fixture")
+FIXTURE_NAME = "reefward-val01-fixture"
+FIXTURE_RESOURCE = "VAL01-FIXTURE-RESOURCE-ALPHA"
+FIXTURE_FINGERPRINT = "静态指纹文本"
+
+DEFAULT_LEDGER = Path("docs/acceptance/val-01-ledger.json")
+
+VAL_REF_RE = re.compile(r"VAL-0[2-8]")
+SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+class Failures:
+    def __init__(self):
+        self.items = []
+
+    def add(self, path, message):
+        self.items.append((path, message))
+
+    def __bool__(self):
+        return bool(self.items)
+
+
+def row_label(row, index):
+    if isinstance(row, dict):
+        coords = [row.get("host"), row.get("level"), row.get("observation")]
+        if all(isinstance(part, str) for part in coords):
+            return f"entries[{index}]({'/'.join(coords)})"
+    return f"entries[{index}]"
+
+
+def nonempty_string(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def check_dimensions(doc, failures):
+    dims = doc.get("dimensions")
+    if not isinstance(dims, dict):
+        failures.add("dimensions", "缺失或不是对象")
+        return
+    expected = {
+        "hosts": HOSTS,
+        "levels": LEVELS,
+        "observations": OBSERVATIONS,
+        "statuses": STATUSES,
+        "index_modes": INDEX_MODES,
+    }
+    for key, want in expected.items():
+        if dims.get(key) != want:
+            failures.add(f"dimensions.{key}", f"应为冻结枚举 {want}，实际为 {dims.get(key)!r}")
+
+
+def check_entries(doc, failures):
+    entries = doc.get("entries")
+    if not isinstance(entries, list):
+        failures.add("entries", "缺失或不是数组")
+        return None
+    minimum = doc.get("minimum_fields")
+    if not isinstance(minimum, list) or not minimum or not all(nonempty_string(item) for item in minimum):
+        failures.add("minimum_fields", "缺失、为空或含非字符串项")
+        minimum = []
+    if len(entries) != 48:
+        failures.add("entries", f"应恰为 48 行，实际 {len(entries)} 行")
+
+    seen_coords = set()
+    seen_sessions = set()
+    seen_evidence_ids = {}
+    expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
+    found_coords = set()
+    summary = {"dual_index_rows": 0, "entries_with_evidence": 0}
+
+    for index, row in enumerate(entries):
+        label = row_label(row, index)
+        if not isinstance(row, dict):
+            failures.add(label, "行不是对象")
+            continue
+
+        coords = (row.get("host"), row.get("level"), row.get("observation"))
+        if row.get("host") not in HOSTS:
+            failures.add(f"{label}.host", f"应为 {HOSTS} 之一，实际为 {row.get('host')!r}")
+        if row.get("level") not in LEVELS:
+            failures.add(f"{label}.level", f"应为 {LEVELS} 之一，实际为 {row.get('level')!r}")
+        if row.get("observation") not in OBSERVATIONS:
+            failures.add(f"{label}.observation", f"应为 {OBSERVATIONS} 之一，实际为 {row.get('observation')!r}")
+        if all(part in valid for part, valid in zip(coords, (HOSTS, LEVELS, OBSERVATIONS))):
+            if coords in seen_coords:
+                failures.add(label, f"坐标 {coords} 重复出现，违反 48 格唯一性")
+            seen_coords.add(coords)
+            found_coords.add(coords)
+
+        for field in minimum:
+            if field not in row:
+                failures.add(f"{label}.{field}", "必填字段缺失")
+        allowed = set(minimum) | {"input"}
+        for key in row:
+            if key not in allowed:
+                failures.add(f"{label}.{key}", "出现必填字段与 input 之外的字段")
+
+        producer = row.get("producer")
+        if not isinstance(producer, str) or not PRODUCER_RE.fullmatch(producer):
+            failures.add(f"{label}.producer", f"应为 VAL- 后接恰好两位数字，实际为 {producer!r}")
+        if row.get("status") not in STATUSES:
+            failures.add(f"{label}.status", f"应为 {STATUSES} 之一，实际为 {row.get('status')!r}")
+        for field in ("host_version", "workspace", "session", "reefward_commit", "resource_id"):
+            if field in row and not nonempty_string(row.get(field)):
+                failures.add(f"{label}.{field}", f"应为非空字符串（基线缺证时用 Unknown），实际为 {row.get(field)!r}")
+
+        session = row.get("session")
+        if isinstance(session, str) and session in seen_sessions:
+            failures.add(f"{label}.session", f"会话 {session!r} 被多行复用")
+        if isinstance(session, str):
+            seen_sessions.add(session)
+        if nonempty_string(session) and session != "Unknown" and not SESSION_SEGMENT_RE.match(session):
+            failures.add(f"{label}.session", f"会话标识含非法字符：{session!r}")
+
+        modes = row.get("index_modes")
+        is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
+        if is_dual:
+            if modes != DUAL_INDEX:
+                failures.add(f"{label}.index_modes", f"indexed+skill-index 行必须按序记录 {DUAL_INDEX}，实际为 {modes!r}")
+            else:
+                summary["dual_index_rows"] += 1
+        elif isinstance(modes, list) and modes:
+            failures.add(f"{label}.index_modes", "非 indexed+skill-index 行不得携带 index_modes")
+        elif "index_modes" in row and not isinstance(modes, list):
+            failures.add(f"{label}.index_modes", f"应为数组，实际为 {type(modes).__name__}")
+        if isinstance(modes, list):
+            for mode in modes:
+                if mode not in INDEX_MODES:
+                    failures.add(f"{label}.index_modes", f"非法索引模式 {mode!r}")
+
+        evidence = row.get("evidence")
+        if "evidence" in row and not isinstance(evidence, list):
+            failures.add(f"{label}.evidence", f"应为数组，实际为 {type(evidence).__name__}")
+        if isinstance(evidence, list):
+            if not evidence:
+                failures.add(f"{label}.evidence", "每行至少需要一个证据对象")
+            else:
+                summary["entries_with_evidence"] += 1
+            for position, item in enumerate(evidence):
+                epath = f"{label}.evidence[{position}]"
+                if not isinstance(item, dict):
+                    failures.add(epath, "证据项不是对象")
+                    continue
+                for efield in ("id", "kind", "note"):
+                    if efield not in item:
+                        failures.add(f"{epath}.{efield}", "证据必填字段缺失")
+                    elif not nonempty_string(item.get(efield)):
+                        failures.add(f"{epath}.{efield}", "证据字段应为非空字符串")
+                for key in item:
+                    if key not in ("id", "kind", "note"):
+                        failures.add(f"{epath}.{key}", "证据项出现未知字段")
+                eid = item.get("id")
+                if nonempty_string(eid) and all(isinstance(part, str) for part in coords) and nonempty_string(session):
+                    segments = eid.split("/")
+                    prefix = [coords[0], coords[1], coords[2], session]
+                    if len(segments) < 5 or segments[:4] != prefix:
+                        failures.add(f"{epath}.id", f"证据 ID 必须为 host/level/observation/session/kind 五段且对齐行坐标与会话，实际为 {eid!r}")
+                    elif not EVIDENCE_ID_RE.match(segments[4]) or any(part == "" for part in segments[4:]):
+                        failures.add(f"{epath}.id", f"kind 段非法：{segments[4:]!r}")
+                    if "VAL-01" in eid:
+                        failures.add(f"{epath}.id", "证据 ID 不得带 VAL-01 前缀")
+                if nonempty_string(eid):
+                    if eid in seen_evidence_ids:
+                        failures.add(f"{epath}.id", f"证据 ID 与 {seen_evidence_ids[eid]} 重复：{eid!r}")
+                    else:
+                        seen_evidence_ids[eid] = label
+
+        status = row.get("status")
+        reason = row.get("unknown_reason")
+        if status == "Unknown":
+            if not nonempty_string(reason):
+                failures.add(f"{label}.unknown_reason", "status 为 Unknown 时 unknown_reason 必须为非空字符串")
+            elif not (VAL_REF_RE.search(reason) or "宿主限制" in reason or "产品取舍" in reason):
+                failures.add(f"{label}.unknown_reason", "Unknown 原因必须引用 VAL-02–VAL-08、宿主限制或产品取舍")
+        elif status in STATUSES and nonempty_string(reason):
+            failures.add(f"{label}.unknown_reason", "status 非 Unknown 时 unknown_reason 必须为空")
+
+        if "recovery" in row and not nonempty_string(row.get("recovery")):
+            failures.add(f"{label}.recovery", "recovery 应为非空恢复方向")
+
+        input_value = row.get("input", "<absent>")
+        if row.get("observation") == "implicit-exposure":
+            if input_value == "<absent>":
+                failures.add(f"{label}.input", "implicit-exposure 行必须保留 input 字段")
+            elif not (input_value == "Unknown" or (isinstance(input_value, list) and input_value and all(nonempty_string(item) for item in input_value))):
+                failures.add(f"{label}.input", "input 应为 Unknown 或非空字符串数组")
+        elif input_value != "<absent>":
+            failures.add(f"{label}.input", "非 implicit-exposure 行不得携带 input 字段")
+
+    missing = expected_coords - found_coords
+    for coord in sorted(missing):
+        failures.add("entries", f"缺少坐标 {'/'.join(coord)} 的行")
+    return summary
+
+
+def check_fixture(path, failures):
+    if not path.is_file():
+        failures.add(str(path), "fixture SKILL.md 不存在")
+        return False
+    raw = path.read_bytes()
+    if b"\r\n" in raw or b"\r" in raw:
+        failures.add(str(path), "fixture 必须保持 LF 换行")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        failures.add(str(path), f"fixture 必须是 UTF-8 编码：{error}")
+        return False
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        failures.add(str(path), "fixture 首行必须是 frontmatter 分隔符 ---")
+        return False
+    try:
+        end = lines.index("---", 1)
+    except ValueError:
+        failures.add(str(path), "fixture frontmatter 缺少闭合分隔符 ---")
+        return False
+    frontmatter = {}
+    for line in lines[1:end]:
+        if ":" in line:
+            key, _, value = line.partition(":")
+            frontmatter[key.strip()] = value.strip()
+    body = "\n".join(lines[end + 1:])
+
+    name = frontmatter.get("name")
+    if name != FIXTURE_NAME:
+        failures.add(f"{path}:frontmatter.name", f"应为唯一名称 {FIXTURE_NAME}，实际为 {name!r}")
+    description = frontmatter.get("description", "")
+    if FIXTURE_NAME not in description:
+        failures.add(f"{path}:frontmatter.description", "描述必须包含技能唯一名称以便索引命中")
+    if FIXTURE_RESOURCE not in description:
+        failures.add(f"{path}:frontmatter.description", f"描述必须包含资源标识 {FIXTURE_RESOURCE}")
+    if not description:
+        failures.add(f"{path}:frontmatter.description", "描述缺失")
+    if FIXTURE_RESOURCE not in text:
+        failures.add(str(path), f"fixture 全文必须包含唯一资源标识 {FIXTURE_RESOURCE}")
+    if FIXTURE_FINGERPRINT not in body:
+        failures.add(str(path), "fixture 正文缺少独有静态指纹段落")
+    if not body.strip():
+        failures.add(str(path), "fixture 缺少正文")
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="确定性校验 VAL-01 48 格账本与 fixture 对照技能。")
+    parser.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="账本 JSON 路径（默认 docs/acceptance/val-01-ledger.json）")
+    parser.add_argument("--fixture", action="store_true", help="同时校验 fixture 对照技能 SKILL.md")
+    parser.add_argument("--fixture-path", default=str(FIXTURE_DIR / "SKILL.md"), help="fixture SKILL.md 路径")
+    args = parser.parse_args()
+
+    repo_root = Path(__file__).resolve().parent.parent
+    ledger_path = Path(args.ledger)
+    if not ledger_path.is_absolute():
+        ledger_path = repo_root / ledger_path
+    fixture_path = Path(args.fixture_path)
+    if not fixture_path.is_absolute():
+        fixture_path = repo_root / fixture_path
+
+    failures = Failures()
+    doc = None
+    if not ledger_path.is_file():
+        failures.add(str(ledger_path), "账本文件不存在")
+    else:
+        try:
+            doc = json.loads(ledger_path.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, ValueError) as error:
+            failures.add(str(ledger_path), f"账本不是合法 UTF-8 JSON：{error}")
+
+    if isinstance(doc, dict):
+        if doc.get("schema_version") != SCHEMA_VERSION:
+            failures.add("schema_version", f"应为 {SCHEMA_VERSION}，实际为 {doc.get('schema_version')!r}")
+        if doc.get("mmf") != MMF:
+            failures.add("mmf", f"应为 {MMF}，实际为 {doc.get('mmf')!r}")
+        check_dimensions(doc, failures)
+        entry_summary = check_entries(doc, failures) or {"dual_index_rows": 0}
+    else:
+        if doc is None and ledger_path.is_file():
+            failures.add(str(ledger_path), "账本顶层必须是 JSON 对象")
+        entry_summary = {"dual_index_rows": 0}
+
+    fixture_checked = False
+    if args.fixture:
+        fixture_checked = check_fixture(fixture_path, failures)
+
+    if failures:
+        print(json.dumps({"ok": False, "failures": [f"{path}: {message}" for path, message in failures.items]}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+    entries = doc.get("entries", []) if isinstance(doc, dict) else []
+    summary = {
+        "ok": True,
+        "mmf": MMF,
+        "entries": len(entries),
+        "hosts": sorted({row.get("host") for row in entries if isinstance(row, dict)}),
+        "levels": sorted({row.get("level") for row in entries if isinstance(row, dict)}),
+        "observations": sorted({row.get("observation") for row in entries if isinstance(row, dict)}),
+        "indexed_skill_index_modes": DUAL_INDEX,
+        "dual_index_rows": entry_summary["dual_index_rows"],
+        "entries_with_evidence": entry_summary["entries_with_evidence"],
+        "fixture_checked": fixture_checked,
+        "fixture": {"name": FIXTURE_NAME, "resource_id": FIXTURE_RESOURCE} if fixture_checked else None,
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
