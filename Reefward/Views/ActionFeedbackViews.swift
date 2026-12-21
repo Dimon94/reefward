@@ -61,14 +61,7 @@ struct ResultBanner: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.bannerTint(color),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
-        }
+        .reefwardTintedSurface(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 

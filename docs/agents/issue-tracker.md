@@ -1,12 +1,12 @@
 # Issue tracker
 
-Reefward 计划使用 GitHub Issues，项目坐标为 `Dimon94/reefward`：
+Reefward 使用 GitHub Issues、代码托管与 GitHub Actions，项目坐标为 `Dimon94/reefward`：
 
 ```text
 https://github.com/Dimon94/reefward
 ```
 
-公开远程仓库已创建。Issues 与 Wayfinder labels 可用；本地代码尚未推送，远程默认分支、PR 与 Actions 状态均为 Unknown。
+公开远程仓库 `Dimon94/reefward` 托管默认分支 `main`、Issues、Wayfinder labels、PR 与 GitHub Actions。
 
 ## 约定
 
@@ -44,4 +44,22 @@ Blocked by: #12 #15
 
 ## GitHub Actions
 
-本地 workflow 位于 repo://.github/workflows/ci.yml。代码尚未推送，远程 workflow run 不存在，因此 CI 通过状态为 Unknown。
+仓库在 GitHub Actions 上执行以下 workflow：
+
+- repo://.github/workflows/ci.yml：在 `macos-15` 上运行 `xcodebuild test`。
+- repo://.github/workflows/comment-lint.yml：在 `ubuntu-latest` 上运行 `tools/comment-lint/check.py`。
+- repo://.github/workflows/hygiene.yml：在 `ubuntu-latest` 上执行 `git diff --check`、shell 语法与工具单元测试、`tools/check-git.sh`（PR / merge_group 含 `--check-wip`）、`tools/check-governance.py` 与 `tools/check-structure.sh`。
+
+本地启用 pre-commit 钩子与复现卫生检查：
+
+```bash
+bash tools/install-hooks.sh
+python3 -B tools/check-governance.py
+bash tools/check-git.sh
+bash tools/check-structure.sh
+bash tools/check-git.test.sh
+bash tools/check-skills.test.sh
+bash tools/check-structure.test.sh
+bash tools/install-hooks.test.sh
+python3 -B tools/check-governance.test.py
+```

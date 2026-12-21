@@ -108,7 +108,7 @@ struct PreparedUpdateSheet: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -179,7 +179,7 @@ struct UpdateResultsView: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -269,7 +269,7 @@ private struct PreservedUpdateEntries: View {
             .font(DesignTokens.Fonts.caption)
             .padding(DesignTokens.Space.block)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 }

@@ -2,6 +2,9 @@
 set -euo pipefail
 
 BRANCH_RE='^(fix|feat|research|chore|docs)/[a-z0-9._-]+$'
+STITCH_BRANCH_RE='^stitch/([a-z0-9-]+/)?[a-z0-9._-]+$'
+DEPENDABOT_RE='^dependabot/[a-z0-9_-]+(/[a-zA-Z0-9._-]+)+$'
+MERGE_QUEUE_RE='^gh-readonly-queue/[a-zA-Z0-9._-]+/pr-[0-9]+-[0-9a-f]+$'
 
 usage() {
   cat >&2 <<'EOF'
@@ -15,10 +18,18 @@ check_branch_name() {
   if [[ "$branch" == "main" ]]; then
     return 0
   fi
-  if ! [[ "$branch" =~ $BRANCH_RE ]]; then
-    printf 'ERROR: branch %s must match %s\n' "$branch" "$BRANCH_RE" >&2
+  if [[ "$branch" == *".."* ]] || [[ "$branch" =~ (^|/)\.(/|$) ]]; then
+    printf 'ERROR: branch %s must not contain path traversal segments\n' "$branch" >&2
     return 1
   fi
+  if [[ "$branch" =~ $MERGE_QUEUE_RE ]]; then
+    return 0
+  fi
+  if [[ "$branch" =~ $BRANCH_RE ]] || [[ "$branch" =~ $STITCH_BRANCH_RE ]] || [[ "$branch" =~ $DEPENDABOT_RE ]]; then
+    return 0
+  fi
+  printf 'ERROR: branch %s must match %s, %s, or %s\n' "$branch" "$BRANCH_RE" "$STITCH_BRANCH_RE" "$DEPENDABOT_RE" >&2
+  return 1
 }
 
 main() {

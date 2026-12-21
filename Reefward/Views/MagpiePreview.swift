@@ -219,7 +219,7 @@ struct MagpiePreview: View {
                                 .foregroundStyle(active ? DesignTokens.Brand.accent : .secondary)
                                 .padding(.horizontal, DesignTokens.Space.inline + 1)
                                 .padding(.vertical, 1)
-                                .background(Capsule().fill(DesignTokens.Surface.inset))
+                                .reefwardGlassSurface(.inset, in: Capsule())
                         }
                         Rectangle()
                             .fill(active ? DesignTokens.Brand.accent : .clear)
@@ -253,7 +253,7 @@ struct MagpiePreview: View {
             .padding(.horizontal, DesignTokens.Space.block)
             .padding(.vertical, DesignTokens.Space.row)
             .frame(minWidth: 160, maxWidth: DesignTokens.Size.skillSearchWidth)
-            .background(DesignTokens.Surface.inset, in: Capsule())
+            .reefwardGlassSurface(.control, in: Capsule())
 
             Picker("宿主", selection: Binding(
                 get: { preview.filter.host },
@@ -285,7 +285,7 @@ struct MagpiePreview: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, DesignTokens.Space.sheetPadding)
             .padding(.vertical, DesignTokens.Space.block)
-            .background(DesignTokens.Surface.bannerTint(DesignTokens.Status.warning))
+            .reefwardTintedSurface(DesignTokens.Status.warning, in: Rectangle())
     }
 
     private func gapBanner(_ gaps: [MagpieImport.Reason]) -> some View {
@@ -297,7 +297,7 @@ struct MagpiePreview: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
         .padding(.vertical, DesignTokens.Space.block)
-        .background(DesignTokens.Surface.bannerTint(DesignTokens.Status.warning))
+        .reefwardTintedSurface(DesignTokens.Status.warning, in: Rectangle())
     }
 
     private func list(_ preview: MigrationPreview) -> some View {
@@ -347,7 +347,7 @@ struct MagpiePreview: View {
         }
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
         .padding(.vertical, DesignTokens.Space.row + 2)
-        .background(.bar)
+        .reefwardGlassSurface(.chrome, in: Rectangle())
         .overlay(alignment: .top) { Divider() }
     }
 

@@ -180,3 +180,274 @@ extension ButtonStyle where Self == PressFeedbackButtonStyle {
     /// plain 图标按钮的按压反馈（chevron、横幅关闭、行内动作）。
     static var pressFeedback: PressFeedbackButtonStyle { PressFeedbackButtonStyle() }
 }
+
+enum ReefwardSurfaceRole: String, CaseIterable, Sendable, Hashable {
+    case chrome
+    case popover
+    case modal
+    case card
+    case inset
+    case control
+}
+
+enum ReefwardSurfaceFillKind: Equatable, Sendable {
+    case nativeGlass
+    case ultraThinMaterial
+    case thinMaterial
+    case regularMaterial
+    case windowBackground
+    case controlBackground
+}
+
+enum ReefwardSurfaceStrokeKind: Equatable, Sendable {
+    case subtle
+    case elevated
+    case highContrast
+}
+
+struct ReefwardSurfaceResolution: Equatable, Sendable {
+    let fill: ReefwardSurfaceFillKind
+    let stroke: ReefwardSurfaceStrokeKind
+    let usesNativeLiquidGlass: Bool
+    let usesSolidFallback: Bool
+
+    static func resolve(
+        role: ReefwardSurfaceRole,
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast,
+        supportsNativeLiquidGlass: Bool
+    ) -> ReefwardSurfaceResolution {
+        if reduceTransparency || colorSchemeContrast == .increased {
+            let fill: ReefwardSurfaceFillKind = switch role {
+            case .chrome, .popover, .modal: .windowBackground
+            case .card, .inset, .control: .controlBackground
+            }
+            return ReefwardSurfaceResolution(
+                fill: fill,
+                stroke: .highContrast,
+                usesNativeLiquidGlass: false,
+                usesSolidFallback: true
+            )
+        }
+
+        if supportsNativeLiquidGlass {
+            switch role {
+            case .chrome, .popover, .modal, .control:
+                return ReefwardSurfaceResolution(
+                    fill: .nativeGlass,
+                    stroke: .elevated,
+                    usesNativeLiquidGlass: true,
+                    usesSolidFallback: false
+                )
+            case .card:
+                return ReefwardSurfaceResolution(
+                    fill: .thinMaterial,
+                    stroke: .subtle,
+                    usesNativeLiquidGlass: false,
+                    usesSolidFallback: false
+                )
+            case .inset:
+                return ReefwardSurfaceResolution(
+                    fill: .ultraThinMaterial,
+                    stroke: .subtle,
+                    usesNativeLiquidGlass: false,
+                    usesSolidFallback: false
+                )
+            }
+        }
+
+        switch role {
+        case .chrome, .popover, .modal:
+            return ReefwardSurfaceResolution(
+                fill: .regularMaterial,
+                stroke: .elevated,
+                usesNativeLiquidGlass: false,
+                usesSolidFallback: false
+            )
+        case .card:
+            return ReefwardSurfaceResolution(
+                fill: .thinMaterial,
+                stroke: .subtle,
+                usesNativeLiquidGlass: false,
+                usesSolidFallback: false
+            )
+        case .inset, .control:
+            return ReefwardSurfaceResolution(
+                fill: .ultraThinMaterial,
+                stroke: .subtle,
+                usesNativeLiquidGlass: false,
+                usesSolidFallback: false
+            )
+        }
+    }
+}
+
+struct ReefwardGlassSurface<S: InsettableShape>: ViewModifier {
+    let role: ReefwardSurfaceRole
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    nonisolated static func resolve(
+        role: ReefwardSurfaceRole,
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast,
+        supportsNativeLiquidGlass: Bool
+    ) -> ReefwardSurfaceResolution {
+        ReefwardSurfaceResolution.resolve(
+            role: role,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast,
+            supportsNativeLiquidGlass: supportsNativeLiquidGlass
+        )
+    }
+
+    private var runtimeSupportsNativeLiquidGlass: Bool {
+        if #available(macOS 26.0, *) {
+            return true
+        }
+        return false
+    }
+
+    func body(content: Content) -> some View {
+        let resolution = Self.resolve(
+            role: role,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast,
+            supportsNativeLiquidGlass: runtimeSupportsNativeLiquidGlass
+        )
+        switch resolution.fill {
+        case .nativeGlass:
+            nativeGlassSurface(content, stroke: resolution.stroke)
+        case .ultraThinMaterial:
+            materialSurface(content, material: .ultraThinMaterial, stroke: resolution.stroke)
+        case .thinMaterial:
+            materialSurface(content, material: .thinMaterial, stroke: resolution.stroke)
+        case .regularMaterial:
+            materialSurface(content, material: .regularMaterial, stroke: resolution.stroke)
+        case .windowBackground:
+            solidSurface(content, color: Color(nsColor: .windowBackgroundColor))
+        case .controlBackground:
+            solidSurface(content, color: Color(nsColor: .controlBackgroundColor))
+        }
+    }
+
+    @ViewBuilder
+    private func nativeGlassSurface(_ content: Content, stroke: ReefwardSurfaceStrokeKind) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            materialSurface(content, material: fallbackMaterial(for: role), stroke: stroke)
+        }
+        #else
+        materialSurface(content, material: fallbackMaterial(for: role), stroke: stroke)
+        #endif
+    }
+
+    private func materialSurface(_ content: Content, material: Material, stroke: ReefwardSurfaceStrokeKind) -> some View {
+        content
+            .background(material, in: shape)
+            .overlay(
+                shape.strokeBorder(strokeColor(for: stroke), lineWidth: stroke == .highContrast ? 1.5 : 1)
+            )
+    }
+
+    private func solidSurface(_ content: Content, color: Color) -> some View {
+        content
+            .background(color, in: shape)
+            .overlay(
+                shape.strokeBorder(strokeColor(for: .highContrast), lineWidth: 1.5)
+            )
+    }
+
+    private func fallbackMaterial(for role: ReefwardSurfaceRole) -> Material {
+        switch role {
+        case .chrome, .popover, .modal: .regularMaterial
+        case .card: .thinMaterial
+        case .inset, .control: .ultraThinMaterial
+        }
+    }
+
+    private func strokeColor(for stroke: ReefwardSurfaceStrokeKind) -> Color {
+        switch stroke {
+        case .subtle: Color(nsColor: .separatorColor).opacity(0.65)
+        case .elevated: Color(nsColor: .separatorColor)
+        case .highContrast: Color.primary.opacity(0.55)
+        }
+    }
+}
+
+struct ReefwardTintedSurface<S: InsettableShape>: ViewModifier {
+    let tint: Color
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    private var usesHighContrastSolid: Bool {
+        reduceTransparency || colorSchemeContrast == .increased
+    }
+
+    func body(content: Content) -> some View {
+        if usesHighContrastSolid {
+            content
+                .background(Color(nsColor: .controlBackgroundColor), in: shape)
+                .overlay(
+                    shape.strokeBorder(tint.opacity(0.85), lineWidth: 1.5)
+                )
+        } else {
+            content
+                .background(DesignTokens.Surface.bannerTint(tint), in: shape)
+                .overlay(
+                    shape.strokeBorder(DesignTokens.Surface.bannerStroke(tint), lineWidth: 1)
+                )
+        }
+    }
+}
+
+struct ReefwardGlassControlGroup<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    init(spacing: CGFloat = DesignTokens.Space.row, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    var body: some View {
+        let usesSolid = reduceTransparency || colorSchemeContrast == .increased
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), !usesSolid {
+            GlassEffectContainer(spacing: spacing) {
+                HStack(spacing: spacing) {
+                    content()
+                }
+            }
+        } else {
+            HStack(spacing: spacing) {
+                content()
+            }
+        }
+        #else
+        HStack(spacing: spacing) {
+            content()
+        }
+        #endif
+    }
+}
+
+extension View {
+    func reefwardGlassSurface<S: InsettableShape>(_ role: ReefwardSurfaceRole, in shape: S) -> some View {
+        modifier(ReefwardGlassSurface(role: role, shape: shape))
+    }
+
+    func reefwardGlassSurface(_ role: ReefwardSurfaceRole) -> some View {
+        modifier(ReefwardGlassSurface(role: role, shape: Rectangle()))
+    }
+
+    func reefwardTintedSurface<S: InsettableShape>(_ tint: Color, in shape: S) -> some View {
+        modifier(ReefwardTintedSurface(tint: tint, shape: shape))
+    }
+}

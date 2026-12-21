@@ -22,7 +22,7 @@ struct ExitDisclosure: View {
         .font(DesignTokens.Fonts.caption)
         .fixedSize(horizontal: false, vertical: true)
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("退出确认")
         .environment(\.actionFeedback, model.feedback)

@@ -497,6 +497,12 @@ extension UpdateBatchE2ETests {
     }
 
     func makeFixture() throws -> UpdateBatchFixture {
+        let previous = SkillSourceKey.setAllowedSchemesForTesting(
+            SkillSourceKey.defaultAllowedSchemes.union(["file"])
+        )
+        addTeardownBlock {
+            _ = SkillSourceKey.setAllowedSchemesForTesting(previous)
+        }
         let path = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: path) }

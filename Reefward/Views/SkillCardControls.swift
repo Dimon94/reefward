@@ -119,7 +119,7 @@ struct TakeoverImpact: View {
         }
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
     }
 }
 
@@ -178,9 +178,11 @@ struct ManagedRow<Surface: View>: View {
                 let levels = Set(skill.levelsByHost.values)
                 let allVerified = HostProfiles.all.filter { $0.verificationStatus.isWritable }
                 let uniform = levels.count == 1 && skill.levelsByHost.count == allVerified.count
-                levelButtons(selection: uniform ? levels.first : nil, host: nil)
-                ForEach(AgentHost.allCases, id: \.self) { host in
-                    hostChip(host)
+                ReefwardGlassControlGroup(spacing: DesignTokens.Space.row) {
+                    levelButtons(selection: uniform ? levels.first : nil, host: nil)
+                    ForEach(AgentHost.allCases, id: \.self) { host in
+                        hostChip(host)
+                    }
                 }
                 surface
                 Button("解除管理…") { beginExit(.release, skill.id, .release(skill.id)) }
@@ -293,7 +295,7 @@ struct ManagedRow<Surface: View>: View {
             }
         }
         .font(DesignTokens.Fonts.caption)
-        .background(DesignTokens.Surface.inset, in: Capsule())
+        .reefwardGlassSurface(.control, in: Capsule())
         .fixedSize().disabled(!canChange)
     }
 
@@ -326,7 +328,7 @@ struct ManagedRow<Surface: View>: View {
             .font(DesignTokens.Fonts.captionSmall)
             .foregroundStyle(conflict != nil ? DesignTokens.Status.warning : level == .disabled || locked ? .secondary : .primary)
             .padding(.horizontal, DesignTokens.Space.row).padding(.vertical, DesignTokens.Space.inline)
-            .background(DesignTokens.Surface.inset, in: Capsule())
+            .reefwardGlassSurface(.control, in: Capsule())
         }
         .fixedSize().buttonStyle(.plain)
         .focusable()

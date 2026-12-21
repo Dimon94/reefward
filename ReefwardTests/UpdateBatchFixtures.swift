@@ -85,7 +85,7 @@ struct UpdateBatchFixture {
     }
 
     func check(_ repos: [Repository]) async {
-        let git = GitClient()
+        let git = GitClient(allowedProtocols: ["https", "ssh", "file"])
         let registry = AppRegistry(persistence: persistence, personalRoots: [])
         _ = await registry.load()
         var targets: [CheckRunTarget] = []
@@ -100,7 +100,7 @@ struct UpdateBatchFixture {
 
     @MainActor
     func model(git: BatchGitAdapter? = nil) -> AppModel {
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         return AppModel(homeDirectory: disk.home, persistence: persistence,
                         gitInspector: git as (any GitInspecting)? ?? client,
                         gitExecutor: git as (any GitExecuting)? ?? client)
@@ -136,7 +136,7 @@ struct UpdateBatchFixture {
 
 actor BatchGitAdapter: GitInspecting, GitExecuting {
     enum Point: Equatable { case fetch, beforeApply, afterApply, beforeRefresh }
-    private let client = GitClient()
+    private let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
     private var next: (point: Point, path: String)?
     private var reached = false
     private var start: CheckedContinuation<Void, Never>?
