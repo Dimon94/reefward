@@ -39,6 +39,12 @@ EVIDENCE_KIND_CHAINS = {
     "baseline-unknown": {"loopback", "fixture"},
 }
 REAL_EVIDENCE_KINDS = {"host-version", "first-session", "index-result", "explicit-invocation"}
+CONCLUSION_EVIDENCE_KINDS = {"first-session", "index-result", "explicit-invocation"}
+CONCLUSION_EVIDENCE_BY_OBSERVATION = {
+    "implicit-exposure": "first-session",
+    "skill-index": "index-result",
+    "explicit-invocation": "explicit-invocation",
+}
 
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
@@ -147,6 +153,8 @@ def check_entries(doc, failures):
     seen_sessions = set()
     seen_locations = {}
     seen_evidence_ids = {}
+    seen_conclusion_paths = {}
+    seen_conclusion_sha256 = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
     summary = {"dual_index_rows": 0, "entries_with_evidence": 0}
@@ -310,12 +318,29 @@ def check_entries(doc, failures):
             "recovery",
         )
         if status in ("是", "否"):
+            expected_kind = CONCLUSION_EVIDENCE_BY_OBSERVATION.get(row.get("observation"))
+            evidence_items = row.get("evidence") if isinstance(row.get("evidence"), list) else []
+            evidence_kinds = {
+                item.get("kind")
+                for item in evidence_items
+                if isinstance(item, dict)
+            }
+            if expected_kind not in evidence_kinds:
+                failures.add(
+                    f"{label}.evidence",
+                    f"结论 evidence kind 必须与 observation 对齐，{row.get('observation')!r} 必须包含 {expected_kind!r}",
+                )
+            unexpected_conclusion_kinds = (evidence_kinds & CONCLUSION_EVIDENCE_KINDS) - {expected_kind}
+            if unexpected_conclusion_kinds:
+                failures.add(
+                    f"{label}.evidence",
+                    f"结论 evidence kind 不得以其他 kind 替代 {expected_kind!r}：{sorted(unexpected_conclusion_kinds)!r}",
+                )
             for field in required_values:
                 if not nonempty_string(row.get(field)) or row.get(field) == "Unknown":
                     failures.add(f"{label}.{field}", "status 为 是/否 时不得缺失或为 Unknown")
             if nonempty_string(row.get("sha256")) and not SHA256_RE.fullmatch(row["sha256"]):
                 failures.add(f"{label}.sha256", "status 为 是/否 时必须是 64 位 SHA-256 十六进制摘要")
-            evidence_items = row.get("evidence") if isinstance(row.get("evidence"), list) else []
             for position, item in enumerate(evidence_items):
                 if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS:
                     failures.add(
@@ -332,6 +357,32 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.evidence", "status 为 是/否 时必须同时有 real-host 与 real-model-chain 证据")
             if row.get("resource_id") in {FIXTURE_NAME, FIXTURE_RESOURCE}:
                 failures.add(f"{label}.resource_id", "status 为 是/否 时不得使用 fixture resource_id")
+            for field, seen_references in (
+                ("evidence_path", seen_conclusion_paths),
+                ("sha256", seen_conclusion_sha256),
+            ):
+                reference = row.get(field)
+                if nonempty_string(reference) and reference != "Unknown":
+                    previous = seen_references.get(reference)
+                    if previous is not None:
+                        failures.add(
+                            f"{label}.{field}",
+                            f"结论行不得跨格复用 {field} {reference!r}，已由 {previous} 引用",
+                        )
+                    else:
+                        seen_references[reference] = label
+            if row.get("level") == "indexed" and row.get("observation") == "skill-index":
+                index_result_items = [
+                    item for item in evidence_items
+                    if isinstance(item, dict) and item.get("kind") == "index-result"
+                ]
+                for item in index_result_items:
+                    note = item.get("note", "")
+                    if any(mode not in note for mode in DUAL_INDEX):
+                        failures.add(
+                            f"{label}.evidence",
+                            "indexed+skill-index 结论的 index-result note 必须分别记录 static-table 与 cli-top5",
+                        )
         elif nonempty_string(row.get("sha256")) and row.get("sha256") != "Unknown" and not SHA256_RE.fullmatch(row["sha256"]):
             failures.add(f"{label}.sha256", "sha256 应为 64 位十六进制摘要或 Unknown")
 
@@ -355,7 +406,9 @@ def check_entries(doc, failures):
                     or "~" in input_text
                     or INPUT_EXTENSION_RE.search(input_text)
                     or any(
-                        isinstance(token, str) and token != "Unknown" and token in input_text
+                        isinstance(token, str)
+                        and token != "Unknown"
+                        and token.casefold() in input_text.casefold()
                         for token in (row.get("resource_id"), FIXTURE_NAME, FIXTURE_RESOURCE)
                     )
                 )

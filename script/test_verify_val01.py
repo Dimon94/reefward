@@ -27,32 +27,45 @@ def write_ledger(directory, document, name):
     return path
 
 
-def positive_entry(document):
-    entry = document["entries"][0]
+def positive_entry(document, index=0):
+    entry = document["entries"][index]
+    observation_kinds = {
+        "implicit-exposure": "first-session",
+        "skill-index": "index-result",
+        "explicit-invocation": "explicit-invocation",
+    }
+    kind = observation_kinds[entry["observation"]]
+    session = f"positive.{entry['host']}.{entry['level']}.{entry['observation']}"
+    evidence_note = "公开入口读回真实首轮会话。"
+    if kind == "index-result":
+        evidence_note = "公开入口分别读回 static-table 与 cli-top5 两种索引模式。"
     entry.update(
         {
             "status": "是",
             "host_version": "codex 1.0",
             "version_source": "codex --version",
-            "workspace": "/tmp/val01-positive-workspace",
-            "home": "/tmp/val01-positive-home",
-            "session": "positive.codex.always.implicit-exposure",
+            "workspace": f"/tmp/val01-positive-workspace-{index}",
+            "home": f"/tmp/val01-positive-home-{index}",
+            "session": session,
             "session_start": "2026-12-21T12:00:00Z",
             "reefward_commit": "abc1234",
-            "evidence_path": "/tmp/val01-positive/evidence.json",
-            "sha256": "a" * 64,
+            "evidence_path": f"/tmp/val01-positive/evidence-{index}.json",
+            "sha256": f"{index + 1:064x}",
             "unknown_reason": "",
-            "input": ["把列表渲染重构成组合式函数并补回归测试"],
             "evidence": [
                 {
-                    "id": "codex/always/implicit-exposure/positive.codex.always.implicit-exposure/first-session",
-                    "kind": "first-session",
+                    "id": f"{entry['host']}/{entry['level']}/{entry['observation']}/{session}/{kind}",
+                    "kind": kind,
                     "chain": ["real-host", "real-model-chain"],
-                    "note": "公开入口读回真实首轮会话。",
+                    "note": evidence_note,
                 }
             ],
         }
     )
+    if entry["observation"] == "implicit-exposure":
+        entry["input"] = ["把列表渲染重构成组合式函数并补回归测试"]
+    else:
+        entry.pop("input", None)
 
 
 def assert_rejected(directory, document, name):
@@ -100,6 +113,16 @@ def main():
         kind_mismatch["entries"][0]["evidence"][0]["kind"] = "index-result"
         assert_rejected(directory, kind_mismatch, "kind-id-mismatch")
 
+        observation_kind_substitute = copy.deepcopy(valid)
+        observation_kind_substitute["entries"][0]["evidence"][0].update(
+            {
+                "id": "codex/always/implicit-exposure/positive.codex.always.implicit-exposure/index-result",
+                "kind": "index-result",
+                "note": "公开入口读回索引结果。",
+            }
+        )
+        assert_rejected(directory, observation_kind_substitute, "observation-kind-substitute")
+
         kind_chain_mismatch = copy.deepcopy(valid)
         kind_chain_mismatch["entries"][0]["evidence"][0]["chain"] = ["fixture"]
         assert_rejected(directory, kind_chain_mismatch, "kind-chain-mismatch")
@@ -119,6 +142,34 @@ def main():
         resource_input = copy.deepcopy(valid)
         resource_input["entries"][0]["input"] = ["请读取 VAL01-codex-always-implicit-exposure"]
         assert_rejected(directory, resource_input, "resource-id-input")
+
+        fixture_name_case = copy.deepcopy(valid)
+        fixture_name_case["entries"][0]["input"] = ["请使用 REEFWARD-VAL01-FIXTURE 完成验证"]
+        assert_rejected(directory, fixture_name_case, "fixture-name-case-variant")
+
+        fixture_resource_case = copy.deepcopy(valid)
+        fixture_resource_case["entries"][0]["input"] = ["请使用 val01-fixture-resource-alpha 完成验证"]
+        assert_rejected(directory, fixture_resource_case, "fixture-resource-case-variant")
+
+        cross_cell_path = copy.deepcopy(valid)
+        positive_entry(cross_cell_path, 1)
+        cross_cell_path["entries"][1]["evidence_path"] = cross_cell_path["entries"][0]["evidence_path"]
+        assert_rejected(directory, cross_cell_path, "cross-cell-evidence-path")
+
+        cross_cell_sha = copy.deepcopy(valid)
+        positive_entry(cross_cell_sha, 1)
+        cross_cell_sha["entries"][1]["sha256"] = cross_cell_sha["entries"][0]["sha256"]
+        assert_rejected(directory, cross_cell_sha, "cross-cell-evidence-sha256")
+
+        missing_dual_modes = copy.deepcopy(valid)
+        positive_entry(missing_dual_modes, 4)
+        missing_dual_modes["entries"][4]["index_modes"] = ["static-table"]
+        assert_rejected(directory, missing_dual_modes, "missing-dual-index-mode")
+
+        missing_dual_note = copy.deepcopy(valid)
+        positive_entry(missing_dual_note, 4)
+        missing_dual_note["entries"][4]["evidence"][0]["note"] = "公开入口读回 static-table 索引模式。"
+        assert_rejected(directory, missing_dual_note, "missing-dual-index-note")
 
         reused_workspace = copy.deepcopy(valid)
         reused_workspace["entries"][1]["workspace"] = valid["entries"][0]["workspace"]
