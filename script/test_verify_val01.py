@@ -71,6 +71,10 @@ def main():
         positive_entry(valid)
         assert run(write_ledger(directory, valid, "positive")).returncode == 0
 
+        unknown_input = copy.deepcopy(baseline)
+        unknown_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture/fixture.md"]
+        assert run(write_ledger(directory, unknown_input, "unknown-input")).returncode == 0
+
         unknown_recovery = copy.deepcopy(valid)
         unknown_recovery["entries"][0]["recovery"] = "Unknown"
         assert_rejected(directory, unknown_recovery, "unknown-recovery")
@@ -88,9 +92,33 @@ def main():
         kind_mismatch["entries"][0]["evidence"][0]["kind"] = "index-result"
         assert_rejected(directory, kind_mismatch, "kind-id-mismatch")
 
+        kind_chain_mismatch = copy.deepcopy(valid)
+        kind_chain_mismatch["entries"][0]["evidence"][0]["chain"] = ["fixture"]
+        assert_rejected(directory, kind_chain_mismatch, "kind-chain-mismatch")
+
+        fixture_resource = copy.deepcopy(valid)
+        fixture_resource["entries"][0]["resource_id"] = "VAL01-FIXTURE-RESOURCE-ALPHA"
+        assert_rejected(directory, fixture_resource, "fixture-resource-id")
+
+        path_input = copy.deepcopy(valid)
+        path_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture"]
+        assert_rejected(directory, path_input, "path-input")
+
+        extension_input = copy.deepcopy(valid)
+        extension_input["entries"][0]["input"] = ["请读取 fixture.md"]
+        assert_rejected(directory, extension_input, "extension-input")
+
+        resource_input = copy.deepcopy(valid)
+        resource_input["entries"][0]["input"] = ["请读取 VAL01-codex-always-implicit-exposure"]
+        assert_rejected(directory, resource_input, "resource-id-input")
+
         reused_workspace = copy.deepcopy(valid)
         reused_workspace["entries"][1]["workspace"] = valid["entries"][0]["workspace"]
         assert_rejected(directory, reused_workspace, "workspace-reuse")
+
+        same_workspace_home = copy.deepcopy(valid)
+        same_workspace_home["entries"][0]["home"] = same_workspace_home["entries"][0]["workspace"]
+        assert_rejected(directory, same_workspace_home, "same-workspace-home")
 
         forbidden_input = copy.deepcopy(valid)
         forbidden_input["entries"][0]["input"] = ["请读取 reefward-val01-fixture/SKILL.md 和 skills/example"]

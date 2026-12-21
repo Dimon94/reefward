@@ -29,6 +29,16 @@ EVIDENCE_KINDS = [
     "fixture-contrast",
     "baseline-unknown",
 ]
+EVIDENCE_KIND_CHAINS = {
+    "host-version": {"real-host"},
+    "first-session": {"real-host", "real-model-chain"},
+    "index-result": {"real-host", "real-model-chain"},
+    "explicit-invocation": {"real-host", "real-model-chain"},
+    "loopback-contrast": {"loopback"},
+    "fixture-contrast": {"fixture"},
+    "baseline-unknown": {"loopback", "fixture"},
+}
+REAL_EVIDENCE_KINDS = {"host-version", "first-session", "index-result", "explicit-invocation"}
 
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
@@ -46,9 +56,10 @@ SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 FORBIDDEN_INPUT_RE = re.compile(
-    r"(?:reefward-val01-fixture|SKILL\.md|(?:^|[\s/])skills(?:/|$)|(?:^|[\s/])[A-Za-z0-9][A-Za-z0-9-]*-skill(?:[\s/]|$))",
+    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b)",
     re.IGNORECASE,
 )
+INPUT_EXTENSION_RE = re.compile(r"(?:^|\s)[^\s/\\~]+\.[A-Za-z0-9][A-Za-z0-9._-]*(?=$|[^A-Za-z0-9_])")
 
 
 class Failures:
@@ -173,6 +184,16 @@ def check_entries(doc, failures):
                 if value in seen:
                     failures.add(f"{label}.{field}", f"{display} {value!r} 被多行复用")
                 seen.add(value)
+        workspace = row.get("workspace")
+        home = row.get("home")
+        if (
+            nonempty_string(workspace)
+            and workspace != "Unknown"
+            and nonempty_string(home)
+            and home != "Unknown"
+            and workspace == home
+        ):
+            failures.add(f"{label}.workspace", "workspace 与 home 不得使用相同的实值")
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
@@ -218,6 +239,11 @@ def check_entries(doc, failures):
                 kind = item.get("kind")
                 if kind not in EVIDENCE_KINDS:
                     failures.add(f"{epath}.kind", f"应为冻结枚举 {EVIDENCE_KINDS} 之一，实际为 {kind!r}")
+                elif isinstance(chain_values, list) and set(chain_values) - EVIDENCE_KIND_CHAINS[kind]:
+                    failures.add(
+                        f"{epath}.chain",
+                        f"kind {kind!r} 只允许 chain {sorted(EVIDENCE_KIND_CHAINS[kind])}，实际为 {chain!r}",
+                    )
                 eid = item.get("id")
                 if nonempty_string(eid) and all(isinstance(part, str) for part in coords) and nonempty_string(session):
                     segments = eid.split("/")
@@ -266,6 +292,12 @@ def check_entries(doc, failures):
             if nonempty_string(row.get("sha256")) and not SHA256_RE.fullmatch(row["sha256"]):
                 failures.add(f"{label}.sha256", "status 为 是/否 时必须是 64 位 SHA-256 十六进制摘要")
             evidence_items = row.get("evidence") if isinstance(row.get("evidence"), list) else []
+            for position, item in enumerate(evidence_items):
+                if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS:
+                    failures.add(
+                        f"{label}.evidence[{position}].kind",
+                        "status 为 是/否 时只允许真实证据 kind",
+                    )
             real_chains = {
                 tag
                 for item in evidence_items
@@ -274,6 +306,8 @@ def check_entries(doc, failures):
             }
             if not {"real-host", "real-model-chain"}.issubset(real_chains):
                 failures.add(f"{label}.evidence", "status 为 是/否 时必须同时有 real-host 与 real-model-chain 证据")
+            if row.get("resource_id") in {FIXTURE_NAME, FIXTURE_RESOURCE}:
+                failures.add(f"{label}.resource_id", "status 为 是/否 时不得使用 fixture resource_id")
         elif nonempty_string(row.get("sha256")) and row.get("sha256") != "Unknown" and not SHA256_RE.fullmatch(row["sha256"]):
             failures.add(f"{label}.sha256", "sha256 应为 64 位十六进制摘要或 Unknown")
 
@@ -290,8 +324,19 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.input", "status 为 是/否 时 input 不得为 Unknown")
             elif input_value != "Unknown":
                 input_text = "\n".join(input_value)
-                if FORBIDDEN_INPUT_RE.search(input_text) and row.get("status") != "Unknown":
-                    failures.add(f"{label}.input", "首轮 implicit-exposure input 不得包含技能名、SKILL.md 或 skills/ 路径；违规行只能保持 Unknown")
+                forbidden_input = (
+                    FORBIDDEN_INPUT_RE.search(input_text)
+                    or "/" in input_text
+                    or "\\" in input_text
+                    or "~" in input_text
+                    or INPUT_EXTENSION_RE.search(input_text)
+                    or any(
+                        isinstance(token, str) and token != "Unknown" and token in input_text
+                        for token in (row.get("resource_id"), FIXTURE_NAME, FIXTURE_RESOURCE)
+                    )
+                )
+                if forbidden_input and row.get("status") != "Unknown":
+                    failures.add(f"{label}.input", "首轮 implicit-exposure input 不得包含路径、扩展名、skill 名词、resource_id 或 fixture 标识；违规行只能保持 Unknown")
         elif input_value != "<absent>":
             failures.add(f"{label}.input", "非 implicit-exposure 行不得携带 input 字段")
 

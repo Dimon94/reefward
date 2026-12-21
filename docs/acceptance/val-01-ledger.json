@@ -70,9 +70,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -104,9 +102,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -137,9 +133,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -170,9 +164,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -206,10 +198,7 @@
           "kind": "fixture-contrast",
           "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
           "chain": [
-            "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -240,9 +229,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -273,9 +260,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -307,9 +292,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -340,9 +323,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -373,9 +354,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -407,9 +386,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -440,9 +417,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -473,9 +448,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -507,9 +480,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -540,9 +511,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -573,9 +542,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -609,10 +576,7 @@
           "kind": "fixture-contrast",
           "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
           "chain": [
-            "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -643,9 +607,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -676,9 +638,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -710,9 +670,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -743,9 +701,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -776,9 +732,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -810,9 +764,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -843,9 +795,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -876,9 +826,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -910,9 +858,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -943,9 +889,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -976,9 +920,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1012,10 +954,7 @@
           "kind": "fixture-contrast",
           "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
           "chain": [
-            "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1046,9 +985,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1079,9 +1016,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1113,9 +1048,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1146,9 +1079,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1179,9 +1110,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1213,9 +1142,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1246,9 +1173,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1279,9 +1204,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1313,9 +1236,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1346,9 +1267,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1379,9 +1298,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1415,10 +1332,7 @@
           "kind": "fixture-contrast",
           "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
           "chain": [
-            "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1449,9 +1363,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1482,9 +1394,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1516,9 +1426,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1549,9 +1457,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1582,9 +1488,7 @@
           "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1616,9 +1520,7 @@
           "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
@@ -1649,9 +1551,7 @@
           "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
           "chain": [
             "loopback",
-            "fixture",
-            "real-host",
-            "real-model-chain"
+            "fixture"
           ]
         }
       ],
