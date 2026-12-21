@@ -105,6 +105,21 @@ struct CheckoutGitFacts: Equatable, Sendable {
     let worktrees: [GitWorktree]
     let siblingBranchConflict: Bool
     let inspectionFailure: GitInspectionFailure?
+
+    func withRelativePosition(_ relativePosition: GitRelativePosition) -> CheckoutGitFacts {
+        CheckoutGitFacts(
+            checkoutPath: checkoutPath,
+            gitCommonDirectory: gitCommonDirectory,
+            head: head,
+            originRemoteURL: originRemoteURL,
+            upstream: upstream,
+            dirty: dirty,
+            relativePosition: relativePosition,
+            worktrees: worktrees,
+            siblingBranchConflict: siblingBranchConflict,
+            inspectionFailure: inspectionFailure
+        )
+    }
 }
 
 enum GitInspectionScope: Sendable {
@@ -340,13 +355,25 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         timeoutSeconds: Double
     ) -> CheckoutGitFacts {
         let canonicalPath = canonical(checkoutPath)
-        let topLevel: String
+        let revParseLines: [String]
         do {
-            topLevel = try runGit(
-                ["rev-parse", "--show-toplevel"],
+            let revParseOutput = try runGit(
+                [
+                    "rev-parse",
+                    "--show-toplevel",
+                    "--git-common-dir",
+                    "--git-path", "MERGE_HEAD",
+                    "--git-path", "rebase-merge",
+                    "--git-path", "rebase-apply",
+                    "--git-path", "CHERRY_PICK_HEAD",
+                ],
                 at: canonicalPath,
                 timeoutSeconds: timeoutSeconds
-            ).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            ).stdout
+            revParseLines = revParseOutput
+                .trimmingCharacters(in: .newlines)
+                .split(separator: "\n", omittingEmptySubsequences: false)
+                .map(String.init)
         } catch let error as GitCommandError {
             let failure: GitInspectionFailure
             if case .commandFailed = error {
@@ -360,7 +387,23 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         }
 
         do {
+            guard revParseLines.count == 6 else {
+                throw GitCommandError.commandFailed(exitCode: 0, stderr: "Git 路径为空")
+            }
+            let topLevel = revParseLines[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !topLevel.isEmpty else {
+                throw GitCommandError.commandFailed(exitCode: 0, stderr: "Git 路径为空")
+            }
             let root = canonical(topLevel)
+            let commonDirectory = try gitPath(revParseLines[1], relativeTo: canonicalPath)
+            let operations = try readOperations(
+                mergeHeadOutput: revParseLines[2],
+                rebaseMergeOutput: revParseLines[3],
+                rebaseApplyOutput: revParseLines[4],
+                cherryPickHeadOutput: revParseLines[5],
+                relativeTo: canonicalPath
+            )
+
             let status = try runGit(
                 ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2",
                  "--branch", "-z", "--untracked-files=all", "--ignore-submodules=none"],
@@ -372,16 +415,19 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 return failedFacts(path: root, failure: .commandFailed(exitCode: 0, stderr: "无法读取 HEAD"))
             }
 
-            let origin = try optionalConfig("remote.origin.url", at: root, timeoutSeconds: timeoutSeconds)
-            let upstream = try readUpstream(
+            let config = try readInspectionConfig(
                 branchName: head.branchName,
-                ref: parsed.upstreamRef,
+                hasUpstream: parsed.upstreamRef != nil,
                 at: root,
                 timeoutSeconds: timeoutSeconds
             )
-            let commonDirectory = try gitPath(
-                try runGit(["rev-parse", "--git-common-dir"], at: root, timeoutSeconds: timeoutSeconds).stdout,
-                relativeTo: root
+            let origin = config["remote.origin.url"]
+            let upstream = try readUpstream(
+                branchName: head.branchName,
+                ref: parsed.upstreamRef,
+                config: config,
+                at: root,
+                timeoutSeconds: timeoutSeconds
             )
             let worktrees = parseWorktrees(
                 try runGit(["worktree", "list", "--porcelain"], at: root, timeoutSeconds: timeoutSeconds).stdout
@@ -389,7 +435,6 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
             let siblingConflict = head.branchName.map { branch in
                 worktrees.contains { $0.path != root && $0.branch == branch }
             } ?? false
-            let operations = try readOperations(at: root, timeoutSeconds: timeoutSeconds)
             let dirty = GitDirtyFacts(
                 staged: parsed.dirty.staged,
                 unstaged: parsed.dirty.unstaged,
@@ -495,21 +540,65 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         )
     }
 
+    private static func readInspectionConfig(
+        branchName: String?,
+        hasUpstream: Bool,
+        at checkoutPath: String,
+        timeoutSeconds: Double
+    ) throws -> [String: String] {
+        let pattern: String
+        if let branchName, hasUpstream {
+            pattern = #"^(remote\..+\.url|branch\."# + escapePOSIXERE(branchName) + #"\.remote)$"#
+        } else {
+            pattern = #"^remote\.origin\.url$"#
+        }
+        let output = try runGit(
+            ["config", "--null", "--get-regexp", pattern],
+            at: checkoutPath,
+            timeoutSeconds: timeoutSeconds,
+            acceptedExitCodes: [0, 1]
+        )
+        guard output.exitCode == 0 else { return [:] }
+        var values: [String: String] = [:]
+        for record in output.stdout.split(separator: "\0", omittingEmptySubsequences: true) {
+            guard let separator = record.firstIndex(of: "\n") else { continue }
+            let key = String(record[..<separator])
+            let value = String(record[record.index(after: separator)...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.isEmpty {
+                values[key] = nil
+            } else {
+                values[key] = value
+            }
+        }
+        return values
+    }
+
+    private static func escapePOSIXERE(_ value: String) -> String {
+        let metacharacters: Set<Character> = ["\\", ".", "^", "$", "*", "+", "?", "(", ")", "[", "]", "{", "}", "|"]
+        var escaped = ""
+        escaped.reserveCapacity(value.count)
+        for character in value {
+            if metacharacters.contains(character) {
+                escaped.append("\\")
+            }
+            escaped.append(character)
+        }
+        return escaped
+    }
+
     private static func readUpstream(
         branchName: String?,
         ref: String?,
+        config: [String: String],
         at checkoutPath: String,
         timeoutSeconds: Double
     ) throws -> GitUpstream? {
         guard let branchName, let ref else { return nil }
-        let remoteName = try optionalConfig(
-            "branch.\(branchName).remote",
-            at: checkoutPath,
-            timeoutSeconds: timeoutSeconds
-        ) ?? ""
+        let remoteName = config["branch.\(branchName).remote"] ?? ""
         let remoteURL = remoteName.isEmpty || remoteName == "."
             ? nil
-            : try optionalConfig("remote.\(remoteName).url", at: checkoutPath, timeoutSeconds: timeoutSeconds)
+            : config["remote.\(remoteName).url"]
         let sha = try optionalRefSHA(ref, at: checkoutPath, timeoutSeconds: timeoutSeconds)
         return GitUpstream(ref: ref, remoteName: remoteName, remoteURL: remoteURL, sha: sha)
     }
@@ -530,44 +619,27 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         return sha.isEmpty ? nil : sha
     }
 
-    private static func optionalConfig(
-        _ key: String,
-        at checkoutPath: String,
-        timeoutSeconds: Double
-    ) throws -> String? {
-        let output = try runGit(
-            ["config", "--get", key],
-            at: checkoutPath,
-            timeoutSeconds: timeoutSeconds,
-            acceptedExitCodes: [0, 1]
-        )
-        guard output.exitCode == 0 else { return nil }
-        let value = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
-    }
-
-    private static func readOperations(at checkoutPath: String, timeoutSeconds: Double) throws -> Set<GitOperation> {
+    private static func readOperations(
+        mergeHeadOutput: String,
+        rebaseMergeOutput: String,
+        rebaseApplyOutput: String,
+        cherryPickHeadOutput: String,
+        relativeTo checkoutPath: String
+    ) throws -> Set<GitOperation> {
         let fm = FileManager.default
         var operations = Set<GitOperation>()
-        if fm.fileExists(atPath: try resolvedGitPath("MERGE_HEAD", at: checkoutPath, timeoutSeconds: timeoutSeconds)) {
+        if fm.fileExists(atPath: try gitPath(mergeHeadOutput, relativeTo: checkoutPath)) {
             operations.insert(.merge)
         }
-        let rebaseMerge = try resolvedGitPath("rebase-merge", at: checkoutPath, timeoutSeconds: timeoutSeconds)
-        let rebaseApply = try resolvedGitPath("rebase-apply", at: checkoutPath, timeoutSeconds: timeoutSeconds)
+        let rebaseMerge = try gitPath(rebaseMergeOutput, relativeTo: checkoutPath)
+        let rebaseApply = try gitPath(rebaseApplyOutput, relativeTo: checkoutPath)
         if fm.fileExists(atPath: rebaseMerge) || fm.fileExists(atPath: rebaseApply) {
             operations.insert(.rebase)
         }
-        if fm.fileExists(atPath: try resolvedGitPath("CHERRY_PICK_HEAD", at: checkoutPath, timeoutSeconds: timeoutSeconds)) {
+        if fm.fileExists(atPath: try gitPath(cherryPickHeadOutput, relativeTo: checkoutPath)) {
             operations.insert(.cherryPick)
         }
         return operations
-    }
-
-    private static func resolvedGitPath(_ name: String, at checkoutPath: String, timeoutSeconds: Double) throws -> String {
-        try gitPath(
-            runGit(["rev-parse", "--git-path", name], at: checkoutPath, timeoutSeconds: timeoutSeconds).stdout,
-            relativeTo: checkoutPath
-        )
     }
 
     private static func gitPath(_ output: String, relativeTo checkoutPath: String) throws -> String {
@@ -631,42 +703,51 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 
+    private enum ProcessWaitState: Sendable {
+        case running
+        case exited
+        case timedOut
+    }
+
     // L6 CHAIN: 固定非交互环境 → 启动 → 秒级等待 → timeout 终止 → 单次 exit/stderr 归一化。
-    private static func runGit(
+    static func runGit(
         _ arguments: [String],
         at checkoutPath: String,
         timeoutSeconds: Double,
         acceptedExitCodes: Set<Int32> = [0],
         anonymous: Bool = false
     ) throws -> GitCommandOutput {
-        let fm = FileManager.default
-        let captureDirectory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try fm.createDirectory(at: captureDirectory, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: captureDirectory) }
-        let stdoutURL = captureDirectory.appendingPathComponent("stdout")
-        let stderrURL = captureDirectory.appendingPathComponent("stderr")
-        _ = fm.createFile(atPath: stdoutURL.path, contents: nil)
-        _ = fm.createFile(atPath: stderrURL.path, contents: nil)
-        let stdoutHandle = try FileHandle(forWritingTo: stdoutURL)
-        let stderrHandle = try FileHandle(forWritingTo: stderrURL)
+        let anonymousDirectory: URL?
+        if anonymous {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            anonymousDirectory = directory
+        } else {
+            anonymousDirectory = nil
+        }
         defer {
-            try? stdoutHandle.close()
-            try? stderrHandle.close()
+            if let anonymousDirectory {
+                try? FileManager.default.removeItem(at: anonymousDirectory)
+            }
         }
 
+        let stdoutPipe = Pipe()
+        let stderrPipe = Pipe()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-c", "core.hooksPath=/dev/null", "-C", checkoutPath] + arguments
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = stdoutHandle
-        process.standardError = stderrHandle
-        var environment = anonymous ? [
-            "PATH": "/usr/bin:/bin",
-            "HOME": captureDirectory.path,
-            "XDG_CONFIG_HOME": captureDirectory.path,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null"
-        ] : currentEnvironment()
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+        var environment = anonymousDirectory.map { directory in
+            [
+                "PATH": "/usr/bin:/bin",
+                "HOME": directory.path,
+                "XDG_CONFIG_HOME": directory.path,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null"
+            ]
+        } ?? currentEnvironment()
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_ASKPASS"] = "/usr/bin/false"
         environment["SSH_ASKPASS"] = "/usr/bin/false"
@@ -674,38 +755,88 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         environment["LC_ALL"] = "C"
         process.environment = environment
 
+        let waitState = OSAllocatedUnfairLock(initialState: ProcessWaitState.running)
+        let doneSemaphore = DispatchSemaphore(value: 0)
+        let exitedSemaphore = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in
+            exitedSemaphore.signal()
+            let shouldSignal = waitState.withLock { state -> Bool in
+                guard state == .running else { return false }
+                state = .exited
+                return true
+            }
+            if shouldSignal {
+                doneSemaphore.signal()
+            }
+        }
+
         do {
             try process.run()
         } catch {
+            process.terminationHandler = nil
             throw GitCommandError.launchFailed(error.localizedDescription)
         }
+        try? stdoutPipe.fileHandleForWriting.close()
+        try? stderrPipe.fileHandleForWriting.close()
+
         let processID = UUID()
         GitProcessRegistry.shared.insert(process, id: processID)
         defer { GitProcessRegistry.shared.remove(id: processID) }
 
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(timeoutSeconds))
-        while process.isRunning && clock.now < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
+        let stdoutData = OSAllocatedUnfairLock(initialState: Data())
+        let stderrData = OSAllocatedUnfairLock(initialState: Data())
+        let readGroup = DispatchGroup()
+        let stdoutReader = stdoutPipe.fileHandleForReading
+        let stderrReader = stderrPipe.fileHandleForReading
+        let workerQueue = DispatchQueue.global(qos: .userInitiated)
+        readGroup.enter()
+        workerQueue.async {
+            let data = (try? stdoutReader.readToEnd()) ?? Data()
+            stdoutData.withLock { $0 = data }
+            try? stdoutReader.close()
+            readGroup.leave()
         }
-        if process.isRunning {
-            process.terminate()
-            let terminationDeadline = clock.now.advanced(by: .milliseconds(100))
-            while process.isRunning && clock.now < terminationDeadline {
-                Thread.sleep(forTimeInterval: 0.01)
+        readGroup.enter()
+        workerQueue.async {
+            let data = (try? stderrReader.readToEnd()) ?? Data()
+            stderrData.withLock { $0 = data }
+            try? stderrReader.close()
+            readGroup.leave()
+        }
+
+        let timer = DispatchSource.makeTimerSource(queue: workerQueue)
+        timer.schedule(deadline: .now() + timeoutSeconds)
+        timer.setEventHandler {
+            let shouldSignal = waitState.withLock { state -> Bool in
+                guard state == .running else { return false }
+                state = .timedOut
+                return true
             }
+            if shouldSignal {
+                doneSemaphore.signal()
+            }
+        }
+        timer.resume()
+
+        doneSemaphore.wait()
+        timer.cancel()
+
+        if waitState.withLock({ $0 }) == .timedOut {
             if process.isRunning {
-                kill(process.processIdentifier, SIGKILL)
+                process.terminate()
+                if exitedSemaphore.wait(timeout: .now() + .milliseconds(100)) == .timedOut, process.isRunning {
+                    kill(process.processIdentifier, SIGKILL)
+                }
             }
             process.waitUntilExit()
             throw GitCommandError.timedOut(seconds: timeoutSeconds)
         }
-        process.waitUntilExit()
-        try stdoutHandle.synchronize()
-        try stderrHandle.synchronize()
 
-        let stdout = String(decoding: try Data(contentsOf: stdoutURL), as: UTF8.self)
-        let stderr = String(decoding: try Data(contentsOf: stderrURL), as: UTF8.self)
+        readGroup.wait()
+        process.waitUntilExit()
+
+        let stdout = String(decoding: stdoutData.withLock { $0 }, as: UTF8.self)
+        let stderr = String(decoding: stderrData.withLock { $0 }, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let output = GitCommandOutput(stdout: stdout, stderr: stderr, exitCode: process.terminationStatus)
         guard acceptedExitCodes.contains(output.exitCode) else {

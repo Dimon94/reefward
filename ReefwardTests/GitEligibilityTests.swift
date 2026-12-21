@@ -471,6 +471,140 @@ final class GitEligibilityTests: XCTestCase {
         XCTAssertEqual(try git(["rev-parse", "origin/other"], at: repository.repo), unrelatedRemoteBefore)
     }
 
+    func testConsolidatedInspectMatchesExpectedFactsAcrossRepositoryStates() async throws {
+        let client = GitClient()
+        func canonical(_ url: URL) -> String {
+            url.standardizedFileURL.resolvingSymlinksInPath().path
+        }
+
+        let clean = try makeRepository(named: "consolidated-clean")
+        let cleanHead = try git(["rev-parse", "HEAD"], at: clean.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanUpstream = try git(["rev-parse", "origin/main"], at: clean.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanChecked = await client.inspectCheckout(at: clean.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(cleanChecked, CheckoutGitFacts(
+            checkoutPath: canonical(clean.repo),
+            gitCommonDirectory: canonical(clean.repo.appendingPathComponent(".git")),
+            head: .branch(name: "main", sha: cleanHead),
+            originRemoteURL: clean.remoteURL,
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: clean.remoteURL, sha: cleanUpstream),
+            dirty: .clean,
+            relativePosition: .upToDate,
+            worktrees: [GitWorktree(path: canonical(clean.repo), branch: "main")],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        ))
+        let cleanLocal = await client.inspectCheckout(at: clean.repo.path, scope: .localOnly)
+        XCTAssertEqual(cleanLocal, cleanChecked.withRelativePosition(.unknown))
+
+        let dirty = try makeRepository(named: "consolidated-dirty")
+        try write("staged", to: dirty.repo.appendingPathComponent("tracked.txt"))
+        try git(["add", "tracked.txt"], at: dirty.repo)
+        try write("unstaged", to: dirty.repo.appendingPathComponent("tracked.txt"))
+        try write("untracked", to: dirty.repo.appendingPathComponent("untracked.txt"))
+        let dirtyFacts = await client.inspectCheckout(at: dirty.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(dirtyFacts.dirty, GitDirtyFacts(staged: true, unstaged: true, untracked: true))
+        XCTAssertNil(dirtyFacts.inspectionFailure)
+
+        let detached = try makeRepository(named: "consolidated-detached")
+        try git(["checkout", "--detach"], at: detached.repo)
+        let detachedHead = try git(["rev-parse", "HEAD"], at: detached.repo).trimmingCharacters(in: .whitespacesAndNewlines)
+        let detachedFacts = await client.inspectCheckout(at: detached.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(detachedFacts.head, .detached(sha: detachedHead))
+        XCTAssertNil(detachedFacts.upstream)
+        XCTAssertEqual(detachedFacts.originRemoteURL, detached.remoteURL)
+        XCTAssertEqual(detachedFacts.relativePosition, .unknown)
+
+        let mergeRepo = try makeRepository(named: "consolidated-merge")
+        try write("marker", to: try gitPath("MERGE_HEAD", in: mergeRepo.repo))
+        let mergeFacts = await client.inspectCheckout(at: mergeRepo.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(mergeFacts.dirty.operations, [.merge])
+
+        let rebaseMergeRepo = try makeRepository(named: "consolidated-rebase-merge")
+        try FileManager.default.createDirectory(at: try gitPath("rebase-merge", in: rebaseMergeRepo.repo), withIntermediateDirectories: true)
+        let rebaseMergeFacts = await client.inspectCheckout(at: rebaseMergeRepo.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(rebaseMergeFacts.dirty.operations, [.rebase])
+
+        let rebaseApplyRepo = try makeRepository(named: "consolidated-rebase-apply")
+        try FileManager.default.createDirectory(at: try gitPath("rebase-apply", in: rebaseApplyRepo.repo), withIntermediateDirectories: true)
+        let rebaseApplyFacts = await client.inspectCheckout(at: rebaseApplyRepo.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(rebaseApplyFacts.dirty.operations, [.rebase])
+
+        let cherryRepo = try makeRepository(named: "consolidated-cherry")
+        try write("marker", to: try gitPath("CHERRY_PICK_HEAD", in: cherryRepo.repo))
+        let cherryFacts = await client.inspectCheckout(at: cherryRepo.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertEqual(cherryFacts.dirty.operations, [.cherryPick])
+
+        let sibling = try makeRepository(named: "consolidated-sibling")
+        let siblingLinked = scratch.appendingPathComponent("consolidated-sibling-linked")
+        try git(["worktree", "add", "-f", siblingLinked.path, "main"], at: sibling.repo)
+        let siblingFacts = await client.inspectCheckout(at: sibling.repo.path, scope: .afterSuccessfulCheck)
+        XCTAssertTrue(siblingFacts.siblingBranchConflict)
+        XCTAssertEqual(Set(siblingFacts.worktrees.map(\.path)), [canonical(sibling.repo), canonical(siblingLinked)])
+
+        let nonWorkTree = scratch.appendingPathComponent("consolidated-non-worktree")
+        try FileManager.default.createDirectory(at: nonWorkTree, withIntermediateDirectories: true)
+        let nonWorkTreeFacts = await client.inspectCheckout(at: nonWorkTree.path, scope: .localOnly)
+        XCTAssertEqual(nonWorkTreeFacts.inspectionFailure, .notAWorkTree)
+        XCTAssertEqual(nonWorkTreeFacts.checkoutPath, canonical(nonWorkTree))
+    }
+
+    func testRunGitHandlesLargeStdoutWithoutPipeDeadlockAndReapsTimedOutProcess() async throws {
+        let repository = try makeRepository(named: "large-stdout", withRemote: false)
+        let payload = String(repeating: "x", count: 180_000)
+        try write(payload, to: repository.repo.appendingPathComponent("large.txt"))
+        try git(["add", "large.txt"], at: repository.repo)
+        try git(["commit", "-m", "add large file"], at: repository.repo)
+
+        let started = ContinuousClock.now
+        let output = try GitClient.runGit(
+            ["show", "HEAD:large.txt"],
+            at: repository.repo.path,
+            timeoutSeconds: 5
+        )
+        XCTAssertEqual(output.stdout.utf8.count, 180_000)
+        XCTAssertEqual(output.stdout, payload)
+        XCTAssertLessThan(started.duration(to: .now), .seconds(3))
+
+        let bin = scratch.appendingPathComponent("timeout-bin")
+        let ssh = bin.appendingPathComponent("ssh")
+        let pidFile = scratch.appendingPathComponent("git-parent-pid.txt")
+        try write(
+            """
+            #!/bin/sh
+            printf '%s\n' "$PPID" > "$REEFWARD_TIMEOUT_PID_FILE"
+            parent=$PPID
+            while kill -0 "$parent" 2>/dev/null; do sleep 0.05; done
+            exit 77
+            """,
+            to: ssh
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh.path)
+        let originalPath = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        setenv("PATH", "\(bin.path):\(originalPath)", 1)
+        setenv("REEFWARD_TIMEOUT_PID_FILE", pidFile.path, 1)
+        defer {
+            setenv("PATH", originalPath, 1)
+            unsetenv("REEFWARD_TIMEOUT_PID_FILE")
+        }
+        try git(["remote", "add", "origin", "ssh://example.invalid/team/skills.git"], at: repository.repo)
+        let client = GitClient(timeoutSeconds: 0.5)
+        let timeoutStart = ContinuousClock.now
+
+        do {
+            try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.repo.path)
+            XCTFail("超时命令必须抛出 timedOut")
+        } catch let error as GitCommandError {
+            XCTAssertEqual(error, .timedOut(seconds: 0.5))
+            XCTAssertLessThan(timeoutStart.duration(to: .now), .seconds(3))
+        }
+
+        let recordedPID = try XCTUnwrap(
+            Int32(try String(contentsOf: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))
+        )
+        XCTAssertEqual(kill(recordedPID, 0), -1)
+        XCTAssertEqual(errno, ESRCH)
+    }
+
     private func replacing(
         _ digest: CheckoutIdentityDigest,
         checkoutPath: String? = nil,

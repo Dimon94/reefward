@@ -27,7 +27,7 @@ struct SkillReadModel: Sendable {
     private let visibilityClaims: [VisibilityClaim]
     let descriptionsByPath: [String: String]
     /// 按 Skill Source Key 保存逐检出卡片；卡片只投影实时事实与纯函数裁决。
-    private let checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
+    private var checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
     private let nameCollisionsByMemberID: [String: NameCollisionReadModel]
     /// 是否为空态（无任何 Skill 且无 Issue）。
     let isEmpty: Bool
@@ -203,6 +203,14 @@ struct SkillReadModel: Sendable {
 
     func checkoutCards(for sourceKey: SkillSourceKey) -> [CheckoutCardReadModel] {
         checkoutCardsBySource[sourceKey] ?? []
+    }
+
+    mutating func updateCheckoutCards(
+        _ transform: (SkillSourceKey, CheckoutCardReadModel) -> CheckoutCardReadModel
+    ) {
+        for (sourceKey, cards) in checkoutCardsBySource {
+            checkoutCardsBySource[sourceKey] = cards.map { transform(sourceKey, $0) }
+        }
     }
 
     private func sourceRank(for sourceKey: SkillSourceKey) -> (tier: Int, severity: Int) {
