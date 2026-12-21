@@ -257,6 +257,7 @@ def check_entries(doc, failures):
             "resource_id",
             "evidence_path",
             "sha256",
+            "recovery",
         )
         if status in ("是", "否"):
             for field in required_values:

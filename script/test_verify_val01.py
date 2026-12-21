@@ -71,6 +71,10 @@ def main():
         positive_entry(valid)
         assert run(write_ledger(directory, valid, "positive")).returncode == 0
 
+        unknown_recovery = copy.deepcopy(valid)
+        unknown_recovery["entries"][0]["recovery"] = "Unknown"
+        assert_rejected(directory, unknown_recovery, "unknown-recovery")
+
         for chain, name in ((["loopback"], "loopback-only"), (["fixture"], "fixture-only")):
             rejected = copy.deepcopy(valid)
             rejected["entries"][0]["evidence"][0]["chain"] = chain
