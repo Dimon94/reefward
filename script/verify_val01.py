@@ -19,6 +19,16 @@ OBSERVATIONS = ["implicit-exposure", "skill-index", "explicit-invocation"]
 STATUSES = ["是", "否", "Unknown"]
 INDEX_MODES = ["static-table", "cli-top5"]
 DUAL_INDEX = ["static-table", "cli-top5"]
+EVIDENCE_CHAINS = ["loopback", "fixture", "real-host", "real-model-chain"]
+EVIDENCE_KINDS = [
+    "host-version",
+    "first-session",
+    "index-result",
+    "explicit-invocation",
+    "loopback-contrast",
+    "fixture-contrast",
+    "baseline-unknown",
+]
 
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
@@ -34,6 +44,11 @@ DEFAULT_LEDGER = Path("docs/acceptance/val-01-ledger.json")
 VAL_REF_RE = re.compile(r"VAL-0[2-8]")
 SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+FORBIDDEN_INPUT_RE = re.compile(
+    r"(?:reefward-val01-fixture|SKILL\.md|(?:^|[\s/])skills(?:/|$)|(?:^|[\s/])[A-Za-z0-9][A-Za-z0-9-]*-skill(?:[\s/]|$))",
+    re.IGNORECASE,
+)
 
 
 class Failures:
@@ -90,6 +105,8 @@ def check_entries(doc, failures):
 
     seen_coords = set()
     seen_sessions = set()
+    seen_workspaces = set()
+    seen_homes = set()
     seen_evidence_ids = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
@@ -127,7 +144,18 @@ def check_entries(doc, failures):
             failures.add(f"{label}.producer", f"应为 VAL- 后接恰好两位数字，实际为 {producer!r}")
         if row.get("status") not in STATUSES:
             failures.add(f"{label}.status", f"应为 {STATUSES} 之一，实际为 {row.get('status')!r}")
-        for field in ("host_version", "workspace", "session", "reefward_commit", "resource_id"):
+        for field in (
+            "host_version",
+            "version_source",
+            "workspace",
+            "home",
+            "session",
+            "session_start",
+            "reefward_commit",
+            "resource_id",
+            "evidence_path",
+            "sha256",
+        ):
             if field in row and not nonempty_string(row.get(field)):
                 failures.add(f"{label}.{field}", f"应为非空字符串（基线缺证时用 Unknown），实际为 {row.get(field)!r}")
 
@@ -138,6 +166,13 @@ def check_entries(doc, failures):
             seen_sessions.add(session)
         if nonempty_string(session) and session != "Unknown" and not SESSION_SEGMENT_RE.match(session):
             failures.add(f"{label}.session", f"会话标识含非法字符：{session!r}")
+
+        for field, seen, display in (("workspace", seen_workspaces, "工作区"), ("home", seen_homes, "Home")):
+            value = row.get(field)
+            if nonempty_string(value) and value != "Unknown":
+                if value in seen:
+                    failures.add(f"{label}.{field}", f"{display} {value!r} 被多行复用")
+                seen.add(value)
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
@@ -174,16 +209,25 @@ def check_entries(doc, failures):
                     elif not nonempty_string(item.get(efield)):
                         failures.add(f"{epath}.{efield}", "证据字段应为非空字符串")
                 for key in item:
-                    if key not in ("id", "kind", "note"):
+                    if key not in ("id", "kind", "chain", "note"):
                         failures.add(f"{epath}.{key}", "证据项出现未知字段")
+                chain = item.get("chain")
+                chain_values = [chain] if isinstance(chain, str) else chain
+                if not isinstance(chain_values, list) or not chain_values or any(tag not in EVIDENCE_CHAINS for tag in chain_values):
+                    failures.add(f"{epath}.chain", f"应为 {EVIDENCE_CHAINS} 的标签或非空标签数组，实际为 {chain!r}")
+                kind = item.get("kind")
+                if kind not in EVIDENCE_KINDS:
+                    failures.add(f"{epath}.kind", f"应为冻结枚举 {EVIDENCE_KINDS} 之一，实际为 {kind!r}")
                 eid = item.get("id")
                 if nonempty_string(eid) and all(isinstance(part, str) for part in coords) and nonempty_string(session):
                     segments = eid.split("/")
                     prefix = [coords[0], coords[1], coords[2], session]
-                    if len(segments) < 5 or segments[:4] != prefix:
+                    if len(segments) != 5 or segments[:4] != prefix:
                         failures.add(f"{epath}.id", f"证据 ID 必须为 host/level/observation/session/kind 五段且对齐行坐标与会话，实际为 {eid!r}")
-                    elif not EVIDENCE_ID_RE.match(segments[4]) or any(part == "" for part in segments[4:]):
-                        failures.add(f"{epath}.id", f"kind 段非法：{segments[4:]!r}")
+                    elif segments[4] != kind:
+                        failures.add(f"{epath}.id", f"证据 ID 第五段必须等于 kind {kind!r}，实际为 {segments[4]!r}")
+                    elif not EVIDENCE_ID_RE.fullmatch(segments[4]):
+                        failures.add(f"{epath}.id", f"kind 段非法：{segments[4]!r}")
                     if "VAL-01" in eid:
                         failures.add(f"{epath}.id", "证据 ID 不得带 VAL-01 前缀")
                 if nonempty_string(eid):
@@ -202,6 +246,36 @@ def check_entries(doc, failures):
         elif status in STATUSES and nonempty_string(reason):
             failures.add(f"{label}.unknown_reason", "status 非 Unknown 时 unknown_reason 必须为空")
 
+        required_values = (
+            "host_version",
+            "version_source",
+            "workspace",
+            "home",
+            "session",
+            "session_start",
+            "reefward_commit",
+            "resource_id",
+            "evidence_path",
+            "sha256",
+        )
+        if status in ("是", "否"):
+            for field in required_values:
+                if not nonempty_string(row.get(field)) or row.get(field) == "Unknown":
+                    failures.add(f"{label}.{field}", "status 为 是/否 时不得缺失或为 Unknown")
+            if nonempty_string(row.get("sha256")) and not SHA256_RE.fullmatch(row["sha256"]):
+                failures.add(f"{label}.sha256", "status 为 是/否 时必须是 64 位 SHA-256 十六进制摘要")
+            evidence_items = row.get("evidence") if isinstance(row.get("evidence"), list) else []
+            real_chains = {
+                tag
+                for item in evidence_items
+                if isinstance(item, dict)
+                for tag in ([item.get("chain")] if isinstance(item.get("chain"), str) else item.get("chain", []))
+            }
+            if not {"real-host", "real-model-chain"}.issubset(real_chains):
+                failures.add(f"{label}.evidence", "status 为 是/否 时必须同时有 real-host 与 real-model-chain 证据")
+        elif nonempty_string(row.get("sha256")) and row.get("sha256") != "Unknown" and not SHA256_RE.fullmatch(row["sha256"]):
+            failures.add(f"{label}.sha256", "sha256 应为 64 位十六进制摘要或 Unknown")
+
         if "recovery" in row and not nonempty_string(row.get("recovery")):
             failures.add(f"{label}.recovery", "recovery 应为非空恢复方向")
 
@@ -211,6 +285,12 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.input", "implicit-exposure 行必须保留 input 字段")
             elif not (input_value == "Unknown" or (isinstance(input_value, list) and input_value and all(nonempty_string(item) for item in input_value))):
                 failures.add(f"{label}.input", "input 应为 Unknown 或非空字符串数组")
+            elif input_value == "Unknown" and row.get("status") in ("是", "否"):
+                failures.add(f"{label}.input", "status 为 是/否 时 input 不得为 Unknown")
+            elif input_value != "Unknown":
+                input_text = "\n".join(input_value)
+                if FORBIDDEN_INPUT_RE.search(input_text) and row.get("status") != "Unknown":
+                    failures.add(f"{label}.input", "首轮 implicit-exposure input 不得包含技能名、SKILL.md 或 skills/ 路径；违规行只能保持 Unknown")
         elif input_value != "<absent>":
             failures.add(f"{label}.input", "非 implicit-exposure 行不得携带 input 字段")
 
