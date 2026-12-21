@@ -293,7 +293,7 @@ final class AppModel: ObservableObject {
     private let personalRoots: [String]
     private let homeDirectory: URL
     private let projectionReconciler: any ProjectionReconciling
-    private let legacyResidue: any LegacyResidueHandling
+    private let ioCoordinator: DiscoveryIOCoordinator
     private let registry: AppRegistry
     private let registryResetter: any RegistryResetting
     private let audit: AuditEvidence
@@ -313,6 +313,8 @@ final class AppModel: ObservableObject {
     /// 用户取消确认或 Update Run 失败后，旧观察不能再次解锁可更新；新的成功检查才移除此瞬态约束。
     private var checkoutPathsRequiringNewCheck: Set<String> = []
     private var isTerminating = false
+    private var discoveryRefreshToken: UInt64 = 0
+    private var indexHealthRefreshToken: UInt64 = 0
     private var exitInspectionID: UUID?
     private var unverifiedExit: ExitReport?
 
@@ -337,7 +339,12 @@ final class AppModel: ObservableObject {
         self.personalRoots = personalRoots
         self.homeDirectory = homeDirectory
         self.projectionReconciler = projectionReconciler
-        self.legacyResidue = legacyResidue
+        self.ioCoordinator = DiscoveryIOCoordinator(
+            projectionReconciler: projectionReconciler,
+            legacyResidue: legacyResidue,
+            personalRoots: personalRoots,
+            homeDirectory: homeDirectory
+        )
         self.registry = registry
         self.registryResetter = registryResetter ?? registry
         self.audit = AuditEvidence(persistence: persistence)
@@ -364,7 +371,9 @@ final class AppModel: ObservableObject {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
-        legacyResidueReport = legacyResidue.inspect(homeDirectory: homeDirectory)
+        let residue = await ioCoordinator.inspectLegacyResidue()
+        guard !isTerminating else { return }
+        legacyResidueReport = residue
         switch await registry.load() {
         case .ready:
             registryRecovery = nil
@@ -383,12 +392,22 @@ final class AppModel: ObservableObject {
         auditHistory = await audit.history()
     }
 
-    private enum ProjectionRefresh {
+    enum ProjectionRefresh: Sendable {
         case reconcile
         case update(Set<ProjectionTarget>)
         case index(AgentHost)
         case installation(InstallationImpact)
         case batch([InstallationImpact])
+    }
+
+    private func nextDiscoveryRefreshToken() -> UInt64 {
+        discoveryRefreshToken &+= 1
+        return discoveryRefreshToken
+    }
+
+    private func nextIndexHealthRefreshToken() -> UInt64 {
+        indexHealthRefreshToken &+= 1
+        return indexHealthRefreshToken
     }
 
     private struct DiscoveryRound {
@@ -406,10 +425,13 @@ final class AppModel: ObservableObject {
         projectionRefresh: ProjectionRefresh? = nil,
         finishingExit: Bool = false
     ) async -> DiscoveryRound? {
+        let refreshToken = nextDiscoveryRefreshToken()
         let isInvocationInspection = activeRun == .invocationInspection
         var cancelled: Bool {
-            isTerminating || (!finishingExit && Task.isCancelled &&
-                (isInvocationInspection || activeRun == .updateExecuting))
+            isTerminating ||
+                discoveryRefreshToken != refreshToken ||
+                (!finishingExit && Task.isCancelled &&
+                    (isInvocationInspection || activeRun == .updateExecuting))
         }
         let managedRecords = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
@@ -443,27 +465,35 @@ final class AppModel: ObservableObject {
                 HostProjectionConflict(skillIdentity: $0.identity, host: $0.host, targetPath: $0.entryPath,
                                        reason: .installationScopeChanged)
             }
-            let report = synchronizeProjections(desired, indexModes: modes, refresh: .update(liveTargets))
+            let report = await synchronizeProjections(
+                desired, indexModes: modes, refresh: .update(liveTargets), refreshToken: refreshToken
+            )
+            if cancelled { return nil }
             projectionConflicts += changed
             reconciliation = ReconciliationReport(writeOperationsCount: report?.writeOperationsCount ?? 0,
                                                    indexedCountByHost: report?.indexedCountByHost ?? [:],
                                                    conflicts: (report?.conflicts ?? []) + changed)
+        } else if let projectionRefresh {
+            reconciliation = await synchronizeProjections(
+                desired, indexModes: modes, refresh: projectionRefresh, refreshToken: refreshToken
+            )
+            if cancelled { return nil }
         } else {
-            reconciliation = projectionRefresh.flatMap {
-                synchronizeProjections(desired, indexModes: modes, refresh: $0)
-            }
+            reconciliation = nil
         }
         let projectPaths = projectScanRoots.filter {
             $0.passesGuardrails && ($0.localSkillDirectory == nil || $0.isAvailable)
         }.map(\.canonicalPath)
-        let scanResult = Discovery.scanAll(
-            personalRoots: personalRoots,
+        let selectedSkillRoots = Dictionary(uniqueKeysWithValues: projectPaths.compactMap { path in
+            availableLocalPaths.contains(path) ? (path, path) : retainedCheckout(containing: path).map { (path, $0) }
+        })
+        let scanResult = await ioCoordinator.scanAll(
             projectRoots: projectPaths,
             discoverMarkerCheckouts: !isInvocationInspection,
-            selectedSkillRoots: Dictionary(uniqueKeysWithValues: projectPaths.compactMap { path in
-                availableLocalPaths.contains(path) ? (path, path) : retainedCheckout(containing: path).map { (path, $0) }
-            })
-        ).includingManagedUpstreams(desired)
+            selectedSkillRoots: selectedSkillRoots,
+            desired: desired
+        )
+        if cancelled { return nil }
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
             .sorted()
@@ -548,8 +578,10 @@ final class AppModel: ObservableObject {
             return (source.id, cards)
         })
         if cancelled { return nil }
-        let legacy = isInvocationInspection ? legacyResidue.inspect(homeDirectory: homeDirectory) : legacyResidueReport
-        let inspection = inspectProjectionEntries(modes, desired: desired)
+        let legacy = isInvocationInspection ? await ioCoordinator.inspectLegacyResidue() : legacyResidueReport
+        if cancelled { return nil }
+        let inspection = await inspectProjectionEntries(modes, desired: desired)
+        if cancelled { return nil }
         let inventory = EntryInventory.assemble(
             scan: scanResult, contents: contents, homeDirectory: homeDirectory, desired: desired,
             projections: inspection.byHost, legacy: legacy, entryIssuesByHost: inspection.issues,
@@ -638,64 +670,36 @@ final class AppModel: ObservableObject {
         guard registryReady, activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
-        legacyResidueReport = legacyResidue.inspect(homeDirectory: homeDirectory)
+        let residue = await ioCoordinator.inspectLegacyResidue()
+        guard !isTerminating else { return }
+        legacyResidueReport = residue
         await publishDiscovery(projectionRefresh: .reconcile)
     }
 
     func refreshIndexHealth() async {
+        let discoveryToken = discoveryRefreshToken
+        let indexToken = nextIndexHealthRefreshToken()
         let modes = await registry.indexModes()
         let desired = await DesiredManagedSkill.fromRegistry(
             records: registry.managedSkills(), claims: registry.visibilityClaims(), gitFactsByCheckoutPath: [:]
         )
-        readModel.indexHealthByHost = inspectIndexes(modes, desired: desired)
+        let health = await inspectIndexes(modes, desired: desired)
+        guard !isTerminating, !Task.isCancelled,
+              discoveryRefreshToken == discoveryToken,
+              indexHealthRefreshToken == indexToken else { return }
+        readModel.indexHealthByHost = health
     }
 
     private func inspectIndexes(
         _ modes: [AgentHost: SkillIndexMode], desired: [DesiredManagedSkill]
-    ) -> [AgentHost: SkillIndexHealth] {
-        var health: [AgentHost: SkillIndexHealth] = [:]
-        for host in AgentHost.allCases {
-            let mode = modes[host, default: .catalog]
-            do {
-                health[host] = try projectionReconciler.inspectIndex(
-                    for: host, requested: mode, expectsIndex: desired.contains { $0.levelsByHost[host] == .indexed },
-                    homeDirectory: homeDirectory
-                )
-            } catch {
-                health[host] = SkillIndexHealth(requestedMode: mode, state: .unavailable(.inspectionFailed(error.localizedDescription)))
-            }
-        }
-        return health
+    ) async -> [AgentHost: SkillIndexHealth] {
+        await ioCoordinator.inspectIndexes(modes, desired: desired)
     }
 
     private func inspectProjectionEntries(
         _ modes: [AgentHost: SkillIndexMode], desired: [DesiredManagedSkill]
-    ) -> (byHost: [AgentHost: ProjectionInspection], issues: [AgentHost: ScanIssue]) {
-        var inspections: [AgentHost: ProjectionInspection] = [:]
-        var issues: [AgentHost: ScanIssue] = [:]
-        for profile in HostProfiles.all {
-            let host = profile.host
-            let mode = modes[host, default: .catalog]
-            do {
-                inspections[host] = try projectionReconciler.inspectEntries(
-                    for: host, desired: desired, requested: mode, homeDirectory: homeDirectory
-                )
-            } catch {
-                let issue = SkillIndexIssue.inspectionFailed(error.localizedDescription)
-                let root = profile.verificationStatus.managedTargetRootRelativePath.map {
-                    homeDirectory.appendingPathComponent($0)
-                }
-                let indexPath = root?.appendingPathComponent(ManagedOwnershipMarker.skillIndexDirectoryName).path
-                issues[host] = ScanIssue(
-                    path: root?.path ?? homeDirectory.path, reason: "\(host.displayName)：\(issue.localizedDescription) \(issue.recoverySuggestion)"
-                )
-                inspections[host] = ProjectionInspection(
-                    health: SkillIndexHealth(requestedMode: mode, state: .unavailable(issue)),
-                    indexCoverage: .unknown(issue, path: indexPath), entries: [], conflicts: []
-                )
-            }
-        }
-        return (inspections, issues)
+    ) async -> ProjectionEntriesInspection {
+        await ioCoordinator.inspectProjectionEntries(modes, desired: desired)
     }
 
     func setIndexMode(_ mode: SkillIndexMode, for host: AgentHost) async {
@@ -863,13 +867,17 @@ final class AppModel: ObservableObject {
               let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
         let target = impact.target
         let desired = round.desired + [skill]
-        let report = retry == nil
-            ? synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
-            : nil
+        let report: ReconciliationReport?
+        if retry == nil {
+            report = await synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
+        } else {
+            report = nil
+        }
         var artifacts: [String] = []
         do {
-            let observed = try projectionReconciler.inspectEntries(for: target.host, desired: desired,
-                requested: impact.indexMode, homeDirectory: homeDirectory)
+            let observed = try await ioCoordinator.inspectEntries(
+                for: target.host, desired: desired, requested: impact.indexMode
+            )
             let projection = observed.entries.contains {
                 $0.isInstallation && $0.asFoundPath == target.entryPath && $0.identity == target.identity &&
                     $0.hostImpacts.contains { $0.authority == .verified(.reefward) }
@@ -1481,11 +1489,15 @@ final class AppModel: ObservableObject {
     func uninstallLegacyPiExtension() async -> Bool {
         guard registryReady, activeRun == nil, legacyResidueReport.hasRemovablePiArtifacts else { return false }
         do {
-            legacyResidueReport = try legacyResidue.uninstallLegacyPiArtifacts(homeDirectory: homeDirectory)
+            let report = try await ioCoordinator.uninstallLegacyPiArtifacts()
+            guard !isTerminating else { return false }
+            legacyResidueReport = report
             legacyResidueError = nil
             return true
         } catch {
-            legacyResidueReport = legacyResidue.inspect(homeDirectory: homeDirectory)
+            let report = await ioCoordinator.inspectLegacyResidue()
+            guard !isTerminating else { return false }
+            legacyResidueReport = report
             legacyResidueError = error.localizedDescription
             return false
         }
@@ -1502,8 +1514,9 @@ final class AppModel: ObservableObject {
     }
 
     private func synchronizeProjections(
-        _ desired: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode], refresh: ProjectionRefresh
-    ) -> ReconciliationReport? {
+        _ desired: [DesiredManagedSkill], indexModes: [AgentHost: SkillIndexMode],
+        refresh: ProjectionRefresh, refreshToken: UInt64? = nil
+    ) async -> ReconciliationReport? {
         projectionError = nil
         if case .index(let host) = refresh {
             projectionConflicts.removeAll { $0.host == host }
@@ -1523,34 +1536,15 @@ final class AppModel: ObservableObject {
         reconciliationWriteOperationsCount = 0
         guard !desired.isEmpty else { return nil }
         do {
-            let report: ReconciliationReport
-            switch refresh {
-            case .reconcile:
-                report = try projectionReconciler.reconcile(desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory)
-            case .update(let targets):
-                report = try projectionReconciler.reconcile(
-                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
-                    scope: .authorized(targets, purpose: .refreshExisting)
-                )
-            case .index(let host):
-                report = try projectionReconciler.reconcile(
-                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory, scope: .host(host)
-                )
-            case .batch(let impacts):
-                report = try projectionReconciler.reconcile(
-                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
-                    scope: .authorized(Set(impacts.map(\.target)), purpose: .change(impacts))
-                )
-            case .installation(let impact):
-                report = try projectionReconciler.reconcile(
-                    desiredSkills: desired, indexModes: indexModes, homeDirectory: homeDirectory,
-                    scope: .authorized([impact.target], purpose: .install(impact))
-                )
-            }
+            let report = try await ioCoordinator.reconcile(
+                desiredSkills: desired, indexModes: indexModes, refresh: refresh
+            )
+            guard !isTerminating, refreshToken == nil || discoveryRefreshToken == refreshToken else { return nil }
             projectionConflicts += report.conflicts
             reconciliationWriteOperationsCount = report.writeOperationsCount
             return report
         } catch {
+            guard !isTerminating, refreshToken == nil || discoveryRefreshToken == refreshToken else { return nil }
             reconciliationWriteOperationsCount = nil
             projectionError = "无法完成调和同步。\(error.localizedDescription) 请处理问题后重新扫描。"
             return nil
