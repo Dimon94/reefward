@@ -273,6 +273,10 @@ def main():
         cross_workspace_home["entries"][1]["home"] = valid["entries"][0]["workspace"]
         assert_rejected(directory, cross_workspace_home, "cross-workspace-home")
 
+        double_slash_path_reuse = copy.deepcopy(valid)
+        double_slash_path_reuse["entries"][1]["home"] = "//tmp/val01-positive-workspace-0"
+        assert_rejected(directory, double_slash_path_reuse, "double-slash-path-reuse")
+
         normalized_path_reuse = copy.deepcopy(valid)
         normalized_path_reuse["entries"][0]["workspace"] = "/tmp/val01-normalized-location/./"
         normalized_path_reuse["entries"][1]["home"] = "/tmp/val01-normalized-location"

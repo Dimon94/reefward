@@ -117,7 +117,10 @@ def nonempty_string(value):
 
 def normalize_path(value):
     normalized = unicodedata.normalize("NFKC", value).casefold()
-    return posixpath.normpath(normalized)
+    normalized = posixpath.normpath(normalized)
+    if normalized.startswith("/"):
+        normalized = "/" + normalized.lstrip("/")
+    return normalized
 
 
 def normalize_identifier(value):
