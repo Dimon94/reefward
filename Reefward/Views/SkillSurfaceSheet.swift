@@ -114,6 +114,7 @@ struct SkillSurfaceSheet: View {
                 Text("所选范围 \(workspace) 本轮未见入口或扫描根。结果仍按该范围计算，改选后此项消失。")
                     .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
             }
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillSurfaceSheet)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
                     if let report {
@@ -150,13 +151,20 @@ struct SkillSurfaceSheet: View {
         .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 720, height: 600)
         .font(DesignTokens.Fonts.caption)
+        .overlay(alignment: .bottomTrailing) {
+            ActionFeedbackToastView(feedback: model.feedback)
+        }
         .onAppear(perform: inspect)
-        .onDisappear(perform: cancelInspection)
+        .onDisappear {
+            cancelInspection()
+            model.feedback.dismissAll(in: .skillSurfaceSheet)
+        }
         .onChange(of: model.canInspectInvocationSurface) {
             guard model.canInspectInvocationSurface, refreshAfterRun else { return }
             refreshAfterRun = false
             inspect()
         }
+
     }
 
     private func inspect() {
@@ -398,9 +406,8 @@ struct SkillSurfaceSheet: View {
 
     func copyButton(_ title: String, _ value: String) -> some View {
         Button(title, systemImage: "doc.on.doc") {
-            let destination = pasteboard ?? .general
-            destination.clearContents()
-            destination.setString(value, forType: .string)
+            let label = title == "复制命令" ? "已复制命令" : "已复制路径"
+            model.feedback.copyToPasteboard(value, label: label, pasteboard: pasteboard)
         }
         .labelStyle(.iconOnly).buttonStyle(.borderless)
         .help(title)

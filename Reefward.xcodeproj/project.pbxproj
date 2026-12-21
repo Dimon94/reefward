@@ -95,6 +95,9 @@
 		E11600000000000000000001 /* DiscoveryIOCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11600000000000000000002 /* DiscoveryIOCoordinator.swift */; };
 		E11600000000000000000003 /* DiscoveryIOCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */; };
 		D10300000000000000000003 /* ExitWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10300000000000000000004 /* ExitWindowTests.swift */; };
+		F1A000000000000000000001 /* ActionFeedbackCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000002 /* ActionFeedbackCoordinator.swift */; };
+		F1A000000000000000000003 /* ActionFeedbackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000004 /* ActionFeedbackViews.swift */; };
+		F1A000000000000000000005 /* ActionFeedbackCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A000000000000000000006 /* ActionFeedbackCoordinatorTests.swift */; };
 		D80000000000000000000001 /* SkillSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* SkillSearch.swift */; };
 		D80000000000000000000003 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
 		D80000000000000000000005 /* SkillIndexRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000004 /* SkillIndexRow.swift */; };
@@ -169,6 +172,7 @@
 		7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InvocationObservations.swift; path = AppModel/InvocationObservations.swift; sourceTree = "<group>"; };
 		D91000000000000000000002 /* InvocationInventory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationInventory.swift; path = AppModel/InvocationInventory.swift; sourceTree = "<group>"; };
 		D15A00000000000000000054 /* AppModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppModel.swift; path = AppModel/AppModel.swift; sourceTree = "<group>"; };
+		F1A000000000000000000002 /* ActionFeedbackCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ActionFeedbackCoordinator.swift; path = AppModel/ActionFeedbackCoordinator.swift; sourceTree = "<group>"; };
 		D10800000000000000000002 /* LibrarySelection.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LibrarySelection.swift; path = AppModel/LibrarySelection.swift; sourceTree = "<group>"; };
 		D11400000000000000000002 /* MagpieHandoff.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MagpieHandoff.swift; path = AppModel/MagpieHandoff.swift; sourceTree = "<group>"; };
 		D11500000000000000000002 /* MagpieExport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MagpieExport.swift; path = MagpieImport/MagpieExport.swift; sourceTree = "<group>"; };
@@ -185,6 +189,7 @@
 		D15A00000000000000000011 /* SkillIdentity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillIdentity.swift; path = Identity/SkillIdentity.swift; sourceTree = "<group>"; };
 		D15A00000000000000000001 /* IdentityTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IdentityTests.swift; sourceTree = "<group>"; };
 		09BE7DE72F107FBC97261DC7 /* ContentView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ContentView.swift; path = Views/ContentView.swift; sourceTree = "<group>"; };
+		F1A000000000000000000004 /* ActionFeedbackViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ActionFeedbackViews.swift; path = Views/ActionFeedbackViews.swift; sourceTree = "<group>"; };
 		40A43B8C2DC5415C9AC41472 /* SkillFileReader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillFileReader.swift; path = Views/SkillFileReader.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillSurfaceSheet.swift; path = Views/SkillSurfaceSheet.swift; sourceTree = "<group>"; };
 		9D78EECFAFBC40119A2C4973 /* SkillSurfaceResults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSurfaceResults.swift; path = Views/SkillSurfaceResults.swift; sourceTree = "<group>"; };
@@ -250,6 +255,7 @@
 		E11600000000000000000002 /* DiscoveryIOCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscoveryIOCoordinator.swift; path = AppModel/DiscoveryIOCoordinator.swift; sourceTree = "<group>"; };
 		E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiscoveryIOCoordinatorTests.swift; sourceTree = "<group>"; };
 		D10300000000000000000004 /* ExitWindowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExitWindowTests.swift; sourceTree = "<group>"; };
+		F1A000000000000000000006 /* ActionFeedbackCoordinatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ActionFeedbackCoordinatorTests.swift; sourceTree = "<group>"; };
 		D80000000000000000000002 /* SkillSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSearch.swift; path = CLI/SkillSearch.swift; sourceTree = "<group>"; };
 		D80000000000000000000004 /* SkillIndexRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillIndexRow.swift; path = ManagedProjection/SkillIndexRow.swift; sourceTree = "<group>"; };
 		D80000000000000000000007 /* reefward-skill-search */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "reefward-skill-search"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -339,6 +345,7 @@
 				D18000000000000000000004 /* Registry.swift */,
 				D25000000000000000000004 /* Audit.swift */,
 				09BE7DE72F107FBC97261DC7 /* ContentView.swift */,
+				F1A000000000000000000004 /* ActionFeedbackViews.swift */,
 				40A43B8C2DC5415C9AC41472 /* SkillFileReader.swift */,
 				8EAB8834B75043179B656068 /* SkillCards.swift */,
 				A71000000000000000000002 /* UpdateDisclosure.swift */,
@@ -371,6 +378,7 @@
 				D91000000000000000000002 /* InvocationInventory.swift */,
 				D15A00000000000000000054 /* AppModel.swift */,
 				E11600000000000000000002 /* DiscoveryIOCoordinator.swift */,
+				F1A000000000000000000002 /* ActionFeedbackCoordinator.swift */,
 				D10800000000000000000002 /* LibrarySelection.swift */,
 				D11400000000000000000002 /* MagpieHandoff.swift */,
 				D11500000000000000000002 /* MagpieExport.swift */,
@@ -427,6 +435,7 @@
 				E11500000000000000000002 /* MagpieExportE2ETests.swift */,
 				E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */,
 				D10300000000000000000004 /* ExitWindowTests.swift */,
+				F1A000000000000000000006 /* ActionFeedbackCoordinatorTests.swift */,
 				D88000000000000000000006 /* InvocationSurfaceContractTests.swift */,
 				D91000000000000000000006 /* InvocationInventoryE2ETests.swift */,
 				1F5395D8FFE64A5CB3F82B35 /* InvocationRecoveryE2ETests.swift */,
@@ -574,6 +583,7 @@
 				D18000000000000000000003 /* Registry.swift in Sources */,
 				D25000000000000000000003 /* Audit.swift in Sources */,
 				40F4734042A82853E4E20514 /* ContentView.swift in Sources */,
+				F1A000000000000000000003 /* ActionFeedbackViews.swift in Sources */,
 				88C03EA4456F4DD09F912FC9 /* SkillFileReader.swift in Sources */,
 				03E7DCEA20FF4EA493E1189C /* SkillCards.swift in Sources */,
 				A71000000000000000000001 /* UpdateDisclosure.swift in Sources */,
@@ -605,6 +615,7 @@
 				D91000000000000000000001 /* InvocationInventory.swift in Sources */,
 				D15A00000000000000000053 /* AppModel.swift in Sources */,
 				E11600000000000000000001 /* DiscoveryIOCoordinator.swift in Sources */,
+				F1A000000000000000000001 /* ActionFeedbackCoordinator.swift in Sources */,
 				D10800000000000000000001 /* LibrarySelection.swift in Sources */,
 				D11400000000000000000001 /* MagpieHandoff.swift in Sources */,
 				D11500000000000000000001 /* MagpieExport.swift in Sources */,
@@ -651,6 +662,7 @@
 				E11500000000000000000001 /* MagpieExportE2ETests.swift in Sources */,
 				E11600000000000000000003 /* DiscoveryIOCoordinatorTests.swift in Sources */,
 				D10300000000000000000003 /* ExitWindowTests.swift in Sources */,
+				F1A000000000000000000005 /* ActionFeedbackCoordinatorTests.swift in Sources */,
 				D88000000000000000000005 /* InvocationSurfaceContractTests.swift in Sources */,
 				D91000000000000000000005 /* InvocationInventoryE2ETests.swift in Sources */,
 				2FA2D571002F4C709944810F /* InvocationRecoveryE2ETests.swift in Sources */,

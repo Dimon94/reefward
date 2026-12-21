@@ -34,6 +34,7 @@ struct SkillFileReader: View {
                 Button("关闭", systemImage: "xmark") { close() }
                     .labelStyle(.iconOnly).keyboardShortcut(.cancelAction)
             }
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillReader)
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
@@ -93,6 +94,9 @@ struct SkillFileReader: View {
         .onAppear {
             files = model.skillFiles(for: selection.node)
             if let first = files.first { select(first) }
+        }
+        .onDisappear {
+            model.feedback.dismissAll(in: .skillReader)
         }
     }
 

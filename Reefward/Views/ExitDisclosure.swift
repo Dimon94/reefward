@@ -25,6 +25,7 @@ struct ExitDisclosure: View {
         .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("退出确认")
+        .environment(\.actionFeedback, model.feedback)
     }
 }
 
@@ -452,6 +453,7 @@ private struct ExitPathLine: View {
     let note: String
     var warning = false
     @Environment(\.skillSurfacePasteboard) private var pasteboard
+    @Environment(\.actionFeedback) private var feedback
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -461,9 +463,13 @@ private struct ExitPathLine: View {
             }
             Spacer()
             Button("复制") {
-                let board = pasteboard ?? .general
-                board.clearContents()
-                board.setString(path, forType: .string)
+                if let feedback {
+                    feedback.copyToPasteboard(path, label: "已复制路径", pasteboard: pasteboard)
+                } else {
+                    let board = pasteboard ?? .general
+                    board.clearContents()
+                    board.setString(path, forType: .string)
+                }
             }
             .controlSize(.small)
             .accessibilityLabel("复制 \(path)")
