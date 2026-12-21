@@ -350,7 +350,7 @@ struct SkillCards<Actions: View>: View {
                 Button("清空选择") { model.clearUpdateSelection() }
                     .disabled(model.activeRun != nil)
                 Button("核对 \(model.selectedUpdatePaths.count) 项…") {
-                    Task { try await model.prepareSelectedUpdates() }
+                    prepareSelectedUpdates()
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canStartUpdateRun)
@@ -364,6 +364,30 @@ struct SkillCards<Actions: View>: View {
                 .font(DesignTokens.Fonts.caption)
                 .foregroundStyle(.secondary)
                 .padding(DesignTokens.Space.block)
+        }
+    }
+
+    private func prepareSelectedUpdates() {
+        Task {
+            do {
+                try await model.prepareSelectedUpdates()
+                model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .mainWindow)
+            } catch {
+                let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
+                    {
+                        Task {
+                            if model.canStartCheckRun {
+                                await model.checkNow()
+                            } else {
+                                await model.rescan()
+                            }
+                        }
+                    }
+                } else {
+                    { prepareSelectedUpdates() }
+                }
+                model.feedback.presentUpdateError(error, action: .prepareBatch, scope: .mainWindow, retry: retry)
+            }
         }
     }
 

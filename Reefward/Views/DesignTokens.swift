@@ -40,6 +40,9 @@ enum DesignTokens {
         static let sheetPadding: CGFloat = 20
         /// 目录行垂直内边距
         static let rowVertical: CGFloat = 2
+        static let toastHorizontal: CGFloat = 14
+        static let toastVertical: CGFloat = 8
+        static let toastMargin: CGFloat = 20
     }
 
     // MARK: - 圆角（card 与 inset 是兄弟表面，独立取值；真嵌套时 outer = inner + padding）
@@ -104,6 +107,7 @@ enum DesignTokens {
         static let pressDuration: TimeInterval = 0.1
         /// 减少动态效果时的按压透明度（替代缩放）
         static let pressReducedOpacity: Double = 0.7
+        static let toastAutoDismiss: TimeInterval = 2.5
     }
 
     // MARK: - 语义状态色（系统动态色，明暗两态可辨；状态变化另有图标/文案静态提示）
@@ -132,6 +136,9 @@ enum DesignTokens {
         static func bannerTint(_ status: Color) -> some ShapeStyle { status.opacity(0.12) }
         /// 横幅状态描边（结构分工：描边表达状态归属，不伪造高度）
         static func bannerStroke(_ status: Color) -> some ShapeStyle { status.opacity(0.30) }
+        static var toastBackground: Color { Color(nsColor: .controlBackgroundColor) }
+        static var toastStroke: some ShapeStyle { Color.primary.opacity(0.14) }
+        static var toastShadow: Color { Color.black.opacity(0.08) }
     }
 
     // MARK: - Checkout Git State → 语义状态色（纯呈现映射，不裁决状态；状态本身是 AppModel 投影）

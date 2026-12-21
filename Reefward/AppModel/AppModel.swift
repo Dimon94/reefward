@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // L3 COORD: Reefward/AppModel/AppModel.swift
@@ -245,6 +246,7 @@ final class AppModel: ObservableObject {
     // MARK: - 公开只读投影
 
     @Published private(set) var readModel: SkillReadModel = .empty()
+    let feedback: ActionFeedbackCoordinator
     @Published private(set) var registryRecovery: RegistryRecovery?
     @Published private(set) var registryReady = false
     @Published private(set) var projectScanRootError: ProjectScanRootError?
@@ -315,6 +317,7 @@ final class AppModel: ObservableObject {
     private var isTerminating = false
     private var exitInspectionID: UUID?
     private var unverifiedExit: ExitReport?
+    private var feedbackCancellable: AnyCancellable?
 
     init(
         personalRoots: [String]? = nil,
@@ -330,7 +333,8 @@ final class AppModel: ObservableObject {
         previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)? = nil,
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
         hostSearchPaths: [URL]? = nil,
-        hostApplications: [URL]? = nil
+        hostApplications: [URL]? = nil,
+        feedback: ActionFeedbackCoordinator? = nil
     ) {
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
@@ -355,6 +359,11 @@ final class AppModel: ObservableObject {
         self.magpieReader = magpieReader
         self.previewMagpieScope = previewMagpieScope
         self.originalVerdict = originalVerdict
+        let coordinator = feedback ?? ActionFeedbackCoordinator()
+        self.feedback = coordinator
+        self.feedbackCancellable = coordinator.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     // MARK: - 启动流水线（ADR-0009 §13）
@@ -1682,6 +1691,15 @@ final class AppModel: ObservableObject {
     func prepareSelectedUpdates() async throws {
         guard !selectedUpdatePaths.isEmpty else { return }
         try await prepareUpdates(paths: selectedUpdatePaths)
+    }
+
+    func validatePrepareUpdate(skillIdentity: SkillIdentity, checkoutPath: String) throws {
+        guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
+        guard canStartUpdateRun else { throw UpdateRunContractError.invalidRequest }
+        guard let source = readModel.sourceItem(for: skillIdentity.sourceKey),
+              source.skills(atCheckoutCanonicalPath: checkoutPath).contains(where: { $0.id == skillIdentity }) else {
+            throw UpdateRunContractError.invalidRequest
+        }
     }
 
     func prepareUpdate(skillIdentity: SkillIdentity, checkoutPath: String) async throws {

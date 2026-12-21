@@ -18,6 +18,15 @@ struct MagpiePreview: View {
         return nil
     }
 
+    @ViewBuilder
+    private var sheetFeedbackBanner: some View {
+        if !model.feedback.banners(in: .magpiePreviewSheet).isEmpty {
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .magpiePreviewSheet)
+                .padding(.horizontal, DesignTokens.Space.sheetPadding)
+                .padding(.top, DesignTokens.Space.block)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             switch model.magpieMigration {
@@ -26,15 +35,18 @@ struct MagpiePreview: View {
             case .reading:
                 header(nil, isReading: true)
                 Divider()
+                sheetFeedbackBanner
                 ProgressView("正在只读读取 Magpie 库…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let problem):
                 header(nil, isReading: false)
                 Divider()
+                sheetFeedbackBanner
                 failure(problem)
             case .preview(let preview):
                 header(preview, isReading: false)
                 Divider()
+                sheetFeedbackBanner
                 if preview.rows.isEmpty {
                     if preview.gaps.isEmpty { empty } else { unreadable(preview.gaps) }
                 } else {
@@ -46,8 +58,20 @@ struct MagpiePreview: View {
         .background(DesignTokens.Brand.themeBackground)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { openRoot(url) }
+            switch result {
+            case .success(let url):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieLibrary.dedupeKey, in: .magpiePreviewSheet)
+                openRoot(url)
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .magpieLibrary,
+                    scope: .magpiePreviewSheet,
+                    retry: { choosingRoot = true }
+                )
+            }
         }
+        .onDisappear { model.feedback.dismissAll(in: .magpiePreviewSheet) }
         .onChange(of: readingToken) { _, token in
             if token != nil {
                 query = ""

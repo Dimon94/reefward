@@ -44,21 +44,34 @@ struct ContentView: View {
             allowedContentTypes: [.folder],
             allowsMultipleSelection: false
         ) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
-            Task {
-                defer {
-                    if hasSecurityScopedAccess {
-                        url.stopAccessingSecurityScopedResource()
+            let scope: ActionFeedbackScope = showsProjectScanRoots ? .projectScanRootsSheet : .mainWindow
+            switch result {
+            case .success(let urls):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.projectScanRoot.dedupeKey, in: scope)
+                guard let url = urls.first else { return }
+                let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
+                Task {
+                    defer {
+                        if hasSecurityScopedAccess {
+                            url.stopAccessingSecurityScopedResource()
+                        }
                     }
+                    await model.addProjectScanRoot(url)
                 }
-                await model.addProjectScanRoot(url)
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .projectScanRoot,
+                    scope: scope,
+                    retry: { showsProjectRootImporter = true }
+                )
             }
         }
         .fileDialogMessage("选择一个项目父目录。Reefward 会递归发现其中的 Skill。")
         .fileDialogConfirmationLabel("添加扫描范围")
         .sheet(isPresented: $showsProjectScanRoots) {
             ProjectScanRootManagementView(
+                feedback: model.feedback,
                 roots: model.readModel.projectScanRoots,
                 add: { showsProjectRootImporter = true },
                 remove: { canonicalPath in
@@ -129,7 +142,18 @@ struct ContentView: View {
             .disabled(reader != nil)
             .accessibilityHidden(reader != nil)
             .fileImporter(isPresented: $showsMagpieImporter, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { openMagpie(url) }
+                switch result {
+                case .success(let url):
+                    model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieLibrary.dedupeKey, in: .mainWindow)
+                    openMagpie(url)
+                case .failure(let error):
+                    model.feedback.presentFileImportError(
+                        error,
+                        context: .magpieLibrary,
+                        scope: .mainWindow,
+                        retry: { showsMagpieImporter = true }
+                    )
+                }
             }
             .fileDialogMessage("选择 Magpie 库目录。Reefward 只读预览，不改动旧库。")
             .fileDialogConfirmationLabel("预览迁移")
@@ -139,6 +163,9 @@ struct ContentView: View {
                     .id(reader.node)
                     .padding(DesignTokens.Space.section)
             }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            ActionFeedbackToastView(feedback: model.feedback)
         }
         .toolbarBackground(DesignTokens.Brand.themeBackground, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
@@ -177,8 +204,46 @@ struct ContentView: View {
     }
 
     private func requestUpdate(_ skill: SkillDirectoryEntry, _ path: String) {
-        reader = nil
-        Task { try await model.prepareUpdate(skillIdentity: skill.id, checkoutPath: path) }
+        let fromReader = reader != nil
+        let scope: ActionFeedbackScope = fromReader ? .skillReader : .mainWindow
+        do {
+            try model.validatePrepareUpdate(skillIdentity: skill.id, checkoutPath: path)
+            model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: scope)
+            reader = nil
+        } catch {
+            presentUpdateError(error, skill: skill, path: path, scope: scope)
+            return
+        }
+        Task {
+            do {
+                try await model.prepareUpdate(skillIdentity: skill.id, checkoutPath: path)
+                model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .mainWindow)
+            } catch {
+                presentUpdateError(error, skill: skill, path: path, scope: .mainWindow)
+            }
+        }
+    }
+
+    private func presentUpdateError(
+        _ error: Error,
+        skill: SkillDirectoryEntry,
+        path: String,
+        scope: ActionFeedbackScope
+    ) {
+        let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
+            {
+                Task {
+                    if model.canStartCheckRun {
+                        await model.checkNow()
+                    } else {
+                        await model.rescan()
+                    }
+                }
+            }
+        } else {
+            { requestUpdate(skill, path) }
+        }
+        model.feedback.presentUpdateError(error, action: .prepare, scope: scope, retry: retry)
     }
 }
 
@@ -203,6 +268,7 @@ private struct SkillIndexSheet: View {
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
             }
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillIndexSheet)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                     ForEach([AgentHost.codex, .claude, .pi, .antigravity], id: \.self) { host in
@@ -219,8 +285,20 @@ private struct SkillIndexSheet: View {
         .frame(width: 630, height: 495)
         .task { await model.refreshIndexHealth() }
         .fileImporter(isPresented: $showsRequestImporter, allowedContentTypes: [.data]) { result in
-            if case .success(let url) = result { requestSelection = RequestSelection(file: url) }
+            switch result {
+            case .success(let url):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.antigravityRequest.dedupeKey, in: .skillIndexSheet)
+                requestSelection = RequestSelection(file: url)
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .antigravityRequest,
+                    scope: .skillIndexSheet,
+                    retry: { showsRequestImporter = true }
+                )
+            }
         }
+        .onDisappear { model.feedback.dismissAll(in: .skillIndexSheet) }
         .task(id: requestSelection?.id) {
             guard let capture = requestSelection?.file else { return }
             requestResult = nil
@@ -337,6 +415,7 @@ private struct ResultAreaView: View {
         model.registryResetBackupPath != nil || model.checkRunProgress != nil
             || model.checkRunSummary != nil || model.projectScanRootError != nil
             || model.sourceMappingError != nil
+            || !model.feedback.banners(in: .mainWindow).isEmpty
     }
 
     var body: some View {
@@ -393,64 +472,10 @@ private struct ResultAreaView: View {
                     onDismiss: { model.clearSourceMappingError() }
                 )
             }
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .mainWindow)
     }
 
 
-}
-
-private struct ResultBanner: View {
-    /// 横幅语气分级：成功 / 进行中 / 警示 / 失败；颜色是状态提示之一，图标与文案为并存的静态提示。
-    enum Level {
-        case success
-        case running
-        case warning
-        case failure
-    }
-
-    let level: Level
-    let icon: String
-    let text: String
-    let onDismiss: (() -> Void)?
-
-    private var color: Color {
-        switch level {
-        case .success: return DesignTokens.Status.ok
-        case .running: return DesignTokens.Status.running
-        case .warning: return DesignTokens.Status.warning
-        case .failure: return DesignTokens.Status.error
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: DesignTokens.Space.block) {
-            Image(systemName: icon)
-                .foregroundStyle(color)
-            Text(text)
-                .font(DesignTokens.Fonts.rowTitle)
-                // 横幅文案含恢复指引，必须完整可读，不截断
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            if let onDismiss {
-                Button("关闭", systemImage: "xmark", action: onDismiss)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.pressFeedback)
-                    .frame(
-                        width: DesignTokens.Size.bannerDismissHotspot,
-                        height: DesignTokens.Size.bannerDismissHotspot
-                    )
-                    .contentShape(Rectangle())
-            }
-        }
-        .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.bannerTint(color),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
-        }
-    }
 }
 
 // MARK: - Project Scan Root 管理
@@ -458,6 +483,7 @@ private struct ResultBanner: View {
 private struct ProjectScanRootManagementView: View {
     @Environment(\.dismiss) private var dismiss
 
+    @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
     let add: () -> Void
     let remove: (String) async -> Void
@@ -473,6 +499,7 @@ private struct ProjectScanRootManagementView: View {
                 }
                 .keyboardShortcut(.cancelAction)
             }
+            ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
             if roots.isEmpty {
                 ContentUnavailableView(
@@ -525,6 +552,7 @@ private struct ProjectScanRootManagementView: View {
         .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 660, minHeight: 420)
         .background(DesignTokens.Brand.themeBackground)
+        .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
 }
 
@@ -1283,6 +1311,7 @@ private struct PublicSourcePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
             if retainedIdentity == nil && result == nil && selectsLocalFolder {
                 Button("选择本地文件夹…") { choosingLocalFolder = true }
                     .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
@@ -1388,7 +1417,10 @@ private struct PublicSourcePanel: View {
         .task {
             if let retainedIdentity { await reopen(retainedIdentity) }
         }
-        .onDisappear { activity?.cancel() }
+        .onDisappear {
+            activity?.cancel()
+            model.feedback.dismissAll(in: .publicSourceSheet)
+        }
     }
 
     private var currentPreview: InstallPreview? {
@@ -1482,12 +1514,22 @@ private struct PublicSourcePanel: View {
                     Button("核对 Magpie 分发…") { choosingMagpieLibrary = true }
                         .disabled(model.activeRun != nil)
                         .fileImporter(isPresented: $choosingMagpieLibrary, allowedContentTypes: [.folder]) { result in
-                            guard case .success(let url) = result else { return }
-                            activity?.cancel()
-                            issue = nil
-                            activity = Task {
-                                do { _ = try await model.checkMagpieDistribution(at: url, for: preview) }
-                                catch { if !Task.isCancelled { issue = error.localizedDescription } }
+                            switch result {
+                            case .success(let url):
+                                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieDistribution.dedupeKey, in: .publicSourceSheet)
+                                activity?.cancel()
+                                issue = nil
+                                activity = Task {
+                                    do { _ = try await model.checkMagpieDistribution(at: url, for: preview) }
+                                    catch { if !Task.isCancelled { issue = error.localizedDescription } }
+                                }
+                            case .failure(let error):
+                                model.feedback.presentFileImportError(
+                                    error,
+                                    context: .magpieDistribution,
+                                    scope: .publicSourceSheet,
+                                    retry: { choosingMagpieLibrary = true }
+                                )
                             }
                         }
                         .fileDialogMessage("选择 Magpie 库目录。Reefward 只读核对本次预览中的入口。")

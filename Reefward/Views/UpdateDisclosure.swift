@@ -15,6 +15,7 @@ struct PreparedUpdateSheet: View {
                 .font(DesignTokens.Fonts.panelTitle)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($titleFocused)
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .updateConfirmationSheet)
             Text("轮到每份检出时会重新获取上游。只有目标仍是已确认的提交，才会快进。")
                 .foregroundStyle(.secondary)
             Text("未选的检出和独立安装保留原样。")
@@ -34,7 +35,7 @@ struct PreparedUpdateSheet: View {
                 Spacer()
                 Button("取消", role: .cancel) { Task { await model.cancelUpdate(batch.id) } }
                     .keyboardShortcut(.cancelAction)
-                Button("确认更新 \(batch.ready.count) 项") { Task { try await model.confirmUpdate(batch.id) } }
+                Button("确认更新 \(batch.ready.count) 项") { confirmBatch() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("update-batch-confirm")
@@ -44,6 +45,36 @@ struct PreparedUpdateSheet: View {
         .frame(width: 680, height: 510)
         .background(DesignTokens.Brand.themeBackground)
         .onAppear { titleFocused = true }
+        .onDisappear { model.feedback.dismissAll(in: .updateConfirmationSheet) }
+    }
+
+    private func confirmBatch() {
+        Task {
+            do {
+                try await model.confirmUpdate(batch.id)
+                model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .updateConfirmationSheet)
+            } catch {
+                let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
+                    {
+                        Task {
+                            if model.canStartCheckRun {
+                                await model.checkNow()
+                            } else {
+                                await model.rescan()
+                            }
+                        }
+                    }
+                } else {
+                    { confirmBatch() }
+                }
+                model.feedback.presentUpdateError(
+                    error,
+                    action: .confirm,
+                    scope: .updateConfirmationSheet,
+                    retry: retry
+                )
+            }
+        }
     }
 
     private func review(_ entry: PreparedCheckoutUpdate) -> some View {

@@ -79,8 +79,18 @@ struct TakeoverImpact: View {
                 HStack {
                     Button("核对 Magpie 分发…") { choosingLibrary = true }
                         .fileImporter(isPresented: $choosingLibrary, allowedContentTypes: [.folder]) { result in
-                            guard case .success(let url) = result else { return }
-                            Task { await model.reviewMagpieHandoff(at: url) }
+                            switch result {
+                            case .success(let url):
+                                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieHandoff.dedupeKey, in: .mainWindow)
+                                Task { await model.reviewMagpieHandoff(at: url) }
+                            case .failure(let error):
+                                model.feedback.presentFileImportError(
+                                    error,
+                                    context: .magpieHandoff,
+                                    scope: .mainWindow,
+                                    retry: { choosingLibrary = true }
+                                )
+                            }
                         }
                         .fileDialogMessage("选择 Magpie 库目录。Reefward 只读取分发事实。")
                     if let handoff = model.magpieHandoff {
