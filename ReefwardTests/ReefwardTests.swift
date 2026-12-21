@@ -163,6 +163,14 @@ final class ReefwardTests: XCTestCase {
             contentsOf: repositoryURL.appendingPathComponent("Reefward/Views/MenuBarView.swift"),
             encoding: .utf8
         )
+        let readerSource = try String(
+            contentsOf: repositoryURL.appendingPathComponent("Reefward/Views/SkillFileReader.swift"),
+            encoding: .utf8
+        )
+        let tokensSource = try String(
+            contentsOf: repositoryURL.appendingPathComponent("Reefward/Views/DesignTokens.swift"),
+            encoding: .utf8
+        )
 
         XCTAssertFalse(
             appSource.contains(".preferredColorScheme(.light)"),
@@ -176,9 +184,9 @@ final class ReefwardTests: XCTestCase {
             contentSource.contains(".background(DesignTokens.Brand.themeBackground, ignoresSafeAreaEdges: .all)"),
             "主题背景令牌必须覆盖主窗口根画布"
         )
-        XCTAssertTrue(
+        XCTAssertFalse(
             contentSource.contains(".toolbarBackground(DesignTokens.Brand.themeBackground, for: .windowToolbar)"),
-            "主题背景令牌必须覆盖主窗口工具栏"
+            "主窗口工具栏不得覆盖不透明背景，应保留原生半透明材质"
         )
         XCTAssertEqual(
             contentSource.components(separatedBy: ".scrollContentBackground(.hidden)").count - 1,
@@ -186,9 +194,113 @@ final class ReefwardTests: XCTestCase {
             "扫描范围与最近活动的 List 都必须移除遮挡主题色的系统滚动背景"
         )
         XCTAssertTrue(
-            menuSource.contains(".background(DesignTokens.Brand.themeBackground)"),
-            "状态栏窗口必须消费统一主题背景令牌"
+            menuSource.contains(".reefwardGlassSurface(.popover"),
+            "状态栏窗口必须消费 ReefwardGlassSurface(.popover)"
         )
+        XCTAssertTrue(
+            readerSource.contains(".reefwardGlassSurface(.modal"),
+            "技能阅读器必须消费 ReefwardGlassSurface(.modal)"
+        )
+        XCTAssertTrue(tokensSource.contains("struct ReefwardGlassSurface"))
+        XCTAssertTrue(tokensSource.contains("#available(macOS 26.0, *)"))
+        XCTAssertTrue(tokensSource.contains("@Environment(\\.accessibilityReduceTransparency)"))
+        XCTAssertTrue(tokensSource.contains("@Environment(\\.colorSchemeContrast)"))
+    }
+
+    func testGlassSurfaceResolvesNativeLiquidGlassOnMacOS26() {
+        for role in [ReefwardSurfaceRole.chrome, .popover, .modal, .control] {
+            let resolved = ReefwardGlassSurface<Rectangle>.resolve(
+                role: role,
+                reduceTransparency: false,
+                colorSchemeContrast: .standard,
+                supportsNativeLiquidGlass: true
+            )
+            XCTAssertEqual(resolved.fill, .nativeGlass)
+            XCTAssertTrue(resolved.usesNativeLiquidGlass)
+            XCTAssertFalse(resolved.usesSolidFallback)
+        }
+
+        let card = ReefwardGlassSurface<Rectangle>.resolve(
+            role: .card,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard,
+            supportsNativeLiquidGlass: true
+        )
+        XCTAssertEqual(card.fill, .thinMaterial)
+        XCTAssertFalse(card.usesNativeLiquidGlass)
+        XCTAssertFalse(card.usesSolidFallback)
+
+        let inset = ReefwardGlassSurface<Rectangle>.resolve(
+            role: .inset,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard,
+            supportsNativeLiquidGlass: true
+        )
+        XCTAssertEqual(inset.fill, .ultraThinMaterial)
+        XCTAssertFalse(inset.usesNativeLiquidGlass)
+        XCTAssertFalse(inset.usesSolidFallback)
+    }
+
+    func testGlassSurfaceResolvesMaterialFallbacksOnMacOS14To15() {
+        for role in [ReefwardSurfaceRole.chrome, .popover, .modal] {
+            let resolved = ReefwardGlassSurface<Rectangle>.resolve(
+                role: role,
+                reduceTransparency: false,
+                colorSchemeContrast: .standard,
+                supportsNativeLiquidGlass: false
+            )
+            XCTAssertEqual(resolved.fill, .regularMaterial)
+            XCTAssertFalse(resolved.usesNativeLiquidGlass)
+            XCTAssertFalse(resolved.usesSolidFallback)
+        }
+
+        let card = ReefwardGlassSurface<Rectangle>.resolve(
+            role: .card,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard,
+            supportsNativeLiquidGlass: false
+        )
+        XCTAssertEqual(card.fill, .thinMaterial)
+
+        for role in [ReefwardSurfaceRole.inset, .control] {
+            let resolved = ReefwardGlassSurface<Rectangle>.resolve(
+                role: role,
+                reduceTransparency: false,
+                colorSchemeContrast: .standard,
+                supportsNativeLiquidGlass: false
+            )
+            XCTAssertEqual(resolved.fill, .ultraThinMaterial)
+            XCTAssertFalse(resolved.usesNativeLiquidGlass)
+            XCTAssertFalse(resolved.usesSolidFallback)
+        }
+    }
+
+    func testGlassSurfaceResolvesSolidHighContrastForReduceTransparencyAndIncreaseContrast() {
+        let states: [(Bool, ColorSchemeContrast, Bool)] = [
+            (true, .standard, true),
+            (true, .standard, false),
+            (false, .increased, true),
+            (false, .increased, false),
+            (true, .increased, true),
+        ]
+        for (reduceTransparency, contrast, supportsGlass) in states {
+            for role in ReefwardSurfaceRole.allCases {
+                let resolved = ReefwardGlassSurface<Rectangle>.resolve(
+                    role: role,
+                    reduceTransparency: reduceTransparency,
+                    colorSchemeContrast: contrast,
+                    supportsNativeLiquidGlass: supportsGlass
+                )
+                let expectedFill: ReefwardSurfaceFillKind = switch role {
+                case .chrome, .popover, .modal: .windowBackground
+                case .card, .inset, .control: .controlBackground
+                }
+                XCTAssertEqual(resolved.fill, expectedFill)
+                XCTAssertEqual(resolved.stroke, .highContrast)
+                XCTAssertFalse(resolved.usesNativeLiquidGlass)
+                XCTAssertTrue(resolved.usesSolidFallback)
+            }
+        }
     }
 
     func testChildIndentEqualsDisclosureHotspotPlusRowSpacing() {

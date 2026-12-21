@@ -23,6 +23,6 @@ struct MenuBarView: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 200)
-        .background(DesignTokens.Brand.themeBackground)
+        .reefwardGlassSurface(.popover, in: Rectangle())
     }
 }
