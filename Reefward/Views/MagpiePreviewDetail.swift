@@ -211,7 +211,7 @@ extension MagpiePreview {
                 if !sharedConstraints.isEmpty { Fact("共享约束", Describe.joinUnique(sharedConstraints, empty: "")) }
             }
             .padding(DesignTokens.Space.block)
-            .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.inset))
+            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         }
     }
 
@@ -240,7 +240,7 @@ extension MagpiePreview {
                 }
             }
             .padding(DesignTokens.Space.block)
-            .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.inset))
+            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         }
     }
 
@@ -373,8 +373,7 @@ extension MagpiePreview {
                         Text(recovery).font(DesignTokens.Fonts.caption)
                             .padding(DesignTokens.Space.block)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
-                                .fill(DesignTokens.Surface.bannerTint(DesignTokens.Status.warning)))
+                            .reefwardTintedSurface(DesignTokens.Status.warning, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                     }
                     if !allHosts.isEmpty { hostSwitcher }
                     original
@@ -391,7 +390,7 @@ extension MagpiePreview {
                                     HostFactBlock(host: item.0, entry: item.1, fact: item.2, row: row, preview: preview)
                                 }
                                 .padding(DesignTokens.Space.block)
-                                .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.inset))
+                                .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                             }
                         }
                     }
@@ -429,7 +428,7 @@ extension MagpiePreview {
                         Text("\(scopedEntries.count) 条入口").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                     }
                     .padding(DesignTokens.Space.block)
-                    .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset).fill(DesignTokens.Surface.card))
+                    .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

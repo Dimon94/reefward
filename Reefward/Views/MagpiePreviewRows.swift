@@ -16,8 +16,18 @@ extension MagpiePreview {
         let host: AgentHost
         let mark: HostMark
         var selected = false
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+        @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+        private var usesHighContrast: Bool {
+            reduceTransparency || colorSchemeContrast == .increased
+        }
 
         var body: some View {
+            let borderWidth: CGFloat = usesHighContrast ? 1.5 : 1
+            let unselectedStroke: Color = usesHighContrast
+                ? Color.primary.opacity(0.65)
+                : (mark == .readerOnly ? Color.secondary.opacity(0.6) : Color.secondary.opacity(0.28))
             HStack(spacing: DesignTokens.Space.inline + 1) {
                 dot
                 Text(host.displayName)
@@ -28,16 +38,16 @@ extension MagpiePreview {
             .padding(.vertical, DesignTokens.Space.tight + 1)
             .background(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
-                    .fill(selected ? DesignTokens.Brand.accent.opacity(0.14) : Color(nsColor: .controlBackgroundColor))
+                    .fill(selected && !usesHighContrast ? DesignTokens.Brand.accent.opacity(0.14) : Color(nsColor: .controlBackgroundColor))
             )
             .overlay {
                 if mark == .readerOnly {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
-                        .strokeBorder(selected ? DesignTokens.Brand.accent : Color.secondary.opacity(0.6),
-                                      style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .strokeBorder(selected ? DesignTokens.Brand.accent : unselectedStroke,
+                                      style: StrokeStyle(lineWidth: borderWidth, dash: [3, 2]))
                 } else {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
-                        .strokeBorder(selected ? DesignTokens.Brand.accent : Color.secondary.opacity(0.28), lineWidth: 1)
+                        .strokeBorder(selected ? DesignTokens.Brand.accent : unselectedStroke, lineWidth: borderWidth)
                 }
             }
         }
@@ -114,11 +124,7 @@ extension MagpiePreview {
                     }
                 }
             }
-            .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                    .strokeBorder(.quaternary, lineWidth: 1)
-            )
+            .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 
@@ -158,7 +164,7 @@ extension MagpiePreview {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, DesignTokens.Space.row)
                             .padding(.vertical, 1)
-                            .background(Capsule().fill(DesignTokens.Surface.inset))
+                            .reefwardGlassSurface(.inset, in: Capsule())
                         Text(group.id == .pending ? "逐条核对，不能整组选择" : group.caption)
                             .font(DesignTokens.Fonts.captionSmall)
                             .foregroundStyle(.secondary)
@@ -278,7 +284,30 @@ extension MagpiePreview {
             }
             .padding(.horizontal, DesignTokens.Space.cardPadding + 2)
             .padding(.vertical, DesignTokens.Space.block)
-            .background(detail != nil ? DesignTokens.Brand.accent.opacity(0.08) : .clear)
+            .modifier(RecordSelectionSurface(isSelected: detail != nil))
+        }
+    }
+
+    private struct RecordSelectionSurface: ViewModifier {
+        let isSelected: Bool
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+        @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+        func body(content: Content) -> some View {
+            let highContrast = reduceTransparency || colorSchemeContrast == .increased
+            if isSelected {
+                content
+                    .background(highContrast ? Color(nsColor: .selectedContentBackgroundColor).opacity(0.22) : DesignTokens.Brand.accent.opacity(0.08))
+                    .overlay(alignment: .leading) {
+                        if highContrast {
+                            Rectangle()
+                                .fill(DesignTokens.Brand.accent)
+                                .frame(width: 2.5)
+                        }
+                    }
+            } else {
+                content
+            }
         }
     }
 
@@ -303,10 +332,7 @@ extension MagpiePreview {
                     .font(DesignTokens.Fonts.caption)
                     .padding(.horizontal, DesignTokens.Space.row)
                     .padding(.vertical, DesignTokens.Space.tight + 1)
-                    .background(
-                        RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
-                            .fill(DesignTokens.Brand.accent.opacity(0.10))
-                    )
+                    .reefwardTintedSurface(DesignTokens.Brand.accent, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -328,7 +354,7 @@ extension MagpiePreview {
                 .font(DesignTokens.Fonts.captionSmall)
                 .padding(.horizontal, DesignTokens.Space.row)
                 .padding(.vertical, 1)
-                .background(Capsule().fill(color.opacity(0.15)))
+                .reefwardTintedSurface(color, in: Capsule())
                 .foregroundStyle(color)
         }
     }
@@ -384,7 +410,7 @@ extension MagpiePreview {
             }
             .padding(.horizontal, DesignTokens.Space.sheetPadding)
             .padding(.vertical, DesignTokens.Space.block)
-            .background(.bar)
+            .reefwardGlassSurface(.chrome, in: Rectangle())
             .overlay(alignment: .top) { Divider() }
         }
     }

@@ -140,8 +140,6 @@ struct ContentView: View {
                     .padding(DesignTokens.Space.section)
             }
         }
-        .toolbarBackground(DesignTokens.Brand.themeBackground, for: .windowToolbar)
-        .toolbarBackground(.visible, for: .windowToolbar)
     }
 
     @ViewBuilder
@@ -442,14 +440,7 @@ private struct ResultBanner: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.bannerTint(color),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
-        }
+        .reefwardTintedSurface(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -637,10 +628,7 @@ struct NameCollisionBlock: View {
             .foregroundStyle(DesignTokens.Status.warning)
             .padding(.horizontal, DesignTokens.Space.block)
             .padding(.vertical, DesignTokens.Space.inline)
-            .background(
-                DesignTokens.Surface.bannerTint(DesignTokens.Status.warning),
-                in: Capsule()
-            )
+            .reefwardTintedSurface(DesignTokens.Status.warning, in: Capsule())
 
             ForEach(collision.diagnosticTexts, id: \.self) { diagnostic in
                 Text(diagnostic)
@@ -726,10 +714,7 @@ struct CheckoutCard: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.card,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     @ViewBuilder
@@ -963,7 +948,7 @@ struct SourceMappingEditor: View {
         }
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
     }
 
     private var filteredGroups: [MappingTargetGroup] {
@@ -1238,10 +1223,7 @@ private struct AuditRecordDetailView: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.card,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func detailText(_ value: String) -> some View {

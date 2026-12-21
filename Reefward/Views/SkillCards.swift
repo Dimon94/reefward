@@ -71,8 +71,11 @@ struct SkillCards<Actions: View>: View {
                 }
                 .padding(DesignTokens.Space.row)
                 .frame(maxWidth: DesignTokens.Size.skillSearchWidth)
-                .background(DesignTokens.Surface.inset, in: Capsule())
-                toolbarActions().fixedSize()
+                .reefwardGlassSurface(.control, in: Capsule())
+                ReefwardGlassControlGroup(spacing: DesignTokens.Space.row) {
+                    toolbarActions()
+                }
+                .fixedSize()
             }
             .padding(DesignTokens.Space.cardPadding)
             filterBar(sources: sources, matched: managed.count + discovered.count + unknown.count, total: total,
@@ -135,7 +138,7 @@ struct SkillCards<Actions: View>: View {
                                     }
                                 }
                                 .padding(DesignTokens.Space.cardPadding)
-                                .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                                .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                             }
                             if !unknown.isEmpty {
                                 VStack(alignment: .leading, spacing: 0) {
@@ -144,7 +147,7 @@ struct SkillCards<Actions: View>: View {
                                         Divider()
                                     }
                                 }
-                                .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+                                .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                             }
                         }
                         ForEach(data.invalidMappings) { mapping in
@@ -328,7 +331,7 @@ struct SkillCards<Actions: View>: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     @ViewBuilder

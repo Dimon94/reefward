@@ -32,7 +32,7 @@ struct MagpieExportPanel: View {
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.block)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DesignTokens.Surface.bannerTint(DesignTokens.Brand.accent))
+        .reefwardTintedSurface(DesignTokens.Brand.accent, in: Rectangle())
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let folder):
