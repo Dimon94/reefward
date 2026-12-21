@@ -33,10 +33,31 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
+### 本地钩子与卫生检查
+
+启用仓库共享 pre-commit 钩子（`.githooks/pre-commit`）：
+
+```bash
+bash tools/install-hooks.sh
+```
+
+手动运行与 `.github/workflows/hygiene.yml` 对应的本地检查：
+
+```bash
+python3 -B tools/check-governance.py
+bash tools/check-git.sh
+bash tools/check-structure.sh
+bash tools/check-git.test.sh
+bash tools/check-skills.test.sh
+bash tools/check-structure.test.sh
+bash tools/install-hooks.test.sh
+python3 -B tools/check-governance.test.py
+```
+
 ## License
 
 MIT
 
 ## 远程状态
 
-公开仓库 `Dimon94/reefward` 已创建并用于 Issues。本地 Git 已初始化，但尚未配置 remote 或推送代码。
+代码、Issues 与 GitHub Actions（`.github/workflows/ci.yml`、`.github/workflows/comment-lint.yml`、`.github/workflows/hygiene.yml`）托管于公开仓库 `Dimon94/reefward`。
