@@ -167,8 +167,6 @@ struct ContentView: View {
         .overlay(alignment: .bottomTrailing) {
             ActionFeedbackToastView(feedback: model.feedback)
         }
-        .toolbarBackground(DesignTokens.Brand.themeBackground, for: .windowToolbar)
-        .toolbarBackground(.visible, for: .windowToolbar)
     }
 
     @ViewBuilder
