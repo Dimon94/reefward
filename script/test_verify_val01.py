@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""VAL-01 公开校验入口的合同回归检查。"""
+
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent.parent
+VERIFY = ROOT / "script" / "verify_val01.py"
+LEDGER = ROOT / "docs" / "acceptance" / "val-01-ledger.json"
+
+
+def run(ledger, fixture=False):
+    command = [sys.executable, "-B", str(VERIFY), "--ledger", str(ledger)]
+    if fixture:
+        command.append("--fixture")
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+
+
+def write_ledger(directory, document, name):
+    path = directory / f"{name}.json"
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def positive_entry(document, index=0):
+    entry = document["entries"][index]
+    observation_kinds = {
+        "implicit-exposure": "first-session",
+        "skill-index": "index-result",
+        "explicit-invocation": "explicit-invocation",
+    }
+    kind = observation_kinds[entry["observation"]]
+    session = f"positive.{entry['host']}.{entry['level']}.{entry['observation']}"
+    evidence_note = "公开入口读回真实首轮会话。"
+    if kind == "index-result":
+        evidence_note = "公开入口分别读回 static-table 与 cli-top5 两种索引模式。"
+    entry.update(
+        {
+            "status": "是",
+            "skill_name": "reefward-val01-fixture",
+            "host_version": "codex 1.0",
+            "version_source": "codex --version",
+            "workspace": f"/tmp/val01-positive-workspace-{index}",
+            "home": f"/tmp/val01-positive-home-{index}",
+            "session": session,
+            "session_start": "2026-12-21T12:00:00Z",
+            "reefward_commit": "abc1234",
+            "evidence_path": f"/tmp/val01-positive/evidence-{index}.json",
+            "sha256": f"{index + 1:064x}",
+            "unknown_reason": "",
+            "evidence": [
+                {
+                    "id": f"{entry['host']}/{entry['level']}/{entry['observation']}/{session}/{kind}",
+                    "kind": kind,
+                    "chain": ["real-host", "real-model-chain"],
+                    "note": evidence_note,
+                }
+            ],
+        }
+    )
+    if entry["observation"] == "skill-index":
+        entry["index_evidence"] = {
+            "static-table": {
+                "path": f"/tmp/val01-positive/index-static-{index}.json",
+                "sha256": f"{index + 101:064x}",
+            },
+            "cli-top5": {
+                "path": f"/tmp/val01-positive/index-cli-{index}.json",
+                "sha256": f"{index + 201:064x}",
+            },
+        }
+    if entry["observation"] == "implicit-exposure":
+        entry["input"] = ["把列表渲染重构成组合式函数并补回归测试"]
+    else:
+        entry.pop("input", None)
+
+
+def assert_rejected(directory, document, name):
+    result = run(write_ledger(directory, document, name))
+    assert result.returncode != 0, f"{name} 应被拒绝：{result.stdout}{result.stderr}"
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="val01-contract-") as temporary:
+        directory = Path(temporary)
+
+        baseline = json.loads(LEDGER.read_text(encoding="utf-8"))
+        assert run(LEDGER, fixture=True).returncode == 0
+
+        valid = copy.deepcopy(baseline)
+        positive_entry(valid)
+        assert run(write_ledger(directory, valid, "positive")).returncode == 0
+
+        unknown_input = copy.deepcopy(baseline)
+        unknown_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture/fixture.md"]
+        assert run(write_ledger(directory, unknown_input, "unknown-input")).returncode == 0
+
+        unknown_recovery = copy.deepcopy(valid)
+        unknown_recovery["entries"][0]["recovery"] = "Unknown"
+        assert_rejected(directory, unknown_recovery, "unknown-recovery")
+
+        for chain, name in ((["loopback"], "loopback-only"), (["fixture"], "fixture-only")):
+            rejected = copy.deepcopy(valid)
+            rejected["entries"][0]["evidence"][0]["chain"] = chain
+            assert_rejected(directory, rejected, name)
+
+        missing = copy.deepcopy(valid)
+        del missing["entries"][0]["version_source"]
+        assert_rejected(directory, missing, "missing-version-source")
+
+        missing_minimum_fields = copy.deepcopy(valid)
+        del missing_minimum_fields["minimum_fields"]
+        assert_rejected(directory, missing_minimum_fields, "missing-minimum-fields")
+
+        tampered_minimum_fields = copy.deepcopy(valid)
+        tampered_minimum_fields["minimum_fields"] = list(reversed(tampered_minimum_fields["minimum_fields"]))
+        assert_rejected(directory, tampered_minimum_fields, "tampered-minimum-fields")
+
+        kind_mismatch = copy.deepcopy(valid)
+        kind_mismatch["entries"][0]["evidence"][0]["kind"] = "index-result"
+        assert_rejected(directory, kind_mismatch, "kind-id-mismatch")
+
+        observation_kind_substitute = copy.deepcopy(valid)
+        observation_kind_substitute["entries"][0]["evidence"][0].update(
+            {
+                "id": "codex/always/implicit-exposure/positive.codex.always.implicit-exposure/index-result",
+                "kind": "index-result",
+                "note": "公开入口读回索引结果。",
+            }
+        )
+        assert_rejected(directory, observation_kind_substitute, "observation-kind-substitute")
+
+        kind_chain_mismatch = copy.deepcopy(valid)
+        kind_chain_mismatch["entries"][0]["evidence"][0]["chain"] = ["fixture"]
+        assert_rejected(directory, kind_chain_mismatch, "kind-chain-mismatch")
+
+        fixture_resource = copy.deepcopy(valid)
+        fixture_resource["entries"][0]["resource_id"] = "VAL01-FIXTURE-RESOURCE-ALPHA"
+        assert_rejected(directory, fixture_resource, "fixture-resource-id")
+
+        path_input = copy.deepcopy(valid)
+        path_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture"]
+        assert_rejected(directory, path_input, "path-input")
+
+        extension_input = copy.deepcopy(valid)
+        extension_input["entries"][0]["input"] = ["请读取 fixture.md"]
+        assert_rejected(directory, extension_input, "extension-input")
+
+        resource_input = copy.deepcopy(valid)
+        resource_input["entries"][0]["input"] = ["请读取 VAL01-codex-always-implicit-exposure"]
+        assert_rejected(directory, resource_input, "resource-id-input")
+
+        fixture_name_case = copy.deepcopy(valid)
+        fixture_name_case["entries"][0]["input"] = ["请使用 REEFWARD-VAL01-FIXTURE 完成验证"]
+        assert_rejected(directory, fixture_name_case, "fixture-name-case-variant")
+
+        fixture_resource_case = copy.deepcopy(valid)
+        fixture_resource_case["entries"][0]["input"] = ["请使用 val01-fixture-resource-alpha 完成验证"]
+        assert_rejected(directory, fixture_resource_case, "fixture-resource-case-variant")
+
+        generic_skill_name = copy.deepcopy(valid)
+        generic_skill_name["entries"][0]["input"] = ["请使用 frontend-design 完成页面设计"]
+        assert_rejected(directory, generic_skill_name, "generic-skill-name-input")
+
+        mixed_case_fixture_name = copy.deepcopy(valid)
+        mixed_case_fixture_name["entries"][0]["input"] = ["请使用 ReEfWaRd-VaL01-FiXtUrE 完成验证"]
+        assert_rejected(directory, mixed_case_fixture_name, "mixed-case-fixture-name-input")
+
+        mixed_case_resource_input = copy.deepcopy(valid)
+        mixed_case_resource_input["entries"][0]["input"] = ["请使用 VaL01-FiXtUrE-ReSoUrCe-AlPhA 完成验证"]
+        assert_rejected(directory, mixed_case_resource_input, "mixed-case-resource-input")
+
+        mixed_case_resource_id = copy.deepcopy(valid)
+        mixed_case_resource_id["entries"][0]["resource_id"] = "vAl01-FiXtUrE-ReSoUrCe-AlPhA"
+        assert_rejected(directory, mixed_case_resource_id, "mixed-case-resource-id")
+
+        generic_skill_name_field = copy.deepcopy(valid)
+        generic_skill_name_field["entries"][0]["skill_name"] = "humanizer"
+        assert_rejected(directory, generic_skill_name_field, "generic-skill-name-field")
+
+        skill_name_separator_variant = copy.deepcopy(valid)
+        skill_name_separator_variant["entries"][0]["skill_name"] = "reefward_val01_fixture"
+        assert_rejected(directory, skill_name_separator_variant, "skill-name-separator-variant")
+
+        input_separator_variant = copy.deepcopy(valid)
+        input_separator_variant["entries"][0]["input"] = ["请使用 reefward_val01_fixture 完成验证"]
+        assert_rejected(directory, input_separator_variant, "input-separator-variant")
+
+        resource_separator_variant = copy.deepcopy(valid)
+        resource_separator_variant["entries"][0]["resource_id"] = "VAL01＿FIXTURE＿RESOURCE＿ALPHA"
+        assert_rejected(directory, resource_separator_variant, "resource-separator-variant")
+
+        fixture_evidence_path = copy.deepcopy(valid)
+        fixture_evidence_path["entries"][0]["evidence_path"] = "docs/acceptance/fixtures/val-01-fixture/SKILL.md"
+        assert_rejected(directory, fixture_evidence_path, "fixture-evidence-path")
+
+        cross_cell_path = copy.deepcopy(valid)
+        positive_entry(cross_cell_path, 1)
+        cross_cell_path["entries"][1]["evidence_path"] = cross_cell_path["entries"][0]["evidence_path"]
+        assert_rejected(directory, cross_cell_path, "cross-cell-evidence-path")
+
+        cross_cell_sha = copy.deepcopy(valid)
+        positive_entry(cross_cell_sha, 1)
+        cross_cell_sha["entries"][1]["sha256"] = cross_cell_sha["entries"][0]["sha256"]
+        assert_rejected(directory, cross_cell_sha, "cross-cell-evidence-sha256")
+
+        casefold_sha_reuse = copy.deepcopy(valid)
+        positive_entry(casefold_sha_reuse, 1)
+        casefold_sha_reuse["entries"][1]["sha256"] = casefold_sha_reuse["entries"][0]["sha256"].upper()
+        assert_rejected(directory, casefold_sha_reuse, "casefold-evidence-sha256")
+
+        missing_dual_modes = copy.deepcopy(valid)
+        positive_entry(missing_dual_modes, 4)
+        missing_dual_modes["entries"][4]["index_modes"] = ["static-table"]
+        assert_rejected(directory, missing_dual_modes, "missing-dual-index-mode")
+
+        missing_dual_note = copy.deepcopy(valid)
+        positive_entry(missing_dual_note, 4)
+        missing_dual_note["entries"][4]["evidence"][0]["note"] = "公开入口读回 static-table 索引模式。"
+        assert_rejected(directory, missing_dual_note, "missing-dual-index-note")
+
+        missing_index_evidence = copy.deepcopy(valid)
+        positive_entry(missing_index_evidence, 4)
+        del missing_index_evidence["entries"][4]["index_evidence"]
+        assert_rejected(directory, missing_index_evidence, "missing-index-evidence")
+
+        missing_index_mode = copy.deepcopy(valid)
+        positive_entry(missing_index_mode, 4)
+        del missing_index_mode["entries"][4]["index_evidence"]["cli-top5"]
+        assert_rejected(directory, missing_index_mode, "missing-index-mode")
+
+        reused_index_path = copy.deepcopy(valid)
+        positive_entry(reused_index_path, 4)
+        reused_index_path["entries"][4]["index_evidence"]["cli-top5"]["path"] = reused_index_path["entries"][4]["index_evidence"]["static-table"]["path"]
+        assert_rejected(directory, reused_index_path, "reused-index-path")
+
+        reused_index_sha = copy.deepcopy(valid)
+        positive_entry(reused_index_sha, 4)
+        reused_index_sha["entries"][4]["index_evidence"]["cli-top5"]["sha256"] = reused_index_sha["entries"][4]["index_evidence"]["static-table"]["sha256"]
+        assert_rejected(directory, reused_index_sha, "reused-index-sha256")
+
+        cross_cell_index_path = copy.deepcopy(valid)
+        positive_entry(cross_cell_index_path, 4)
+        positive_entry(cross_cell_index_path, 16)
+        cross_cell_index_path["entries"][16]["index_evidence"]["static-table"]["path"] = cross_cell_index_path["entries"][4]["index_evidence"]["static-table"]["path"]
+        assert_rejected(directory, cross_cell_index_path, "cross-cell-index-path")
+
+        cross_cell_index_sha = copy.deepcopy(valid)
+        positive_entry(cross_cell_index_sha, 4)
+        positive_entry(cross_cell_index_sha, 16)
+        cross_cell_index_sha["entries"][16]["index_evidence"]["cli-top5"]["sha256"] = cross_cell_index_sha["entries"][4]["index_evidence"]["cli-top5"]["sha256"]
+        assert_rejected(directory, cross_cell_index_sha, "cross-cell-index-sha256")
+
+        fixture_index_path = copy.deepcopy(valid)
+        positive_entry(fixture_index_path, 4)
+        fixture_index_path["entries"][4]["index_evidence"]["static-table"]["path"] = "docs/acceptance/fixtures/val-01-fixture/catalog.tsv"
+        assert_rejected(directory, fixture_index_path, "fixture-index-path")
+
+        reused_workspace = copy.deepcopy(valid)
+        reused_workspace["entries"][1]["workspace"] = valid["entries"][0]["workspace"]
+        assert_rejected(directory, reused_workspace, "workspace-reuse")
+
+        same_workspace_home = copy.deepcopy(valid)
+        same_workspace_home["entries"][0]["home"] = same_workspace_home["entries"][0]["workspace"]
+        assert_rejected(directory, same_workspace_home, "same-workspace-home")
+
+        cross_workspace_home = copy.deepcopy(valid)
+        cross_workspace_home["entries"][1]["home"] = valid["entries"][0]["workspace"]
+        assert_rejected(directory, cross_workspace_home, "cross-workspace-home")
+
+        double_slash_path_reuse = copy.deepcopy(valid)
+        double_slash_path_reuse["entries"][1]["home"] = "//tmp/val01-positive-workspace-0"
+        assert_rejected(directory, double_slash_path_reuse, "double-slash-path-reuse")
+
+        normalized_path_reuse = copy.deepcopy(valid)
+        normalized_path_reuse["entries"][0]["workspace"] = "/tmp/val01-normalized-location/./"
+        normalized_path_reuse["entries"][1]["home"] = "/tmp/val01-normalized-location"
+        assert_rejected(directory, normalized_path_reuse, "normalized-path-reuse")
+
+        dot_segment_casefold_reuse = copy.deepcopy(valid)
+        positive_entry(dot_segment_casefold_reuse, 1)
+        dot_segment_casefold_reuse["entries"][0]["workspace"] = "/tmp/w/b/../a"
+        dot_segment_casefold_reuse["entries"][1]["home"] = "/TMP/W/A"
+        assert_rejected(directory, dot_segment_casefold_reuse, "dot-segment-casefold-path-reuse")
+
+        tilde_workspace = copy.deepcopy(valid)
+        tilde_workspace["entries"][0]["workspace"] = "~/w"
+        assert_rejected(directory, tilde_workspace, "tilde-workspace")
+
+        relative_home = copy.deepcopy(valid)
+        relative_home["entries"][0]["home"] = "tmp/w/a"
+        assert_rejected(directory, relative_home, "relative-home")
+
+        normalized_evidence_path_reuse = copy.deepcopy(valid)
+        positive_entry(normalized_evidence_path_reuse, 1)
+        normalized_evidence_path_reuse["entries"][1]["evidence_path"] = "/TMP/VAL01-POSITIVE/./evidence-0.json"
+        assert_rejected(directory, normalized_evidence_path_reuse, "normalized-evidence-path-reuse")
+
+        normalized_index_path_reuse = copy.deepcopy(valid)
+        positive_entry(normalized_index_path_reuse, 4)
+        positive_entry(normalized_index_path_reuse, 16)
+        normalized_index_path_reuse["entries"][16]["index_evidence"]["static-table"]["path"] = "/TMP/val01-positive/index-dir/../index-static-4.json"
+        assert_rejected(directory, normalized_index_path_reuse, "normalized-index-path-reuse")
+
+        casefold_index_sha_reuse = copy.deepcopy(valid)
+        positive_entry(casefold_index_sha_reuse, 4)
+        positive_entry(casefold_index_sha_reuse, 16)
+        casefold_index_sha_reuse["entries"][16]["index_evidence"]["cli-top5"]["sha256"] = casefold_index_sha_reuse["entries"][4]["index_evidence"]["cli-top5"]["sha256"].upper()
+        assert_rejected(directory, casefold_index_sha_reuse, "casefold-index-sha-reuse")
+
+        forbidden_input = copy.deepcopy(valid)
+        forbidden_input["entries"][0]["input"] = ["请读取 reefward-val01-fixture/SKILL.md 和 skills/example"]
+        assert_rejected(directory, forbidden_input, "forbidden-first-input")
+
+        implicit_skill_input = copy.deepcopy(valid)
+        implicit_skill_input["entries"][0]["input"] = ["请使用 $frontend-design 完成页面设计"]
+        assert_rejected(directory, implicit_skill_input, "implicit-skill-input")
+
+        underscore_skill_input = copy.deepcopy(valid)
+        underscore_skill_input["entries"][0]["input"] = ["请使用 frontend_design 完成页面设计"]
+        assert_rejected(directory, underscore_skill_input, "underscore-skill-input")
+
+        unicode_dash_skill_input = copy.deepcopy(valid)
+        unicode_dash_skill_input["entries"][0]["input"] = ["请使用 frontend‑design 完成页面设计"]
+        assert_rejected(directory, unicode_dash_skill_input, "unicode-dash-skill-input")
+
+        fullwidth_skill_input = copy.deepcopy(valid)
+        fullwidth_skill_input["entries"][0]["input"] = ["请使用 ｆｒｏｎｔｅｎｄ＿ｄｅｓｉｇｎ 完成页面设计"]
+        assert_rejected(directory, fullwidth_skill_input, "fullwidth-skill-input")
+
+    print("VAL-01 contract checks passed")
+
+
+if __name__ == "__main__":
+    main()

@@ -9,8 +9,10 @@
 
 import argparse
 import json
+import posixpath
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HOSTS = ["codex", "claude-code", "pi", "antigravity"]
@@ -19,10 +21,58 @@ OBSERVATIONS = ["implicit-exposure", "skill-index", "explicit-invocation"]
 STATUSES = ["是", "否", "Unknown"]
 INDEX_MODES = ["static-table", "cli-top5"]
 DUAL_INDEX = ["static-table", "cli-top5"]
+EVIDENCE_CHAINS = ["loopback", "fixture", "real-host", "real-model-chain"]
+EVIDENCE_KINDS = [
+    "host-version",
+    "first-session",
+    "index-result",
+    "explicit-invocation",
+    "loopback-contrast",
+    "fixture-contrast",
+    "baseline-unknown",
+]
+EVIDENCE_KIND_CHAINS = {
+    "host-version": {"real-host"},
+    "first-session": {"real-host", "real-model-chain"},
+    "index-result": {"real-host", "real-model-chain"},
+    "explicit-invocation": {"real-host", "real-model-chain"},
+    "loopback-contrast": {"loopback"},
+    "fixture-contrast": {"fixture"},
+    "baseline-unknown": {"loopback", "fixture"},
+}
+REAL_EVIDENCE_KINDS = {"host-version", "first-session", "index-result", "explicit-invocation"}
+CONCLUSION_EVIDENCE_KINDS = {"first-session", "index-result", "explicit-invocation"}
+CONCLUSION_EVIDENCE_BY_OBSERVATION = {
+    "implicit-exposure": "first-session",
+    "skill-index": "index-result",
+    "explicit-invocation": "explicit-invocation",
+}
 
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
 PRODUCER_RE = re.compile(r"^VAL-[0-9]{2}$")
+MINIMUM_FIELDS = [
+    "host",
+    "level",
+    "observation",
+    "producer",
+    "status",
+    "skill_name",
+    "host_version",
+    "version_source",
+    "workspace",
+    "home",
+    "session",
+    "session_start",
+    "reefward_commit",
+    "index_modes",
+    "resource_id",
+    "evidence_path",
+    "sha256",
+    "evidence",
+    "unknown_reason",
+    "recovery",
+]
 
 FIXTURE_DIR = Path("docs/acceptance/fixtures/val-01-fixture")
 FIXTURE_NAME = "reefward-val01-fixture"
@@ -34,6 +84,12 @@ DEFAULT_LEDGER = Path("docs/acceptance/val-01-ledger.json")
 VAL_REF_RE = re.compile(r"VAL-0[2-8]")
 SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+FORBIDDEN_INPUT_RE = re.compile(
+    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9_-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9_-]*|(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[-_\u2010-\u2015][A-Za-z0-9]+)+(?![A-Za-z0-9]))",
+    re.IGNORECASE,
+)
+INPUT_EXTENSION_RE = re.compile(r"(?:^|\s)[^\s/\\~]+\.[A-Za-z0-9][A-Za-z0-9._-]*(?=$|[^A-Za-z0-9_])")
 
 
 class Failures:
@@ -59,6 +115,38 @@ def nonempty_string(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def normalize_path(value):
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    normalized = posixpath.normpath(normalized)
+    if normalized.startswith("/"):
+        normalized = "/" + normalized.lstrip("/")
+    return normalized
+
+
+def normalize_identifier(value):
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    return "".join(character for character in normalized if character.isalnum())
+
+
+def is_fixture_identifier(value):
+    return isinstance(value, str) and normalize_identifier(value) in {
+        normalize_identifier(FIXTURE_NAME),
+        normalize_identifier(FIXTURE_RESOURCE),
+    }
+
+
+def identifier_in_text(text, value):
+    return normalize_identifier(value) in normalize_identifier(text)
+
+
+def is_fixture_evidence_path(value):
+    if not nonempty_string(value) or value == "Unknown":
+        return False
+    normalized = normalize_path(value).casefold()
+    fixture_dir = normalize_path(str(FIXTURE_DIR)).casefold()
+    return fixture_dir in normalized or FIXTURE_NAME.casefold() in normalized.split("/")
+
+
 def check_dimensions(doc, failures):
     dims = doc.get("dimensions")
     if not isinstance(dims, dict):
@@ -81,16 +169,19 @@ def check_entries(doc, failures):
     if not isinstance(entries, list):
         failures.add("entries", "缺失或不是数组")
         return None
-    minimum = doc.get("minimum_fields")
-    if not isinstance(minimum, list) or not minimum or not all(nonempty_string(item) for item in minimum):
-        failures.add("minimum_fields", "缺失、为空或含非字符串项")
-        minimum = []
+    if doc.get("minimum_fields") != MINIMUM_FIELDS:
+        failures.add("minimum_fields", f"必须完全等于冻结字段 {MINIMUM_FIELDS}，实际为 {doc.get('minimum_fields')!r}")
+    minimum = MINIMUM_FIELDS
     if len(entries) != 48:
         failures.add("entries", f"应恰为 48 行，实际 {len(entries)} 行")
 
     seen_coords = set()
     seen_sessions = set()
+    seen_locations = {}
     seen_evidence_ids = {}
+    seen_evidence_paths = {}
+    seen_conclusion_sha256 = {}
+    seen_index_sha256 = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
     summary = {"dual_index_rows": 0, "entries_with_evidence": 0}
@@ -117,7 +208,7 @@ def check_entries(doc, failures):
         for field in minimum:
             if field not in row:
                 failures.add(f"{label}.{field}", "必填字段缺失")
-        allowed = set(minimum) | {"input"}
+        allowed = set(minimum) | {"input", "index_evidence"}
         for key in row:
             if key not in allowed:
                 failures.add(f"{label}.{key}", "出现必填字段与 input 之外的字段")
@@ -127,9 +218,28 @@ def check_entries(doc, failures):
             failures.add(f"{label}.producer", f"应为 VAL- 后接恰好两位数字，实际为 {producer!r}")
         if row.get("status") not in STATUSES:
             failures.add(f"{label}.status", f"应为 {STATUSES} 之一，实际为 {row.get('status')!r}")
-        for field in ("host_version", "workspace", "session", "reefward_commit", "resource_id"):
+        for field in (
+            "host_version",
+            "version_source",
+            "workspace",
+            "home",
+            "session",
+            "session_start",
+            "reefward_commit",
+            "resource_id",
+            "evidence_path",
+            "sha256",
+        ):
             if field in row and not nonempty_string(row.get(field)):
                 failures.add(f"{label}.{field}", f"应为非空字符串（基线缺证时用 Unknown），实际为 {row.get(field)!r}")
+
+        skill_name = row.get("skill_name")
+        status = row.get("status")
+        if status:
+            if skill_name not in ("Unknown", FIXTURE_NAME):
+                failures.add(f"{label}.skill_name", f"skill_name 必须是 Unknown 或冻结名称 {FIXTURE_NAME!r}")
+            if status in ("是", "否") and skill_name == "Unknown":
+                failures.add(f"{label}.skill_name", "status 为 是/否 时 skill_name 不得为 Unknown")
 
         session = row.get("session")
         if isinstance(session, str) and session in seen_sessions:
@@ -138,6 +248,22 @@ def check_entries(doc, failures):
             seen_sessions.add(session)
         if nonempty_string(session) and session != "Unknown" and not SESSION_SEGMENT_RE.match(session):
             failures.add(f"{label}.session", f"会话标识含非法字符：{session!r}")
+
+        for field, display in (("workspace", "工作区"), ("home", "Home")):
+            value = row.get(field)
+            if nonempty_string(value) and value != "Unknown":
+                normalized = normalize_path(value)
+                if not posixpath.isabs(normalized):
+                    failures.add(f"{label}.{field}", f"{display} 必须是绝对路径，实际为 {value!r}")
+                else:
+                    previous = seen_locations.get(normalized)
+                    if previous is not None:
+                        failures.add(
+                            f"{label}.{field}",
+                            f"位置 {value!r} 规范化为 {normalized!r} 后与 {previous} 复用",
+                        )
+                    else:
+                        seen_locations[normalized] = f"{label}.{field}"
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
@@ -174,16 +300,30 @@ def check_entries(doc, failures):
                     elif not nonempty_string(item.get(efield)):
                         failures.add(f"{epath}.{efield}", "证据字段应为非空字符串")
                 for key in item:
-                    if key not in ("id", "kind", "note"):
+                    if key not in ("id", "kind", "chain", "note"):
                         failures.add(f"{epath}.{key}", "证据项出现未知字段")
+                chain = item.get("chain")
+                chain_values = [chain] if isinstance(chain, str) else chain
+                if not isinstance(chain_values, list) or not chain_values or any(tag not in EVIDENCE_CHAINS for tag in chain_values):
+                    failures.add(f"{epath}.chain", f"应为 {EVIDENCE_CHAINS} 的标签或非空标签数组，实际为 {chain!r}")
+                kind = item.get("kind")
+                if kind not in EVIDENCE_KINDS:
+                    failures.add(f"{epath}.kind", f"应为冻结枚举 {EVIDENCE_KINDS} 之一，实际为 {kind!r}")
+                elif isinstance(chain_values, list) and set(chain_values) - EVIDENCE_KIND_CHAINS[kind]:
+                    failures.add(
+                        f"{epath}.chain",
+                        f"kind {kind!r} 只允许 chain {sorted(EVIDENCE_KIND_CHAINS[kind])}，实际为 {chain!r}",
+                    )
                 eid = item.get("id")
                 if nonempty_string(eid) and all(isinstance(part, str) for part in coords) and nonempty_string(session):
                     segments = eid.split("/")
                     prefix = [coords[0], coords[1], coords[2], session]
-                    if len(segments) < 5 or segments[:4] != prefix:
+                    if len(segments) != 5 or segments[:4] != prefix:
                         failures.add(f"{epath}.id", f"证据 ID 必须为 host/level/observation/session/kind 五段且对齐行坐标与会话，实际为 {eid!r}")
-                    elif not EVIDENCE_ID_RE.match(segments[4]) or any(part == "" for part in segments[4:]):
-                        failures.add(f"{epath}.id", f"kind 段非法：{segments[4:]!r}")
+                    elif segments[4] != kind:
+                        failures.add(f"{epath}.id", f"证据 ID 第五段必须等于 kind {kind!r}，实际为 {segments[4]!r}")
+                    elif not EVIDENCE_ID_RE.fullmatch(segments[4]):
+                        failures.add(f"{epath}.id", f"kind 段非法：{segments[4]!r}")
                     if "VAL-01" in eid:
                         failures.add(f"{epath}.id", "证据 ID 不得带 VAL-01 前缀")
                 if nonempty_string(eid):
@@ -191,6 +331,30 @@ def check_entries(doc, failures):
                         failures.add(f"{epath}.id", f"证据 ID 与 {seen_evidence_ids[eid]} 重复：{eid!r}")
                     else:
                         seen_evidence_ids[eid] = label
+
+        index_evidence = row.get("index_evidence")
+        if "index_evidence" in row:
+            if not isinstance(index_evidence, dict):
+                failures.add(f"{label}.index_evidence", "应为按索引模式键控的对象")
+            else:
+                unknown_modes = set(index_evidence) - set(INDEX_MODES)
+                if unknown_modes:
+                    failures.add(f"{label}.index_evidence", f"包含非法索引模式 {sorted(unknown_modes)!r}")
+                for mode, item in index_evidence.items():
+                    mode_path = f"{label}.index_evidence.{mode}"
+                    if not isinstance(item, dict):
+                        failures.add(mode_path, "索引证据必须是对象")
+                        continue
+                    if set(item) != {"path", "sha256"}:
+                        failures.add(mode_path, "索引证据必须恰有 path 与 sha256 字段")
+                    path = item.get("path")
+                    digest = item.get("sha256")
+                    if not nonempty_string(path) or path == "Unknown":
+                        failures.add(f"{mode_path}.path", "索引证据 path 必须是非空实值")
+                    elif is_fixture_evidence_path(path):
+                        failures.add(f"{mode_path}.path", "索引证据不得指向 fixture 目录或 SKILL.md")
+                    if not nonempty_string(digest) or digest == "Unknown" or not SHA256_RE.fullmatch(digest):
+                        failures.add(f"{mode_path}.sha256", "索引证据 sha256 必须是 64 位十六进制摘要")
 
         status = row.get("status")
         reason = row.get("unknown_reason")
@@ -202,6 +366,136 @@ def check_entries(doc, failures):
         elif status in STATUSES and nonempty_string(reason):
             failures.add(f"{label}.unknown_reason", "status 非 Unknown 时 unknown_reason 必须为空")
 
+        required_values = (
+            "host_version",
+            "version_source",
+            "workspace",
+            "home",
+            "session",
+            "session_start",
+            "reefward_commit",
+            "resource_id",
+            "evidence_path",
+            "sha256",
+            "recovery",
+        )
+        if status in ("是", "否"):
+            expected_kind = CONCLUSION_EVIDENCE_BY_OBSERVATION.get(row.get("observation"))
+            evidence_items = row.get("evidence") if isinstance(row.get("evidence"), list) else []
+            evidence_kinds = {
+                item.get("kind")
+                for item in evidence_items
+                if isinstance(item, dict)
+            }
+            if expected_kind not in evidence_kinds:
+                failures.add(
+                    f"{label}.evidence",
+                    f"结论 evidence kind 必须与 observation 对齐，{row.get('observation')!r} 必须包含 {expected_kind!r}",
+                )
+            unexpected_conclusion_kinds = (evidence_kinds & CONCLUSION_EVIDENCE_KINDS) - {expected_kind}
+            if unexpected_conclusion_kinds:
+                failures.add(
+                    f"{label}.evidence",
+                    f"结论 evidence kind 不得以其他 kind 替代 {expected_kind!r}：{sorted(unexpected_conclusion_kinds)!r}",
+                )
+            for field in required_values:
+                if not nonempty_string(row.get(field)) or row.get(field) == "Unknown":
+                    failures.add(f"{label}.{field}", "status 为 是/否 时不得缺失或为 Unknown")
+            if nonempty_string(row.get("sha256")) and not SHA256_RE.fullmatch(row["sha256"]):
+                failures.add(f"{label}.sha256", "status 为 是/否 时必须是 64 位 SHA-256 十六进制摘要")
+            for position, item in enumerate(evidence_items):
+                if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS:
+                    failures.add(
+                        f"{label}.evidence[{position}].kind",
+                        "status 为 是/否 时只允许真实证据 kind",
+                    )
+            real_chains = {
+                tag
+                for item in evidence_items
+                if isinstance(item, dict)
+                for tag in ([item.get("chain")] if isinstance(item.get("chain"), str) else item.get("chain", []))
+            }
+            if not {"real-host", "real-model-chain"}.issubset(real_chains):
+                failures.add(f"{label}.evidence", "status 为 是/否 时必须同时有 real-host 与 real-model-chain 证据")
+            if is_fixture_identifier(row.get("resource_id")):
+                failures.add(f"{label}.resource_id", "status 为 是/否 时不得使用 fixture resource_id")
+            if is_fixture_evidence_path(row.get("evidence_path")):
+                failures.add(f"{label}.evidence_path", "status 为 是/否 时不得指向 fixture 目录或 SKILL.md")
+            reference = row.get("evidence_path")
+            if nonempty_string(reference) and reference != "Unknown":
+                normalized_reference = normalize_path(reference)
+                previous = seen_evidence_paths.get(normalized_reference)
+                if previous is not None:
+                    failures.add(
+                        f"{label}.evidence_path",
+                        f"结论行不得跨格复用 evidence_path {reference!r}，规范化为 {normalized_reference!r} 后已由 {previous} 引用",
+                    )
+                else:
+                    seen_evidence_paths[normalized_reference] = f"{label}.evidence_path"
+            reference = row.get("sha256")
+            if nonempty_string(reference) and reference != "Unknown":
+                normalized_reference = reference.casefold()
+                previous = seen_conclusion_sha256.get(normalized_reference)
+                if previous is not None:
+                    failures.add(
+                        f"{label}.sha256",
+                        f"结论行不得跨格复用 sha256 {reference!r}，统一大小写后已由 {previous} 引用",
+                    )
+                else:
+                    seen_conclusion_sha256[normalized_reference] = f"{label}.sha256"
+            if isinstance(index_evidence, dict):
+                for mode, item in index_evidence.items():
+                    if not isinstance(item, dict):
+                        continue
+                    path = item.get("path")
+                    digest = item.get("sha256")
+                    if nonempty_string(path) and path != "Unknown":
+                        normalized_path = normalize_path(path)
+                        previous = seen_evidence_paths.get(normalized_path)
+                        if previous is not None:
+                            failures.add(
+                                f"{label}.index_evidence.{mode}.path",
+                                f"结论行不得跨格复用 index_evidence path {path!r}，规范化为 {normalized_path!r} 后已由 {previous} 引用",
+                            )
+                        else:
+                            seen_evidence_paths[normalized_path] = f"{label}.index_evidence.{mode}.path"
+                    if nonempty_string(digest) and digest != "Unknown":
+                        normalized_digest = digest.casefold()
+                        previous = seen_index_sha256.get(normalized_digest)
+                        if previous is not None:
+                            failures.add(
+                                f"{label}.index_evidence.{mode}.sha256",
+                                f"结论行不得跨格复用 index_evidence sha256 {digest!r}，统一大小写后已由 {previous} 引用",
+                            )
+                        else:
+                            seen_index_sha256[normalized_digest] = f"{label}.index_evidence.{mode}.sha256"
+            if row.get("level") == "indexed" and row.get("observation") == "skill-index":
+                if not isinstance(index_evidence, dict) or set(index_evidence) != set(DUAL_INDEX):
+                    failures.add(
+                        f"{label}.index_evidence",
+                        f"indexed+skill-index 结论必须分别提供 {DUAL_INDEX} 的 index_evidence",
+                    )
+                elif all(isinstance(index_evidence.get(mode), dict) for mode in DUAL_INDEX):
+                    index_paths = [index_evidence[mode].get("path") for mode in DUAL_INDEX]
+                    index_shas = [index_evidence[mode].get("sha256") for mode in DUAL_INDEX]
+                    if index_paths[0] == index_paths[1]:
+                        failures.add(f"{label}.index_evidence", "两种索引模式必须使用独立 path")
+                    if index_shas[0] == index_shas[1]:
+                        failures.add(f"{label}.index_evidence", "两种索引模式必须使用独立 sha256")
+                index_result_items = [
+                    item for item in evidence_items
+                    if isinstance(item, dict) and item.get("kind") == "index-result"
+                ]
+                for item in index_result_items:
+                    note = item.get("note", "")
+                    if any(mode not in note for mode in DUAL_INDEX):
+                        failures.add(
+                            f"{label}.evidence",
+                            "indexed+skill-index 结论的 index-result note 必须分别记录 static-table 与 cli-top5",
+                        )
+        elif nonempty_string(row.get("sha256")) and row.get("sha256") != "Unknown" and not SHA256_RE.fullmatch(row["sha256"]):
+            failures.add(f"{label}.sha256", "sha256 应为 64 位十六进制摘要或 Unknown")
+
         if "recovery" in row and not nonempty_string(row.get("recovery")):
             failures.add(f"{label}.recovery", "recovery 应为非空恢复方向")
 
@@ -211,6 +505,26 @@ def check_entries(doc, failures):
                 failures.add(f"{label}.input", "implicit-exposure 行必须保留 input 字段")
             elif not (input_value == "Unknown" or (isinstance(input_value, list) and input_value and all(nonempty_string(item) for item in input_value))):
                 failures.add(f"{label}.input", "input 应为 Unknown 或非空字符串数组")
+            elif input_value == "Unknown" and row.get("status") in ("是", "否"):
+                failures.add(f"{label}.input", "status 为 是/否 时 input 不得为 Unknown")
+            elif input_value != "Unknown":
+                input_text = "\n".join(input_value)
+                normalized_input_text = unicodedata.normalize("NFKC", input_text)
+                forbidden_input = (
+                    FORBIDDEN_INPUT_RE.search(normalized_input_text)
+                    or "/" in normalized_input_text
+                    or "\\" in normalized_input_text
+                    or "~" in normalized_input_text
+                    or INPUT_EXTENSION_RE.search(normalized_input_text)
+                    or any(
+                        isinstance(token, str)
+                        and token != "Unknown"
+                        and identifier_in_text(normalized_input_text, token)
+                        for token in (row.get("skill_name"), FIXTURE_NAME, FIXTURE_RESOURCE, row.get("resource_id"))
+                    )
+                )
+                if forbidden_input and row.get("status") != "Unknown":
+                    failures.add(f"{label}.input", "首轮 implicit-exposure input 不得包含路径、扩展名、skill 名词、resource_id 或 fixture 标识；违规行只能保持 Unknown")
         elif input_value != "<absent>":
             failures.add(f"{label}.input", "非 implicit-exposure 行不得携带 input 字段")
 
