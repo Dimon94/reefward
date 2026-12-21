@@ -43,6 +43,27 @@ REAL_EVIDENCE_KINDS = {"host-version", "first-session", "index-result", "explici
 MMF = "VAL-01"
 SCHEMA_VERSION = 1
 PRODUCER_RE = re.compile(r"^VAL-[0-9]{2}$")
+MINIMUM_FIELDS = [
+    "host",
+    "level",
+    "observation",
+    "producer",
+    "status",
+    "host_version",
+    "version_source",
+    "workspace",
+    "home",
+    "session",
+    "session_start",
+    "reefward_commit",
+    "index_modes",
+    "resource_id",
+    "evidence_path",
+    "sha256",
+    "evidence",
+    "unknown_reason",
+    "recovery",
+]
 
 FIXTURE_DIR = Path("docs/acceptance/fixtures/val-01-fixture")
 FIXTURE_NAME = "reefward-val01-fixture"
@@ -56,7 +77,7 @@ SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 FORBIDDEN_INPUT_RE = re.compile(
-    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b)",
+    r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9-]*)",
     re.IGNORECASE,
 )
 INPUT_EXTENSION_RE = re.compile(r"(?:^|\s)[^\s/\\~]+\.[A-Za-z0-9][A-Za-z0-9._-]*(?=$|[^A-Za-z0-9_])")
@@ -85,6 +106,15 @@ def nonempty_string(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def normalize_path(value):
+    absolute = value.startswith("/")
+    segments = [segment for segment in value.split("/") if segment not in ("", ".")]
+    normalized = "/".join(segments)
+    if absolute:
+        normalized = "/" + normalized
+    return normalized or ("/" if absolute else "")
+
+
 def check_dimensions(doc, failures):
     dims = doc.get("dimensions")
     if not isinstance(dims, dict):
@@ -107,17 +137,15 @@ def check_entries(doc, failures):
     if not isinstance(entries, list):
         failures.add("entries", "缺失或不是数组")
         return None
-    minimum = doc.get("minimum_fields")
-    if not isinstance(minimum, list) or not minimum or not all(nonempty_string(item) for item in minimum):
-        failures.add("minimum_fields", "缺失、为空或含非字符串项")
-        minimum = []
+    if doc.get("minimum_fields") != MINIMUM_FIELDS:
+        failures.add("minimum_fields", f"必须完全等于冻结字段 {MINIMUM_FIELDS}，实际为 {doc.get('minimum_fields')!r}")
+    minimum = MINIMUM_FIELDS
     if len(entries) != 48:
         failures.add("entries", f"应恰为 48 行，实际 {len(entries)} 行")
 
     seen_coords = set()
     seen_sessions = set()
-    seen_workspaces = set()
-    seen_homes = set()
+    seen_locations = {}
     seen_evidence_ids = {}
     expected_coords = {(host, level, obs) for host in HOSTS for level in LEVELS for obs in OBSERVATIONS}
     found_coords = set()
@@ -178,22 +206,18 @@ def check_entries(doc, failures):
         if nonempty_string(session) and session != "Unknown" and not SESSION_SEGMENT_RE.match(session):
             failures.add(f"{label}.session", f"会话标识含非法字符：{session!r}")
 
-        for field, seen, display in (("workspace", seen_workspaces, "工作区"), ("home", seen_homes, "Home")):
+        for field, display in (("workspace", "工作区"), ("home", "Home")):
             value = row.get(field)
             if nonempty_string(value) and value != "Unknown":
-                if value in seen:
-                    failures.add(f"{label}.{field}", f"{display} {value!r} 被多行复用")
-                seen.add(value)
-        workspace = row.get("workspace")
-        home = row.get("home")
-        if (
-            nonempty_string(workspace)
-            and workspace != "Unknown"
-            and nonempty_string(home)
-            and home != "Unknown"
-            and workspace == home
-        ):
-            failures.add(f"{label}.workspace", "workspace 与 home 不得使用相同的实值")
+                normalized = normalize_path(value)
+                previous = seen_locations.get(normalized)
+                if previous is not None:
+                    failures.add(
+                        f"{label}.{field}",
+                        f"位置 {value!r} 规范化为 {normalized!r} 后与 {previous} 复用",
+                    )
+                else:
+                    seen_locations[normalized] = f"{label}.{field}"
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"

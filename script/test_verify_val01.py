@@ -88,6 +88,14 @@ def main():
         del missing["entries"][0]["version_source"]
         assert_rejected(directory, missing, "missing-version-source")
 
+        missing_minimum_fields = copy.deepcopy(valid)
+        del missing_minimum_fields["minimum_fields"]
+        assert_rejected(directory, missing_minimum_fields, "missing-minimum-fields")
+
+        tampered_minimum_fields = copy.deepcopy(valid)
+        tampered_minimum_fields["minimum_fields"] = list(reversed(tampered_minimum_fields["minimum_fields"]))
+        assert_rejected(directory, tampered_minimum_fields, "tampered-minimum-fields")
+
         kind_mismatch = copy.deepcopy(valid)
         kind_mismatch["entries"][0]["evidence"][0]["kind"] = "index-result"
         assert_rejected(directory, kind_mismatch, "kind-id-mismatch")
@@ -120,9 +128,22 @@ def main():
         same_workspace_home["entries"][0]["home"] = same_workspace_home["entries"][0]["workspace"]
         assert_rejected(directory, same_workspace_home, "same-workspace-home")
 
+        cross_workspace_home = copy.deepcopy(valid)
+        cross_workspace_home["entries"][1]["home"] = valid["entries"][0]["workspace"]
+        assert_rejected(directory, cross_workspace_home, "cross-workspace-home")
+
+        normalized_path_reuse = copy.deepcopy(valid)
+        normalized_path_reuse["entries"][0]["workspace"] = "/tmp/val01-normalized-location/./"
+        normalized_path_reuse["entries"][1]["home"] = "/tmp/val01-normalized-location"
+        assert_rejected(directory, normalized_path_reuse, "normalized-path-reuse")
+
         forbidden_input = copy.deepcopy(valid)
         forbidden_input["entries"][0]["input"] = ["请读取 reefward-val01-fixture/SKILL.md 和 skills/example"]
         assert_rejected(directory, forbidden_input, "forbidden-first-input")
+
+        implicit_skill_input = copy.deepcopy(valid)
+        implicit_skill_input["entries"][0]["input"] = ["请使用 $frontend-design 完成页面设计"]
+        assert_rejected(directory, implicit_skill_input, "implicit-skill-input")
 
     print("VAL-01 contract checks passed")
 
