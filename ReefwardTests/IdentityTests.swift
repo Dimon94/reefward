@@ -546,4 +546,67 @@ final class IdentityTests: XCTestCase {
         XCTAssertEqual(contents.sources.first?.skills.first?.installations.count, 0)
         XCTAssertEqual(contents.unattributedInstallations.first?.installations.first?.projectionType, .symlink)
     }
+
+    func testPublicGitAddressParsesGitHubShorthand() throws {
+        let shorthand = try PublicGitAddress("vercel-labs/agent-skills")
+        XCTAssertEqual(shorthand.url.absoluteString, "https://github.com/vercel-labs/agent-skills.git")
+        XCTAssertEqual(shorthand.sourceKey, .remoteURL("github.com/vercel-labs/agent-skills"))
+        XCTAssertNil(shorthand.branch)
+        XCTAssertNil(shorthand.subpath)
+
+        let withGit = try PublicGitAddress("  Dimon94/reefward.git  ")
+        XCTAssertEqual(withGit.url.absoluteString, "https://github.com/Dimon94/reefward.git")
+        XCTAssertEqual(withGit.sourceKey, .remoteURL("github.com/Dimon94/reefward"))
+        XCTAssertNil(withGit.branch)
+        XCTAssertNil(withGit.subpath)
+    }
+
+    func testPublicGitAddressParsesGitHubTreeURLs() throws {
+        let withSubpath = try PublicGitAddress("https://github.com/owner/repo/tree/main/skills/my-skill")
+        XCTAssertEqual(withSubpath.url.absoluteString, "https://github.com/owner/repo.git")
+        XCTAssertEqual(withSubpath.sourceKey, .remoteURL("github.com/owner/repo"))
+        XCTAssertEqual(withSubpath.branch, "main")
+        XCTAssertEqual(withSubpath.subpath, "skills/my-skill")
+
+        let branchOnly = try PublicGitAddress("https://github.com/owner/repo/tree/release-1/")
+        XCTAssertEqual(branchOnly.url.absoluteString, "https://github.com/owner/repo.git")
+        XCTAssertEqual(branchOnly.sourceKey, .remoteURL("github.com/owner/repo"))
+        XCTAssertEqual(branchOnly.branch, "release-1")
+        XCTAssertNil(branchOnly.subpath)
+    }
+
+    func testPublicGitAddressRejectsInvalidInputs() {
+        let invalidInputs = [
+            "",
+            "   ",
+            "onlyowner",
+            "a/b/c",
+            "/owner/repo",
+            "owner/repo/",
+            "-owner/repo",
+            "owner/..",
+            "git@github.com:owner/repo.git",
+            "file:///tmp/repo",
+            "http://github.com/owner/repo",
+            "https://user:token@github.com/owner/repo",
+            "https://github.com/owner/repo?tab=readme",
+            "https://github.com/owner/repo#top",
+            "https://github.com/owner/repo/tree",
+            "https://github.com/owner/repo/tree/-bad",
+            "https://github.com/owner/repo/tree/main/skills/../secret",
+        ]
+        for input in invalidInputs {
+            do {
+                _ = try PublicGitAddress(input)
+                XCTFail("Expected invalidAddress for \(input)")
+            } catch let error as PublicCheckoutError {
+                guard case .invalidAddress = error else {
+                    XCTFail("Expected invalidAddress for \(input), got \(error)")
+                    continue
+                }
+            } catch {
+                XCTFail("Unexpected error for \(input): \(error)")
+            }
+        }
+    }
 }

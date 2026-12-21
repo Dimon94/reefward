@@ -238,9 +238,21 @@ actor AppRegistry {
         document?.managedSkills ?? []
     }
 
-    enum Registration {
+    enum Registration: Equatable, Sendable {
         case libraryOnly
-        case managed(ManagedSkillRecord, VisibilityClaim)
+        case managed(ManagedSkillRecord, [VisibilityClaim])
+    }
+
+    struct RegistrationItem: Equatable, Sendable {
+        let skillRoot: URL
+        let registration: Registration
+        let localDirectory: DiskDirectoryIdentity?
+
+        init(skillRoot: URL, as registration: Registration, localDirectory: DiskDirectoryIdentity? = nil) {
+            self.skillRoot = skillRoot
+            self.registration = registration
+            self.localDirectory = localDirectory
+        }
     }
 
     func validateLocalFolder(_ url: URL) throws {
@@ -250,39 +262,51 @@ actor AppRegistry {
     func register(
         skillRoot: URL, as registration: Registration, localDirectory: DiskDirectoryIdentity? = nil
     ) async throws {
+        try await register([RegistrationItem(skillRoot: skillRoot, as: registration, localDirectory: localDirectory)])
+    }
+
+    func register(_ items: [RegistrationItem]) async throws {
         await beginMutation()
         defer { endMutation() }
         guard var updated = document else { throw ProjectScanRootError.notLoaded }
-        let asFound = skillRoot.standardizedFileURL.path
-        let canonical = Self.canonicalPath(asFound)
-        try validate(canonicalPath: canonical, asFoundPath: asFound)
-        if let localDirectory, DiskDirectoryIdentity(canonical) != localDirectory {
-            throw ProjectScanRootError.unavailable
-        }
-        if let index = updated.projectScanRoots.firstIndex(where: { $0.canonicalPath == canonical }) {
-            if let registered = updated.projectScanRoots[index].localSkillDirectory, registered != localDirectory {
+        for item in items {
+            let asFound = item.skillRoot.standardizedFileURL.path
+            let canonical = Self.canonicalPath(asFound)
+            try validate(canonicalPath: canonical, asFoundPath: asFound)
+            if let localDirectory = item.localDirectory, DiskDirectoryIdentity(canonical) != localDirectory {
                 throw ProjectScanRootError.unavailable
             }
-            if let localDirectory { updated.projectScanRoots[index].localSkillDirectory = localDirectory }
-        } else {
-            updated.projectScanRoots.append(.init(canonicalPath: canonical, asFoundPath: asFound, localSkillDirectory: localDirectory))
-        }
-        if case .managed(let record, let claim) = registration {
-            let original = (record.upstreamCheckoutCanonicalPath as NSString).appendingPathComponent(record.repositoryRelativePath)
-            guard original == canonical, claim.skillSourceKey == record.skillSourceKey,
-                  claim.repositoryRelativePath == record.repositoryRelativePath else {
-                throw PersistenceError.invalidDocument
-            }
-            if let existing = updated.managedSkills.first(where: {
-                $0.skillSourceKey == record.skillSourceKey && $0.repositoryRelativePath == record.repositoryRelativePath
-            }) {
-                guard existing == record else { throw PersistenceError.invalidDocument }
+            if let index = updated.projectScanRoots.firstIndex(where: { $0.canonicalPath == canonical }) {
+                if let registered = updated.projectScanRoots[index].localSkillDirectory, registered != item.localDirectory {
+                    throw ProjectScanRootError.unavailable
+                }
+                if let localDirectory = item.localDirectory {
+                    updated.projectScanRoots[index].localSkillDirectory = localDirectory
+                }
             } else {
-                updated.managedSkills.append(record)
+                updated.projectScanRoots.append(
+                    .init(canonicalPath: canonical, asFoundPath: asFound, localSkillDirectory: item.localDirectory)
+                )
             }
-            let slot = VisibilityClaimKey(claim)
-            updated.visibilityClaims.removeAll { VisibilityClaimKey($0) == slot }
-            updated.visibilityClaims.append(claim)
+            if case .managed(let record, let claims) = item.registration {
+                let original = (record.upstreamCheckoutCanonicalPath as NSString).appendingPathComponent(record.repositoryRelativePath)
+                guard original == canonical, !claims.isEmpty,
+                      claims.allSatisfy({ $0.skillSourceKey == record.skillSourceKey && $0.repositoryRelativePath == record.repositoryRelativePath }) else {
+                    throw PersistenceError.invalidDocument
+                }
+                if let existing = updated.managedSkills.first(where: {
+                    $0.skillSourceKey == record.skillSourceKey && $0.repositoryRelativePath == record.repositoryRelativePath
+                }) {
+                    guard existing == record else { throw PersistenceError.invalidDocument }
+                } else {
+                    updated.managedSkills.append(record)
+                }
+                for claim in claims {
+                    let slot = VisibilityClaimKey(claim)
+                    updated.visibilityClaims.removeAll { VisibilityClaimKey($0) == slot }
+                    updated.visibilityClaims.append(claim)
+                }
+            }
         }
         guard updated != document else { return }
         try await save(updated, as: ProjectScanRootError.self)

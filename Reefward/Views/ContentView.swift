@@ -1224,18 +1224,15 @@ private struct AuditRecordDetailView: View {
 }
 
 private struct PublicSourcePanel: View {
-    private enum Destination: Hashable {
-        case choose, library, host(AgentHost)
-    }
-
     @ObservedObject var model: AppModel
     var retainedIdentity: SkillIdentity?
     var selectsLocalFolder = false
     @State private var choosingLocalFolder = false
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
-    @State private var skill: SelectedSkill?
-    @State private var destination = Destination.choose
+    @State private var selectedSkillIDs: Set<SkillIdentity> = []
+    @State private var libraryOnly = false
+    @State private var selectedHosts: Set<AgentHost> = []
     @State private var level = ExposureLevel.indexed
     @State private var activity: Task<Void, Never>?
     @State private var fetching = false
@@ -1245,6 +1242,19 @@ private struct PublicSourcePanel: View {
 
     private var installedHosts: [AgentHost] {
         AgentHost.allCases.filter { model.availability(for: $0) == .installed }
+    }
+
+    private var selectedSkills: [SelectedSkill] {
+        model.sourceChoices.filter { selectedSkillIDs.contains($0.id) }
+    }
+
+    private var hasTargetChoice: Bool {
+        libraryOnly || !selectedHosts.isEmpty
+    }
+
+    private var desiredTargets: [AgentHost: TargetChoice] {
+        if libraryOnly { return [:] }
+        return Dictionary(uniqueKeysWithValues: selectedHosts.map { ($0, .enabled(level)) })
     }
 
     var body: some View {
@@ -1261,14 +1271,14 @@ private struct PublicSourcePanel: View {
                     }
             } else if retainedIdentity == nil && result == nil {
                 HStack {
-                    TextField("公开 Git 仓库地址", text: $address, prompt: Text("https://…"))
+                    TextField("公开 Git 仓库地址", text: $address, prompt: Text("owner/repo 或 https://…"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { fetch() }
                         .onChange(of: address) { _, _ in
                             activity?.cancel()
                             fetching = false
                             model.cancelPreview()
-                            skill = nil
+                            selectedSkillIDs.removeAll()
                             issue = nil
                         }
                     Button("预览仓库") { fetch() }
@@ -1282,11 +1292,37 @@ private struct PublicSourcePanel: View {
                     if let result {
                         resultView(result)
                     } else if !model.sourceChoices.isEmpty {
+                        if retainedIdentity == nil {
+                            HStack(spacing: DesignTokens.Space.inline) {
+                                Text("已选 \(selectedSkills.count) / \(model.sourceChoices.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if let subpath = model.sourcePreferredSubpath {
+                                    Text("路径：\(subpath)")
+                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("全选") {
+                                    selectedSkillIDs = Set(model.sourceChoices.map(\.id))
+                                    refresh()
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(selectedSkillIDs.count == model.sourceChoices.count)
+                                Button("清空") {
+                                    selectedSkillIDs.removeAll()
+                                    refresh()
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(selectedSkillIDs.isEmpty)
+                            }
+                        }
                         ForEach(model.sourceChoices) { candidate in
                             Button {
-                                skill = candidate
-                                destination = .choose
-                                level = .indexed
+                                guard retainedIdentity == nil else { return }
+                                if selectedSkillIDs.contains(candidate.id) {
+                                    selectedSkillIDs.remove(candidate.id)
+                                } else {
+                                    selectedSkillIDs.insert(candidate.id)
+                                }
                                 refresh()
                             } label: {
                                 Label {
@@ -1299,29 +1335,53 @@ private struct PublicSourcePanel: View {
                                             .font(.caption.monospaced()).foregroundStyle(.secondary)
                                     }
                                 } icon: {
-                                    Image(systemName: skill?.id == candidate.id ? "largecircle.fill.circle" : "circle")
+                                    Image(systemName: selectedSkillIDs.contains(candidate.id) ? "checkmark.square.fill" : "square")
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain)
                                 .accessibilityLabel("选择 \(candidate.name)")
                         }
-                        if skill != nil {
+                        if !selectedSkills.isEmpty {
                             Divider()
-                            Picker("安装到", selection: $destination) {
-                                Text("选择已安装宿主").tag(Destination.choose)
-                                if retainedIdentity == nil { Text("仅加入我的 Skill").tag(Destination.library) }
-                                ForEach(installedHosts, id: \.self) { Text($0.displayName).tag(Destination.host($0)) }
+                            VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+                                Text("安装目标").font(.subheadline.weight(.semibold))
+                                if retainedIdentity == nil {
+                                    Button {
+                                        libraryOnly.toggle()
+                                        if libraryOnly { selectedHosts.removeAll() }
+                                        refresh()
+                                    } label: {
+                                        Label("仅加入我的 Skill", systemImage: libraryOnly ? "checkmark.square.fill" : "square")
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                ForEach(installedHosts, id: \.self) { host in
+                                    let checked = !libraryOnly && selectedHosts.contains(host)
+                                    Button {
+                                        libraryOnly = false
+                                        if selectedHosts.contains(host) {
+                                            selectedHosts.remove(host)
+                                        } else {
+                                            selectedHosts.insert(host)
+                                        }
+                                        refresh()
+                                    } label: {
+                                        Label(host.displayName, systemImage: checked ? "checkmark.square.fill" : "square")
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                if installedHosts.isEmpty {
+                                    Text("未检测到已安装的宿主。安装后可从条目启用。").foregroundStyle(.secondary)
+                                }
                             }
-                            .onChange(of: destination) { _, _ in refresh() }
-                            if installedHosts.isEmpty { Text("未检测到已安装的宿主。安装后可从条目启用。").foregroundStyle(.secondary) }
-                            if case .host = destination {
+                            if !libraryOnly && !selectedHosts.isEmpty {
                                 Picker("调用面档位", selection: $level) {
                                     ForEach([ExposureLevel.indexed, .direct, .manualOnly], id: \.self) { Text($0.displayName).tag($0) }
                                 }
                                 .onChange(of: level) { _, _ in refresh() }
                             }
                             if let preview = currentPreview { disclosure(preview) }
-                            else if destination != .choose && issue != nil { Button("重新核对当前选择") { refresh() } }
+                            else if hasTargetChoice && issue != nil { Button("重新核对当前选择") { refresh() } }
                         }
                     }
                 }
@@ -1332,15 +1392,15 @@ private struct PublicSourcePanel: View {
                 Button(result == nil ? "取消" : "返回我的 Skill") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.activeRun == .sourceInstall)
-                if result == nil, let preview = currentPreview, preview.blockedPaths.isEmpty {
-                    Button(preview.impact == nil ? "仅加入我的 Skill" : "确认安装") {
+                if result == nil, let preview = currentPreview, preview.canConfirm {
+                    Button(preview.items.isEmpty ? "仅加入我的 Skill" : "确认安装") {
                         activity = Task {
                             do {
                                 result = try await model.confirm(preview)
                                 issue = nil
                             } catch {
                                 issue = error.localizedDescription
-                                skill = model.sourceChoices.first { $0.id == skill?.id }
+                                selectedSkillIDs = selectedSkillIDs.intersection(Set(model.sourceChoices.map(\.id)))
                             }
                         }
                     }
@@ -1354,6 +1414,7 @@ private struct PublicSourcePanel: View {
         .frame(width: 640, height: 540)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .task {
+            selectedHosts = model.rememberedInstallHosts
             if let retainedIdentity { await reopen(retainedIdentity) }
         }
         .onDisappear {
@@ -1363,31 +1424,35 @@ private struct PublicSourcePanel: View {
     }
 
     private var currentPreview: InstallPreview? {
-        guard let preview = model.pendingInstallPreview, preview.selection.skill == skill else { return nil }
-        switch destination {
-        case .choose: return nil
-        case .library: return preview.impact == nil ? preview : nil
-        case .host(let host):
-            return preview.impact?.target.host == host && preview.impact?.target.level == level ? preview : nil
-        }
+        guard !selectedSkills.isEmpty, hasTargetChoice,
+              let preview = model.pendingInstallPreview,
+              preview.selection.skills == selectedSkills,
+              preview.selection.targets == desiredTargets else { return nil }
+        return preview
     }
 
     private func fetch() {
         guard !fetching else { return }
         activity?.cancel()
-        skill = nil
+        selectedSkillIDs.removeAll()
         issue = nil
         fetching = true
         activity = Task {
-            do { _ = try await model.previewSource(address) }
-            catch { if !Task.isCancelled { issue = error.localizedDescription } }
+            do {
+                _ = try await model.previewSource(address)
+                if !Task.isCancelled {
+                    applyInitialSelection(preselected: model.preselectedSourceChoices)
+                }
+            } catch {
+                if !Task.isCancelled { issue = error.localizedDescription }
+            }
             if !Task.isCancelled { fetching = false }
         }
     }
 
     private func fetch(folder: URL) {
         activity?.cancel()
-        skill = nil
+        selectedSkillIDs.removeAll()
         issue = nil
         fetching = true
         activity = Task {
@@ -1396,8 +1461,23 @@ private struct PublicSourcePanel: View {
                 if hasAccess { folder.stopAccessingSecurityScopedResource() }
                 if !Task.isCancelled { fetching = false }
             }
-            do { _ = try await model.previewLocalFolder(folder) }
-            catch { if !Task.isCancelled { issue = error.localizedDescription } }
+            do {
+                let choices = try await model.previewLocalFolder(folder)
+                if !Task.isCancelled {
+                    applyInitialSelection(preselected: choices.count == 1 ? choices : [])
+                }
+            } catch {
+                if !Task.isCancelled { issue = error.localizedDescription }
+            }
+        }
+    }
+
+    private func applyInitialSelection(preselected: [SelectedSkill]) {
+        selectedSkillIDs = Set(preselected.map(\.id))
+        selectedHosts = model.rememberedInstallHosts
+        libraryOnly = false
+        if !selectedSkillIDs.isEmpty && hasTargetChoice {
+            refresh()
         }
     }
 
@@ -1405,20 +1485,24 @@ private struct PublicSourcePanel: View {
         activity?.cancel()
         model.clearInstallSelection()
         issue = nil
-        guard let skill, destination != .choose else { return }
-        let targets: [AgentHost: TargetChoice] = if case .host(let host) = destination { [host: .enabled(level)] } else { [:] }
+        let skills = selectedSkills
+        guard !skills.isEmpty, hasTargetChoice else { return }
+        let targets = desiredTargets
         activity = Task {
-            do { _ = try await model.preview(Selection(skill: skill, targets: targets)) }
+            do { _ = try await model.preview(Selection(skills: skills, targets: targets)) }
             catch { if !Task.isCancelled { issue = error.localizedDescription } }
         }
     }
 
     private func reopen(_ identity: SkillIdentity) async {
         do {
-            skill = try await model.previewRetainedSource(identity)
+            let retained = try await model.previewRetainedSource(identity)
+            selectedSkillIDs = [retained.id]
             issue = nil
             result = nil
-            destination = .choose
+            libraryOnly = false
+            selectedHosts = model.rememberedInstallHosts
+            if !selectedHosts.isEmpty { refresh() }
         } catch {
             issue = error.localizedDescription
         }
@@ -1426,14 +1510,36 @@ private struct PublicSourcePanel: View {
 
     private func disclosure(_ preview: InstallPreview) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
-            if let impact = preview.impact {
-                Text(impact.maintainsProjection ? "核对并补齐受管投影" : "新增受管投影")
-                Text(impact.target.entryPath).font(.caption.monospaced()).textSelection(.enabled)
-                Text("以\(impact.indexMode == .catalog ? "静态表" : "CLI Top-5")核对索引 · \(impact.indexPath)")
-                if let rule = impact.rule {
-                    Text("个人规则 · \(rule.file.path)")
-                    Text(rule.instruction)
-                    Text("此宿主最后一项退出按需搜索后移除受管段。")
+            if !preview.items.isEmpty {
+                if preview.items.count > 1 {
+                    let hostCount = Set(preview.items.map(\.host)).count
+                    Text("计划安装 \(preview.selection.skills.count) 个 Skill 到 \(hostCount) 个宿主（共 \(preview.items.count) 项投影）")
+                        .fontWeight(.semibold)
+                }
+                ForEach(preview.items) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if preview.items.count > 1 {
+                            Text("\(item.skill.name) · \(item.host.displayName) · \(item.level.displayName)")
+                                .fontWeight(.medium)
+                        }
+                        if let impact = item.impact {
+                            Text(impact.maintainsProjection ? "核对并补齐受管投影" : "新增受管投影")
+                            Text(impact.target.entryPath).font(.caption.monospaced()).textSelection(.enabled)
+                            Text("以\(impact.indexMode == .catalog ? "静态表" : "CLI Top-5")核对索引 · \(impact.indexPath)")
+                            if let rule = impact.rule {
+                                Text("个人规则 · \(rule.file.path)")
+                                Text(rule.instruction)
+                                Text("此宿主最后一项退出按需搜索后移除受管段。")
+                            }
+                        }
+                        if let itemIssue = item.issue {
+                            Text(itemIssue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled)
+                        }
+                        ForEach(item.blockedPaths, id: \.self) { blocked in
+                            Text(SourceInstallationError.sharedEntry(blocked).localizedDescription)
+                                .foregroundStyle(DesignTokens.Status.error)
+                        }
+                    }
                 }
                 if !preview.disclosedEntries.isEmpty {
                     DisclosureGroup("保留的旧入口") {
@@ -1474,9 +1580,10 @@ private struct PublicSourcePanel: View {
                         .fileDialogMessage("选择 Magpie 库目录。Reefward 只读核对本次预览中的入口。")
                         .fileDialogConfirmationLabel("核对分发")
                     if let review = preview.magpieReview {
+                        let baseEntries = preview.impacts.flatMap(\.preservedEntries)
                         switch review {
                         case .checked(let root, let entries):
-                            Text(entries == impact.preservedEntries ? "没有可补充的分发证据 · \(root.lastPathComponent)"
+                            Text(entries == baseEntries ? "没有可补充的分发证据 · \(root.lastPathComponent)"
                                  : "已核对分发 · \(root.lastPathComponent)")
                                 .font(.caption).foregroundStyle(.secondary).help(root.path)
                         case .failed(let root, let problem):
@@ -1485,16 +1592,18 @@ private struct PublicSourcePanel: View {
                         }
                     }
                 }
-                if let blocked = preview.blockedPaths.first {
-                    Text(SourceInstallationError.sharedEntry(blocked).localizedDescription)
-                        .foregroundStyle(DesignTokens.Status.error)
-                }
             } else {
-                Text("保存原件供搜索和阅读。安装宿主后可从条目启用。")
+                Text(preview.selection.skills.count == 1
+                     ? "保存原件供搜索和阅读。安装宿主后可从条目启用。"
+                     : "保存 \(preview.selection.skills.count) 个原件供搜索和阅读。安装宿主后可从条目启用。")
             }
             DisclosureGroup("原件保存位置与版本") {
-                Text((preview.destination as NSString).appendingPathComponent(preview.selection.skill.id.repositoryRelativePath))
-                    .font(.caption.monospaced()).textSelection(.enabled)
+                ForEach(preview.selection.skills) { selected in
+                    let path = selected.localDirectory != nil
+                        ? selected.originalPath
+                        : (preview.destination as NSString).appendingPathComponent(selected.id.repositoryRelativePath)
+                    Text(path).font(.caption.monospaced()).textSelection(.enabled)
+                }
                 if preview.selection.skill.localDirectory != nil {
                     Text("保留本地原件，只登记所选 Skill。此来源没有 Git 更新。")
                 } else {
@@ -1528,6 +1637,12 @@ private struct PublicSourcePanel: View {
             Text("\(selected.name) · 已入库，未安装")
             Text("返回我的 Skill 搜索并阅读原件。")
             Button("安装到宿主…") { activity = Task { await reopen(selected.id) } }
+        case .storedBatch(let skills):
+            Text("已入库 \(skills.count) 个 Skill，未安装").font(.headline)
+            Text("返回我的 Skill 搜索并阅读原件。")
+            ForEach(skills) { selected in
+                Text(selected.name).font(.caption)
+            }
         case .installed(let readback):
             let target = readback.impact.target
             Text("\(readback.selection.skill.name) · \(target.host.displayName) · \(target.level.displayName)")
@@ -1543,6 +1658,22 @@ private struct PublicSourcePanel: View {
             if readback.impact.rule != nil { Text("个人规则 \(readback.ruleVerified ? "已核实" : "待核实")") }
             ForEach(readback.issues, id: \.self) { Text($0).textSelection(.enabled) }
             Button("重新预览安装") { activity = Task { await reopen(readback.selection.skill.id) } }
+        case .batchInstalled(let batch):
+            Text("已完成 \(batch.items.count) 项安装").font(.headline)
+            Text("投影与索引读回相符。新会话实际调用 · Unknown")
+            ForEach(Array(batch.items.enumerated()), id: \.offset) { _, readback in
+                let target = readback.impact.target
+                Text("\(readback.selection.skill.name) · \(target.host.displayName) · \(target.level.displayName)")
+            }
+        case .batchIncomplete(let batch):
+            Text("选择已保存 · 部分安装待修复").font(.headline)
+            ForEach(Array(batch.items.enumerated()), id: \.offset) { _, readback in
+                let target = readback.impact.target
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(readback.selection.skill.name) · \(target.host.displayName) · 投影 \(readback.projectionVerified ? "已核实" : "待核实") · 索引 \(readback.indexVerified ? "已核实" : "待核实")")
+                    ForEach(readback.issues, id: \.self) { Text($0).textSelection(.enabled) }
+                }
+            }
         }
     }
 }

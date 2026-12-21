@@ -171,23 +171,53 @@ enum LibrarySelection {
                 rows.append(row)
             }
         }
-        let paths = Dictionary(grouping: rows.compactMap { $0.installation?.target.entryPath }, by: { $0 })
+        let validation = validateBatchHostImpacts(
+            rows.filter { $0.issue == nil }.compactMap(\.installation),
+            desired: desired,
+            homeDirectory: homeDirectory,
+            checkoutPaths: desired.map(\.upstreamCheckoutCanonicalPath)
+        )
         for index in rows.indices {
-            if let path = rows[index].path, paths[path, default: []].count > 1 {
+            if let path = rows[index].path, validation.duplicateEntryPaths.contains(path) {
                 rows[index].issue = "多个选择指向同一个宿主路径。请只选择其中一个技能。"
+            } else if let error = validation.indexErrorsByHost[rows[index].host],
+                      rows[index].installation != nil && rows[index].issue == nil {
+                rows[index].issue = error
             }
         }
-        let installsByHost = Dictionary(grouping: rows.filter { $0.issue == nil }.compactMap(\.installation)) { $0.target.host }
+        return BatchExposurePreview(choices: choices, rows: rows, retainedRowsByHost: validation.retainedRowsByHost)
+    }
+
+    struct BatchHostValidation: Equatable, Sendable {
+        let duplicateEntryPaths: Set<String>
+        let retainedRowsByHost: [AgentHost: [SkillIndexRow]]
+        let indexErrorsByHost: [AgentHost: String]
+    }
+
+    static func validateBatchHostImpacts(
+        _ impacts: [InstallationImpact],
+        desired: [DesiredManagedSkill],
+        homeDirectory: URL,
+        checkoutPaths: [String]
+    ) -> BatchHostValidation {
+        let paths = Dictionary(grouping: impacts.map(\.target.entryPath), by: { $0 })
+        let duplicates = Set(paths.filter { $0.value.count > 1 }.keys)
+        let nonDuplicateImpacts = impacts.filter { !duplicates.contains($0.target.entryPath) }
+        let disk = ProjectionDisk(home: homeDirectory, checkoutPaths: checkoutPaths)
+        let installsByHost = Dictionary(grouping: nonDuplicateImpacts) { $0.target.host }
         var retainedRows: [AgentHost: [SkillIndexRow]] = [:]
-        for (host, impacts) in installsByHost {
+        var indexErrors: [AgentHost: String] = [:]
+        for (host, hostImpacts) in installsByHost {
             do {
-                retainedRows[host] = try disk.validateScopedIndex(for: host, impacts: impacts, desired: desired)
+                retainedRows[host] = try disk.validateScopedIndex(for: host, impacts: hostImpacts, desired: desired)
             } catch {
-                for index in rows.indices where rows[index].host == host && rows[index].installation != nil && rows[index].issue == nil {
-                    rows[index].issue = "\(impacts[0].indexPath) · \(error.localizedDescription)"
-                }
+                indexErrors[host] = "\(hostImpacts[0].indexPath) · \(error.localizedDescription)"
             }
         }
-        return BatchExposurePreview(choices: choices, rows: rows, retainedRowsByHost: retainedRows)
+        return BatchHostValidation(
+            duplicateEntryPaths: duplicates,
+            retainedRowsByHost: retainedRows,
+            indexErrorsByHost: indexErrors
+        )
     }
 }
