@@ -625,7 +625,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesOccupiedIndexLockWithoutMovingHeadOrRetrying() async throws {
         let repository = try makeUpdateRepository(named: "update-lock-busy")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -678,7 +678,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesDirtyAfterFastForwardFailureAsPreconditionChanged() async throws {
         let repository = try makeUpdateRepository(named: "update-precondition-dirty")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -733,7 +733,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesDirtyDivergenceAsPreconditionChanged() async throws {
         let repository = try makeUpdateRepository(named: "update-precondition-dirty-diverged")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -791,7 +791,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesInstantDivergenceAsFastForwardRejectedWithoutRollback() async throws {
         let repository = try makeUpdateRepository(named: "update-ff-rejected")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -843,7 +843,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesIncompletePostVerifyAfterExitZeroWithoutRollback() async throws {
         let repository = try makeUpdateRepository(named: "update-verification-failed")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -898,7 +898,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchClassifiesTipChangeAfterConfirmationWithoutMovingHead() async throws {
         let repository = try makeUpdateRepository(named: "update-tip-changed")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -947,7 +947,7 @@ final class CheckRunTests: XCTestCase {
 
     func testUpdateRunScratchSuccessBindsExactPlanFastForwardsOneCheckoutAndWritesTwoAuditRecords() async throws {
         let repository = try makeUpdateRepository(named: "update-success")
-        let client = GitClient()
+        let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         try await client.fetch(remote: "origin", upstreamRef: "origin/main", at: repository.checkout.path)
         let entranceFacts = await client.inspectCheckout(
             at: repository.checkout.path,
@@ -1084,6 +1084,12 @@ final class CheckRunTests: XCTestCase {
     }
 
     private func makeUpdateRepository(named name: String) throws -> UpdateRepository {
+        let previous = SkillSourceKey.setAllowedSchemesForTesting(
+            SkillSourceKey.defaultAllowedSchemes.union(["file"])
+        )
+        addTeardownBlock {
+            _ = SkillSourceKey.setAllowedSchemesForTesting(previous)
+        }
         let checkout = temporaryDirectory.appendingPathComponent(name)
         let remote = temporaryDirectory.appendingPathComponent("\(name)-remote.git")
         try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
