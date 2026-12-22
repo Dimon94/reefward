@@ -301,8 +301,15 @@ final class ManagedProjectionTests: XCTestCase {
         try fixture.writeSkill("dangling-resource", description: "悬空链接", body: "正文")
         try fixture.link(missingTarget, at: fixture.upstream("dangling-resource/broken.txt"))
 
+        try fixture.link(outsideFile, at: fixture.upstream("shared-leak/secret.txt"))
+        try fixture.writeSkill("transitive-escape", description: "传递目录逃逸", body: "正文")
+        try fm.createSymbolicLink(atPath: fixture.upstream("transitive-escape/shared").path, withDestinationPath: "../shared-leak")
+
+        try fixture.writeSkill("nested-git-escape", description: "嵌套点git逃逸", body: "正文")
+        try fixture.link(outsideFile, at: fixture.upstream("nested-git-escape/sub/.git"))
+
         let disk = ProjectionDisk(home: fixture.home)
-        for name in ["escape-skill-md", "escape-agents", "escape-resource", "dangling-resource"] {
+        for name in ["escape-skill-md", "escape-agents", "escape-resource", "dangling-resource", "transitive-escape", "nested-git-escape"] {
             let desired = fixture.desired(name, levels: [.codex: .indexed])
             XCTAssertNil(disk.upstreamCheckout(for: desired.identity, skill: desired.upstreamSkillCanonicalPath))
             XCTAssertNil(disk.upstreamCheckout(for: desired))
@@ -329,6 +336,8 @@ final class ManagedProjectionTests: XCTestCase {
         try fixture.write("检出内代理", at: fixture.upstream("shared-agents/helper.txt"))
         try fm.removeItem(at: fixture.upstream("guide/agents"))
         try fm.createSymbolicLink(atPath: fixture.upstream("guide/agents").path, withDestinationPath: "../shared-agents")
+        XCTAssertNil(disk.upstreamCheckout(for: guide.identity, skill: guide.upstreamSkillCanonicalPath))
+        XCTAssertThrowsError(try reconciler.previewTakeover(entry: fixture.entry("guide"), existingClaims: [], homeDirectory: fixture.home))
         XCTAssertThrowsError(try disk.projectionEntries(at: fixture.upstream("guide"), markdown: markdown, isolated: true))
 
         try fm.removeItem(at: fixture.upstream("guide/agents"))

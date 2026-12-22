@@ -745,6 +745,41 @@ enum Discovery {
     static func contentFingerprint(ofSkillAtCanonicalPath path: String, checkoutBoundary: String? = nil) -> String? {
         enum EntryPayload { case file(String), symlink(String) }
         var entries: [(relativePath: String, payload: EntryPayload)] = []
+        var validatedSymlinkDirectories = Set<String>()
+
+        func validateContainedDirectory(_ canonicalDirectory: String, boundary: String) -> Bool {
+            if !validatedSymlinkDirectories.insert(canonicalDirectory).inserted { return true }
+            guard let dir = opendir(canonicalDirectory) else { return false }
+            defer { closedir(dir) }
+            while let entryPtr = readdir(dir) {
+                let name = withUnsafePointer(to: entryPtr.pointee.d_name) { ptr in
+                    ptr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) {
+                        String(cString: $0)
+                    }
+                }
+                if name == "." || name == ".." { continue }
+                let fullPath = canonicalDirectory == "/" ? "/" + name : canonicalDirectory + "/" + name
+                var st = stat()
+                guard lstat(fullPath, &st) == 0 else { return false }
+                let fileType = st.st_mode & S_IFMT
+                if fileType == S_IFDIR {
+                    if !validateContainedDirectory(fullPath, boundary: boundary) { return false }
+                } else if fileType == S_IFLNK {
+                    guard pathExists(fullPath) else { return false }
+                    let target = resolveCanonical(fullPath)
+                    guard contains(target, inCheckout: boundary) else { return false }
+                    var targetStat = stat()
+                    guard stat(target, &targetStat) == 0 else { return false }
+                    if (targetStat.st_mode & S_IFMT) == S_IFDIR,
+                       !validateContainedDirectory(target, boundary: boundary) {
+                        return false
+                    }
+                } else if fileType != S_IFREG {
+                    return false
+                }
+            }
+            return true
+        }
 
         func walk(directory: String, relativePrefix: String) -> Bool {
             guard let dir = opendir(directory) else { return false }
@@ -756,7 +791,7 @@ enum Discovery {
                     }
                 }
                 if name == "." || name == ".." { continue }
-                if checkoutBoundary != nil, name == ".git" { continue }
+                if checkoutBoundary != nil, relativePrefix.isEmpty, name == ".git" { continue }
 
                 let fullPath = directory == "/" ? "/" + name : directory + "/" + name
                 let relPath = relativePrefix.isEmpty ? name : relativePrefix + "/" + name
@@ -768,7 +803,17 @@ enum Discovery {
                     if !walk(directory: fullPath, relativePrefix: relPath) { return false }
                 } else if fileType == S_IFLNK {
                     guard let dest = readSymlinkTarget(at: fullPath) else { return false }
-                    if let checkoutBoundary, !pathExists(fullPath) || !contains(resolveCanonical(fullPath), inCheckout: checkoutBoundary) { return false }
+                    if let checkoutBoundary {
+                        guard pathExists(fullPath) else { return false }
+                        let target = resolveCanonical(fullPath)
+                        guard contains(target, inCheckout: checkoutBoundary) else { return false }
+                        var targetStat = stat()
+                        guard stat(target, &targetStat) == 0 else { return false }
+                        if (targetStat.st_mode & S_IFMT) == S_IFDIR,
+                           !validateContainedDirectory(target, boundary: checkoutBoundary) {
+                            return false
+                        }
+                    }
                     entries.append((relPath, .symlink(dest)))
                 } else if fileType == S_IFREG {
                     entries.append((relPath, .file(fullPath)))

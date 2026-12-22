@@ -35,10 +35,12 @@ struct ProjectionDisk {
 
     func upstreamCheckout(for identity: SkillIdentity, skill: String) -> String? {
         let body = URL(fileURLWithPath: skill).appendingPathComponent("SKILL.md")
+        let agents = URL(fileURLWithPath: skill).appendingPathComponent("agents")
         guard skill.hasPrefix("/"), skill == Discovery.resolveCanonical(skill),
               let checkout = Discovery.enclosingWorkTreeRoot(of: skill),
               skill == (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath),
               (try? itemType(body)) == .typeRegular else { return nil }
+        if let agentsType = try? itemType(agents), agentsType != .typeDirectory { return nil }
         if case .localPath(let key) = identity.sourceKey, key != checkout { return nil }
         guard Discovery.contentFingerprint(ofSkillAtCanonicalPath: skill, checkoutBoundary: checkout) != nil else { return nil }
         return checkout
@@ -50,9 +52,11 @@ struct ProjectionDisk {
         }
         let path = skill.upstreamSkillCanonicalPath
         let body = URL(fileURLWithPath: path).appendingPathComponent("SKILL.md")
+        let agents = URL(fileURLWithPath: path).appendingPathComponent("agents")
         guard skill.identity.sourceKey == .localPath(path), skill.identity.repositoryRelativePath.isEmpty,
               Discovery.resolveCanonical(path) == path, DiskDirectoryIdentity(path) == directory,
               (try? itemType(body)) == .typeRegular,
+              ((try? itemType(agents)).map { $0 == .typeDirectory } ?? true),
               Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: path) != nil else { return nil }
         return path
     }
