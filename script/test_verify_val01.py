@@ -543,6 +543,41 @@ def main():
         redacted_all["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/<redacted>/.reefward-val01-evidence/val05/rerun 下，另见 /tmp/val05 与 ~/.reefward-val01-evidence/val05。"
         assert run(write_ledger(directory, redacted_all, "redacted-users-paths")).returncode == 0
 
+        val07_ok = copy.deepcopy(valid)
+        positive_entry(val07_ok, 20)
+        val07_item = {
+            "producer": "VAL-07",
+            "session": "val07-s1-session",
+            "host_version": "2.1.355",
+            "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s1",
+            "home": "/Users/<redacted>",
+            "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+            "resource_id": "VAL07-S1-MANUAL-HANDOFF",
+            "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S1/trace.jsonl",
+            "note": "样本 S1 完成真实交接与新会话读回。",
+            "id": "claude-code/manual/explicit-invocation/val07-s1-session/val07-s1-handoff",
+            "kind": "val07-s1-handoff",
+            "chain": ["real-host", "real-model-chain"],
+            "home_mode": "default-login",
+            "sha256": "a" * 64,
+        }
+        val07_ok["entries"][20]["evidence"].append(val07_item)
+        assert run(write_ledger(directory, val07_ok, "val07-valid")).returncode == 0
+
+        val07_leaked = copy.deepcopy(val07_ok)
+        val07_leaked["entries"][20]["evidence"][-1]["path"] = "/Users/alice/.reefward-val01-evidence/val07/sessions/S1/trace.jsonl"
+        assert_rejected(directory, val07_leaked, "val07-leaked-path")
+
+        val07_dup = copy.deepcopy(val07_ok)
+        positive_entry(val07_dup, 17)
+        val07_dup["entries"][17]["evidence"].append(
+            {
+                **val07_item,
+                "id": "claude-code/indexed/explicit-invocation/val07-s1-session/val07-s1-handoff",
+            }
+        )
+        assert_rejected(directory, val07_dup, "val07-dup-kind")
+
     print("VAL-01 contract checks passed")
 
 
