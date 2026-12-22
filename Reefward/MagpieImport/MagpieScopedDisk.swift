@@ -90,24 +90,30 @@ extension MagpieImportReader {
             guard try type(directory) == .typeDirectory else { throw Failure.invalid }
             return try read(directory) { try fm.contentsOfDirectory(atPath: directory).sorted() }
         }
-        func linkTrail(in folder: String) throws -> Set<String> {
+        static func comparable(_ path: String) -> String {
+            let path = path.lowercased(), dataVolume = "/system/volumes/data"
+            guard contains(path, in: dataVolume) else { return path }
+            return path == dataVolume ? "/" : String(path.dropFirst(dataVolume.count))
+        }
+        func linkTrail(in folder: String, home: String) throws -> Set<String> {
+            let home = Self.comparable(home)
             var hops = Set<String>()
-            for name in try names(folder, within: folder) {
-                let child = folder + "/" + name
-                let target: String
-                do {
-                    target = try resolve(child, within: "/") { hops.insert($0) }
-                } catch Failure.missing {
-                    continue
-                }
-                guard try type(target) == .typeDirectory else { continue }
-                do {
-                    _ = try resolve(child + "/SKILL.md", within: "/") { hops.insert($0) }
-                } catch Failure.missing {
-                    if target == child {
-                        hops.formUnion(try linkTrail(in: child))
-                    } else {
-                        throw Failure.invalid
+            var visited: Set<String> = [folder]
+            var pending = [folder]
+            while let directory = pending.popLast() {
+                for name in try names(directory, within: "/") {
+                    var target = directory + "/" + name
+                    do {
+                        var kind = try type(target)
+                        if kind == .typeSymbolicLink {
+                            target = try resolve(target, within: "/") { hops.insert(Self.comparable($0)) }
+                            kind = try type(target)
+                        }
+                        guard kind == .typeDirectory, !Self.contains(home, in: Self.comparable(target)),
+                              visited.insert(target).inserted else { continue }
+                        pending.append(target)
+                    } catch Failure.missing {
+                        continue
                     }
                 }
             }

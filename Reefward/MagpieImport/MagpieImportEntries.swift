@@ -170,12 +170,11 @@ extension MagpieImportReader.Inventory {
                     do {
                         if try disk.resolve(own, within: own) != own { verdict = .unconfirmed; break }
                         if hostTrails[own] == nil {
-                            hostTrails[own] = Result { try disk.linkTrail(in: own) }
+                            hostTrails[own] = Result { try disk.linkTrail(in: own, home: home) }
                         }
-                        let path = FS.path(placement.path)
+                        let path = FS.comparable(FS.path(placement.path))
                         let reaches = try? hostTrails[own]?.get().contains { hop in
-                            let hop = hop.lowercased(), path = path.lowercased()
-                            return FS.contains(hop, in: path) || FS.contains(path, in: hop)
+                            FS.contains(hop, in: path) || FS.contains(path, in: hop)
                         }
                         if reaches != false { verdict = .unconfirmed; break }
                     } catch FS.Failure.missing {

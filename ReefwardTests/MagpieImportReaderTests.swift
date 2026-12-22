@@ -658,6 +658,27 @@ final class MagpieImportReaderTests: XCTestCase {
             try fm.createSymbolicLink(atPath: fixture.path("home/.copilot/skills/reed"),
                                       withDestinationPath: fixture.path("home/.CODEX/skills/reed"))
         }
+        try await expectUnconfirmed("(l)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("home/.hermes/skills/pack")
+            try fixture.link("home/.hermes/skills/pack/reed", "home/.codex/skills/reed")
+        }
+        try await expectUnconfirmed("(m)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("home/.hermes/skills/pack")
+            try fixture.link("home/.hermes/skills/pack/all", "home/.codex/skills")
+        }
+        try await expectUnconfirmed("(n)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("outside/pack")
+            try fixture.link("outside/pack/reed", "home/.codex/skills/reed")
+            try fixture.link("home/.hermes/skills/pack", "outside/pack")
+        }
+        try await expectUnconfirmed("(o)", host: "Copilot CLI") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createDirectory(atPath: fixture.path("home/.copilot/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.copilot/skills/reed"),
+                                      withDestinationPath: "/System/Volumes/Data" + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.copilot/skills/reed/SKILL.md")), "(o) 别名链接应可达")
+        }
 
         let direct = try await sharedConstraint { fixture in
             try fixture.link("home/.copilot/skills/reed", "old/library/skills/reed")
@@ -681,6 +702,16 @@ final class MagpieImportReaderTests: XCTestCase {
             try fixture.write("home/.copilot/skills/plain.txt", "Synthetic noise")
         }
         XCTAssertEqual(noise, .independent, "(k) 悬空链接与纯文件不影响裁决：\(noise)")
+        let unrelated = try await sharedConstraint { fixture in
+            try fixture.write("outside/docs/plain.txt", "Synthetic noise")
+            try fixture.link("home/.copilot/skills/docs", "outside/docs")
+        }
+        XCTAssertEqual(unrelated, .independent, "(p) 无关的链接目录不影响裁决：\(unrelated)")
+        let cycle = try await sharedConstraint { fixture in
+            try fixture.skill("home/.copilot/skills/pack")
+            try fixture.link("home/.copilot/skills/pack/up", "home/.copilot/skills")
+        }
+        XCTAssertEqual(cycle, .independent, "(q) 不经过入口的成环链接不影响裁决：\(cycle)")
     }
 
     private func expect(_ problem: MagpieImport.ReadProblem, _ fixture: Fixture) async {
