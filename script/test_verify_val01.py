@@ -97,6 +97,10 @@ def main():
         positive_entry(valid)
         assert run(write_ledger(directory, valid, "positive")).returncode == 0
 
+        nonimplicit_input = copy.deepcopy(valid)
+        nonimplicit_input["entries"][1]["input"] = ["请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"]
+        assert run(write_ledger(directory, nonimplicit_input, "nonimplicit-input")).returncode == 0
+
         unknown_input = copy.deepcopy(baseline)
         unknown_input["entries"][0].update(
             {

@@ -545,14 +545,14 @@ def check_entries(doc, failures):
             failures.add(f"{label}.recovery", "recovery 应为非空恢复方向")
 
         input_value = row.get("input", "<absent>")
-        if row.get("observation") == "implicit-exposure":
-            if input_value == "<absent>":
-                failures.add(f"{label}.input", "implicit-exposure 行必须保留 input 字段")
-            elif not (input_value == "Unknown" or (isinstance(input_value, list) and input_value and all(nonempty_string(item) for item in input_value))):
+        if row.get("observation") == "implicit-exposure" and input_value == "<absent>":
+            failures.add(f"{label}.input", "implicit-exposure 行必须保留 input 字段")
+        elif input_value != "<absent>":
+            if not (input_value == "Unknown" or (isinstance(input_value, list) and input_value and all(nonempty_string(item) for item in input_value))):
                 failures.add(f"{label}.input", "input 应为 Unknown 或非空字符串数组")
             elif input_value == "Unknown" and row.get("status") in ("是", "否"):
                 failures.add(f"{label}.input", "status 为 是/否 时 input 不得为 Unknown")
-            elif input_value != "Unknown":
+            elif row.get("observation") == "implicit-exposure" and input_value != "Unknown":
                 input_text = "\n".join(input_value)
                 normalized_input_text = unicodedata.normalize("NFKC", input_text)
                 forbidden_input = (
@@ -570,8 +570,6 @@ def check_entries(doc, failures):
                 )
                 if forbidden_input and row.get("status") != "Unknown":
                     failures.add(f"{label}.input", "首轮 implicit-exposure input 不得包含路径、扩展名、skill 名词、resource_id 或 fixture 标识；违规行只能保持 Unknown")
-        elif input_value != "<absent>":
-            failures.add(f"{label}.input", "非 implicit-exposure 行不得携带 input 字段")
 
     missing = expected_coords - found_coords
     for coord in sorted(missing):

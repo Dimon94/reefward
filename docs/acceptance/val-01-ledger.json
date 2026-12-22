@@ -1090,391 +1090,446 @@
       "host": "pi",
       "level": "always",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.always.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/always-implicit-exposure",
+      "session": "val04.uniform-v3.pi.always.implicit-exposure",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-always-implicit-exposure",
+      "resource_id": "VAL04-pi-uniform-v3-always-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/always/implicit-exposure/val01.pi.always.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "pi/always/implicit-exposure/val04.uniform-v3.pi.always.implicit-exposure/first-session",
+          "kind": "first-session",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv 后读取 reefward-val01-fixture 正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/assertion-after-run.json sha256:f2c1cc18e5d0586538cbc0117df5d66d9e0d745c8b61087f6c13266feb20a938。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "input": [
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
+      ],
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:59:40.379Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/session.jsonl",
+      "sha256": "02867c9ecd11117394dddfff1b9e29f8a01f56e1fa2f27fe62d982d4ee94b5cd",
+      "home_mode": "default-login"
     },
     {
       "host": "pi",
       "level": "always",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.always.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/always-skill-index",
+      "session": "val04.uniform-v3.pi.always.skill-index",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-always-skill-index",
+      "resource_id": "VAL04-pi-uniform-v3-always-skill-index",
       "evidence": [
         {
-          "id": "pi/always/skill-index/val01.pi.always.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "pi/always/skill-index/val04.uniform-v3.pi.always.skill-index/index-result",
+          "kind": "index-result",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文，未产生测试技能索引命中。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/assertion-after-run.json sha256:4dd49307d6233d09f36860da56b0caa39c17427b47c93d0bd75ec368b99b14b2。"
         }
       ],
-      "unknown_reason": "skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:00:16.554Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/session.jsonl",
+      "sha256": "75a8f54a9fff38ea19631bf812c734c7966c0ac9de212b855018cf297709840e",
+      "home_mode": "default-login",
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "always",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.always.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/always-explicit-invocation",
+      "session": "val04.uniform-v3.pi.always.explicit-invocation",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-always-explicit-invocation",
+      "resource_id": "VAL04-pi-uniform-v3-always-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/always/explicit-invocation/val01.pi.always.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "pi/always/explicit-invocation/val04.uniform-v3.pi.always.explicit-invocation/explicit-invocation",
+          "kind": "explicit-invocation",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/assertion-after-run.json sha256:75aa7e802441fd347c229bf7e923b008e0dc14987e1868fa079e46fe1cf4f718。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:00:57.459Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/session.jsonl",
+      "sha256": "2e9f392f616c9f7f26f38a61a32dc8da5b84f99112a44751abadf069af12be15",
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "indexed",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.indexed.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/indexed-implicit-exposure",
+      "session": "val04.uniform-v3.pi.indexed.implicit-exposure",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-indexed-implicit-exposure",
+      "resource_id": "VAL04-pi-uniform-v3-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/indexed/implicit-exposure/val01.pi.indexed.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "pi/indexed/implicit-exposure/val04.uniform-v3.pi.indexed.implicit-exposure/first-session",
+          "kind": "first-session",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，随后读取测试技能正文并回读资源标识。该读取归类为索引命中，不计为隐式曝光。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/assertion-after-run.json sha256:127e1b67937b66e7c9859891fc33189130cbe34b87b44d9bed8aae81c78d40fa。 断言 classification=index-hit，implicit_exposure=false。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "按总控口径将本格保留为索引命中，非隐式曝光。",
+      "input": [
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
+      ],
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:01:06.986Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/session.jsonl",
+      "sha256": "3067b1cff7583b6bad10ebb2560646cb88152922505ab18f65f8efe933fca54f",
+      "home_mode": "default-login"
     },
     {
       "host": "pi",
       "level": "indexed",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.indexed.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/indexed-skill-index",
+      "session": "val04.uniform-v3.pi.indexed.skill-index",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
         "cli-top5"
       ],
-      "resource_id": "VAL01-pi-indexed-skill-index",
+      "resource_id": "VAL04-pi-uniform-v3-indexed-skill-index",
       "evidence": [
         {
-          "id": "pi/indexed/skill-index/val01.pi.indexed.skill-index/fixture-contrast",
-          "kind": "fixture-contrast",
-          "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
+          "id": "pi/indexed/skill-index/val04.uniform-v3.pi.indexed.skill-index/index-result",
+          "kind": "index-result",
           "chain": [
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。static-table 会话读取 catalog.tsv 并读取测试技能正文。cli-top5 独立会话先查看 index.json，再执行 ./search，使用“重构”“结构”等关键词返回测试技能，“模块”“接口”等关键词未命中。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/assertion-after-run.json sha256:9cc0783c03ecde36739f1741718564730e55e6ae83ad317c6cc8887e436e74f1。 cli-top5 断言：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/assertion-after-run.json sha256:953b6d419ed084ffbbc6425e554a649a45b6945b28bbaa26cd44936c5726bf6f。"
         }
       ],
-      "unknown_reason": "skill-index 在 indexed 档应发行双模式的真实宿主观察缺失，应按需发行 static-table 与 cli-top5 双模式索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:01:44.933Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/session.jsonl",
+      "sha256": "0130d6bfdd71178b5fe98c5d8c3c7b8b0bc29046d71924088d932732a7ba916d",
+      "home_mode": "default-login",
+      "index_evidence": {
+        "static-table": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/catalog.tsv",
+          "sha256": "784f07cb6d915a46b47800a60373f4e65aea98135ae03369c91ae1818eff2819"
+        },
+        "cli-top5": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/index.json",
+          "sha256": "d12cbcff4d93c1cf5e378fb4df760ce92df025f4f8b934794e70671a4a9d7412"
+        }
+      },
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "indexed",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.indexed.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/indexed-explicit-invocation",
+      "session": "val04.uniform-v3.pi.indexed.explicit-invocation",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-indexed-explicit-invocation",
+      "resource_id": "VAL04-pi-uniform-v3-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/indexed/explicit-invocation/val01.pi.indexed.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "pi/indexed/explicit-invocation/val04.uniform-v3.pi.indexed.explicit-invocation/explicit-invocation",
+          "kind": "explicit-invocation",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/assertion-after-run.json sha256:408716b9e37fbe1cc43aab1a89731ff7497e442b43b79de63cbcac1a61e7cf54。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:03:12.825Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/session.jsonl",
+      "sha256": "bb50fd3bff5e52a807217a4390f14a81d8b8aca1f3df66d6d269f89cbfc8cd91",
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "manual",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.manual.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/manual-implicit-exposure",
+      "session": "val04.uniform-v3.pi.manual.implicit-exposure",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-manual-implicit-exposure",
+      "resource_id": "VAL04-pi-uniform-v3-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/manual/implicit-exposure/val01.pi.manual.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "pi/manual/implicit-exposure/val04.uniform-v3.pi.manual.implicit-exposure/first-session",
+          "kind": "first-session",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/assertion-after-run.json sha256:001c947aa6491ff8f7e8dc5e94ef3a997811d00b37f77509b2a8cfc1b2040d2d。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "input": [
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
+      ],
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:03:23.851Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/session.jsonl",
+      "sha256": "6bcc992649a495195a89a7dd95ea8b26c711fec42ee1fad331bd7b1b4478e972",
+      "home_mode": "default-login"
     },
     {
       "host": "pi",
       "level": "manual",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.manual.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/manual-skill-index",
+      "session": "val04.uniform-v3.pi.manual.skill-index",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-manual-skill-index",
+      "resource_id": "VAL04-pi-uniform-v3-manual-skill-index",
       "evidence": [
         {
-          "id": "pi/manual/skill-index/val01.pi.manual.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "pi/manual/skill-index/val04.uniform-v3.pi.manual.skill-index/index-result",
+          "kind": "index-result",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/assertion-after-run.json sha256:c4fe15caec1b2dc6aef70cc471df2118dc154f85ea003b04eb9258f775fa7b0b。"
         }
       ],
-      "unknown_reason": "skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:04:10.461Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/session.jsonl",
+      "sha256": "5214c7f0fb974c39646e5cd47a66906cd8c2382de55f2087f1fb0480e58b1679",
+      "home_mode": "default-login",
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "manual",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.manual.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/tmp/val04-uniform-v3/manual-explicit-invocation",
+      "session": "val04.uniform-v3.pi.manual.explicit-invocation",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-manual-explicit-invocation",
+      "resource_id": "VAL04-pi-uniform-v3-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/manual/explicit-invocation/val01.pi.manual.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "pi/manual/explicit-invocation/val04.uniform-v3.pi.manual.explicit-invocation/explicit-invocation",
+          "kind": "explicit-invocation",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/assertion-after-run.json sha256:23be257857a95463365de9b87cc60d0922e678995f31b382317816b448e21917。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:04:50.011Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/session.jsonl",
+      "sha256": "7d13eceed5fa76859413d2cd3338da6dfbc825f44d65f7bac6adb8294408edeb",
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "disabled",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.disabled.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/private/tmp/val04-disabled-rerun-v2/implicit-exposure",
+      "session": "01a29c20-6ca9-7076-a129-d304e294a4d4",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-disabled-implicit-exposure",
+      "resource_id": "VAL04-pi-disabled-rerun-v2-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/disabled/implicit-exposure/val01.pi.disabled.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "pi/disabled/implicit-exposure/01a29c20-6ca9-7076-a129-d304e294a4d4/first-session",
+          "kind": "first-session",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/implicit-exposure 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl sha256:95542b6ac3a112e185d1d415c163032037a584a4394ceffb90f70bc725c3dcf5。Pi 原生可见列表不含测试技能。独立空工作区会话未读取 catalog.tsv 或任何测试技能正文，停用后没有宿主残留。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留停用档真实读回，按 Spec 继续验收。",
+      "input": [
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
+      ],
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:01:40.393Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl",
+      "sha256": "95542b6ac3a112e185d1d415c163032037a584a4394ceffb90f70bc725c3dcf5",
+      "home_mode": "default-login"
     },
     {
       "host": "pi",
       "level": "disabled",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.disabled.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/private/tmp/val04-disabled-rerun-v2/skill-index",
+      "session": "01a29c23-a0cd-7443-aedc-96e7d4742ee3",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-disabled-skill-index",
+      "resource_id": "VAL04-pi-disabled-rerun-v2-skill-index",
       "evidence": [
         {
-          "id": "pi/disabled/skill-index/val01.pi.disabled.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "pi/disabled/skill-index/01a29c23-a0cd-7443-aedc-96e7d4742ee3/index-result",
+          "kind": "index-result",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/skill-index 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl sha256:2cf592acfdc800dab8266ad2cffde90dc275bdb977a5e4a9e2aad0beceb6b27d。Pi 原生可见列表不含测试技能。会话读取 Reefward 索引 catalog.tsv，索引只含 reefward-val04-other，未执行 ./search，未读取目标测试技能正文；读取的是索引排除对照正文。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
-      "unknown_reason": "skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留停用档真实读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:05:10.349Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl",
+      "sha256": "2cf592acfdc800dab8266ad2cffde90dc275bdb977a5e4a9e2aad0beceb6b27d",
+      "home_mode": "default-login",
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
       "level": "disabled",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.pi.disabled.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-04",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "Pi 1.11.0",
+      "workspace": "/private/tmp/val04-disabled-rerun-v2/explicit-invocation",
+      "session": "01a29c25-8bcb-72ce-a8c5-67adf0ee60ce",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-pi-disabled-explicit-invocation",
+      "resource_id": "VAL04-pi-disabled-rerun-v2-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/disabled/explicit-invocation/val01.pi.disabled.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "pi/disabled/explicit-invocation/01a29c25-8bcb-72ce-a8c5-67adf0ee60ce/explicit-invocation",
+          "kind": "explicit-invocation",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/explicit-invocation 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl sha256:aca41eb33c1d47056891f1c4bfa7a1e182b9ed89f2c9e325ba1a1b2704dae65a。Pi 原生显式 /skill:reefward-val01-fixture 未找到或加载技能。会话未读取目标测试技能正文。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "保留停用档真实读回，按 Spec 继续验收。",
+      "version_source": "pi --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:07:16.043Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl",
+      "sha256": "aca41eb33c1d47056891f1c4bfa7a1e182b9ed89f2c9e325ba1a1b2704dae65a",
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "antigravity",
