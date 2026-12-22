@@ -1304,17 +1304,9 @@ private struct PublicSourcePanel: View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
-            if retainedIdentity == nil && result == nil && selectsLocalFolder {
-                Button("选择本地文件夹…") { choosingLocalFolder = true }
-                    .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
-                        switch result {
-                        case .success(let url): fetch(folder: url)
-                        case .failure(let error): issue = error.localizedDescription
-                        }
-                    }
-            } else if retainedIdentity == nil && result == nil {
+            if retainedIdentity == nil && result == nil {
                 HStack {
-                    TextField("公开 Git 仓库地址", text: $address, prompt: Text("owner/repo 或 https://…"))
+                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("https://…、owner/repo 或本机文件夹路径"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { fetch() }
                         .onChange(of: address) { _, _ in
@@ -1324,7 +1316,17 @@ private struct PublicSourcePanel: View {
                             selectedSkillIDs.removeAll()
                             issue = nil
                         }
-                    Button("预览仓库") { fetch() }
+                    Button("选择文件夹…") { choosingLocalFolder = true }
+                        .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
+                            switch result {
+                            case .success(let url):
+                                address = url.path
+                                fetch(folder: url)
+                            case .failure(let error):
+                                issue = error.localizedDescription
+                            }
+                        }
+                    Button("预览") { fetch() }
                         .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -1458,7 +1460,11 @@ private struct PublicSourcePanel: View {
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .task {
             selectedHosts = model.rememberedInstallHosts
-            if let retainedIdentity { await reopen(retainedIdentity) }
+            if let retainedIdentity {
+                await reopen(retainedIdentity)
+            } else if selectsLocalFolder {
+                choosingLocalFolder = true
+            }
         }
         .onDisappear {
             activity?.cancel()
@@ -1476,13 +1482,25 @@ private struct PublicSourcePanel: View {
 
     private func fetch() {
         guard !fetching else { return }
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let localURL = resolvedLocalFolderURL(trimmed) {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: localURL.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue else {
+                issue = "找不到这个本地文件夹，请检查路径后重试。"
+                return
+            }
+            fetch(folder: localURL)
+            return
+        }
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
         fetching = true
         activity = Task {
             do {
-                _ = try await model.previewSource(address)
+                _ = try await model.previewSource(trimmed)
                 if !Task.isCancelled {
                     applyInitialSelection(preselected: model.preselectedSourceChoices)
                 }
@@ -1491,6 +1509,16 @@ private struct PublicSourcePanel: View {
             }
             if !Task.isCancelled { fetching = false }
         }
+    }
+
+    private func resolvedLocalFolderURL(_ input: String) -> URL? {
+        if input.hasPrefix("file://"), let url = URL(string: input), url.isFileURL {
+            return url
+        }
+        if input.hasPrefix("/") || input.hasPrefix("~") {
+            return URL(fileURLWithPath: (input as NSString).expandingTildeInPath)
+        }
+        return nil
     }
 
     private func fetch(folder: URL) {
