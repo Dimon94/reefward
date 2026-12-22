@@ -630,6 +630,17 @@ extension ControlPlaneE2ETests {
             }
         }
 
+        func focusButton(_ label: String) async throws -> NSObject {
+            let control = try await driver.element(label)
+            (control as AnyObject).setAccessibilityFocused?(true)
+            _ = try await driver.waitFor("聚焦 \(label)") {
+                (control as AnyObject).isAccessibilityFocused?() == true ? () : nil
+            }
+            return control
+        }
+
+        _ = try await focusButton("移除 \(sourceTitle)")
+
         await git.pause(.fetch, at: repo.local.path)
         let checkTask = Task { await model.checkNow() }
         await git.waitForPause()
@@ -640,7 +651,6 @@ extension ControlPlaneE2ETests {
         for (chars, code) in [("\r", UInt16(36)), (" ", UInt16(49))] {
             try sendKey(chars, keyCode: code)
             try await Task.sleep(for: .milliseconds(80))
-            XCTAssertNotNil(model.readModel.managedSkill(for: alpha))
         }
 
         await git.resume()
@@ -651,17 +661,30 @@ extension ControlPlaneE2ETests {
                   (button as AnyObject).isAccessibilityEnabled?() == true else { return nil }
             return button
         }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertNotNil(model.readModel.managedSkill(for: alpha), "禁用期间按 Return/Space 不得排入移除")
 
-        let hostToggle = try await driver.element("\(sourceTitle)，Claude Code")
-        XCTAssertEqual((hostToggle as AnyObject).isAccessibilityEnabled?(), true)
-        try await driver.press("\(sourceTitle)，Claude Code")
-        _ = try await driver.waitFor("宿主按钮停用生效") {
-            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .disabled ? () : nil
+        for (chars, code) in [("\r", UInt16(36)), (" ", UInt16(49))] {
+            _ = try await focusButton("移除 \(sourceTitle)")
+            try sendKey(chars, keyCode: code)
+            _ = try await driver.waitFor("启用后按键触发移除") {
+                model.activeRun == nil && model.readModel.managedSkill(for: alpha) == nil ? () : nil
+            }
+            try await driver.press("撤销")
+            _ = try await driver.waitFor("撤销恢复受管") {
+                model.activeRun == nil && model.readModel.managedSkill(for: alpha) != nil ? () : nil
+            }
         }
 
-        try await driver.press("移除 \(sourceTitle)")
-        _ = try await driver.waitFor("启用后移除生效") {
-            model.activeRun == nil && model.readModel.managedSkill(for: alpha) == nil ? () : nil
+        _ = try await focusButton("\(sourceTitle)，Claude Code")
+        try sendKey("\r", keyCode: 36)
+        _ = try await driver.waitFor("宿主按钮 Return 停用生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .disabled ? () : nil
+        }
+        _ = try await focusButton("\(sourceTitle)，Claude Code")
+        try sendKey(" ", keyCode: 49)
+        _ = try await driver.waitFor("宿主按钮 Space 启用恢复原档") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .indexed ? () : nil
         }
     }
 }

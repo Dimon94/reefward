@@ -58,6 +58,17 @@ struct ExposureLevelMenu: View {
         }
         .buttonStyle(.pressFeedback)
         .disabled(isWaiting)
+        .focusable(true, interactions: .automatic)
+        .onKeyPress(.return) {
+            guard !isWaiting else { return .ignored }
+            isOpen = true
+            return .handled
+        }
+        .onKeyPress(.space) {
+            guard !isWaiting else { return .ignored }
+            isOpen = true
+            return .handled
+        }
         .accessibilityLabel("\(subject)，\(isWaiting ? "等待中" : title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
@@ -120,6 +131,17 @@ struct HostToggle: View {
         }
         .buttonStyle(.pressFeedback)
         .disabled(isWaiting)
+        .focusable(true, interactions: .automatic)
+        .onKeyPress(.return) {
+            guard !isWaiting else { return .ignored }
+            toggle()
+            return .handled
+        }
+        .onKeyPress(.space) {
+            guard !isWaiting else { return .ignored }
+            toggle()
+            return .handled
+        }
         .help("\(host.displayName)：\(stateText)")
         .accessibilityLabel("\(subject)，\(host.displayName)")
         .accessibilityValue(stateText)

@@ -645,6 +645,17 @@ struct SkillSourceList: View {
             if !managed.isEmpty {
                 Button("移除") { remove(managed, title: source.displayName) }
                     .disabled(model.activeRun != nil)
+                    .focusable(true, interactions: .automatic)
+                    .onKeyPress(.return) {
+                        guard model.activeRun == nil else { return .ignored }
+                        remove(managed, title: source.displayName)
+                        return .handled
+                    }
+                    .onKeyPress(.space) {
+                        guard model.activeRun == nil else { return .ignored }
+                        remove(managed, title: source.displayName)
+                        return .handled
+                    }
                     .help("Reefward 不再管理这些技能，原件保留。")
                     .accessibilityLabel("移除 \(source.displayName)")
             }
@@ -695,6 +706,7 @@ struct SkillSourceList: View {
     }
 
     private func remove(_ identities: [SkillIdentity], title: String) {
+        guard model.activeRun == nil else { return }
         toast = nil
         for identity in identities { issues[identity] = nil }
         Task {
@@ -892,12 +904,26 @@ private struct RowMoreMenu<Target: Hashable>: View {
                 if canRemove {
                     Divider()
                     Button("移除") {
+                        guard !removeDisabled else { return }
                         isOpen = false
                         remove()
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(DesignTokens.Status.warning)
                     .disabled(removeDisabled)
+                    .focusable(true, interactions: .automatic)
+                    .onKeyPress(.return) {
+                        guard !removeDisabled else { return .ignored }
+                        isOpen = false
+                        remove()
+                        return .handled
+                    }
+                    .onKeyPress(.space) {
+                        guard !removeDisabled else { return .ignored }
+                        isOpen = false
+                        remove()
+                        return .handled
+                    }
                     .padding(DesignTokens.Space.row)
                     .accessibilityLabel("移除 \(name)")
                 }
