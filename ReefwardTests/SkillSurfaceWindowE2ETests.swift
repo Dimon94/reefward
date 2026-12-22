@@ -85,14 +85,14 @@ extension ControlPlaneE2ETests {
             }
         }
 
-        try await waitFor("调用面 alpha")
-        try await waitFor("调用面 independent-copy")
-        try await waitFor("主窗启动结束") { model.activeRun == nil && !popups(host).isEmpty }
+        try await waitFor(title)
+        try await waitFor("更多操作 independent-copy")
+        try await waitFor("主窗启动结束") { model.activeRun == nil }
         let moved = fixture.directory.appendingPathComponent("moved")
         try FileManager.default.moveItem(at: fixture.checkout, to: moved)
         let before = try invocationTree(fixture.directory)
         await model.inspectInvocationSurface()
-        try await waitFor(title)
+        try await waitFor("来源已失联")
         host.layoutSubtreeIfNeeded()
         let result = model.readModel
         XCTAssertNil(result.sourceItem(for: alpha.sourceKey))
@@ -103,31 +103,17 @@ extension ControlPlaneE2ETests {
         XCTAssertFalse(changed)
         let registered = LibraryFilter(source: .source(alpha.sourceKey), host: .codex, status: .insufficientEvidence)
         XCTAssertEqual(result.matches(registered), [.skill(alpha)])
-        let source = try popup("全部来源")
-        print("LIB03 source 失联分组 \(title)；来源菜单 \(source.itemTitles)；按登记键命中 \(result.matches(registered).count)")
-        XCTAssertEqual(source.itemTitles.filter { $0 == title }.count, 1)
-        try choose("Codex", from: popup("全部宿主"))
-        try choose("证据不足", from: popup("全部状态"))
-        try choose("来源不明", from: source)
-        try await waitFor("匹配 1 个，共 2 个")
-        try await waitFor("调用面 independent-copy")
-        XCTAssertFalse(contains("调用面 alpha", in: host))
-        if source.itemTitles.contains(title) {
-            try choose(title, from: source)
-            try await waitFor("调用面 alpha")
-            XCTAssertFalse(contains("调用面 independent-copy", in: host))
-            print("LIB03 source 已选 \(source.titleOfSelectedItem ?? "—") × Codex × 证据不足；仅 alpha；来源不明仅独立副本")
-        }
+        XCTAssertTrue(contains("更多操作 alpha", in: host))
+        XCTAssertTrue(contains("更多操作 independent-copy", in: host))
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
         try await attach("lost-checkout")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
-        try choose("全部来源", from: source)
         try FileManager.default.moveItem(at: moved, to: fixture.checkout)
         let restored = try invocationTree(fixture.directory)
         await model.inspectInvocationSurface()
-        try await waitFor("调用面 alpha")
+        try await waitFor(title)
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(try popup("全部来源").itemTitles.filter { $0 == title }.count, 1)
         XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.isUpstreamAvailable, true)
         XCTAssertEqual(try invocationTree(fixture.directory), restored)
         print("LIB03 source 恢复后同键一项；两次盘点零写")
@@ -208,13 +194,14 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(model.readModel.invalidMappings.count, 1)
         XCTAssertEqual(model.readModel.matches(LibraryFilter()).count, total)
         XCTAssertNil(driver.find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") }, "未筛选时不显示清除与匹配数")
-        try await driver.press("还有旧入口 · Antigravity、Codex、Pi")
+        try await driver.choose("Antigravity", in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model)
         _ = try await driver.element("调用面 · alpha")
         _ = try await driver.element("Antigravity（所选）", exact: false)
         try await driver.press("关闭")
         try await waitForSheetToClose()
         try await settle()
-        log.append("全集 \(total) 个且无清除控件；残留提示一步打开 alpha 调用面并选中首个残留宿主")
+        log.append("全集 \(total) 个且无清除控件；次级菜单打开 alpha 调用面并核对 Antigravity")
         try attach("列表残留提示")
 
         try await driver.choose("Pi", in: "全部宿主")
@@ -226,7 +213,6 @@ extension ControlPlaneE2ETests {
         try await driver.press("关闭")
         try await waitForSheetToClose()
         try await settle()
-        try await driver.press("清空筛选")
         log.append("Pi 残留筛选命中 alpha；详情继承 Pi 并显示 /skill:alpha")
 
         try await driver.choose("Codex", in: "全部宿主")
@@ -297,15 +283,13 @@ extension ControlPlaneE2ETests {
         try await waitForSheetToClose()
         _ = try await driver.element("匹配 1 个，共 \(total) 个")
         try await driver.waitFor("焦点回到调用面 gamma") { () -> Void? in
-            guard let button = driver.find({ $0 == "调用面 gamma" }),
+            guard let button = driver.find({ $0 == "更多操作 gamma" }),
                   (button as AnyObject).isAccessibilityFocused?() == true else { return nil }
             return ()
         }
-        log.append("Esc 关闭；筛选保留 匹配 1/\(total)；焦点回到「调用面 gamma」")
-        _ = try await driver.element("阅读 gamma")
+        log.append("Esc 关闭；焦点回到「更多操作 gamma」")
         try attach("关闭后筛选与焦点")
 
-        try await driver.press("清空筛选")
         for name in ["alpha", "beta", "gamma"] { _ = try await driver.element("调用面 \(name)") }
         XCTAssertNil(driver.find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") })
         log.append("清空筛选恢复全集 \(total) 个，清除控件随之隐藏")

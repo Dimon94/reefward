@@ -21,7 +21,13 @@ struct SkillSourceList: View {
     @State private var updateIssues: [SkillSourceKey: String] = [:]
     @State private var surface: SkillSurfaceSelection?
     @State private var lastSurface: SkillSurfaceSelection?
-    @FocusState private var focusedNode: SkillDirectoryNode?
+    @State private var lastSurfaceFocus: RowFocusTarget?
+    @FocusState private var focusedRow: RowFocusTarget?
+
+    private enum RowFocusTarget: Hashable {
+        case personal(SkillDirectoryNode)
+        case project(String)
+    }
     @State private var mappingInstallation: SkillInstallation?
     @State private var showsAttention = false
     @State private var showsLegacySteps = false
@@ -75,6 +81,7 @@ struct SkillSourceList: View {
                         Text("没有找到“\(query)”。").foregroundStyle(.secondary)
                     }
                     ForEach(sources, id: \.source.id) { card($0.source, skills: $0.skills, hosts: hosts) }
+                    if !visibleLostManaged.isEmpty { lostManagedCard(visibleLostManaged) }
                     if !visibleUnattributed.isEmpty { unattributedCard(visibleUnattributed, hosts: hosts) }
                     ForEach(visibleProjectGroups) { projectCard($0, hosts: hosts) }
                     if hasAttentionItems { attentionSection }
@@ -84,7 +91,19 @@ struct SkillSourceList: View {
         }
         .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showsGuide) { ExposureGuide() }
-        .sheet(item: $surface, onDismiss: { focusedNode = lastSurface?.resolvedNode(in: model.readModel) }) { selection in
+        .sheet(item: $surface, onDismiss: {
+            let target: RowFocusTarget?
+            if case .project = lastSurfaceFocus {
+                target = lastSurfaceFocus
+            } else {
+                target = lastSurface?.resolvedNode(in: model.readModel).map { .personal($0) }
+            }
+            focusedRow = nil
+            Task { @MainActor in
+                await Task.yield()
+                focusedRow = target
+            }
+        }) { selection in
             SkillSurfaceSheet(model: model, selection: selection)
         }
     }
@@ -151,6 +170,14 @@ struct SkillSourceList: View {
         }
     }
 
+    private var visibleLostManaged: [ManagedSkillReadModel] {
+        let covered = Set(model.readModel.sources.flatMap(\.skills).map(\.id))
+        return model.readModel.managedSkills.filter { skill in
+            guard !covered.contains(skill.id) else { return false }
+            return query.isEmpty || skill.displayName.localizedCaseInsensitiveContains(query)
+        }
+    }
+
     private var visibleUnattributed: [UnattributedInstallationItem] {
         model.readModel.unattributedInstallations.filter { item in
             guard item.installations.contains(where: { $0.scope == .personal }) else { return false }
@@ -181,7 +208,7 @@ struct SkillSourceList: View {
         model.readModel.descriptionsByPath[skill.canonicalPath] ?? ""
     }
 
-    private func openSurface(_ node: SkillDirectoryNode, _ name: String) {
+    private func openSurface(_ node: SkillDirectoryNode, _ name: String, focus: RowFocusTarget? = nil) {
         let selection = SkillSurfaceSelection(
             node: node,
             name: name,
@@ -190,6 +217,8 @@ struct SkillSourceList: View {
             entryPaths: model.readModel.installationEntryPaths(for: node)
         )
         lastSurface = selection
+        lastSurfaceFocus = focus ?? .personal(node)
+        focusedRow = nil
         surface = selection
     }
 
@@ -276,8 +305,8 @@ struct SkillSourceList: View {
             if let menuSkill {
                 RowMoreMenu(
                     name: menuSkill.displayName,
-                    node: .skill(menuSkill.id),
-                    focusedNode: $focusedNode,
+                    focusTarget: .personal(.skill(menuSkill.id)),
+                    focusedRow: $focusedRow,
                     canRemove: model.readModel.managedSkill(for: menuSkill.id) != nil,
                     removeDisabled: model.activeRun != nil,
                     openContent: { open(.skill(menuSkill.id), menuSkill.displayName) },
@@ -296,6 +325,43 @@ struct SkillSourceList: View {
         .padding(.horizontal, DesignTokens.Space.cardPadding)
         .padding(.vertical, DesignTokens.Space.row)
         .frame(minHeight: 46)
+    }
+
+    private func lostManagedCard(_ items: [ManagedSkillReadModel]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignTokens.Space.block) {
+                Text("来源已失联").fontWeight(.semibold)
+                Text("\(items.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, DesignTokens.Space.cardPadding)
+            .padding(.vertical, DesignTokens.Space.row)
+            ForEach(items) { skill in
+                Divider()
+                HStack(spacing: DesignTokens.Space.block) {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                        Text(skill.displayName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                        Text("原件位置不可达，可查看使用位置或移除。")
+                            .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    RowMoreMenu(
+                        name: skill.displayName,
+                        focusTarget: .personal(.skill(skill.id)),
+                        focusedRow: $focusedRow,
+                        canRemove: true,
+                        removeDisabled: model.activeRun != nil,
+                        openContent: { open(.skill(skill.id), skill.displayName) },
+                        openSurface: { openSurface(.skill(skill.id), skill.displayName) },
+                        remove: { remove([skill.id], title: skill.displayName) }
+                    )
+                }
+                .padding(.horizontal, DesignTokens.Space.cardPadding)
+                .padding(.vertical, DesignTokens.Space.row)
+                .frame(minHeight: 46)
+            }
+        }
+        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func projectCard(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
@@ -345,12 +411,12 @@ struct SkillSourceList: View {
                     }
                     RowMoreMenu(
                         name: item.displayName,
-                        node: item.node,
-                        focusedNode: $focusedNode,
+                        focusTarget: .project(item.id),
+                        focusedRow: $focusedRow,
                         canRemove: false,
                         removeDisabled: true,
                         openContent: { open(item.node, item.displayName) },
-                        openSurface: { openSurface(item.node, item.displayName) },
+                        openSurface: { openSurface(item.node, item.displayName, focus: .project(item.id)) },
                         remove: {}
                     )
                 }
@@ -411,8 +477,8 @@ struct SkillSourceList: View {
                 }
                 RowMoreMenu(
                     name: item.displayName,
-                    node: node,
-                    focusedNode: $focusedNode,
+                    focusTarget: .personal(node),
+                    focusedRow: $focusedRow,
                     canRemove: false,
                     removeDisabled: true,
                     bindableCopies: copies,
@@ -445,6 +511,9 @@ struct SkillSourceList: View {
                     InvalidSourceMappingPanel(mapping: mapping) {
                         _ = await model.deleteSourceMapping(installationCanonicalPath: mapping.installationCanonicalPath)
                     }
+                }
+                if !data.entryInventory.unidentifiedGaps.isEmpty {
+                    Label("无身份入口缺口", systemImage: "questionmark.folder").font(DesignTokens.Fonts.heading)
                 }
                 ForEach(data.entryInventory.unidentifiedGaps, id: \.locationID) { entry in
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
@@ -758,10 +827,10 @@ private struct SourceAvatarBadge: View {
     }
 }
 
-private struct RowMoreMenu: View {
+private struct RowMoreMenu<Target: Hashable>: View {
     let name: String
-    let node: SkillDirectoryNode
-    var focusedNode: FocusState<SkillDirectoryNode?>.Binding
+    let focusTarget: Target
+    var focusedRow: FocusState<Target?>.Binding
     let canRemove: Bool
     let removeDisabled: Bool
     var bindableCopies: [SkillInstallation] = []
@@ -780,7 +849,7 @@ private struct RowMoreMenu: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .focusable(true, interactions: .automatic)
-        .focused(focusedNode, equals: node)
+        .focused(focusedRow, equals: focusTarget)
         .onKeyPress(.return) { isOpen = true; return .handled }
         .onKeyPress(.space) { isOpen = true; return .handled }
         .help("更多操作")

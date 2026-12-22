@@ -47,7 +47,7 @@ extension ControlPlaneE2ETests {
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), before)
-        _ = try await driver.element("Codex · \(body.path)", exact: false)
+        XCTAssertTrue(model.readModel.managedSkill(for: alpha)?.conflicts.contains { $0.targetPath == body.path } == true)
         try await attachSkillSurfaceWindow(driver, named: "inventory-modified-main", main: true)
 
         let retry = driver.find { $0 == "重试同步" } != nil

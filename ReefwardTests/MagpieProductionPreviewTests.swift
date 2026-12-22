@@ -176,7 +176,7 @@ extension MagpiePreviewTests {
         let model = AppModel(homeDirectory: disk.home, persistence: Persistence(directoryURL: disk.root.appendingPathComponent("data")))
         let native = NativePreviewWindow(model: model)
         defer { native.window.orderOut(nil) }
-        _ = try await native.element("添加来源", in: native.host)
+        _ = try await native.element("添加", in: native.host)
 
         let before = try disk.inventory()
         let queue = kqueue()
@@ -314,7 +314,7 @@ extension MagpiePreviewTests {
         let native = NativePreviewWindow(model: model)
         defer { native.window.orderOut(nil) }
 
-        _ = try await native.element("添加来源", in: native.host)
+        _ = try await native.element("添加", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
@@ -361,7 +361,7 @@ extension MagpiePreviewTests {
         )
         let unreadableWindow = NativePreviewWindow(model: unreadableModel)
         defer { unreadableWindow.window.orderOut(nil) }
-        _ = try await unreadableWindow.element("添加来源", in: unreadableWindow.host)
+        _ = try await unreadableWindow.element("添加", in: unreadableWindow.host)
         await unreadableModel.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await unreadableWindow.element("没有可预览的记录", in: unreadableWindow.sheet)
         _ = try await unreadableWindow.element("另选目录", in: unreadableWindow.sheet)

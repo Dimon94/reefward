@@ -386,60 +386,19 @@ extension UpdateBatchE2ETests {
         let disk = fixture.disk
         try disk.install("claude")
         try disk.install("codex")
+        let repo = try fixture.repository("combo", skills: ["alpha", "beta"])
+        try disk.link(repo.local.appendingPathComponent("alpha"), at: disk.projection(.codex, "alpha"))
 
-        try disk.writeSkill("alpha", at: disk.checkout.appendingPathComponent("alpha/SKILL.md"))
-        try disk.writeSkill("beta", at: disk.checkout.appendingPathComponent("beta/SKILL.md"))
-        let alpha = disk.localIdentity("alpha")
-        let beta = disk.localIdentity("beta")
-
-        let registry = AppRegistry(
-            persistence: Persistence(directoryURL: disk.directory.appendingPathComponent("support")),
-            homeDirectory: disk.home,
-            personalRoots: HostProfiles.personalSkillRoots(homeDirectory: disk.home)
-        )
-        _ = try await registry.load()
-        try await registry.upsertManagedSkill(
-            ManagedSkillRecord(
-                skillSourceKey: alpha.sourceKey.registryValue,
-                repositoryRelativePath: alpha.repositoryRelativePath,
-                upstreamCheckoutCanonicalPath: disk.checkout.path,
-                directorySlug: "alpha"
-            ),
-            initialClaims: [
-                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .claude, exposureLevel: .direct),
-                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .codex, exposureLevel: .indexed),
-                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .pi, exposureLevel: .manualOnly)
-            ]
-        )
-        try await registry.upsertManagedSkill(
-            ManagedSkillRecord(
-                skillSourceKey: beta.sourceKey.registryValue,
-                repositoryRelativePath: beta.repositoryRelativePath,
-                upstreamCheckoutCanonicalPath: disk.checkout.path,
-                directorySlug: "beta"
-            ),
-            initialClaims: [
-                VisibilityClaim(skillSourceKey: beta.sourceKey.registryValue, repositoryRelativePath: beta.repositoryRelativePath, host: .claude, exposureLevel: .manualOnly)
-            ]
-        )
-        try disk.link(disk.checkout.appendingPathComponent("alpha"), at: disk.projection(.claude, "alpha"))
-        try disk.link(disk.checkout.appendingPathComponent("alpha"), at: disk.projection(.codex, "alpha"))
-        try disk.link(disk.checkout.appendingPathComponent("beta"), at: disk.projection(.claude, "beta"))
-
-        let model = AppModel(
-            homeDirectory: disk.home,
-            persistence: Persistence(directoryURL: disk.directory.appendingPathComponent("support")),
-            gitInspector: GitClient(),
-            gitExecutor: GitClient(),
-            hostSearchPaths: [disk.home.appendingPathComponent("bin")],
-            hostApplications: [disk.home.appendingPathComponent("Applications")],
-            hasDeveloperTools: { true }
-        )
+        let model = fixture.model()
         await model.start()
+        let alpha = try XCTUnwrap(model.readModel.sources.flatMap(\.skills).first { $0.displayName == "alpha" }?.id)
+        let beta = try XCTUnwrap(model.readModel.sources.flatMap(\.skills).first { $0.displayName == "beta" }?.id)
+        _ = await model.changeExposure([alpha: [.claude: .direct, .codex: .indexed], beta: [.claude: .manualOnly]], sharedEntryApproved: true)
+        _ = await model.setExposureLevel(.manualOnly, for: alpha, host: .pi)
+        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
 
         let driver = SkillSurfaceWindowDriver(rootView: ContentView(model: model))
         defer { driver.close() }
-        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
 
         _ = try await driver.waitFor("S1 首屏来源与搜索") {
             driver.find { $0 == "检查更新" } != nil && driver.find { $0 == "添加" } != nil ? () : nil

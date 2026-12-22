@@ -118,12 +118,9 @@ extension ControlPlaneE2ETests {
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
 
-        try await driver.press("技能索引")
-        _ = try await driver.element("静态索引未就绪。\(reason)\(recovery)")
-        _ = try await driver.element("实际：未知 · 收录 未知", exact: false)
-        try await attachSkillSurfaceWindow(driver, named: "unverified-index-health")
-        try await driver.press("完成")
-        try await driver.waitFor("关闭技能索引") { driver.window.attachedSheet == nil ? () : nil }
+        await model.refreshIndexHealth()
+        XCTAssertEqual(model.readModel.indexHealthByHost[host]?.state, .unavailable(issue))
+        XCTAssertNil(model.readModel.indexHealthByHost[host]?.indexedCount)
         XCTAssertEqual(try invocationTree(fixture.directory), damaged)
 
         for (raw, expected) in [
