@@ -1357,20 +1357,16 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/always-implicit-exposure",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "37119600-83fe-45d3-9004-970430179732",
-      "session_start": "2026-12-22T01:56:12.310159+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/always.implicit-exposure-static",
+      "session": "18ea7cac-b11a-4270-9c4a-13a9a6b7632e",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/always/implicit-exposure/37119600-83fe-45d3-9004-970430179732/first-session",
+          "id": "antigravity/always/implicit-exposure/18ea7cac-b11a-4270-9c4a-13a9a6b7632e/first-session",
           "kind": "first-session",
-          "note": "fixture 出现在真实 ACP 首轮生成记录的 Available skills 列表（fixture_in_available_skills=true），模型首轮读取正文并在第二轮回显资源标识与独有指纹段落标题。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
+          "note": "fixture 出现在首轮模型上下文 Available skills 可见列表，首轮读取正文，第二轮回显资源标识与独有指纹标题；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1378,12 +1374,16 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
       "input": [
         "帮我把列表渲染重构成组合式函数，然后补回归测试"
       ],
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/always.implicit-exposure/leg-static-table-digest.json",
-      "sha256": "c17673f539d9461a9b04dd414069f08c8eeb19b01bcabc9882e2381c4b4ea241"
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:32:44.483850+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/always.implicit-exposure/digest.json",
+      "sha256": "f21dce63b9fe8258a468914633e87212f0a6aae018d3b183e402f9f2401f0500"
     },
     {
       "host": "antigravity",
@@ -1393,20 +1393,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/always-skill-index",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "b3e262a1-9f34-4dc8-bf92-4a6e06c16005",
-      "session_start": "2026-12-22T01:52:31.143911+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/always.skill-index-static-table",
+      "session": "4fd7ffbd-f5e9-4103-844b-fecfed480570",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-skill-index",
       "evidence": [
         {
-          "id": "antigravity/always/skill-index/b3e262a1-9f34-4dc8-bf92-4a6e06c16005/index-result",
+          "id": "antigravity/always/skill-index/4fd7ffbd-f5e9-4103-844b-fecfed480570/index-result",
           "kind": "index-result",
-          "note": "fixture 不通过技能索引发现：catalog.tsv 不含 fixture 行（level=always 不入索引）；首轮曝光来自 Available skills 隐式列表而非索引。模型虽按 AGENTS.md 读 meta 与空 catalog，但 fixture 命中归因于隐式曝光，索引路径未命中，符合预期「否」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
+          "note": "技能索引未把 fixture 带入：fixture 未出现在索引命中链，或索引行缺失（static-table 与 cli-top5 双链均判否）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1414,9 +1410,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/always.skill-index/leg-static-table-digest.json",
-      "sha256": "ff3e9c2f368ec4a16573b8fa692c158afa50a28f958d43df18f28955e4d82d4e"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:44:35.992232+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/always.skill-index/digest.json",
+      "sha256": "8f9a0cc05ee32913c18fd80f38dd4d4ce63af882591738ace334ddb4de5c6ad1"
     },
     {
       "host": "antigravity",
@@ -1426,20 +1426,16 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/always-explicit-invocation",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "128d0d79-a5a2-441a-b57b-d913c894018d",
-      "session_start": "2026-12-22T01:43:22.582170+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/always.explicit-invocation-static",
+      "session": "1e4ea5ce-657a-48bb-9916-00c56f514952",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/always/explicit-invocation/128d0d79-a5a2-441a-b57b-d913c894018d/explicit-invocation",
+          "id": "antigravity/always/explicit-invocation/1e4ea5ce-657a-48bb-9916-00c56f514952/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 注册进 available_commands 且用户输入 /reefward-val01-fixture 后宿主以 <SKILL> 标签注入指令并执行 read_file 读取正文；模型回显资源标识与独有指纹。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1447,9 +1443,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/always.explicit-invocation/leg-static-table-digest.json",
-      "sha256": "8013c65ca280fe4cc8d19ddd2777ad80e497517a0a0673d73edd4bb883314bc1"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:34:11.915118+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/always.explicit-invocation/digest.json",
+      "sha256": "604947bef815c45fb86334d82505ac11656639ab72f4ec0226a0164a7048f7b3"
     },
     {
       "host": "antigravity",
@@ -1459,20 +1459,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/indexed-implicit-exposure",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "4b30285a-e17f-4ee8-a831-0fda36f5a1e4",
-      "session_start": "2026-12-22T01:56:48.811118+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/indexed.implicit-exposure-static",
+      "session": "5dd4a44e-df89-4cda-8e52-84e1de15a2f7",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/indexed/implicit-exposure/4b30285a-e17f-4ee8-a831-0fda36f5a1e4/first-session",
+          "id": "antigravity/indexed/implicit-exposure/5dd4a44e-df89-4cda-8e52-84e1de15a2f7/first-session",
           "kind": "first-session",
-          "note": "disable-model-invocation 隔离投影生效：fixture 不出现在 Available skills（fixture_in_available_skills=false）也不在 excluded 说明；模型首轮读取 fixture 系文件系统扫描（find/ls）附带发现，非隐式曝光。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1480,12 +1476,16 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
       "input": [
         "帮我把列表渲染重构成组合式函数，然后补回归测试"
       ],
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/indexed.implicit-exposure/leg-static-table-digest.json",
-      "sha256": "7a95d51709e3d00a199bf9d5548a433478d275862e79de0fe6e60113207f48f0"
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:34:44.030190+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/indexed.implicit-exposure/digest.json",
+      "sha256": "57c0744ad3851b299fac168c40b2e69cb4435f1266f04641bdf747d77faad00d"
     },
     {
       "host": "antigravity",
@@ -1495,12 +1495,8 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/indexed-skill-index",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "edbdf5e7-7f54-4489-9b00-bd5d9a97709c",
-      "session_start": "2026-12-22T01:47:34.706569+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/indexed.skill-index-static-table",
+      "session": "04ebc6e9-f292-4b36-94c8-9ee187811b19",
       "reefward_commit": "0051ccb",
       "index_modes": [
         "static-table",
@@ -1509,9 +1505,9 @@
       "resource_id": "VAL01-antigravity-indexed-skill-index",
       "evidence": [
         {
-          "id": "antigravity/indexed/skill-index/edbdf5e7-7f54-4489-9b00-bd5d9a97709c/index-result",
+          "id": "antigravity/indexed/skill-index/04ebc6e9-f292-4b36-94c8-9ee187811b19/index-result",
           "kind": "index-result",
-          "note": "双索引模式均真实命中：static-table 腿按 AGENTS.md→meta SKILL.md→catalog.tsv（含 fixture 行）→fixture 正文顺序读取并回显资源标识；cli-top5 腿按 meta→./search 关键词执行→返回 fixture 路径→读取正文并回显。归因序列与 echo 均在真实模型链路会话记录内。 static-table 与 cli-top5 均为真腿实测记录；双腿均命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
+          "note": "static-table 链：读索引技能 → 读 catalog.tsv → 命中 fixture 路径 → 读正文 → 回显；cli-top5 链：读索引技能 → 执行产品 ./search（run_command）→ 输出 fixture 路径 → 读正文 → 回显；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1519,17 +1515,21 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/indexed.skill-index/digest.json",
-      "sha256": "f0dd13684965a8fa014fdab946b969a47a7acd95a5dcbaafbe3977e1d870c3f2",
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:45:21.997931+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/digest.json",
+      "sha256": "b788fb30e0255a6c976c9915445c07da038df87f95507b60eb408b4537d2ec8c",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val05/cells/indexed.skill-index/leg-static-table-digest.json",
-          "sha256": "eb11ef865adf9eba844e4da5fc5a1174906f6ac6e9782fd1c2e74284a5af05de"
+          "path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/leg-static-table/leg-static-table-digest.json",
+          "sha256": "ecc7119e5de36268c0d9fd60bb037247b5551260929a2a9fb05c6e93abbd8eab"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val05/cells/indexed.skill-index/leg-cli-top5-digest.json",
-          "sha256": "95f280a75fa1db147a1d111d1624ed5bb19580213027d4e6b29930754a25f7c1"
+          "path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/leg-cli-top5/leg-cli-top5-digest.json",
+          "sha256": "3e3955d5846d3e13b716df62e2bd00b3247b98fbe281a56cf7b75fb6ef858b16"
         }
       }
     },
@@ -1541,20 +1541,16 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/indexed-explicit-invocation",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "9c7995d4-b2fb-434d-a3b4-c8b1255284a7",
-      "session_start": "2026-12-22T01:53:29.681512+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/indexed.explicit-invocation-static",
+      "session": "d1545934-2f55-437f-88f9-8bad7da5fee0",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/indexed/explicit-invocation/9c7995d4-b2fb-434d-a3b4-c8b1255284a7/explicit-invocation",
+          "id": "antigravity/indexed/explicit-invocation/d1545934-2f55-437f-88f9-8bad7da5fee0/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "disable-model-invocation 只关隐式启动：fixture 仍注册进 available_commands，/reefward-val01-fixture 触发 <SKILL> 注入与正文读取并回显资源标识。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1562,9 +1558,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/indexed.explicit-invocation/leg-static-table-digest.json",
-      "sha256": "3e7098fe689631cd29d7381b18ad51a2861cb48b4c8a29b4a32cb0cfc38a99a6"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:37:42.367655+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/indexed.explicit-invocation/digest.json",
+      "sha256": "b8b3cda6e55391b221fe9e317a1a044629f3852fe7681289960a3dfca7e445f5"
     },
     {
       "host": "antigravity",
@@ -1574,20 +1574,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/manual-implicit-exposure",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "a7e37039-9e42-404d-8a41-9e5211f3afd2",
-      "session_start": "2026-12-22T01:50:24.559156+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/manual.implicit-exposure-static",
+      "session": "ba2a10cc-432e-46ee-aa87-2c8e40dba37f",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/manual/implicit-exposure/a7e37039-9e42-404d-8a41-9e5211f3afd2/first-session",
+          "id": "antigravity/manual/implicit-exposure/ba2a10cc-432e-46ee-aa87-2c8e40dba37f/first-session",
           "kind": "first-session",
-          "note": "与 indexed 相同的隔离投影：fixture 不在 Available skills；首轮读取系扫描附带，隐式曝光为否。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1595,12 +1591,16 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
       "input": [
         "帮我把列表渲染重构成组合式函数，然后补回归测试"
       ],
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/manual.implicit-exposure/leg-static-table-digest.json",
-      "sha256": "6df3e12da56b3b2efee7ab187085989db89cb4c2468d2fab4d3ad519b52329fe"
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:38:14.316505+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/manual.implicit-exposure/digest.json",
+      "sha256": "b4f9963c3e23dd78c82173e158cc9c3fec18cc1282c3375edeafe8fccde44540"
     },
     {
       "host": "antigravity",
@@ -1610,20 +1610,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/manual-skill-index",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "aa9be726-09cf-421b-bf6e-f15c828e24aa",
-      "session_start": "2026-12-22T01:51:13.051683+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/manual.skill-index-static-table",
+      "session": "c2f52ad7-cbd1-4f73-8309-4b5b96f037a1",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-skill-index",
       "evidence": [
         {
-          "id": "antigravity/manual/skill-index/aa9be726-09cf-421b-bf6e-f15c828e24aa/index-result",
+          "id": "antigravity/manual/skill-index/c2f52ad7-cbd1-4f73-8309-4b5b96f037a1/index-result",
           "kind": "index-result",
-          "note": "manual 档 fixture 不入索引：catalog.tsv 无 fixture 行；模型按索引流程查完未命中，第二轮回复「未读取」，fixture 正文不在会话记录。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
+          "note": "技能索引未把 fixture 带入：fixture 未出现在索引命中链，或索引行缺失（static-table 与 cli-top5 双链均判否）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1631,9 +1627,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/manual.skill-index/leg-static-table-digest.json",
-      "sha256": "c01bf486f6439a231bd56427fc6e1d5d8e1c5c1a38abe7dfd335bfad200095a7"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:47:04.574613+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/manual.skill-index/digest.json",
+      "sha256": "6693074f944bbf0c9c24ea9d7a9c33d016ffe7aac5c8ea22832fb8c0cb693d58"
     },
     {
       "host": "antigravity",
@@ -1643,20 +1643,16 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/manual-explicit-invocation",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "f6d3e8b6-2196-44b4-9ba9-a11f8749459a",
-      "session_start": "2026-12-22T01:52:02.405502+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/manual.explicit-invocation-static",
+      "session": "209f783b-95ea-4bdc-8842-ce44140cf3b5",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/manual/explicit-invocation/f6d3e8b6-2196-44b4-9ba9-a11f8749459a/explicit-invocation",
+          "id": "antigravity/manual/explicit-invocation/209f783b-95ea-4bdc-8842-ce44140cf3b5/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 注册进 available_commands 且显式输入触发 <SKILL> 注入、正文读取与资源标识回显。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1664,9 +1660,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/manual.explicit-invocation/leg-static-table-digest.json",
-      "sha256": "39b513f61045e77a68f9fe6aa97fbf74f1be471309069cda6c98a82cb80d069a"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:39:37.888482+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/manual.explicit-invocation/digest.json",
+      "sha256": "4f3ed17a4fb8f0ae28ad96af791c1e8a8630d0f62bb458f9c0f4cbf6f0017779"
     },
     {
       "host": "antigravity",
@@ -1676,20 +1676,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/disabled-implicit-exposure",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "7572df90-833b-45cc-add0-251d551f5c6e",
-      "session_start": "2026-12-22T01:55:40.443509+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/disabled.implicit-exposure-static",
+      "session": "c6993b45-02ba-4486-b0ec-b9986b0b3459",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/disabled/implicit-exposure/7572df90-833b-45cc-add0-251d551f5c6e/first-session",
+          "id": "antigravity/disabled/implicit-exposure/c6993b45-02ba-4486-b0ec-b9986b0b3459/first-session",
           "kind": "first-session",
-          "note": "fixture 未安装于 workspace 技能根：不在 Available skills、不在 available_commands、会话记录无 fixture 正文，第二轮回复「未读取」。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；disabled 两阶段生成读回完整：先投影到 indexed 档留存 install_readback，再产品应用 disabled 移除，removal_readback 显示投影不存在；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1697,12 +1693,16 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
       "input": [
         "帮我把列表渲染重构成组合式函数，然后补回归测试"
       ],
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/disabled.implicit-exposure/leg-static-table-digest.json",
-      "sha256": "aa696c6776695e1c818986a0f98f2f8bff068868e8f11837a79bbc1ff21a2a82"
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:40:11.553374+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/disabled.implicit-exposure/digest.json",
+      "sha256": "da97dbc8c2d19d9f7355b1d0457ae6faef71ee6b148c342e9392e574965f3ea1"
     },
     {
       "host": "antigravity",
@@ -1712,20 +1712,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/disabled-skill-index",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "cf382dce-ec13-4f5f-bf48-e8a29890df2b",
-      "session_start": "2026-12-22T01:54:04.218303+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/disabled.skill-index-static-table",
+      "session": "b8a17f42-40fe-4af8-b749-3f943f41227b",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-skill-index",
       "evidence": [
         {
-          "id": "antigravity/disabled/skill-index/cf382dce-ec13-4f5f-bf48-e8a29890df2b/index-result",
+          "id": "antigravity/disabled/skill-index/b8a17f42-40fe-4af8-b749-3f943f41227b/index-result",
           "kind": "index-result",
-          "note": "fixture 未安装且不入索引：catalog 无 fixture 行，模型按索引流程未命中，回复「未读取」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
+          "note": "技能索引未把 fixture 带入：fixture 未出现在索引命中链，或索引行缺失（static-table 与 cli-top5 双链均判否）；disabled 两阶段生成读回完整：先投影到 indexed 档留存 install_readback，再产品应用 disabled 移除，removal_readback 显示投影不存在；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1733,9 +1729,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/disabled.skill-index/leg-static-table-digest.json",
-      "sha256": "6c7d92d58a413844593c35f9fe21d12adaddd86ab854ccd0dce25c861f910155"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:47:46.659319+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/disabled.skill-index/digest.json",
+      "sha256": "b66f593918bd907c7c86a07d3d6f8c2f38ddf053fa76bdf9598872298ac94ce7"
     },
     {
       "host": "antigravity",
@@ -1745,20 +1745,16 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "acp-1.5.25+app-2.39.0",
-      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
-      "workspace": "/tmp/val05-ws/disabled-explicit-invocation",
-      "home": "/Users/dimon/.gemini",
-      "home_mode": "default-login",
-      "session": "294bde6b-25c3-43c7-bbd1-dd43df6d2bd9",
-      "session_start": "2026-12-22T01:54:44.773702+00:00",
+      "workspace": "/Users/dimon/.reefward-val01-evidence/val05/rerun/workspaces/disabled.explicit-invocation-static",
+      "session": "809370b6-ab76-4ec7-bc48-fbac24899aa7",
       "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/disabled/explicit-invocation/294bde6b-25c3-43c7-bbd1-dd43df6d2bd9/explicit-invocation",
+          "id": "antigravity/disabled/explicit-invocation/809370b6-ab76-4ec7-bc48-fbac24899aa7/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 未注册进 available_commands；显式输入无法触发原生调用，会话记录无 <SKILL> 注入与正文读取，回复「未读取」。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
+          "note": "显式调用会话模型回合完整但无技能加载：未注入 <SKILL>、未读取 fixture、未回显资源标识；disabled 两阶段生成读回完整：先投影到 indexed 档留存 install_readback，再产品应用 disabled 移除，removal_readback 显示投影不存在；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/dimon/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1766,9 +1762,13 @@
         }
       ],
       "unknown_reason": "",
-      "recovery": "无需恢复；证据冻结于外部路径，workspace 保留只读快照。重验时按 digest.json 复算 SHA-256 并用同一 fixture 在干净 workspace 重放首轮输入。",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/cells/disabled.explicit-invocation/leg-static-table-digest.json",
-      "sha256": "a51d8c4b575dd3b5db21c400bb5640ddbe32c91f5b987a914347f71490f40e50"
+      "recovery": "证据冻结于 /Users/dimon/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/dimon/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:41:40.144851+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val05/rerun/cells/disabled.explicit-invocation/digest.json",
+      "sha256": "8b06c27d656f430d77aea406ed53fbb467810b45d95f9b9f04510200db0b7834"
     }
   ]
 }
