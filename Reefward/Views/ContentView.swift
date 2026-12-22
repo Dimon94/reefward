@@ -39,7 +39,6 @@ struct ContentView: View {
     @ObservedObject var model: AppModel
     @State private var reader: SkillReaderSelection?
     @State private var showsProjectScanRoots = false
-    @State private var showsProjectRootImporter = false
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsMagpieImporter = false
@@ -83,45 +82,8 @@ struct ContentView: View {
                 await model.checkIfDue()
             }
         }
-        .fileImporter(
-            isPresented: $showsProjectRootImporter,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            let scope: ActionFeedbackScope = showsProjectScanRoots ? .projectScanRootsSheet : .mainWindow
-            switch result {
-            case .success(let urls):
-                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.projectScanRoot.dedupeKey, in: scope)
-                guard let url = urls.first else { return }
-                let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
-                Task {
-                    defer {
-                        if hasSecurityScopedAccess {
-                            url.stopAccessingSecurityScopedResource()
-                        }
-                    }
-                    await model.addProjectScanRoot(url)
-                }
-            case .failure(let error):
-                model.feedback.presentFileImportError(
-                    error,
-                    context: .projectScanRoot,
-                    scope: scope,
-                    retry: { showsProjectRootImporter = true }
-                )
-            }
-        }
-        .fileDialogMessage("选择一个项目父目录。Reefward 会递归发现其中的 Skill。")
-        .fileDialogConfirmationLabel("添加扫描范围")
         .sheet(isPresented: $showsProjectScanRoots) {
-            ProjectScanRootManagementView(
-                feedback: model.feedback,
-                roots: model.readModel.projectScanRoots,
-                add: { showsProjectRootImporter = true },
-                remove: { canonicalPath in
-                    await model.removeProjectScanRoot(canonicalPath: canonicalPath)
-                }
-            )
+            SettingsView(model: model, showsCloseButton: true)
         }
         .sheet(isPresented: Binding(
             get: { if case .library = model.magpieMigration { return false } else { return true } },
@@ -473,13 +435,14 @@ private struct ResultAreaView: View {
 
 struct SettingsView: View {
     @ObservedObject var model: AppModel
+    var showsCloseButton = false
     @State private var showsImporter = false
 
     var body: some View {
         ProjectScanRootManagementView(
             feedback: model.feedback,
             roots: model.readModel.projectScanRoots,
-            showsCloseButton: false,
+            showsCloseButton: showsCloseButton,
             add: { showsImporter = true },
             remove: { canonicalPath in
                 await model.removeProjectScanRoot(canonicalPath: canonicalPath)
@@ -520,7 +483,7 @@ private struct ProjectScanRootManagementView: View {
 
     @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
-    var showsCloseButton = true
+    let showsCloseButton: Bool
     let add: () -> Void
     let remove: (String) async -> Void
 

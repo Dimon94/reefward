@@ -57,20 +57,6 @@ struct MagpiePreview: View {
         .frame(minWidth: 1040, minHeight: 640)
         .background(DesignTokens.Brand.themeBackground)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
-        .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
-            switch result {
-            case .success(let url):
-                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieLibrary.dedupeKey, in: .magpiePreviewSheet)
-                openRoot(url)
-            case .failure(let error):
-                model.feedback.presentFileImportError(
-                    error,
-                    context: .magpieLibrary,
-                    scope: .magpiePreviewSheet,
-                    retry: { choosingRoot = true }
-                )
-            }
-        }
         .onDisappear { model.feedback.dismissAll(in: .magpiePreviewSheet) }
         .onChange(of: readingToken) { _, token in
             if token != nil {
@@ -125,6 +111,20 @@ struct MagpiePreview: View {
         }
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
         .padding(.vertical, DesignTokens.Space.block + 4)
+        .fileImporter(isPresented: $choosingRoot, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieLibrary.dedupeKey, in: .magpiePreviewSheet)
+                openRoot(url)
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .magpieLibrary,
+                    scope: .magpiePreviewSheet,
+                    retry: { choosingRoot = true }
+                )
+            }
+        }
     }
 
     private func failure(_ problem: MagpieImport.ReadProblem) -> some View {
