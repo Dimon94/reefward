@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // L3 COORD: Reefward/Views/DesignTokens.swift
@@ -42,16 +43,13 @@ enum DesignTokens {
         static let rowVertical: CGFloat = 2
         static let toastHorizontal: CGFloat = 14
         static let toastVertical: CGFloat = 8
-        static let toastMargin: CGFloat = 20
+        static let toastMargin: CGFloat = 14
     }
 
-    // MARK: - 圆角（card 与 inset 是兄弟表面，独立取值；真嵌套时 outer = inner + padding）
-
     enum Radius {
-        /// 嵌套内容块（SKILL.md 原文块）
-        static let inset: CGFloat = 6
-        /// 卡片与横幅（检出卡、审计详情卡、结果横幅）
-        static let card: CGFloat = 8
+        static let inset: CGFloat = 7
+        static let host: CGFloat = 8
+        static let card: CGFloat = 9
     }
 
     // MARK: - 尺寸
@@ -61,6 +59,7 @@ enum DesignTokens {
         static let skillSearchWidth: CGFloat = 340
         static let readerWidth: CGFloat = 580
         static let readerHeight: CGFloat = 510
+        static let gapListMaxHeight: CGFloat = 120
         /// 欢迎页品牌 Logo
         static let welcomeLogo: CGFloat = 112
         /// 宿主 logo 占位圆点直径
@@ -128,17 +127,73 @@ enum DesignTokens {
     // MARK: - 表面材质
 
     enum Surface {
-        /// 卡片背景
-        static var card: some ShapeStyle { .quaternary.opacity(0.25) }
-        /// 嵌套内容块背景（略深于卡片以分层）
-        static var inset: some ShapeStyle { .quaternary.opacity(0.35) }
+        private static func dynamic(light: NSColor, dark: NSColor) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            })
+        }
+
+        static var window: Color {
+            dynamic(
+                light: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+                dark: NSColor(srgbRed: 0x1B / 255.0, green: 0x1B / 255.0, blue: 0x1D / 255.0, alpha: 1)
+            )
+        }
+        static var card: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0xFA / 255.0, green: 0xFA / 255.0, blue: 0xFA / 255.0, alpha: 1),
+                dark: NSColor(srgbRed: 0x22 / 255.0, green: 0x22 / 255.0, blue: 0x25 / 255.0, alpha: 1)
+            )
+        }
+        static var line: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0x1F / 255.0),
+                dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0x21 / 255.0)
+            )
+        }
+        static var inset: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0x0D / 255.0),
+                dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0x14 / 255.0)
+            )
+        }
+        static var hoverFill: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0x14 / 255.0),
+                dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0x1E / 255.0)
+            )
+        }
+        static var pop: Color {
+            dynamic(
+                light: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+                dark: NSColor(srgbRed: 0x2C / 255.0, green: 0x2C / 255.0, blue: 0x30 / 255.0, alpha: 1)
+            )
+        }
+        static var hostBorder: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0x2E / 255.0),
+                dark: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0x38 / 255.0)
+            )
+        }
+        static var solid: Color {
+            dynamic(
+                light: NSColor(srgbRed: 0x16 / 255.0, green: 0x16 / 255.0, blue: 0x16 / 255.0, alpha: 1),
+                dark: NSColor(srgbRed: 0xF2 / 255.0, green: 0xF2 / 255.0, blue: 0xF2 / 255.0, alpha: 1)
+            )
+        }
+        static var onSolid: Color {
+            dynamic(
+                light: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+                dark: NSColor(srgbRed: 0x16 / 255.0, green: 0x16 / 255.0, blue: 0x16 / 255.0, alpha: 1)
+            )
+        }
         /// 横幅着色底（叠加状态色）
         static func bannerTint(_ status: Color) -> some ShapeStyle { status.opacity(0.12) }
         /// 横幅状态描边（结构分工：描边表达状态归属，不伪造高度）
         static func bannerStroke(_ status: Color) -> some ShapeStyle { status.opacity(0.30) }
-        static var toastBackground: Color { Color(nsColor: .controlBackgroundColor) }
-        static var toastStroke: some ShapeStyle { Color.primary.opacity(0.14) }
-        static var toastShadow: Color { Color.black.opacity(0.08) }
+        static var toastBackground: Color { solid }
+        static var toastStroke: some ShapeStyle { Color.clear }
+        static var toastShadow: Color { Color.black.opacity(0.16) }
     }
 
     // MARK: - Checkout Git State → 语义状态色（纯呈现映射，不裁决状态；状态本身是 AppModel 投影）
@@ -179,6 +234,56 @@ private struct PressFeedbackLabel: View {
 extension ButtonStyle where Self == PressFeedbackButtonStyle {
     /// plain 图标按钮的按压反馈（chevron、横幅关闭、行内动作）。
     static var pressFeedback: PressFeedbackButtonStyle { PressFeedbackButtonStyle() }
+}
+
+struct PrototypePillButtonStyle: ButtonStyle {
+    var prominent: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PrototypePillLabel(configuration: configuration, prominent: prominent)
+    }
+}
+
+private struct PrototypePillLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let prominent: Bool
+    @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(prominent ? DesignTokens.Surface.onSolid : Color.primary)
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(
+                prominent
+                    ? DesignTokens.Surface.solid.opacity(isHovered ? 0.88 : 1)
+                    : (isHovered ? DesignTokens.Surface.hoverFill : DesignTokens.Surface.inset),
+                in: .rect(cornerRadius: DesignTokens.Radius.inset)
+            )
+            .opacity(isEnabled ? 1 : 0.45)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? DesignTokens.Motion.pressScale : 1))
+            .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Motion.pressDuration), value: configuration.isPressed)
+            .contentShape(.rect)
+            .onHover { isHovered = $0 }
+    }
+}
+
+extension ButtonStyle where Self == PrototypePillButtonStyle {
+    static var prototypeSecondary: PrototypePillButtonStyle { PrototypePillButtonStyle(prominent: false) }
+    static var prototypePrimary: PrototypePillButtonStyle { PrototypePillButtonStyle(prominent: true) }
+}
+
+struct PrototypeHairline: View {
+    var body: some View {
+        Rectangle()
+            .fill(DesignTokens.Surface.line)
+            .frame(height: 0.5)
+    }
 }
 
 enum ReefwardSurfaceRole: String, CaseIterable, Sendable, Hashable {
@@ -449,5 +554,70 @@ extension View {
 
     func reefwardTintedSurface<S: InsettableShape>(_ tint: Color, in shape: S) -> some View {
         modifier(ReefwardTintedSurface(tint: tint, shape: shape))
+    }
+
+    func prototypeCardSurface() -> some View {
+        self
+            .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                    .strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+            }
+    }
+
+    func cardSegmentSurface(_ position: CardSegmentPosition) -> some View {
+        modifier(CardSegmentSurfaceModifier(position: position))
+    }
+}
+
+enum CardSegmentPosition: Equatable {
+    case single
+    case top
+    case middle
+    case bottom
+}
+
+private struct CardSegmentSurfaceModifier: ViewModifier {
+    let position: CardSegmentPosition
+
+    func body(content: Content) -> some View {
+        let r = DesignTokens.Radius.card
+        switch position {
+        case .single:
+            content.prototypeCardSurface()
+        case .top:
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: r, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: r
+            )
+            content
+                .background(DesignTokens.Surface.card, in: shape)
+                .overlay {
+                    shape.strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+                        .padding(.bottom, -1)
+                }
+                .clipped()
+        case .middle:
+            content
+                .background(DesignTokens.Surface.card)
+                .overlay(alignment: .leading) {
+                    DesignTokens.Surface.line.frame(width: 1)
+                }
+                .overlay(alignment: .trailing) {
+                    DesignTokens.Surface.line.frame(width: 1)
+                }
+        case .bottom:
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: 0, bottomLeadingRadius: r,
+                bottomTrailingRadius: r, topTrailingRadius: 0
+            )
+            content
+                .background(DesignTokens.Surface.card, in: shape)
+                .overlay {
+                    shape.strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+                        .padding(.top, -1)
+                }
+                .clipped()
+        }
     }
 }

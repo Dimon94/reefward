@@ -385,6 +385,7 @@ final class AppModel: ObservableObject {
     private var inFlightAvatars: Set<String> = []
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
+    private(set) var cachedInstalledHosts: [AgentHost] = []
     private let terminateApplication: () -> Void
     private let magpieReader: any MagpieReading
     private let previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)?
@@ -463,6 +464,25 @@ final class AppModel: ObservableObject {
         self.feedbackCancellable = coordinator.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        self.cachedInstalledHosts = Self.computeInstalledHosts(
+            searchPaths: self.hostSearchPaths,
+            applications: self.hostApplications
+        )
+    }
+
+    private static func computeInstalledHosts(
+        searchPaths: [URL], applications: [URL]
+    ) -> [AgentHost] {
+        AgentHost.allCases.filter {
+            HostProfiles.availability(for: $0, searchPaths: searchPaths, applications: applications) == .installed
+        }
+    }
+
+    private func refreshHostAvailability() {
+        cachedInstalledHosts = Self.computeInstalledHosts(
+            searchPaths: hostSearchPaths,
+            applications: hostApplications
+        )
     }
 
     // MARK: - 启动流水线（ADR-0009 §13）
@@ -472,6 +492,7 @@ final class AppModel: ObservableObject {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
+        refreshHostAvailability()
         let residue = await ioCoordinator.inspectLegacyResidue()
         guard !isTerminating else { return }
         legacyResidueReport = residue
@@ -788,6 +809,19 @@ final class AppModel: ObservableObject {
         )
         if cancelled { return nil }
         if isInvocationInspection { legacyResidueReport = legacy }
+        let sourcesByID = Dictionary(contents.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let handoffByIdentity: [SkillIdentity: ManagedSkillRecord.ExternalHandoff] = Dictionary(
+            managedRecords.compactMap { record in
+                guard let handoff = record.externalHandoff,
+                      let key = SkillSourceKey(registryValue: record.skillSourceKey) else { return nil }
+                return (SkillIdentity(sourceKey: key, repositoryRelativePath: record.repositoryRelativePath), handoff)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let conflictsByIdentity = Dictionary(
+            grouping: isInvocationInspection ? inventory.conflicts : projectionConflicts,
+            by: \.skillIdentity
+        )
         readModel = SkillReadModel(
             sources: contents.sources,
             unattributedInstallations: contents.unattributedInstallations,
@@ -799,15 +833,11 @@ final class AppModel: ObservableObject {
             projectScanRoots: projectScanRoots,
             checkoutCardsBySource: checkoutCardsBySource,
             managedSkills: desired.map { skill in
-                let sources = contents.sources.first { $0.id == skill.identity.sourceKey }
-                let entry = sources?.skills(atCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath)
+                let source = sourcesByID[skill.identity.sourceKey]
+                let entry = source?.skills(atCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath)
                     .first { $0.id == skill.identity }
-                let handoff = managedRecords.first {
-                    $0.skillSourceKey == skill.identity.sourceKey.registryValue &&
-                        $0.repositoryRelativePath == skill.identity.repositoryRelativePath
-                }?.externalHandoff
-                var conflicts = (isInvocationInspection ? inventory.conflicts : projectionConflicts)
-                    .filter { $0.skillIdentity == skill.identity }
+                let handoff = handoffByIdentity[skill.identity]
+                var conflicts = conflictsByIdentity[skill.identity] ?? []
                 if let handoff {
                     conflicts = conflicts.map { conflict in
                         guard conflict.host == handoff.host,
@@ -865,6 +895,7 @@ final class AppModel: ObservableObject {
         guard registryReady, activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
+        refreshHostAvailability()
         let residue = await ioCoordinator.inspectLegacyResidue()
         guard !isTerminating else { return }
         legacyResidueReport = residue

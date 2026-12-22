@@ -46,49 +46,99 @@ struct SkillSourceList: View {
         let undo: () -> Void
     }
 
-    private var hosts: [AgentHost] { AgentHost.allCases.filter { model.availability(for: $0) == .installed } }
+    private var hosts: [AgentHost] { model.cachedInstalledHosts }
 
     var body: some View {
         let hosts = hosts
         let sources = visibleSources
+        let lostManaged = visibleLostManaged
+        let projectGroups = visibleProjectGroups
+        let unattributed = visibleUnattributed
+        let abnormalHosts = abnormalIndexHosts(hosts: hosts)
         VStack(spacing: 0) {
             HStack(spacing: DesignTokens.Space.block) {
                 TextField("搜索技能", text: $query, prompt: Text("搜索 \(model.readModel.totalSkillNodeCount) 个技能"))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 240)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: 240, minHeight: 28, maxHeight: 28)
+                    .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
                 if let progress = model.checkRunProgress {
                     ProgressView().controlSize(.small)
-                    Text("检查中 \(progress.completed)/\(progress.total)").monospacedDigit()
+                    Text("检查中 \(progress.completed)/\(progress.total)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 } else {
-                    Button("检查更新", systemImage: "arrow.clockwise") { Task { await model.checkNow() } }
-                        .labelStyle(.iconOnly)
-                        .disabled(!model.canStartCheckRun)
-                        .help(model.canStartCheckRun ? "检查更新" : model.checkRunDisabledReason)
+                    Button {
+                        Task { await model.checkNow() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13))
+                            .frame(width: 24, height: 28)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.pressFeedback)
+                    .foregroundStyle(.secondary)
+                    .disabled(!model.canStartCheckRun)
+                    .help(model.canStartCheckRun ? "检查更新" : model.checkRunDisabledReason)
+                    .accessibilityLabel("检查更新")
                 }
                 Spacer()
-                let updates = Set(model.readModel.sources.flatMap { updatePaths($0.id) })
+                let updates = model.readModel.allUpdatePaths
                 if !updates.isEmpty {
-                    Button("全部更新") { update(updates) }.disabled(!updating.isEmpty)
+                    Button("全部更新") { update(updates) }
+                        .buttonStyle(.prototypePrimary)
+                        .disabled(!updating.isEmpty)
                 }
                 Button("添加", action: addSource)
+                    .buttonStyle(.prototypeSecondary)
             }
-            .padding(DesignTokens.Space.cardPadding)
+            .padding(.horizontal, 14)
+            .frame(height: 50)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-                    if model.needsDeveloperTools { developerToolsNotice }
-                    if !abnormalIndexHosts.isEmpty { skillIndexNotice }
-                    if sources.isEmpty, visibleUnattributed.isEmpty, visibleProjectGroups.isEmpty, !query.isEmpty {
-                        Text("没有找到“\(query)”。").foregroundStyle(.secondary)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if model.needsDeveloperTools {
+                        developerToolsNotice
+                            .padding(.bottom, DesignTokens.Space.block)
                     }
-                    ForEach(sources, id: \.source.id) { card($0.source, skills: $0.skills, hosts: hosts) }
-                    if !visibleLostManaged.isEmpty { lostManagedCard(visibleLostManaged) }
-                    if !visibleUnattributed.isEmpty { unattributedCard(visibleUnattributed, hosts: hosts) }
-                    ForEach(visibleProjectGroups) { projectCard($0, hosts: hosts) }
-                    if hasAttentionItems { attentionSection }
+                    if !abnormalHosts.isEmpty {
+                        skillIndexNotice(abnormalHosts: abnormalHosts)
+                            .padding(.bottom, DesignTokens.Space.block)
+                    }
+                    if sources.isEmpty, lostManaged.isEmpty, unattributed.isEmpty, projectGroups.isEmpty {
+                        if query.isEmpty {
+                            welcomeView
+                        } else {
+                            Text("没有找到“\(query)”。")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 4)
+                        }
+                    }
+                    ForEach(sources, id: \.source.id) { entry in
+                        sourceCardRows(entry.source, skills: entry.skills, hosts: hosts)
+                    }
+                    if !lostManaged.isEmpty {
+                        lostManagedCardRows(lostManaged)
+                    }
+                    if !unattributed.isEmpty {
+                        unattributedCardRows(unattributed, hosts: hosts)
+                    }
+                    ForEach(projectGroups) { group in
+                        projectCardRows(group, hosts: hosts)
+                    }
+                    if hasAttentionItems {
+                        attentionSection
+                            .padding(.bottom, DesignTokens.Space.block)
+                    }
                 }
-                .padding(DesignTokens.Space.toastHorizontal)
+                .padding(.top, 2)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 60)
             }
         }
+        .background(DesignTokens.Surface.window, ignoresSafeAreaEdges: .all)
         .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showsGuide) { ExposureGuide() }
         .sheet(item: $surface, onDismiss: {
@@ -108,44 +158,82 @@ struct SkillSourceList: View {
         }
     }
 
-    private var abnormalIndexHosts: [AgentHost] {
+    private var welcomeView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("还没有找到技能")
+                .font(.system(size: 20, weight: .bold))
+                .padding(.bottom, 4)
+            Text("以后在这一个列表里，决定哪个 AI 能用、什么时候用。")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 16)
+            HStack(spacing: 12) {
+                Text("+")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("添加技能").font(.system(size: 13, weight: .semibold))
+                    Text("链接或本机文件夹").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button("添加", action: addSource)
+                    .buttonStyle(.prototypeSecondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(minHeight: 52)
+            .prototypeCardSurface()
+        }
+        .frame(maxWidth: 480, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 96)
+    }
+
+    private func abnormalIndexHosts(hosts: [AgentHost]) -> [AgentHost] {
         hosts.filter {
             if case .unavailable = model.readModel.indexHealthByHost[$0]?.state { return true }
             return false
         }
     }
 
-    private var skillIndexNotice: some View {
-        let names = abnormalIndexHosts.map(\.displayName).joined(separator: "、")
+    private func skillIndexNotice(abnormalHosts: [AgentHost]) -> some View {
+        let names = abnormalHosts.map(\.displayName).joined(separator: "、")
         return HStack(spacing: DesignTokens.Space.block) {
-            Text("\(names) 的技能索引异常，按需搜索可能无法生效。").fixedSize(horizontal: false, vertical: true)
+            Text("\(names) 的技能索引异常，按需搜索可能无法生效。")
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("查看详情", action: openSkillIndex)
+                .buttonStyle(.prototypeSecondary)
             Button("修复") {
-                let targets = abnormalIndexHosts
+                let targets = abnormalHosts
                 Task {
                     for host in targets { await model.repairIndex(for: host) }
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.prototypePrimary)
             .disabled(model.activeRun != nil || !model.registryReady)
             .accessibilityLabel("修复技能索引")
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
+        .prototypeCardSurface()
     }
 
     private var developerToolsNotice: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
             HStack(spacing: DesignTokens.Space.block) {
-                Text(DeveloperTools.requirement).fixedSize(horizontal: false, vertical: true)
+                Text(DeveloperTools.requirement)
+                    .font(.system(size: 13))
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("安装") {
                     do { try DeveloperTools.requestInstall() } catch {
                         installIssue = "没有打开安装窗口：\(error.localizedDescription)。请在终端运行 xcode-select --install。"
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prototypePrimary)
                 .accessibilityLabel("安装 Apple 命令行工具")
             }
             if let installIssue {
@@ -153,47 +241,44 @@ struct SkillSourceList: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
+        .prototypeCardSurface()
     }
 
     private var visibleSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])] {
-        model.readModel.sources.compactMap { source in
-            let skills = source.skills.filter { skill in
-                let isPersonal = skill.installations.contains { $0.scope == .personal }
-                    || model.readModel.managedSkill(for: skill.id) != nil
-                    || skill.installations.isEmpty
-                guard isPersonal else { return false }
-                return query.isEmpty || [source.displayName, skill.displayName, summary(of: skill)]
-                    .contains { $0.localizedCaseInsensitiveContains(query) }
+        if query.isEmpty { return model.readModel.personalSources }
+        return model.readModel.personalSources.compactMap { entry in
+            let sourceMatches = entry.source.displayName.localizedCaseInsensitiveContains(query)
+            let skills = sourceMatches ? entry.skills : entry.skills.filter { skill in
+                skill.displayName.localizedCaseInsensitiveContains(query)
+                    || summary(of: skill).localizedCaseInsensitiveContains(query)
             }
-            return skills.isEmpty ? nil : (source, skills)
+            return skills.isEmpty ? nil : (entry.source, skills)
         }
     }
 
     private var visibleLostManaged: [ManagedSkillReadModel] {
-        let covered = Set(model.readModel.sources.flatMap(\.skills).map(\.id))
-        return model.readModel.managedSkills.filter { skill in
-            guard !covered.contains(skill.id) else { return false }
-            return query.isEmpty || skill.displayName.localizedCaseInsensitiveContains(query)
+        if query.isEmpty { return model.readModel.lostManagedSkills }
+        return model.readModel.lostManagedSkills.filter {
+            $0.displayName.localizedCaseInsensitiveContains(query)
         }
     }
 
     private var visibleUnattributed: [UnattributedInstallationItem] {
-        let projectNodes = Set(model.readModel.projectSkillGroups.flatMap(\.skills).map(\.node))
-        return model.readModel.unattributedInstallations.filter { item in
-            let node = SkillDirectoryNode.unattributedInstallation(item.id)
-            let isPersonal = item.installations.contains(where: { $0.scope == .personal })
-            guard isPersonal || !projectNodes.contains(node) else { return false }
-            let summary = model.readModel.description(for: node) ?? ""
-            return query.isEmpty || [item.displayName, summary].contains { $0.localizedCaseInsensitiveContains(query) }
+        if query.isEmpty { return model.readModel.personalUnattributedInstallations }
+        return model.readModel.personalUnattributedInstallations.filter { item in
+            let summary = model.readModel.descriptionsByPath[item.canonicalPath] ?? ""
+            return item.displayName.localizedCaseInsensitiveContains(query)
+                || summary.localizedCaseInsensitiveContains(query)
         }
     }
 
     private var visibleProjectGroups: [ProjectSkillGroup] {
-        model.readModel.projectSkillGroups.compactMap { group in
-            let skills = group.skills.filter { skill in
-                query.isEmpty || [group.title, skill.displayName, skill.summary]
-                    .contains { $0.localizedCaseInsensitiveContains(query) }
+        if query.isEmpty { return model.readModel.projectSkillGroups }
+        return model.readModel.projectSkillGroups.compactMap { group in
+            let titleMatches = group.title.localizedCaseInsensitiveContains(query)
+            let skills = titleMatches ? group.skills : group.skills.filter { skill in
+                skill.displayName.localizedCaseInsensitiveContains(query)
+                    || skill.summary.localizedCaseInsensitiveContains(query)
             }
             return skills.isEmpty ? nil : ProjectSkillGroup(id: group.id, title: group.title, skills: skills)
         }
@@ -225,10 +310,16 @@ struct SkillSourceList: View {
         surface = selection
     }
 
-    private func card(_ source: SkillSourceItem, skills: [SkillDirectoryEntry], hosts: [AgentHost]) -> some View {
+    @ViewBuilder
+    private func sourceCardRows(_ source: SkillSourceItem, skills: [SkillDirectoryEntry], hosts: [AgentHost]) -> some View {
         let single = source.skills.count == 1
         let isOpen = openSources.contains(source.id) || (!query.isEmpty && !single)
-        return VStack(alignment: .leading, spacing: 0) {
+        let closedIssueSkills = (!isOpen && !single)
+            ? source.skills.filter { issues[$0.id] != nil || distributed.contains($0.id) }
+            : []
+        let hasBody = isOpen || !closedIssueSkills.isEmpty
+
+        VStack(alignment: .leading, spacing: 0) {
             row(
                 source.displayName, detail: single ? summary(of: source.skills[0]) : "\(source.skills.count) 个技能",
                 source: source.id, skills: source.skills, hosts: hosts, isOpen: isOpen,
@@ -240,55 +331,90 @@ struct SkillSourceList: View {
             if let asking, asking.source == source.id { question(asking) }
             if let note = updateNote(source.id) { issueLine(note) }
             if single { issueLines(source.skills[0]) }
-            if isOpen {
-                if single {
-                    hostRows(source.skills[0], source: source.id, hosts: hosts)
-                } else {
-                    ForEach(skills) { skill in
-                        Divider()
+        }
+        .cardSegmentSurface(hasBody ? .top : .single)
+        .padding(.bottom, hasBody ? 0 : DesignTokens.Space.block)
+
+        if isOpen {
+            if single {
+                hostRows(source.skills[0], source: source.id, hosts: hosts, indent: 48)
+                    .cardSegmentSurface(.middle)
+            } else {
+                ForEach(skills) { skill in
+                    VStack(alignment: .leading, spacing: 0) {
+                        PrototypeHairline()
                         row(
                             skill.displayName, detail: summary(of: skill), source: source.id, skills: [skill],
                             hosts: hosts, isOpen: openSkills.contains(skill.id),
-                            menuSkill: skill
+                            menuSkill: skill,
+                            leadingPadding: 48,
+                            minHeight: 46
                         ) { openSkills.formSymmetricDifference([skill.id]) }
-                            .padding(.leading, DesignTokens.Size.childIndent)
                             .contextMenu {
                                 Button("查看内容") { open(.skill(skill.id), skill.displayName) }
                                 Button("使用位置") { openSurface(.skill(skill.id), skill.displayName) }
                             }
                         issueLines(skill)
-                        if openSkills.contains(skill.id) { hostRows(skill, source: source.id, hosts: hosts) }
+                        if openSkills.contains(skill.id) { hostRows(skill, source: source.id, hosts: hosts, indent: 64) }
                     }
+                    .cardSegmentSurface(.middle)
                 }
-                footer(source)
-            } else if !single {
-                ForEach(source.skills.filter { issues[$0.id] != nil || distributed.contains($0.id) }) { issueLines($0, named: true) }
             }
+            footer(source)
+                .cardSegmentSurface(.bottom)
+                .padding(.bottom, DesignTokens.Space.block)
+        } else if !closedIssueSkills.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(closedIssueSkills) { issueLines($0, named: true) }
+            }
+            .cardSegmentSurface(.bottom)
+            .padding(.bottom, DesignTokens.Space.block)
         }
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func row(
         _ title: String, detail: String, source: SkillSourceKey, skills: [SkillDirectoryEntry],
         hosts: [AgentHost], isOpen: Bool, updates: Set<String>? = nil,
-        menuSkill: SkillDirectoryEntry? = nil, showAvatar: Bool = false, toggleOpen: @escaping () -> Void
+        menuSkill: SkillDirectoryEntry? = nil, showAvatar: Bool = false,
+        leadingPadding: CGFloat = 10, minHeight: CGFloat = 52, toggleOpen: @escaping () -> Void
     ) -> some View {
         let waiting = skills.contains { pending[$0.id] != nil }
-        return HStack(spacing: DesignTokens.Space.block) {
-            if showAvatar {
-                SourceAvatarBadge(title: title, data: model.avatarData(for: source))
-            }
-            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                if !detail.isEmpty {
-                    Text(detail).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+        return HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                if showAvatar {
+                    SourceAvatarBadge(title: title, data: model.avatarData(for: source))
+                }
+                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
             .onTapGesture(perform: toggleOpen)
+            if let menuSkill {
+                RowMoreMenu(
+                    name: menuSkill.displayName,
+                    focusTarget: .personal(.skill(menuSkill.id)),
+                    focusedRow: $focusedRow,
+                    canRemove: model.readModel.managedSkill(for: menuSkill.id) != nil,
+                    removeDisabled: model.activeRun != nil,
+                    openContent: { open(.skill(menuSkill.id), menuSkill.displayName) },
+                    openSurface: { openSurface(.skill(menuSkill.id), menuSkill.displayName) },
+                    remove: { remove([menuSkill.id], title: menuSkill.displayName) }
+                )
+            }
             if let updates, !updates.isEmpty {
                 Button("更新") { update(updates) }
+                    .buttonStyle(.prototypeSecondary)
                     .disabled(!updating.isEmpty)
                     .accessibilityLabel("更新 \(title)")
             }
@@ -305,47 +431,48 @@ struct SkillSourceList: View {
                     }
                 }
             }
-            if let menuSkill {
-                RowMoreMenu(
-                    name: menuSkill.displayName,
-                    focusTarget: .personal(.skill(menuSkill.id)),
-                    focusedRow: $focusedRow,
-                    canRemove: model.readModel.managedSkill(for: menuSkill.id) != nil,
-                    removeDisabled: model.activeRun != nil,
-                    openContent: { open(.skill(menuSkill.id), menuSkill.displayName) },
-                    openSurface: { openSurface(.skill(menuSkill.id), menuSkill.displayName) },
-                    remove: { remove([menuSkill.id], title: menuSkill.displayName) }
-                )
-            }
             Button(action: toggleOpen) {
-                Image(systemName: "chevron.right").rotationEffect(.degrees(isOpen ? 90 : 0))
-                    .frame(width: 22, height: 28).contentShape(.rect)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .frame(width: 22, height: 28)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .accessibilityLabel("\(isOpen ? "收起" : "展开") \(title)")
         }
-        .padding(.horizontal, DesignTokens.Space.cardPadding)
-        .padding(.vertical, DesignTokens.Space.row)
-        .frame(minHeight: 46)
+        .padding(.leading, leadingPadding)
+        .padding(.trailing, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: minHeight)
     }
 
-    private func lostManagedCard(_ items: [ManagedSkillReadModel]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: DesignTokens.Space.block) {
-                Text("来源已失联").fontWeight(.semibold)
-                Text("\(items.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
-                Spacer()
+    @ViewBuilder
+    private func lostManagedCardRows(_ items: [ManagedSkillReadModel]) -> some View {
+        HStack(spacing: 10) {
+            SourceAvatarBadge(title: "!", data: nil)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("来源已失联").font(.system(size: 13, weight: .semibold))
+                Text("\(items.count) 个技能").font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.vertical, DesignTokens.Space.row)
-            ForEach(items) { skill in
-                Divider()
-                HStack(spacing: DesignTokens.Space.block) {
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 52)
+        .cardSegmentSurface(.top)
+
+        let lastID = items.last?.id
+        ForEach(items) { skill in
+            let isLast = skill.id == lastID
+            VStack(alignment: .leading, spacing: 0) {
+                PrototypeHairline()
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                        Text(skill.displayName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                        Text(skill.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                         Text("原件位置不可达，可查看使用位置或移除。")
-                            .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     RowMoreMenu(
@@ -359,59 +486,52 @@ struct SkillSourceList: View {
                         remove: { remove([skill.id], title: skill.displayName) }
                     )
                 }
-                .padding(.horizontal, DesignTokens.Space.cardPadding)
-                .padding(.vertical, DesignTokens.Space.row)
+                .padding(.leading, 48)
+                .padding(.trailing, 10)
+                .padding(.vertical, 6)
                 .frame(minHeight: 46)
             }
+            .cardSegmentSurface(isLast ? .bottom : .middle)
+            .padding(.bottom, isLast ? DesignTokens.Space.block : 0)
         }
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
-    private func projectCard(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: DesignTokens.Space.block) {
-                Image(systemName: "folder")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text(group.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                    Text("项目技能 · \(group.skills.count) 个 · 只读")
-                        .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
+    @ViewBuilder
+    private func projectCardRows(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "folder")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                Text(group.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text("\(group.skills.count) 个技能 · 项目只读")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.vertical, DesignTokens.Space.row)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("项目 \(group.title)，\(group.skills.count) 个技能，只读")
-            ForEach(group.skills) { item in
-                Divider()
-                HStack(spacing: DesignTokens.Space.block) {
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 52)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("项目 \(group.title)，\(group.skills.count) 个技能，只读")
+        .cardSegmentSurface(.top)
+
+        ForEach(group.skills) { item in
+            VStack(alignment: .leading, spacing: 0) {
+                PrototypeHairline()
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                        Text(item.displayName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                        Text(item.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                         if !item.summary.isEmpty {
-                            Text(item.summary).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(item.summary).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
                     .onTapGesture { open(item.node, item.displayName) }
-                    HStack(spacing: DesignTokens.Space.inline) {
-                        ForEach(hosts, id: \.self) { host in
-                            let present = item.hosts.contains(host)
-                            HostLogo(host: host)
-                                .grayscale(present ? 0 : 1)
-                                .opacity(present ? 1 : 0.3)
-                                .frame(width: 30, height: 30)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                                        .strokeBorder(.secondary.opacity(present ? 0.5 : 0), lineWidth: 1)
-                                }
-                                .accessibilityLabel("\(group.title) · \(item.displayName)，\(host.displayName)")
-                                .accessibilityValue(present ? "已启用" : "已停用")
-                        }
-                    }
                     RowMoreMenu(
                         name: item.displayName,
                         focusTarget: .project(item.id),
@@ -422,30 +542,72 @@ struct SkillSourceList: View {
                         openSurface: { openSurface(item.node, item.displayName, focus: .project(item.id)) },
                         remove: {}
                     )
+                    HStack(spacing: DesignTokens.Space.inline) {
+                        ForEach(hosts, id: \.self) { host in
+                            let present = item.hosts.contains(host)
+                            HostLogo(host: host)
+                                .grayscale(present ? 0 : 1)
+                                .opacity(present ? 1 : 0.3)
+                                .frame(width: 30, height: 30)
+                                .background(present ? DesignTokens.Surface.pop : .clear, in: .rect(cornerRadius: DesignTokens.Radius.host))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: DesignTokens.Radius.host)
+                                        .strokeBorder(present ? DesignTokens.Surface.hostBorder : .clear, lineWidth: 1)
+                                }
+                                .accessibilityLabel("\(group.title) · \(item.displayName)，\(host.displayName)")
+                                .accessibilityValue(present ? "已启用" : "已停用")
+                        }
+                    }
                 }
-                .padding(.horizontal, DesignTokens.Space.cardPadding)
-                .padding(.vertical, DesignTokens.Space.row)
+                .padding(.leading, 48)
+                .padding(.trailing, 10)
+                .padding(.vertical, 6)
                 .frame(minHeight: 46)
             }
+            .cardSegmentSurface(.middle)
         }
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
-    }
 
-    private func unattributedCard(_ items: [UnattributedInstallationItem], hosts: [AgentHost]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: DesignTokens.Space.block) {
-                Text("本机个人技能").fontWeight(.semibold)
-                Text("\(items.count) 个技能").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+            PrototypeHairline()
+            HStack {
+                Text("文件留在项目里，用法只在你的电脑上生效")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                 Spacer()
             }
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.vertical, DesignTokens.Space.row)
-            ForEach(items) { item in
-                Divider()
+            .padding(.leading, 48)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+        }
+        .cardSegmentSurface(.bottom)
+        .padding(.bottom, DesignTokens.Space.block)
+    }
+
+    @ViewBuilder
+    private func unattributedCardRows(_ items: [UnattributedInstallationItem], hosts: [AgentHost]) -> some View {
+        HStack(spacing: 10) {
+            SourceAvatarBadge(title: "我", data: nil)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("本机个人技能").font(.system(size: 13, weight: .semibold))
+                Text("\(items.count) 个技能").font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 52)
+        .cardSegmentSurface(.top)
+
+        let lastID = items.last?.id
+        ForEach(items) { item in
+            let isLast = item.id == lastID
+            VStack(alignment: .leading, spacing: 0) {
+                PrototypeHairline()
                 unattributedRow(item, hosts: hosts)
             }
+            .cardSegmentSurface(isLast ? .bottom : .middle)
+            .padding(.bottom, isLast ? DesignTokens.Space.block : 0)
         }
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func unattributedRow(_ item: UnattributedInstallationItem, hosts: [AgentHost]) -> some View {
@@ -453,31 +615,16 @@ struct SkillSourceList: View {
         let detail = model.readModel.description(for: node) ?? ""
         let copies = item.installations.filter { $0.projectionType == .copy && $0.sourceMapping == nil }
         return VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
-            HStack(spacing: DesignTokens.Space.block) {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text(item.displayName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                    Text(item.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     if !detail.isEmpty {
-                        Text(detail).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
                 .onTapGesture { open(node, item.displayName) }
-                HStack(spacing: DesignTokens.Space.inline) {
-                    ForEach(hosts, id: \.self) { host in
-                        let present = item.hosts.contains(host)
-                        HostLogo(host: host)
-                            .grayscale(present ? 0 : 1)
-                            .opacity(present ? 1 : 0.3)
-                            .frame(width: 30, height: 30)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                                    .strokeBorder(.secondary.opacity(present ? 0.5 : 0), lineWidth: 1)
-                            }
-                            .accessibilityLabel("\(item.displayName)，\(host.displayName)")
-                            .accessibilityValue(present ? "已启用" : "已停用")
-                    }
-                }
                 RowMoreMenu(
                     name: item.displayName,
                     focusTarget: .personal(node),
@@ -490,16 +637,34 @@ struct SkillSourceList: View {
                     bindSource: { mappingInstallation = $0 },
                     remove: {}
                 )
+                HStack(spacing: DesignTokens.Space.inline) {
+                    ForEach(hosts, id: \.self) { host in
+                        let present = item.hosts.contains(host)
+                        HostLogo(host: host)
+                            .grayscale(present ? 0 : 1)
+                            .opacity(present ? 1 : 0.3)
+                            .frame(width: 30, height: 30)
+                            .background(present ? DesignTokens.Surface.pop : .clear, in: .rect(cornerRadius: DesignTokens.Radius.host))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: DesignTokens.Radius.host)
+                                    .strokeBorder(present ? DesignTokens.Surface.hostBorder : .clear, lineWidth: 1)
+                            }
+                            .accessibilityLabel("\(item.displayName)，\(host.displayName)")
+                            .accessibilityValue(present ? "已启用" : "已停用")
+                    }
+                }
             }
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.vertical, DesignTokens.Space.row)
+            .padding(.leading, 48)
+            .padding(.trailing, 10)
+            .padding(.vertical, 6)
             .frame(minHeight: 46)
             if let mappingInstallation, copies.contains(mappingInstallation) {
                 SourceMappingEditor(model: model, installation: mappingInstallation, displayName: item.displayName) {
                     self.mappingInstallation = nil
                 }
                 .id(mappingInstallation.canonicalPath)
-                .padding(.horizontal, DesignTokens.Space.cardPadding)
+                .padding(.leading, 48)
+                .padding(.trailing, 10)
                 .padding(.bottom, DesignTokens.Space.row)
             }
         }
@@ -566,59 +731,75 @@ struct SkillSourceList: View {
             .padding(.top, DesignTokens.Space.row)
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
+        .prototypeCardSurface()
     }
 
-    private func hostRows(_ skill: SkillDirectoryEntry, source: SkillSourceKey, hosts: [AgentHost]) -> some View {
-        VStack(spacing: DesignTokens.Space.row) {
-            ForEach(hosts, id: \.self) { host in
-                HStack(spacing: DesignTokens.Space.block) {
-                    HostLogo(host: host)
-                    Text(host.displayName)
-                    Spacer()
-                    ExposureLevelMenu(
-                        subject: "\(skill.displayName) · \(host.displayName)", level: level(skill, host: host),
-                        isWaiting: pending[skill.id]?[host] != nil,
-                        choose: {
-                            request([skill.id: [host: $0]], source: source,
-                                    message: "\(skill.displayName) · \(host.displayName) 已设为\($0.displayName)")
-                        },
-                        openGuide: { showsGuide = true }
-                    )
+    private func hostRows(_ skill: SkillDirectoryEntry, source: SkillSourceKey, hosts: [AgentHost], indent: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrototypeHairline()
+            VStack(spacing: 0) {
+                ForEach(hosts, id: \.self) { host in
+                    HStack(spacing: 10) {
+                        HostLogo(host: host)
+                        Text(host.displayName).font(.system(size: 13))
+                        Spacer()
+                        ExposureLevelMenu(
+                            subject: "\(skill.displayName) · \(host.displayName)", level: level(skill, host: host),
+                            isWaiting: pending[skill.id]?[host] != nil,
+                            choose: {
+                                request([skill.id: [host: $0]], source: source,
+                                        message: "\(skill.displayName) · \(host.displayName) 已设为\($0.displayName)")
+                            },
+                            openGuide: { showsGuide = true }
+                        )
+                    }
+                    .frame(minHeight: 36)
                 }
             }
+            .padding(.top, 4)
+            .padding(.bottom, 8)
+            .padding(.leading, indent)
+            .padding(.trailing, 10)
         }
-        .padding(DesignTokens.Space.cardPadding)
-        .padding(.leading, DesignTokens.Size.childIndent)
     }
 
     private func question(_ question: SharedEntryQuestion) -> some View {
-        HStack(spacing: DesignTokens.Space.block) {
-            Text("其他工具也在用这份文件。Reefward 会保留它，只改你选的 AI。")
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Button("取消") { asking = nil }
-            Button("继续") {
-                approvedSources.insert(question.source)
-                asking = nil
-                request(question.changes, source: question.source, message: question.message)
+        VStack(alignment: .leading, spacing: 0) {
+            PrototypeHairline()
+            HStack(spacing: DesignTokens.Space.block) {
+                Text("其他工具也在用这份文件。Reefward 会保留它，只改你选的 AI。")
+                    .font(.system(size: 13))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("取消") { asking = nil }
+                    .buttonStyle(.prototypeSecondary)
+                Button("继续") {
+                    approvedSources.insert(question.source)
+                    asking = nil
+                    request(question.changes, source: question.source, message: question.message)
+                }
+                .buttonStyle(.prototypePrimary)
             }
-            .buttonStyle(.borderedProminent)
+            .padding(10)
         }
-        .padding(DesignTokens.Space.cardPadding)
     }
 
     @ViewBuilder
     private func issueLines(_ skill: SkillDirectoryEntry, named: Bool = false) -> some View {
         if distributed.contains(skill.id), model.readModel.managedSkill(for: skill.id) == nil {
-            HStack(spacing: DesignTokens.Space.block) {
-                Text((named ? "\(skill.displayName)：" : "") + "这个技能由 Magpie 分发。先交接给 Reefward，再改档位。")
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("去交接") { handOff(skill.id) }.accessibilityLabel("去交接 \(skill.displayName)")
+            VStack(alignment: .leading, spacing: 0) {
+                PrototypeHairline()
+                HStack(spacing: DesignTokens.Space.block) {
+                    Text((named ? "\(skill.displayName)：" : "") + "这个技能由 Magpie 分发。先交接给 Reefward，再改档位。")
+                        .font(.system(size: 13))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("去交接") { handOff(skill.id) }
+                        .buttonStyle(.prototypePrimary)
+                        .accessibilityLabel("去交接 \(skill.displayName)")
+                }
+                .padding(10)
             }
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.bottom, DesignTokens.Space.row)
         }
         ForEach(issues[skill.id] ?? [], id: \.self) { issue in
             issueLine(named ? "\(skill.displayName)：\(issue)" : issue)
@@ -627,40 +808,44 @@ struct SkillSourceList: View {
 
     private func issueLine(_ text: String) -> some View {
         Text(text)
-            .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+            .font(.system(size: 12)).foregroundStyle(DesignTokens.Status.warning)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, DesignTokens.Space.cardPadding)
-            .padding(.bottom, DesignTokens.Space.row)
+            .padding(.leading, 48)
+            .padding(.trailing, 10)
+            .padding(.bottom, 6)
     }
 
     private func footer(_ source: SkillSourceItem) -> some View {
         let managed = source.skills.map(\.id).filter { model.readModel.managedSkill(for: $0) != nil }
-        return HStack(spacing: DesignTokens.Space.block) {
-            Text("\(source.skills.count) 个技能来自 \(source.displayName)")
-                .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            Spacer()
-            if source.skills.count == 1 {
-                Button("查看内容") { open(.skill(source.skills[0].id), source.skills[0].displayName) }
+        return VStack(alignment: .leading, spacing: 0) {
+            PrototypeHairline()
+            HStack(spacing: 10) {
+                Text("\(source.skills.count) 个技能来自 \(source.displayName)")
+                    .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if !managed.isEmpty {
+                    Button("移除") { remove(managed, title: source.displayName) }
+                        .buttonStyle(.prototypeSecondary)
+                        .disabled(model.activeRun != nil)
+                        .focusable(true, interactions: .automatic)
+                        .onKeyPress(.return) {
+                            guard model.activeRun == nil else { return .ignored }
+                            remove(managed, title: source.displayName)
+                            return .handled
+                        }
+                        .onKeyPress(.space) {
+                            guard model.activeRun == nil else { return .ignored }
+                            remove(managed, title: source.displayName)
+                            return .handled
+                        }
+                        .help("Reefward 不再管理这些技能，原件保留。")
+                        .accessibilityLabel("移除 \(source.displayName)")
+                }
             }
-            if !managed.isEmpty {
-                Button("移除") { remove(managed, title: source.displayName) }
-                    .disabled(model.activeRun != nil)
-                    .focusable(true, interactions: .automatic)
-                    .onKeyPress(.return) {
-                        guard model.activeRun == nil else { return .ignored }
-                        remove(managed, title: source.displayName)
-                        return .handled
-                    }
-                    .onKeyPress(.space) {
-                        guard model.activeRun == nil else { return .ignored }
-                        remove(managed, title: source.displayName)
-                        return .handled
-                    }
-                    .help("Reefward 不再管理这些技能，原件保留。")
-                    .accessibilityLabel("移除 \(source.displayName)")
-            }
+            .padding(.leading, 48)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
         }
-        .padding(DesignTokens.Space.cardPadding)
     }
 
     private func updatePaths(_ source: SkillSourceKey) -> Set<String> {
@@ -722,18 +907,25 @@ struct SkillSourceList: View {
     @ViewBuilder
     private var toastView: some View {
         if let toast {
-            HStack(spacing: DesignTokens.Space.section) {
+            HStack(spacing: 14) {
                 Text(toast.message)
-                Button("撤销") {
+                    .font(.system(size: 13))
+                Button {
                     self.toast = nil
                     toast.undo()
+                } label: {
+                    Text("撤销")
+                        .font(.system(size: 13, weight: .bold))
+                        .underline()
                 }
+                .buttonStyle(.plain)
             }
+            .foregroundStyle(DesignTokens.Surface.onSolid)
             .padding(.horizontal, DesignTokens.Space.toastHorizontal)
             .padding(.vertical, DesignTokens.Space.toastVertical)
-            .background(DesignTokens.Surface.toastBackground, in: .rect(cornerRadius: DesignTokens.Radius.card))
-            .overlay { RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(DesignTokens.Surface.toastStroke) }
-            .padding(DesignTokens.Space.toastMargin)
+            .background(DesignTokens.Surface.solid, in: .rect(cornerRadius: DesignTokens.Radius.card))
+            .shadow(color: DesignTokens.Surface.toastShadow, radius: 12, y: 4)
+            .padding(.bottom, DesignTokens.Space.toastMargin)
             .task(id: toast.id) {
                 guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
                 self.toast = nil
@@ -828,15 +1020,15 @@ private struct SourceAvatarBadge: View {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: 24, height: 24)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(width: 28, height: 28)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                 .accessibilityLabel("\(title) 头像")
         } else {
             Text(initial)
-                .font(.caption.weight(.semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 24, height: 24)
-                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: 6))
+                .frame(width: 28, height: 28)
+                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
                 .accessibilityLabel("\(title) 首字母 \(initial)")
         }
     }
@@ -854,15 +1046,24 @@ private struct RowMoreMenu<Target: Hashable>: View {
     var bindSource: (SkillInstallation) -> Void = { _ in }
     let remove: () -> Void
     @State private var isOpen = false
+    @State private var isHovered = false
+
+    private var isVisible: Bool {
+        isHovered || isOpen || focusedRow.wrappedValue == focusTarget
+    }
 
     var body: some View {
         Button { isOpen = true } label: {
             Image(systemName: "ellipsis")
-                .frame(width: 24, height: 28)
+                .font(.system(size: 12))
+                .frame(width: 24, height: 26)
+                .background(isHovered ? DesignTokens.Surface.inset : .clear, in: .rect(cornerRadius: 6))
                 .contentShape(.rect)
+                .opacity(isVisible ? 1 : 0)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+        .onHover { isHovered = $0 }
         .focusable(true, interactions: .automatic)
         .focused(focusedRow, equals: focusTarget)
         .onKeyPress(.return) { isOpen = true; return .handled }

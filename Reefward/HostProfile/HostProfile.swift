@@ -143,41 +143,40 @@ struct HostProfile: Hashable, Sendable {
     }
 
     private func routes(in scope: HostSkillScope) -> [(reach: HostReach, roots: [String])] {
-        let supportedRoots = scope == .personal ? personalRootRelativePaths : projectRootRelativePaths
-        return [(.confirmed, supportedRoots)] + probes(in: scope).map { probe in
-            (.candidate(runtime: probe.runtime, version: probe.version), probe.roots)
+        switch (host, scope) {
+        case (.claude, .personal): return [(.confirmed, personalRootRelativePaths)]
+        case (.claude, .project): return [(.confirmed, projectRootRelativePaths)]
+        case (.codex, .personal): return [(.confirmed, personalRootRelativePaths)]
+        case (.codex, .project):
+            return [(.confirmed, projectRootRelativePaths), (.candidate(runtime: "Codex", version: "0.177.0"), [".codex/skills"])]
+        case (.pi, .personal): return [(.confirmed, personalRootRelativePaths)]
+        case (.pi, .project):
+            return [(.confirmed, projectRootRelativePaths), (.candidate(runtime: "Pi", version: "1.9.1"), [".agents/skills", ".pi/skills"])]
+        case (.antigravity, .personal):
+            return [
+                (.confirmed, personalRootRelativePaths),
+                (.candidate(runtime: Self.antigravityCLILegacyProbe.runtime, version: Self.antigravityCLILegacyProbe.version),
+                 Self.antigravityCLILegacyProbe.roots),
+                (.candidate(runtime: "Antigravity ACP", version: "1.5.25"), [".gemini/config/skills"]),
+            ]
+        case (.antigravity, .project):
+            return [
+                (.confirmed, projectRootRelativePaths),
+                (.candidate(runtime: "Antigravity App", version: "2.39.0"), [".agent/skills", "_agents/skills", "_agent/skills"]),
+                (.candidate(runtime: "Antigravity ACP", version: "1.5.25"), [".agents/skills"]),
+            ]
         }
     }
 
     func unscannedLegacyPersonalRoutes(home: URL, personalRoots: [String]) -> RouteProbe? {
         guard host == .antigravity else { return nil }
         let probe = Self.antigravityCLILegacyProbe
+        let homePath = Self.normalizedHomePath(home)
         let uncovered = probe.roots.filter { root in
-            let path = home.appendingPathComponent(root).path
+            let path = homePath + "/" + root
             return !personalRoots.contains { path == $0 || path.hasPrefix($0 + "/") }
         }
         return uncovered.isEmpty ? nil : (probe.runtime, probe.version, uncovered)
-    }
-
-    private func probes(in scope: HostSkillScope) -> [RouteProbe] {
-        switch (host, scope) {
-        case (.pi, .project):
-            return [("Pi", "1.9.1", [".agents/skills", ".pi/skills"])]
-        case (.codex, .project):
-            return [("Codex", "0.177.0", [".codex/skills"])]
-        case (.antigravity, .personal):
-            return [
-                Self.antigravityCLILegacyProbe,
-                ("Antigravity ACP", "1.5.25", [".gemini/config/skills"]),
-            ]
-        case (.antigravity, .project):
-            return [
-                ("Antigravity App", "2.39.0", [".agent/skills", "_agents/skills", "_agent/skills"]),
-                ("Antigravity ACP", "1.5.25", [".agents/skills"]),
-            ]
-        default:
-            return []
-        }
     }
 
     fileprivate func containsSkill(at path: String, scope: HostSkillScope, homeDirectory: URL) -> Bool {
@@ -187,13 +186,23 @@ struct HostProfile: Hashable, Sendable {
         return Self.containsSkill(at: path, in: supportedRoots, personalHome: scope == .personal ? homeDirectory : nil)
     }
 
+    private static func normalizedHomePath(_ url: URL) -> String {
+        let path = url.path
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
     private static func containsSkill(at path: String, in supportedRoots: [String], personalHome: URL?) -> Bool {
-        let expandedPath = (path as NSString).expandingTildeInPath
-        return supportedRoots.contains { relativePath in
-            if let personalHome {
-                let root = personalHome.appendingPathComponent(relativePath).path
-                return expandedPath == root || expandedPath.hasPrefix(root + "/")
+        let expandedPath = path.hasPrefix("~") ? (path as NSString).expandingTildeInPath : path
+        if let personalHome {
+            let homePath = normalizedHomePath(personalHome)
+            let prefix = homePath == "/" ? "/" : homePath + "/"
+            guard expandedPath.hasPrefix(prefix) else { return false }
+            let remainder = expandedPath.dropFirst(prefix.count)
+            return supportedRoots.contains { relativePath in
+                remainder == relativePath || (remainder.hasPrefix(relativePath) && remainder.dropFirst(relativePath.count).first == "/")
             }
+        }
+        return supportedRoots.contains { relativePath in
             let rootComponent = "/" + relativePath
             return expandedPath.contains(rootComponent + "/") || expandedPath.hasSuffix(rootComponent)
         }

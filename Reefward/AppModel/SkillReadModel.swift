@@ -19,16 +19,31 @@ struct ProjectSkillGroup: Identifiable, Sendable {
 }
 
 extension SkillReadModel {
-    var projectSkillGroups: [ProjectSkillGroup] {
+    private static func makeProjectSkillGroups(
+        entryInventory: EntryInventory,
+        skillEntriesByID: [SkillIdentity: SkillDirectoryEntry],
+        unattributedInstallations: [UnattributedInstallationItem],
+        verifiedNamesByPath: [String: String],
+        descriptionsByPath: [String: String]
+    ) -> [ProjectSkillGroup] {
+        var unattributedByAsFound: [String: SkillDirectoryNode] = [:]
+        for item in unattributedInstallations {
+            let node = SkillDirectoryNode.unattributedInstallation(item.id)
+            for installation in item.installations {
+                if unattributedByAsFound[installation.asFoundPath] == nil {
+                    unattributedByAsFound[installation.asFoundPath] = node
+                }
+            }
+        }
         var byRoot: [String: [String: (node: SkillDirectoryNode, name: String, hosts: Set<AgentHost>)]] = [:]
         for entry in entryInventory.entries where entry.isInstallation && entry.scope == .project {
             guard let root = entry.projectRoot, let target = entry.canonicalTarget else { continue }
             let node: SkillDirectoryNode?
             let name: String
-            if let identity = entry.identity, let skill = skillEntry(for: identity) {
+            if let identity = entry.identity, let skill = skillEntriesByID[identity] {
                 node = .skill(identity)
                 name = skill.displayName
-            } else if let unattributed = unattributedNode(at: [entry.asFoundPath]) {
+            } else if let unattributed = unattributedByAsFound[entry.asFoundPath] {
                 node = unattributed
                 name = verifiedNamesByPath[target] ?? URL(fileURLWithPath: target).lastPathComponent
             } else {
@@ -86,6 +101,11 @@ struct SkillReadModel: Sendable {
     let managedSkills: [ManagedSkillReadModel]
     let entryInventory: EntryInventory
     let verifiedNamesByPath: [String: String]
+    let projectSkillGroups: [ProjectSkillGroup]
+    let personalSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])]
+    let lostManagedSkills: [ManagedSkillReadModel]
+    let personalUnattributedInstallations: [UnattributedInstallationItem]
+    private(set) var allUpdatePaths: Set<String>
     private struct VisibilityClaimIdentityKey: Hashable, Sendable {
         let skillSourceKey: String
         let repositoryRelativePath: String
@@ -152,14 +172,39 @@ struct SkillReadModel: Sendable {
         self.verifiedNamesByPath = verifiedNamesByPath
         let sourcesByKey = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.sourcesByKey = sourcesByKey
-        self.skillEntriesByID = Dictionary(
+        let skillEntriesByID = Dictionary(
             sources.lazy.flatMap(\.skills).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        self.managedSkillsByID = Dictionary(
+        self.skillEntriesByID = skillEntriesByID
+        let projectSkillGroups = Self.makeProjectSkillGroups(
+            entryInventory: self.entryInventory,
+            skillEntriesByID: skillEntriesByID,
+            unattributedInstallations: unattributedInstallations,
+            verifiedNamesByPath: verifiedNamesByPath,
+            descriptionsByPath: descriptionsByPath
+        )
+        self.projectSkillGroups = projectSkillGroups
+        let managedSkillsByID = Dictionary(
             managedSkills.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        self.managedSkillsByID = managedSkillsByID
+        self.personalSources = sources.compactMap { source in
+            let skills = source.skills.filter { skill in
+                skill.installations.contains { $0.scope == .personal }
+                    || managedSkillsByID[skill.id] != nil
+                    || skill.installations.isEmpty
+            }
+            return skills.isEmpty ? nil : (source, skills)
+        }
+        self.lostManagedSkills = managedSkills.filter { skillEntriesByID[$0.id] == nil }
+        let projectNodes = Set(projectSkillGroups.flatMap(\.skills).map(\.node))
+        self.personalUnattributedInstallations = unattributedInstallations.filter { item in
+            item.installations.contains(where: { $0.scope == .personal })
+                || !projectNodes.contains(.unattributedInstallation(item.id))
+        }
+        self.allUpdatePaths = Self.makeAllUpdatePaths(sources: sources, checkoutCardsBySource: checkoutCardsBySource)
         let unattributedByID = Dictionary(
             unattributedInstallations.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -341,12 +386,26 @@ struct SkillReadModel: Sendable {
         checkoutCardsBySource[sourceKey] ?? []
     }
 
+    private static func makeAllUpdatePaths(
+        sources: [SkillSourceItem],
+        checkoutCardsBySource: [SkillSourceKey: [CheckoutCardReadModel]]
+    ) -> Set<String> {
+        var paths = Set<String>()
+        for source in sources {
+            for card in checkoutCardsBySource[source.id] ?? [] where card.state == .updateAvailable {
+                paths.insert(card.id)
+            }
+        }
+        return paths
+    }
+
     mutating func updateCheckoutCards(
         _ transform: (SkillSourceKey, CheckoutCardReadModel) -> CheckoutCardReadModel
     ) {
         for (sourceKey, cards) in checkoutCardsBySource {
             checkoutCardsBySource[sourceKey] = cards.map { transform(sourceKey, $0) }
         }
+        allUpdatePaths = Self.makeAllUpdatePaths(sources: sources, checkoutCardsBySource: checkoutCardsBySource)
         skillNodes = Self.makeSkillNodes(
             sources: sources,
             unattributedInstallations: unattributedInstallations,

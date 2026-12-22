@@ -446,7 +446,7 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0.contains("建议") })
         try await driver.press("四种用法怎么选？")
         _ = try await driver.element("四种用法")
-        try await driver.press("完成")
+        try await driver.press("知道了")
 
         let customSkill = disk.home.appendingPathComponent(".claude/skills/my-own-skill/SKILL.md")
         try disk.writeSkill("my-own-skill", at: customSkill)

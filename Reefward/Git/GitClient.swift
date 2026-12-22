@@ -465,22 +465,48 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         allowedProtocols: Set<String>
     ) -> CheckoutGitFacts {
         let canonicalPath = canonical(checkoutPath)
+        let revParseResult = OSAllocatedUnfairLock<Result<GitCommandOutput, any Error>?>(initialState: nil)
+        let configResult = OSAllocatedUnfairLock<Result<[String: String], any Error>?>(initialState: nil)
+        let initialGroup = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        initialGroup.enter()
+        queue.async {
+            let result = Result<GitCommandOutput, any Error> {
+                try runGit(
+                    [
+                        "rev-parse",
+                        "--show-toplevel",
+                        "--git-common-dir",
+                        "--git-path", "MERGE_HEAD",
+                        "--git-path", "rebase-merge",
+                        "--git-path", "rebase-apply",
+                        "--git-path", "CHERRY_PICK_HEAD",
+                    ],
+                    at: canonicalPath,
+                    timeoutSeconds: timeoutSeconds,
+                    allowedProtocols: allowedProtocols
+                )
+            }
+            revParseResult.withLock { $0 = result }
+            initialGroup.leave()
+        }
+        initialGroup.enter()
+        queue.async {
+            let result = Result<[String: String], any Error> {
+                try validateLocalConfig(
+                    at: canonicalPath,
+                    timeoutSeconds: timeoutSeconds,
+                    allowedProtocols: allowedProtocols
+                )
+            }
+            configResult.withLock { $0 = result }
+            initialGroup.leave()
+        }
+        initialGroup.wait()
+
         let revParseLines: [String]
         do {
-            let revParseOutput = try runGit(
-                [
-                    "rev-parse",
-                    "--show-toplevel",
-                    "--git-common-dir",
-                    "--git-path", "MERGE_HEAD",
-                    "--git-path", "rebase-merge",
-                    "--git-path", "rebase-apply",
-                    "--git-path", "CHERRY_PICK_HEAD",
-                ],
-                at: canonicalPath,
-                timeoutSeconds: timeoutSeconds,
-                allowedProtocols: allowedProtocols
-            ).stdout
+            let revParseOutput = try revParseResult.withLock { $0! }.get().stdout
             revParseLines = revParseOutput
                 .trimmingCharacters(in: .newlines)
                 .split(separator: "\n", omittingEmptySubsequences: false)
@@ -514,25 +540,33 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 cherryPickHeadOutput: revParseLines[5],
                 relativeTo: canonicalPath
             )
-            let config = try validateAndReadConfig(
-                at: root,
-                timeoutSeconds: timeoutSeconds,
-                allowedProtocols: allowedProtocols
-            )
+            let config: [String: String]
+            if root == canonicalPath {
+                config = try configResult.withLock { $0! }.get()
+            } else {
+                config = try validateLocalConfig(
+                    at: root,
+                    timeoutSeconds: timeoutSeconds,
+                    allowedProtocols: allowedProtocols
+                )
+            }
+            let linkedWorktrees = hasLinkedWorktrees(inCommonDirectory: commonDirectory)
             let worktreeResultLock = OSAllocatedUnfairLock<Result<GitCommandOutput, any Error>?>(initialState: nil)
             let worktreeGroup = DispatchGroup()
-            worktreeGroup.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result {
-                    try runGit(
-                        ["worktree", "list", "--porcelain"],
-                        at: root,
-                        timeoutSeconds: timeoutSeconds,
-                        allowedProtocols: allowedProtocols
-                    )
+            if linkedWorktrees {
+                worktreeGroup.enter()
+                queue.async {
+                    let result = Result {
+                        try runGit(
+                            ["worktree", "list", "--porcelain"],
+                            at: root,
+                            timeoutSeconds: timeoutSeconds,
+                            allowedProtocols: allowedProtocols
+                        )
+                    }
+                    worktreeResultLock.withLock { $0 = result }
+                    worktreeGroup.leave()
                 }
-                worktreeResultLock.withLock { $0 = result }
-                worktreeGroup.leave()
             }
             let statusResult = Result {
                 try runGit(
@@ -543,18 +577,26 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                     allowedProtocols: allowedProtocols
                 )
             }
-            worktreeGroup.wait()
+            if linkedWorktrees {
+                worktreeGroup.wait()
+            }
             let status = try statusResult.get()
             let parsed = parseStatus(status.stdout)
             guard let head = parsed.head else {
                 return failedFacts(path: root, failure: .commandFailed(exitCode: 0, stderr: "无法读取 HEAD"))
             }
-            let worktrees = parseWorktrees(try worktreeResultLock.withLock { $0 }!.get().stdout)
+            let worktrees: [GitWorktree]
+            if linkedWorktrees {
+                worktrees = parseWorktrees(try worktreeResultLock.withLock { $0 }!.get().stdout)
+            } else {
+                worktrees = [GitWorktree(path: root, branch: head.branchName)]
+            }
             let origin = config["remote.origin.url"]
             let upstream = try readUpstream(
                 branchName: head.branchName,
                 ref: parsed.upstreamRef,
                 config: config,
+                commonDirectory: commonDirectory,
                 at: root,
                 timeoutSeconds: timeoutSeconds,
                 allowedProtocols: allowedProtocols
@@ -667,10 +709,26 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         )
     }
 
+    private static func hasLinkedWorktrees(inCommonDirectory commonDirectory: String) -> Bool {
+        let worktreesDir = commonDirectory == "/" ? "/worktrees" : commonDirectory + "/worktrees"
+        guard let dir = opendir(worktreesDir) else { return false }
+        defer { closedir(dir) }
+        while let entry = readdir(dir) {
+            let isDot = withUnsafePointer(to: entry.pointee.d_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { cstr in
+                    cstr[0] == 0x2E && (cstr[1] == 0 || (cstr[1] == 0x2E && cstr[2] == 0))
+                }
+            }
+            if !isDot { return true }
+        }
+        return false
+    }
+
     private static func readUpstream(
         branchName: String?,
         ref: String?,
         config: [String: String],
+        commonDirectory: String,
         at checkoutPath: String,
         timeoutSeconds: Double,
         allowedProtocols: Set<String>
@@ -680,13 +738,27 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         let remoteURL = remoteName.isEmpty || remoteName == "."
             ? nil
             : config["remote.\(remoteName).url"]
-        let sha = try optionalRefSHA(
-            ref,
-            at: checkoutPath,
-            timeoutSeconds: timeoutSeconds,
-            allowedProtocols: allowedProtocols
-        )
+        let sha: String?
+        if let loose = readLooseRemoteRefSHA(ref, inCommonDirectory: commonDirectory) {
+            sha = loose
+        } else {
+            sha = try optionalRefSHA(
+                ref,
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+        }
         return GitUpstream(ref: ref, remoteName: remoteName, remoteURL: remoteURL, sha: sha)
+    }
+
+    private static func readLooseRemoteRefSHA(_ ref: String, inCommonDirectory commonDirectory: String) -> String? {
+        guard !ref.isEmpty, !ref.contains(".."), !ref.hasPrefix("/") else { return nil }
+        let path = commonDirectory + "/refs/remotes/" + ref
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard [40, 64].contains(trimmed.count), trimmed.allSatisfy(\.isHexDigit) else { return nil }
+        return trimmed
     }
 
     private static func optionalRefSHA(
@@ -797,19 +869,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         case timedOut
     }
 
+    @discardableResult
     private static func validateLocalConfig(
-        at checkoutPath: String,
-        timeoutSeconds: Double,
-        allowedProtocols: Set<String>
-    ) throws {
-        _ = try validateAndReadConfig(
-            at: checkoutPath,
-            timeoutSeconds: timeoutSeconds,
-            allowedProtocols: allowedProtocols
-        )
-    }
-
-    private static func validateAndReadConfig(
         at checkoutPath: String,
         timeoutSeconds: Double,
         allowedProtocols: Set<String>
