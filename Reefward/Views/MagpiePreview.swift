@@ -55,7 +55,6 @@ struct MagpiePreview: View {
             }
         }
         .frame(minWidth: 1040, minHeight: 640)
-        .background(DesignTokens.Brand.themeBackground)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .onDisappear { model.feedback.dismissAll(in: .magpiePreviewSheet) }
         .onChange(of: readingToken) { _, token in
@@ -219,7 +218,7 @@ struct MagpiePreview: View {
                                 .foregroundStyle(active ? DesignTokens.Brand.accent : .secondary)
                                 .padding(.horizontal, DesignTokens.Space.inline + 1)
                                 .padding(.vertical, 1)
-                                .reefwardGlassSurface(.inset, in: Capsule())
+                                .reefwardNestedSurface(.inset, in: Capsule())
                         }
                         Rectangle()
                             .fill(active ? DesignTokens.Brand.accent : .clear)
@@ -253,7 +252,7 @@ struct MagpiePreview: View {
             .padding(.horizontal, DesignTokens.Space.block)
             .padding(.vertical, DesignTokens.Space.row)
             .frame(minWidth: 160, maxWidth: DesignTokens.Size.skillSearchWidth)
-            .reefwardGlassSurface(.control, in: Capsule())
+            .reefwardNestedSurface(.control, in: Capsule())
 
             Picker("宿主", selection: Binding(
                 get: { preview.filter.host },
@@ -347,7 +346,7 @@ struct MagpiePreview: View {
         }
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
         .padding(.vertical, DesignTokens.Space.row + 2)
-        .reefwardGlassSurface(.chrome, in: Rectangle())
+        .reefwardNestedSurface(.bar, in: Rectangle())
         .overlay(alignment: .top) { Divider() }
     }
 

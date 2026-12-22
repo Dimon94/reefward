@@ -201,7 +201,7 @@ extension SkillSurfaceSheet {
         }
         .padding(DesignTokens.Space.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("结论")
     }

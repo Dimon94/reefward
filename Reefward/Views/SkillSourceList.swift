@@ -90,7 +90,10 @@ struct SkillSourceList: View {
             }
         }
         .overlay(alignment: .bottom) { toastView }
-        .sheet(isPresented: $showsGuide) { ExposureGuide() }
+        .sheet(isPresented: $showsGuide) {
+            ExposureGuide()
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        }
         .sheet(item: $surface, onDismiss: {
             let target: RowFocusTarget?
             if case .project = lastSurfaceFocus {
@@ -105,6 +108,7 @@ struct SkillSourceList: View {
             }
         }) { selection in
             SkillSurfaceSheet(model: model, selection: selection)
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 

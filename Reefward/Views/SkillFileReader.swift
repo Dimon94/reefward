@@ -193,7 +193,7 @@ private struct MarkdownBody: View {
                         text.font(level == 1 ? DesignTokens.Fonts.panelTitle : DesignTokens.Fonts.heading)
                     } else if case .codeBlock = kinds.first {
                         text.font(DesignTokens.Fonts.markdown).padding(DesignTokens.Space.block)
-                            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+                            .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                     } else if let ordinal = kinds.compactMap({ kind -> Int? in
                         if case .listItem(let number) = kind { return number }
                         return nil

@@ -211,7 +211,7 @@ extension MagpiePreview {
                 if !sharedConstraints.isEmpty { Fact("共享约束", Describe.joinUnique(sharedConstraints, empty: "")) }
             }
             .padding(DesignTokens.Space.block)
-            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+            .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         }
     }
 
@@ -240,7 +240,7 @@ extension MagpiePreview {
                 }
             }
             .padding(DesignTokens.Space.block)
-            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+            .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
         }
     }
 
@@ -390,7 +390,7 @@ extension MagpiePreview {
                                     HostFactBlock(host: item.0, entry: item.1, fact: item.2, row: row, preview: preview)
                                 }
                                 .padding(DesignTokens.Space.block)
-                                .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+                                .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                             }
                         }
                     }
@@ -428,7 +428,7 @@ extension MagpiePreview {
                         Text("\(scopedEntries.count) 条入口").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
                     }
                     .padding(DesignTokens.Space.block)
-                    .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+                    .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

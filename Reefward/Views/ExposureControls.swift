@@ -56,7 +56,7 @@ struct ExposureLevelMenu: View {
             .foregroundStyle(level == .disabled ? .secondary : .primary)
             .padding(.horizontal, DesignTokens.Space.block)
             .frame(width: 96, height: 28)
-            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+            .reefwardNestedSurface(.control, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
             .contentShape(.rect)
         }
         .buttonStyle(.pressFeedback)

@@ -328,4 +328,141 @@ final class ReefwardTests: XCTestCase {
         XCTAssertEqual(DesignTokens.statusColor(for: .checkUnknown), DesignTokens.Status.neutral)
         XCTAssertEqual(DesignTokens.statusColor(for: .aheadOnly), DesignTokens.Status.neutral)
     }
+
+    func testNestedSurfaceNeverBlursAndUsesTonalFillsInStandardMode() {
+        for role in ReefwardNestedSurfaceRole.allCases {
+            let resolved = ReefwardNestedSurface<Rectangle>.resolve(
+                role: role,
+                reduceTransparency: false,
+                colorSchemeContrast: .standard
+            )
+            let expectedFill: ReefwardNestedSurfaceFillKind = switch role {
+            case .card, .bar: .tonalCard
+            case .inset, .control: .tonalInset
+            }
+            XCTAssertEqual(resolved.fill, expectedFill)
+            XCTAssertEqual(resolved.stroke, .subtle)
+            XCTAssertEqual(resolved.strokeWidth, 1)
+            XCTAssertFalse(resolved.usesBlur)
+            XCTAssertFalse(resolved.usesSolidFallback)
+        }
+    }
+
+    func testNestedSurfaceResolvesSolidHighContrastForAccessibilityModes() {
+        let states: [(Bool, ColorSchemeContrast)] = [
+            (true, .standard),
+            (false, .increased),
+            (true, .increased),
+        ]
+        for (reduceTransparency, contrast) in states {
+            for role in ReefwardNestedSurfaceRole.allCases {
+                let resolved = ReefwardNestedSurface<Rectangle>.resolve(
+                    role: role,
+                    reduceTransparency: reduceTransparency,
+                    colorSchemeContrast: contrast
+                )
+                XCTAssertEqual(resolved.fill, .controlBackground)
+                XCTAssertEqual(resolved.stroke, .highContrast)
+                XCTAssertEqual(resolved.strokeWidth, 1.5)
+                XCTAssertFalse(resolved.usesBlur)
+                XCTAssertTrue(resolved.usesSolidFallback)
+            }
+        }
+    }
+
+    func testTintedSurfaceResolvesAccessibilityFallbacks() {
+        let standard = ReefwardTintedSurface<Rectangle>.resolve(
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertFalse(standard.usesHighContrastSolid)
+        XCTAssertEqual(standard.strokeWidth, 1)
+
+        for (reduceTransparency, contrast) in [(true, ColorSchemeContrast.standard), (false, .increased), (true, .increased)] {
+            let accessible = ReefwardTintedSurface<Rectangle>.resolve(
+                reduceTransparency: reduceTransparency,
+                colorSchemeContrast: contrast
+            )
+            XCTAssertTrue(accessible.usesHighContrastSolid)
+            XCTAssertEqual(accessible.strokeWidth, 1.5)
+        }
+    }
+
+    func testActionFeedbackToastShowsElevationShadowOnlyWhenTranslucent() {
+        XCTAssertTrue(
+            ActionFeedbackToastView.showsElevationShadow(
+                reduceTransparency: false,
+                colorSchemeContrast: .standard
+            )
+        )
+        XCTAssertFalse(
+            ActionFeedbackToastView.showsElevationShadow(
+                reduceTransparency: true,
+                colorSchemeContrast: .standard
+            )
+        )
+        XCTAssertFalse(
+            ActionFeedbackToastView.showsElevationShadow(
+                reduceTransparency: false,
+                colorSchemeContrast: .increased
+            )
+        )
+        XCTAssertFalse(
+            ActionFeedbackToastView.showsElevationShadow(
+                reduceTransparency: true,
+                colorSchemeContrast: .increased
+            )
+        )
+    }
+
+    func testFeedbackSurfacesPopoverClippingAndModalHierarchyInvariants() throws {
+        let repositoryURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewsURL = repositoryURL.appendingPathComponent("Reefward/Views")
+
+        let feedbackSource = try String(contentsOf: viewsURL.appendingPathComponent("ActionFeedbackViews.swift"), encoding: .utf8)
+        XCTAssertTrue(feedbackSource.contains(".reefwardTintedSurface(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))"))
+        XCTAssertTrue(feedbackSource.contains(".reefwardGlassSurface(.popover, in: Capsule())"))
+        XCTAssertFalse(feedbackSource.contains("DesignTokens.Surface.bannerTint("))
+        XCTAssertFalse(feedbackSource.contains("DesignTokens.Surface.toastBackground"))
+
+        let menuSource = try String(contentsOf: viewsURL.appendingPathComponent("MenuBarView.swift"), encoding: .utf8)
+        XCTAssertFalse(menuSource.contains("in: Rectangle()"))
+        XCTAssertTrue(menuSource.contains("RoundedRectangle(cornerRadius: DesignTokens.Radius.popover"))
+
+        let readerSource = try String(contentsOf: viewsURL.appendingPathComponent("SkillFileReader.swift"), encoding: .utf8)
+        XCTAssertFalse(readerSource.contains(".reefwardGlassSurface(.inset"))
+        XCTAssertTrue(readerSource.contains(".reefwardNestedSurface(.inset"))
+
+        for fileName in [
+            "MagpiePreview.swift",
+            "MagpiePreviewRows.swift",
+            "MagpiePreviewDetail.swift",
+            "MagpieHandoffSheet.swift",
+            "SkillSurfaceSheet.swift",
+            "SkillSurfaceResults.swift",
+        ] {
+            let source = try String(contentsOf: viewsURL.appendingPathComponent(fileName), encoding: .utf8)
+            XCTAssertFalse(source.contains(".reefwardGlassSurface("), "\(fileName) 不应在模态 sheet 内嵌套透明玻璃材质")
+        }
+
+        let updateSource = try String(contentsOf: viewsURL.appendingPathComponent("UpdateDisclosure.swift"), encoding: .utf8)
+        XCTAssertFalse(updateSource.contains(".reefwardGlassSurface(.inset"))
+        XCTAssertEqual(updateSource.components(separatedBy: ".reefwardGlassSurface(").count - 1, 1)
+
+        let contentSource = try String(contentsOf: viewsURL.appendingPathComponent("ContentView.swift"), encoding: .utf8)
+        XCTAssertEqual(
+            contentSource.components(separatedBy: ".sheet(").count - 1,
+            contentSource.components(separatedBy: ".reefwardGlassSurface(.modal").count - 1
+        )
+        XCTAssertFalse(contentSource.contains(".reefwardGlassSurface(.card"))
+        XCTAssertFalse(contentSource.contains(".reefwardGlassSurface(.inset"))
+
+        let sourceList = try String(contentsOf: viewsURL.appendingPathComponent("SkillSourceList.swift"), encoding: .utf8)
+        XCTAssertEqual(
+            sourceList.components(separatedBy: ".sheet(").count - 1,
+            sourceList.components(separatedBy: ".reefwardGlassSurface(.modal").count - 1
+        )
+    }
 }

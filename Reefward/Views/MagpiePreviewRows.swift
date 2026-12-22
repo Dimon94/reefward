@@ -124,7 +124,7 @@ extension MagpiePreview {
                     }
                 }
             }
-            .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 
@@ -164,7 +164,7 @@ extension MagpiePreview {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, DesignTokens.Space.row)
                             .padding(.vertical, 1)
-                            .reefwardGlassSurface(.inset, in: Capsule())
+                            .reefwardNestedSurface(.inset, in: Capsule())
                         Text(group.id == .pending ? "逐条核对，不能整组选择" : group.caption)
                             .font(DesignTokens.Fonts.captionSmall)
                             .foregroundStyle(.secondary)
@@ -410,7 +410,7 @@ extension MagpiePreview {
             }
             .padding(.horizontal, DesignTokens.Space.sheetPadding)
             .padding(.vertical, DesignTokens.Space.block)
-            .reefwardGlassSurface(.chrome, in: Rectangle())
+            .reefwardNestedSurface(.bar, in: Rectangle())
             .overlay(alignment: .top) { Divider() }
         }
     }
