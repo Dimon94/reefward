@@ -357,6 +357,15 @@ final class CheckRunTests: XCTestCase {
         )
     }
 
+    func testCheckRunOutcomeHasChineseDisplayNamesAndPreservesRawValues() {
+        XCTAssertEqual(CheckRunOutcome.complete.rawValue, "complete")
+        XCTAssertEqual(CheckRunOutcome.partial.rawValue, "partial")
+        XCTAssertEqual(CheckRunOutcome.failed.rawValue, "failed")
+        XCTAssertEqual(CheckRunOutcome.complete.displayName, "全部完成")
+        XCTAssertEqual(CheckRunOutcome.partial.displayName, "部分完成")
+        XCTAssertEqual(CheckRunOutcome.failed.displayName, "失败")
+    }
+
     func testPrepareUpdateReturnsNoPlanForNoopOrBlockingRecheckState() async throws {
         let path = "/checkout"
         let sourceKey = SkillSourceKey.remoteURL("example.com/team/skills")

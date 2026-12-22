@@ -187,7 +187,6 @@ struct ManagedRow<Surface: View>: View {
                 surface
                 Button("解除管理…") { beginExit(.release, skill.id, .release(skill.id)) }
                     .disabled(model.activeRun != nil)
-                    .focusable()
                     .focused(focusedExit, equals: .release(skill.id))
                     .accessibilityLabel("解除管理 \(skill.displayName)")
                     .help("移除 Reefward 的接管记录与受管入口，原件和其他入口保持原样")
@@ -288,7 +287,7 @@ struct ManagedRow<Surface: View>: View {
                 .accessibilityAddTraits(selection == level ? .isSelected : [])
                 .help("\(host?.displayName ?? "全部已验证宿主")：\(level.explanation)")
                 if host == nil, level == .disabled {
-                    button.focusable().focused(focusedExit, equals: .disableAll(skill.id))
+                    button.focused(focusedExit, equals: .disableAll(skill.id))
                 } else {
                     button
                 }
@@ -331,7 +330,6 @@ struct ManagedRow<Surface: View>: View {
             .reefwardGlassSurface(.control, in: Capsule())
         }
         .fixedSize().buttonStyle(.plain)
-        .focusable()
         .focused(focusedExit, equals: .host(skill.id, host))
         .accessibilityLabel("\(host.displayName) · \(status)")
         .help(locked ? "\(status)。通过真实登录态验证后开放调控。" : "\(host.displayName) · \(status)，点击设置")

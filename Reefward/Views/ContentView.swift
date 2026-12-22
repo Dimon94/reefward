@@ -397,7 +397,7 @@ private struct ResultAreaView: View {
                         : summary.outcome == .partial ? .warning : .failure,
                     icon: summary.outcome == .complete ? "checkmark.circle"
                         : summary.outcome == .partial ? "exclamationmark.triangle" : "xmark.circle",
-                    text: "检查\(summary.outcome.rawValue)：成功 \(summary.succeeded) · 失败 \(summary.failed) · 不适用 \(summary.skipped)",
+                    text: "检查\(summary.outcome.displayName)：成功 \(summary.succeeded) · 失败 \(summary.failed) · 不适用 \(summary.skipped)",
                     onDismiss: { model.dismissCheckRunSummary() }
                 )
             }

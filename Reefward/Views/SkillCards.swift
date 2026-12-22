@@ -269,7 +269,6 @@ struct SkillCards<Actions: View>: View {
         Button("调用面", systemImage: "scope") { openSurface(node, name, host: hostChoice ?? .codex) }
             .buttonStyle(.borderless)
             .font(DesignTokens.Fonts.caption)
-            .focusable()
             .focused($focusedSurface, equals: node)
             .help("只读查看 \(name) 的入口与观测")
             .accessibilityLabel("调用面 \(name)")

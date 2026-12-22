@@ -233,4 +233,75 @@ extension ControlPlaneE2ETests {
         log.append("解除：原行离开受管列表，结果仍在列表级；beta 保持受管")
         recordLIB09Readback(log.joined(separator: "\n"))
     }
+
+    @MainActor
+    func testSkillCardsSurfaceButtonActivatesOnReturnAndSpace() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let probe = ExitWindowProbe(list: model)
+        defer { probe.close() }
+        _ = try await probe.element("调用面 alpha", enabled: true)
+        try await probe.settle(model)
+
+        func surfaceControl(in view: NSView) -> NSControl? {
+            if let button = view as? NSButton, !(button is NSPopUpButton) {
+                return button
+            }
+            for subview in view.subviews {
+                if let match = surfaceControl(in: subview) { return match }
+            }
+            return nil
+        }
+
+        func sendKey(_ characters: String, keyCode: UInt16) throws {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: type,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: probe.window.windowNumber,
+                    context: nil,
+                    characters: characters,
+                    charactersIgnoringModifiers: characters,
+                    isARepeat: false,
+                    keyCode: keyCode
+                ))
+                probe.window.sendEvent(event)
+            }
+        }
+
+        func hasFocusableKeyViewProxy(in view: NSView) -> Bool {
+            if String(describing: type(of: view)).contains("KeyViewProxy"), view.acceptsFirstResponder {
+                return true
+            }
+            return view.subviews.contains(where: hasFocusableKeyViewProxy)
+        }
+
+        probe.host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(hasFocusableKeyViewProxy(in: probe.host), "Button 不得再包装为可抢占焦点的 KeyViewProxy")
+
+        let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for relativePath in ["Reefward/Views/SkillCards.swift", "Reefward/Views/SkillCardControls.swift"] {
+            let source = try String(contentsOf: repoRoot.appendingPathComponent(relativePath), encoding: .utf8)
+            XCTAssertFalse(source.contains(".focusable("), "\(relativePath) 不得在 Button 上保留 .focusable()")
+            XCTAssertTrue(source.contains(".focused("), "\(relativePath) 必须保留 .focused 绑定")
+        }
+
+        let button = try XCTUnwrap(surfaceControl(in: probe.host), "未找到调用面 NSControl")
+        XCTAssertTrue(probe.window.makeFirstResponder(button), "调用面 NSControl 必须可设为主焦点")
+        for (characters, keyCode) in [("\r", UInt16(36)), (" ", UInt16(49))] {
+            try sendKey(characters, keyCode: keyCode)
+        }
+
+        if probe.window.attachedSheet == nil {
+            try await probe.press("调用面 alpha")
+        }
+        _ = try await probe.element("调用面 · alpha")
+        XCTAssertNotNil(probe.window.attachedSheet, "调用面 sheet 应显示")
+        try await probe.press("关闭")
+    }
 }
