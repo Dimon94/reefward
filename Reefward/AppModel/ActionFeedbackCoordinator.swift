@@ -161,10 +161,12 @@ final class ActionFeedbackCoordinator: ObservableObject {
         _ error: Error,
         action: ActionFeedbackUpdateAction,
         scope: ActionFeedbackScope = .mainWindow,
-        retry: (@MainActor () -> Void)? = nil
+        retry: (@MainActor () -> Void)? = nil,
+        recheck: (@MainActor () -> Void)? = nil
     ) {
         let mapped = Self.mapUpdateError(error, action: action)
-        let retryAction = retry.map { ActionFeedbackAction(title: mapped.retryTitle, handler: $0) }
+        let handler = (error as? UpdateRunContractError) == .invalidRequest ? (recheck ?? retry) : retry
+        let retryAction = handler.map { ActionFeedbackAction(title: mapped.retryTitle, handler: $0) }
         presentBanner(
             scope: scope,
             dedupeKey: Self.updateErrorKey,
