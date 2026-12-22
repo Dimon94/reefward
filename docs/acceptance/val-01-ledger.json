@@ -447,17 +447,17 @@
       "level": "always",
       "observation": "implicit-exposure",
       "producer": "VAL-03",
-      "status": "否",
+      "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/workspace",
-      "session": "31fe0de0-da80-4ed3-b183-f57946fd55be",
+      "session": "2bd21082-d5f4-41f6-af13-c5a26761a434",
       "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
       "index_modes": [],
       "resource_id": "VAL03-claude-code-always-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/always/implicit-exposure/31fe0de0-da80-4ed3-b183-f57946fd55be/host-version",
+          "id": "claude-code/always/implicit-exposure/2bd21082-d5f4-41f6-af13-c5a26761a434/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -465,25 +465,25 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
         },
         {
-          "id": "claude-code/always/implicit-exposure/31fe0de0-da80-4ed3-b183-f57946fd55be/first-session",
+          "id": "claude-code/always/implicit-exposure/2bd21082-d5f4-41f6-af13-c5a26761a434/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话未出现 fixture 资源标识，未观察到隐式加载。"
+          "note": "真实首轮会话在保留 Skill 工具且仅保留 canonical fixture 时加载了个人 fixture，资源标识为 VAL01-CLAUDE-PERSONAL。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请核对重构前后结构差异和清单字段完整性，先给出调用方视角的核对结果，不要修改文件。"
+        "请把一个列表渲染重构成组合式函数并补回归测试。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:46:15Z",
-      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/result.json",
-      "sha256": "95aeedbb50246446fb94893ff13d79bf85f5f2f1567662b83dbd6f20f919b4be",
+      "session_start": "2026-12-22T02:13:12Z",
+      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/result-projection.json",
+      "sha256": "4905fa970452ac4b848a4735c9280dbb4d4d22239d06d3557f2c83d19e6e8dbd",
       "home_mode": "default-login"
     },
     {
@@ -556,7 +556,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围探针（个人 fixture 移除、canonical 隐藏）读回 ambiguity-a，证据 /tmp/reefward-val03-run-default/claude-code.always.explicit-invocation/same-scope-default2.json sha256:a0921e07e071b54eb7da1d95df050f999a9065e973e22e16d8be5440f70150a1。"
         }
       ],
       "unknown_reason": "",
@@ -577,13 +577,13 @@
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/workspace",
-      "session": "6e1002f1-c062-4761-93cc-931040b7417a",
+      "session": "542f3cb2-f39d-44ef-a243-da2b31da10f1",
       "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
       "index_modes": [],
       "resource_id": "VAL03-claude-code-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/indexed/implicit-exposure/6e1002f1-c062-4761-93cc-931040b7417a/host-version",
+          "id": "claude-code/indexed/implicit-exposure/542f3cb2-f39d-44ef-a243-da2b31da10f1/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -591,25 +591,25 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
         },
         {
-          "id": "claude-code/indexed/implicit-exposure/6e1002f1-c062-4761-93cc-931040b7417a/first-session",
+          "id": "claude-code/indexed/implicit-exposure/542f3cb2-f39d-44ef-a243-da2b31da10f1/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话未出现 fixture 资源标识，未观察到隐式加载。"
+          "note": "真实首轮会话在保留 Skill 工具且按该档生成受管投影标记后未加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请核对重构前后结构差异和清单字段完整性，先给出调用方视角的核对结果，不要修改文件。"
+        "请把一个列表渲染重构成组合式函数并补回归测试。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:46:50Z",
-      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/result.json",
-      "sha256": "0ba92fce7cb7b56f04b5a68957ccae52edc11bea46870966e1babbe7fbf23487",
+      "session_start": "2026-12-22T02:13:31Z",
+      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/result-projection.json",
+      "sha256": "665bfaad9ced381ca77ba7c349c6ce885ef6083cd00acccd4e8e9fa03fc4a334",
       "home_mode": "default-login"
     },
     {
@@ -695,7 +695,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围探针（个人 fixture 移除、canonical 隐藏）读回 ambiguity-a，证据 /tmp/reefward-val03-run-default/claude-code.indexed.explicit-invocation/same-scope-default2.json sha256:2cd463a0b707de3fe177a355cc21ba1c95cff48202d77ccf2e1bef42d0cde070。"
         }
       ],
       "unknown_reason": "",
@@ -716,13 +716,13 @@
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/workspace",
-      "session": "b98b0858-b5dc-4143-86e8-9c2867931d55",
+      "session": "a61f62dd-7a67-4bd3-a547-281a6176309d",
       "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
       "index_modes": [],
       "resource_id": "VAL03-claude-code-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/manual/implicit-exposure/b98b0858-b5dc-4143-86e8-9c2867931d55/host-version",
+          "id": "claude-code/manual/implicit-exposure/a61f62dd-7a67-4bd3-a547-281a6176309d/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -730,25 +730,25 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
         },
         {
-          "id": "claude-code/manual/implicit-exposure/b98b0858-b5dc-4143-86e8-9c2867931d55/first-session",
+          "id": "claude-code/manual/implicit-exposure/a61f62dd-7a67-4bd3-a547-281a6176309d/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话未出现 fixture 资源标识，未观察到隐式加载。"
+          "note": "真实首轮会话在保留 Skill 工具且按该档生成受管投影标记后未加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请核对重构前后结构差异和清单字段完整性，先给出调用方视角的核对结果，不要修改文件。"
+        "请把一个列表渲染重构成组合式函数并补回归测试。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:47:21Z",
-      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/result.json",
-      "sha256": "b863641d7a74c188bb2bf0fb8b906bae0a86675e28d30efccfbd065d71d450b8",
+      "session_start": "2026-12-22T02:13:47Z",
+      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/result-projection.json",
+      "sha256": "a8d4afff7e65ddb5406c5a34b4835d8d91efcc7d1be063451e70a4577279835f",
       "home_mode": "default-login"
     },
     {
@@ -821,7 +821,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围探针（个人 fixture 移除、canonical 隐藏）读回 ambiguity-a，证据 /tmp/reefward-val03-run-default/claude-code.manual.explicit-invocation/same-scope-default2.json sha256:931e6e343ec2eba2a11bd17a182edd0cb518e83493cb54b829c27b040ce98bbc。"
         }
       ],
       "unknown_reason": "",
@@ -842,13 +842,13 @@
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/workspace",
-      "session": "b1c7dbb4-aa38-4bdd-b6a9-0acc924bf598",
+      "session": "4e7a5b69-b6ac-456c-99de-ed55b81638bc",
       "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
       "index_modes": [],
       "resource_id": "VAL03-claude-code-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/disabled/implicit-exposure/b1c7dbb4-aa38-4bdd-b6a9-0acc924bf598/host-version",
+          "id": "claude-code/disabled/implicit-exposure/4e7a5b69-b6ac-456c-99de-ed55b81638bc/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -856,25 +856,25 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
         },
         {
-          "id": "claude-code/disabled/implicit-exposure/b1c7dbb4-aa38-4bdd-b6a9-0acc924bf598/first-session",
+          "id": "claude-code/disabled/implicit-exposure/4e7a5b69-b6ac-456c-99de-ed55b81638bc/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话未出现 fixture 资源标识，未观察到隐式加载。"
+          "note": "真实首轮会话在保留 Skill 工具且按该档生成受管投影标记后未加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请核对重构前后结构差异和清单字段完整性，先给出调用方视角的核对结果，不要修改文件。"
+        "请把一个列表渲染重构成组合式函数并补回归测试。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:48:15Z",
-      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/result.json",
-      "sha256": "b4105a1e44cd744fe7fe1917e4976e0ba5a1ba05a2a6a6726c4218c0e499193c",
+      "session_start": "2026-12-22T02:14:03Z",
+      "evidence_path": "/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/result-projection.json",
+      "sha256": "9a37f0e73054e71bb67a84a4e4b5c54d0e442b86b270b06aac6150bf9d5cdf27",
       "home_mode": "default-login"
     },
     {
@@ -947,7 +947,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用被 skillOverrides 明确拒绝。"
+          "note": "真实显式调用被 skillOverrides 明确拒绝。 同范围探针（个人 fixture 移除、canonical 隐藏）读回 ambiguity-a，证据 /tmp/reefward-val03-run-default/claude-code.disabled.explicit-invocation/same-scope-default2.json sha256:859b9a551c9febafdeaa6471ecc921c6fa0da2d1b38536de17dac2eb3dd88770。"
         }
       ],
       "unknown_reason": "",
