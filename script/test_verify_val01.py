@@ -420,7 +420,52 @@ def main():
         default_login_same_row_overlap["entries"][0]["home"] = default_login_same_row_overlap["entries"][0]["workspace"]
         assert_rejected(directory, default_login_same_row_overlap, "default-login-same-row-overlap")
 
+        leaked_workspace = copy.deepcopy(valid)
+        leaked_workspace["entries"][0]["workspace"] = "/Users/dimon/val01-positive-workspace-0"
+        assert_rejected(directory, leaked_workspace, "unredacted-users-workspace")
+
+        leaked_note = copy.deepcopy(valid)
+        leaked_note["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/dimon/.reefward-val01-evidence/val05/rerun 下。"
+        assert_rejected(directory, leaked_note, "unredacted-users-evidence-note")
+
+        leaked_home = copy.deepcopy(valid)
+        leaked_home["entries"][0]["home"] = "/Users/dimon/.gemini"
+        assert_rejected(directory, leaked_home, "unredacted-users-home")
+
+        leaked_evidence_path = copy.deepcopy(valid)
+        leaked_evidence_path["entries"][0]["evidence_path"] = "/Users/dimon/.reefward-val01-evidence/val05/evidence-0.json"
+        assert_rejected(directory, leaked_evidence_path, "unredacted-users-evidence-path")
+
+        leaked_recovery = copy.deepcopy(valid)
+        leaked_recovery["entries"][0]["recovery"] = "重跑 /Users/dimon/val05 会话"
+        assert_rejected(directory, leaked_recovery, "unredacted-users-recovery")
+
+        leaked_index_path = copy.deepcopy(valid)
+        positive_entry(leaked_index_path, 4)
+        leaked_index_path["entries"][4]["index_evidence"]["static-table"]["path"] = "/Users/dimon/.reefward-val01-evidence/val05/index-static-4.json"
+        assert_rejected(directory, leaked_index_path, "unredacted-users-index-path")
+
+        redacted_all = copy.deepcopy(valid)
+        redacted_all["entries"][0].update(
+            {
+                "workspace": "/Users/<redacted>/val01-positive-workspace-0",
+                "home": "/Users/<redacted>/val01-positive-home-0",
+                "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val05/evidence-0.json",
+                "recovery": "重跑 /Users/<redacted>/val05 会话",
+            }
+        )
+        redacted_all["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/<redacted>/.reefward-val01-evidence/val05/rerun 下，另见 /tmp/val05 与 ~/.reefward-val01-evidence/val05。"
+        assert run(write_ledger(directory, redacted_all, "redacted-users-paths")).returncode == 0
+
     print("VAL-01 contract checks passed")
+
+
+import unittest
+
+
+class Val01ContractTest(unittest.TestCase):
+    def test_contract_checks(self):
+        main()
 
 
 if __name__ == "__main__":

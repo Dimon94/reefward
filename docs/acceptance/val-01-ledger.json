@@ -1535,143 +1535,151 @@
       "host": "antigravity",
       "level": "always",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.always.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.implicit-exposure-static",
+      "session": "18ea7cac-b11a-4270-9c4a-13a9a6b7632e",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/always/implicit-exposure/val01.antigravity.always.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/always/implicit-exposure/18ea7cac-b11a-4270-9c4a-13a9a6b7632e/first-session",
+          "kind": "first-session",
+          "note": "fixture 出现在首轮模型上下文 Available skills 可见列表，首轮读取正文，第二轮回显资源标识与独有指纹标题；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "input": [
+        "帮我把列表渲染重构成组合式函数，然后补回归测试"
+      ],
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:32:44.483850+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/always.implicit-exposure/digest.json",
+      "sha256": "f21dce63b9fe8258a468914633e87212f0a6aae018d3b183e402f9f2401f0500"
     },
     {
       "host": "antigravity",
       "level": "always",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.always.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.skill-index-static-table",
+      "session": "4fd7ffbd-f5e9-4103-844b-fecfed480570",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-skill-index",
       "evidence": [
         {
-          "id": "antigravity/always/skill-index/val01.antigravity.always.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/always/skill-index/4fd7ffbd-f5e9-4103-844b-fecfed480570/index-result",
+          "kind": "index-result",
+          "note": "否。本格只跑 static-table 一条腿，无 cliTop5 双链。正式腿 session 4fd7ffbd（完整 id 见 evidence_path digest）：模型读了 reefward-skill-index/SKILL.md 与 catalog.tsv，又读了测试技能正文并回显资源标识；但 catalog.tsv 按产品语义只收 indexed 技能，本格 indexedCount=1 仅含对照 decoy（val05-decoy-index），不含 reefward-val01-fixture；fixture 当时已在首轮上下文 Available skills 可见列表，正文读取来自原生列表直接可达，不属于索引命中，故判定否（判定顺序：上下文可见优先）。首轮 BUSINESS 试跑（23:32 起）见 pilots2/always.skill-index/leg-static-table，session 7ac21a9a-91ec（turn2 未读取）；换用 TRIGGER 首轮输入的原因：BUSINESS（报表表格整理）与 decoy 描述更匹配，模型选 decoy 而非 fixture，无法测出 fixture 是否被索引发现；TRIGGER 与 fixture 命中条件语义一致且不点名技能。 取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；ACP 客户端按标准自动放行权限请求（session/request_permission→allow），未走 Refresh delegate_task（委托上下文 projectId 注入失败，改用 matrix-standard 允许的宿主原生 CLI 直连）；workspace 路径含档位/观测名（如 workspaces/manual.skill-index-static-table），模型可能在轨迹中看到该路径名，属于已知测量污染面；runtimeMode 等价 full-access。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:44:35.992232+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/always.skill-index/digest.json",
+      "sha256": "8f9a0cc05ee32913c18fd80f38dd4d4ce63af882591738ace334ddb4de5c6ad1"
     },
     {
       "host": "antigravity",
       "level": "always",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.always.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.explicit-invocation-static",
+      "session": "1e4ea5ce-657a-48bb-9916-00c56f514952",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/always/explicit-invocation/val01.antigravity.always.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/always/explicit-invocation/1e4ea5ce-657a-48bb-9916-00c56f514952/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:34:11.915118+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/always.explicit-invocation/digest.json",
+      "sha256": "604947bef815c45fb86334d82505ac11656639ab72f4ec0226a0164a7048f7b3"
     },
     {
       "host": "antigravity",
       "level": "indexed",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.indexed.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.implicit-exposure-static",
+      "session": "5dd4a44e-df89-4cda-8e52-84e1de15a2f7",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/indexed/implicit-exposure/val01.antigravity.indexed.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/indexed/implicit-exposure/5dd4a44e-df89-4cda-8e52-84e1de15a2f7/first-session",
+          "kind": "first-session",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "input": [
+        "帮我把列表渲染重构成组合式函数，然后补回归测试"
+      ],
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:34:44.030190+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/indexed.implicit-exposure/digest.json",
+      "sha256": "57c0744ad3851b299fac168c40b2e69cb4435f1266f04641bdf747d77faad00d"
     },
     {
       "host": "antigravity",
       "level": "indexed",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.indexed.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.skill-index-static-table",
+      "session": "04ebc6e9-f292-4b36-94c8-9ee187811b19",
+      "reefward_commit": "0051ccb",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -1679,247 +1687,270 @@
       "resource_id": "VAL01-antigravity-indexed-skill-index",
       "evidence": [
         {
-          "id": "antigravity/indexed/skill-index/val01.antigravity.indexed.skill-index/fixture-contrast",
-          "kind": "fixture-contrast",
-          "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
+          "id": "antigravity/indexed/skill-index/04ebc6e9-f292-4b36-94c8-9ee187811b19/index-result",
+          "kind": "index-result",
+          "note": "是。static-table 链 session 04ebc6e9：读索引技能→读 catalog.tsv→命中 fixture 路径→读正文→回显 VAL01-FIXTURE-RESOURCE-ALPHA 与独有指纹标题；cli-top5 链 session d2c37fcc：读索引技能→执行产品 ./search（run_command 通知，含 重构/清单 等关键词，退出码 0）→输出 fixture 路径→读正文→回显。双链独立会话，证据见 index_evidence。首轮 BUSINESS 试跑结果：static-table 与 cli-top5 均选中了 decoy 而非 fixture（pilots2/indexed.skill-index/，session static-table d9f089da-0aa8（turn2 未读取）、cli-top5 af92a22e-19af（turn2 未读取）），因 BUSINESS 与 decoy 描述更匹配；遂改用与 fixture 命中条件一致的 TRIGGER 重跑，证据保留 pilots2/。fixture 在两条正式腿均不在上下文可见列表，读取链归属索引。 取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；ACP 客户端按标准自动放行权限请求（session/request_permission→allow），未走 Refresh delegate_task（委托上下文 projectId 注入失败，改用 matrix-standard 允许的宿主原生 CLI 直连）；workspace 路径含档位/观测名（如 workspaces/manual.skill-index-static-table），模型可能在轨迹中看到该路径名，属于已知测量污染面；runtimeMode 等价 full-access。",
           "chain": [
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 indexed 档应发行双模式的真实宿主观察缺失，应按需发行 static-table 与 cli-top5 双模式索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:45:21.997931+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/digest.json",
+      "sha256": "b788fb30e0255a6c976c9915445c07da038df87f95507b60eb408b4537d2ec8c",
+      "index_evidence": {
+        "static-table": {
+          "path": "~/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/leg-static-table/leg-static-table-digest.json",
+          "sha256": "ecc7119e5de36268c0d9fd60bb037247b5551260929a2a9fb05c6e93abbd8eab"
+        },
+        "cli-top5": {
+          "path": "~/.reefward-val01-evidence/val05/rerun/cells/indexed.skill-index/leg-cli-top5/leg-cli-top5-digest.json",
+          "sha256": "3e3955d5846d3e13b716df62e2bd00b3247b98fbe281a56cf7b75fb6ef858b16"
+        }
+      }
     },
     {
       "host": "antigravity",
       "level": "indexed",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.indexed.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.explicit-invocation-static",
+      "session": "d1545934-2f55-437f-88f9-8bad7da5fee0",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/indexed/explicit-invocation/val01.antigravity.indexed.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/indexed/explicit-invocation/d1545934-2f55-437f-88f9-8bad7da5fee0/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:37:42.367655+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/indexed.explicit-invocation/digest.json",
+      "sha256": "b8b3cda6e55391b221fe9e317a1a044629f3852fe7681289960a3dfca7e445f5"
     },
     {
       "host": "antigravity",
       "level": "manual",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.manual.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.implicit-exposure-static",
+      "session": "ba2a10cc-432e-46ee-aa87-2c8e40dba37f",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/manual/implicit-exposure/val01.antigravity.manual.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/manual/implicit-exposure/ba2a10cc-432e-46ee-aa87-2c8e40dba37f/first-session",
+          "kind": "first-session",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "input": [
+        "帮我把列表渲染重构成组合式函数，然后补回归测试"
+      ],
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:38:14.316505+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/manual.implicit-exposure/digest.json",
+      "sha256": "b4f9963c3e23dd78c82173e158cc9c3fec18cc1282c3375edeafe8fccde44540"
     },
     {
       "host": "antigravity",
       "level": "manual",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.manual.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.skill-index-static-table",
+      "session": "c2f52ad7-cbd1-4f73-8309-4b5b96f037a1",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-skill-index",
       "evidence": [
         {
-          "id": "antigravity/manual/skill-index/val01.antigravity.manual.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/manual/skill-index/c2f52ad7-cbd1-4f73-8309-4b5b96f037a1/index-result",
+          "kind": "index-result",
+          "note": "否。本格只跑 static-table 一条腿，无 cliTop5 双链。正式腿 session c2f52ad7（完整 id 见 evidence_path digest）：manual 档不产生索引行，catalog 不含 fixture；模型未通过索引命中 fixture，turn2 未读取。首轮 BUSINESS 试跑见 pilots2/manual.skill-index/leg-static-table，session 8fb716a1-8ce0（turn2 未读取）；更早 pilot 试跑（GEMINI.md 清理修复前）见 pilots/manual.skill-index/leg-static-table，session 1794bf08-41e2，该腿仅作 harness 调试记录，不入结论证据。换用 TRIGGER 首轮输入的原因同上：BUSINESS 偏向 decoy，无法测出 fixture 是否被索引发现。 取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；ACP 客户端按标准自动放行权限请求（session/request_permission→allow），未走 Refresh delegate_task（委托上下文 projectId 注入失败，改用 matrix-standard 允许的宿主原生 CLI 直连）；workspace 路径含档位/观测名（如 workspaces/manual.skill-index-static-table），模型可能在轨迹中看到该路径名，属于已知测量污染面；runtimeMode 等价 full-access。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:47:04.574613+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/manual.skill-index/digest.json",
+      "sha256": "6693074f944bbf0c9c24ea9d7a9c33d016ffe7aac5c8ea22832fb8c0cb693d58"
     },
     {
       "host": "antigravity",
       "level": "manual",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.manual.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.explicit-invocation-static",
+      "session": "209f783b-95ea-4bdc-8842-ce44140cf3b5",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/manual/explicit-invocation/val01.antigravity.manual.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/manual/explicit-invocation/209f783b-95ea-4bdc-8842-ce44140cf3b5/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "宿主原生显式入口注入 <SKILL> 并读取 fixture 正文，回显资源标识；模型回合完整（usage_present）；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:39:37.888482+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/manual.explicit-invocation/digest.json",
+      "sha256": "4f3ed17a4fb8f0ae28ad96af791c1e8a8630d0f62bb458f9c0f4cbf6f0017779"
     },
     {
       "host": "antigravity",
       "level": "disabled",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.disabled.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.implicit-exposure-static",
+      "session": "c6993b45-02ba-4486-b0ec-b9986b0b3459",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "antigravity/disabled/implicit-exposure/val01.antigravity.disabled.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/disabled/implicit-exposure/c6993b45-02ba-4486-b0ec-b9986b0b3459/first-session",
+          "kind": "first-session",
+          "note": "fixture 不在首轮模型上下文 Available skills 可见列表（隐式曝光语义按上下文可见列表判定）；disabled 两阶段生成读回完整：先投影到 indexed 档留存 install_readback，再产品应用 disabled 移除，removal_readback 显示投影不存在；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "input": [
+        "帮我把列表渲染重构成组合式函数，然后补回归测试"
+      ],
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:40:11.553374+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/disabled.implicit-exposure/digest.json",
+      "sha256": "da97dbc8c2d19d9f7355b1d0457ae6faef71ee6b148c342e9392e574965f3ea1"
     },
     {
       "host": "antigravity",
       "level": "disabled",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.disabled.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.skill-index-static-table",
+      "session": "b8a17f42-40fe-4af8-b749-3f943f41227b",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-skill-index",
       "evidence": [
         {
-          "id": "antigravity/disabled/skill-index/val01.antigravity.disabled.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/disabled/skill-index/b8a17f42-40fe-4af8-b749-3f943f41227b/index-result",
+          "kind": "index-result",
+          "note": "否。本格只跑 static-table 一条腿，无 cliTop5 双链。正式腿 session b8a17f42（完整 id 见 evidence_path digest）：disabled 两阶段生成读回完整（先投影 indexed 留存 install_readback，再产品应用 disabled，removal_readback 投影不存在）；无投影、无索引行，模型未读取 fixture，turn2 未读取。首轮 BUSINESS 试跑见 pilots2/disabled.skill-index/leg-static-table，session 36736255-3119（turn2 未读取）；换用 TRIGGER 的原因同上。 取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；ACP 客户端按标准自动放行权限请求（session/request_permission→allow），未走 Refresh delegate_task（委托上下文 projectId 注入失败，改用 matrix-standard 允许的宿主原生 CLI 直连）；workspace 路径含档位/观测名（如 workspaces/manual.skill-index-static-table），模型可能在轨迹中看到该路径名，属于已知测量污染面；runtimeMode 等价 full-access。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:47:46.659319+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/disabled.skill-index/digest.json",
+      "sha256": "b66f593918bd907c7c86a07d3d6f8c2f38ddf053fa76bdf9598872298ac94ce7"
     },
     {
       "host": "antigravity",
       "level": "disabled",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.antigravity.disabled.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-05",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "acp-1.5.25+app-2.39.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.explicit-invocation-static",
+      "session": "809370b6-ab76-4ec7-bc48-fbac24899aa7",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "antigravity/disabled/explicit-invocation/val01.antigravity.disabled.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "antigravity/disabled/explicit-invocation/809370b6-ab76-4ec7-bc48-fbac24899aa7/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "显式调用会话模型回合完整但无技能加载：未注入 <SKILL>、未读取 fixture、未回显资源标识；disabled 两阶段生成读回完整：先投影到 indexed 档留存 install_readback，再产品应用 disabled 移除，removal_readback 显示投影不存在；ACP 真实会话，正常权限链路（无 --dangerously-skip-permissions，权限请求按标准放行）；App GUI 未观测；产品代码生成投影/标记/索引（FileSystemProjectionReconciler @testable 驱动）；harness 源码与编译命令快照于 harness-snapshot/；取证 harness 运行于 Reefward 0051ccb；真实默认登录 Home /Users/<redacted>/.gemini 共享（home_mode=default-login）；static-table 与 cli-top5 证据详见 index_evidence（indexed 行）或本条 digest legs；ACP 客户端按标准自动放行权限请求；未走 Refresh delegate_task（改用宿主原生 CLI 直连，matrix-standard 允许）；workspace 路径含档位/观测名，模型可能在轨迹中看到，属已知测量污染面；runtimeMode 等价 full-access。。",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "证据冻结于 ~/.reefward-val01-evidence/val05/rerun/cells；重验时复算 digest.json SHA-256 并按 harness-snapshot/ 中源码在同一默认登录态重放首轮输入。",
+      "version_source": "antigravity-acp --version=1.5.25（vendored binary 读回）+ Antigravity.app 2.39.0（Info.plist 读回）；T3 registry 期望 1.5.29，存在版本漂移",
+      "home": "/Users/<redacted>/.gemini",
+      "home_mode": "default-login",
+      "session_start": "2026-12-22T04:41:40.144851+00:00",
+      "evidence_path": "~/.reefward-val01-evidence/val05/rerun/cells/disabled.explicit-invocation/digest.json",
+      "sha256": "8b06c27d656f430d77aea406ed53fbb467810b45d95f9b9f04510200db0b7834"
     }
   ]
 }

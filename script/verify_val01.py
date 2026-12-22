@@ -86,6 +86,8 @@ VAL_REF_RE = re.compile(r"VAL-0[2-8]")
 SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+USERS_COMPONENT_RE = re.compile(r"/Users/([^/\s]+)")
+REDACTED_USERS_COMPONENT = "<redacted>"
 FORBIDDEN_INPUT_RE = re.compile(
     r"(?:SKILL\.md|\bskills?\b|[A-Za-z0-9][A-Za-z0-9_-]*-skill\b|\$[A-Za-z0-9][A-Za-z0-9_-]*|(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[-_\u2010-\u2015][A-Za-z0-9]+)+(?![A-Za-z0-9]))",
     re.IGNORECASE,
@@ -132,6 +134,34 @@ def normalize_abs_location(value, field_path, display, failures):
         failures.add(field_path, f"{display} 必须是绝对路径，实际为 {value!r}")
         return None
     return normalized
+
+
+def leaked_users_components(value):
+    """公开账本字符串中未脱敏的 /Users/<用户名> 组件。"""
+    return [
+        match.group(1)
+        for match in USERS_COMPONENT_RE.finditer(value)
+        if match.group(1) != REDACTED_USERS_COMPONENT
+    ]
+
+
+def scan_redaction(obj, path, failures):
+    """递归扫描公开账本中的字符串，拒绝未脱敏的 /Users/<用户名>/... 路径。"""
+    if isinstance(obj, str):
+        leaked = leaked_users_components(obj)
+        if leaked:
+            failures.add(
+                path,
+                f"公开账本字符串包含未脱敏 /Users/{leaked[0]}/... 路径，必须改写为 /Users/{REDACTED_USERS_COMPONENT}/...",
+            )
+        return
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            scan_redaction(value, f"{path}.{key}", failures)
+        return
+    if isinstance(obj, list):
+        for index, value in enumerate(obj):
+            scan_redaction(value, f"{path}[{index}]", failures)
 
 
 def normalize_identifier(value):
@@ -200,6 +230,7 @@ def check_entries(doc, failures):
 
     for index, row in enumerate(entries):
         label = row_label(row, index)
+        scan_redaction(row, label, failures)
         if not isinstance(row, dict):
             failures.add(label, "行不是对象")
             continue
