@@ -39,7 +39,7 @@ REQUIRED_FIELDS = [
     "unknown_reason",
     "recovery",
 ]
-OPTIONAL_FIELDS = ["input", "index_evidence"]
+OPTIONAL_FIELDS = ["input", "index_evidence", "home_mode"]
 
 VERIFY_SCRIPT = Path(__file__).resolve().parent / "verify_val01.py"
 
@@ -121,6 +121,15 @@ def main():
 
     if record["session"] != target.get("session"):
         return fail("record session 与目标行 session 不一致")
+
+    record_has_home_mode = "home_mode" in record
+    target_has_home_mode = "home_mode" in target
+    if record_has_home_mode != target_has_home_mode:
+        return fail("record 与目标行的 home_mode 字段存在性不一致")
+    if record_has_home_mode and record["home_mode"] != "default-login":
+        return fail("record 与目标行均有 home_mode 时必须为 default-login")
+    if target_has_home_mode and target["home_mode"] != "default-login":
+        return fail("record 与目标行均有 home_mode 时必须为 default-login")
 
     existing_evidence = target.get("evidence")
     if not isinstance(existing_evidence, list):
