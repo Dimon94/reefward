@@ -368,6 +368,121 @@ extension MagpiePreviewTests {
         add(try unreadableWindow.attachment("v7-unreadable-records", XCTUnwrap(unreadableWindow.sheet)))
         try await unreadableWindow.closePreview()
     }
+
+    @MainActor
+    func testVAL07ManyGapsKeepSkillRowsReachable() async throws {
+        let disk = try MagpiePreviewFixtures.Disk()
+        defer { disk.remove() }
+        for name in ["reed", "stock"] { try disk.skill("old/library/skills/\(name)") }
+        try disk.manifest([
+            "skills": [["name": "reed"], ["name": "stock"]],
+            "applied": Dictionary(uniqueKeysWithValues: (0..<600).map { ("fixture-\($0)", [String: Any]()) }),
+        ])
+        let (model, driver, sheet) = try await openPreview(disk)
+        defer { driver.close() }
+        let gaps = try preview(model).gaps
+        XCTAssertGreaterThanOrEqual(gaps.count, 600)
+        let detail = try XCTUnwrap(gaps.first?.detail)
+
+        try assertListHeight(in: sheet)
+        let search = try XCTUnwrap(descendants(NSTextField.self, in: sheet.contentView).first { $0.isEditable })
+        XCTAssertTrue(sheet.makeFirstResponder(search))
+        search.currentEditor()?.insertText("stock")
+        _ = try await driver.waitFor("搜索生效") { driver.find { $0.hasPrefix("reed，") } == nil ? true : nil }
+        try assertListHeight(in: sheet)
+        add(try attachment("val07-gaps-collapsed", sheet))
+        _ = try await driver.element("\(gaps.count) 条记录缺口")
+        XCTAssertNil(driver.find { $0 == detail }, "默认折叠，不逐条渲染")
+
+        try await driver.press("展开缺口")
+        _ = try await driver.element(detail)
+        try assertListHeight(in: sheet)
+        add(try attachment("val07-gaps-expanded", sheet))
+        try await click("迁出原件…", in: sheet, driver)
+        _ = try await driver.element("选择文件夹…")
+
+        try await driver.press("收起缺口")
+        _ = try await driver.waitFor("缺口收起") { driver.find { $0 == detail } == nil ? true : nil }
+    }
+
+    @MainActor
+    func testVAL07ManyUnreadableRecordsKeepRepickReachable() async throws {
+        let disk = try MagpiePreviewFixtures.Disk()
+        defer { disk.remove() }
+        try disk.manifest(["skills": Array(repeating: ["name": "../fixture"], count: 600)])
+        let (model, driver, sheet) = try await openPreview(disk)
+        defer { driver.close() }
+        XCTAssertTrue(try preview(model).rows.isEmpty)
+
+        _ = try await driver.element("没有可预览的记录")
+        var repick = try await driver.element("另选目录")
+        XCTAssertTrue(isVisible(repick, in: sheet), "「另选目录」须留在 640px 面板内")
+        try await driver.press("展开缺口")
+        _ = try await driver.element(XCTUnwrap(preview(model).gaps.first?.detail))
+        add(try attachment("val07-unreadable-expanded", sheet))
+        repick = try await driver.element("另选目录")
+        XCTAssertTrue(isVisible(repick, in: sheet), "「另选目录」须留在 640px 面板内")
+    }
+
+    @MainActor
+    private func openPreview(_ disk: MagpiePreviewFixtures.Disk) async throws -> (AppModel, SkillSurfaceWindowDriver, NSWindow) {
+        try disk.fm.createDirectory(at: disk.home, withIntermediateDirectories: true)
+        let model = AppModel(homeDirectory: disk.home, persistence: Persistence(directoryURL: disk.root.appendingPathComponent("data")))
+        let driver = SkillSurfaceWindowDriver(model: model)
+        _ = try await driver.element("添加")
+        await model.previewMagpie(.open(disk.old))
+        _ = try await driver.element("重新核实")
+        let sheet = try XCTUnwrap(driver.window.attachedSheet)
+        sheet.setContentSize(NSSize(width: 1040, height: 640))
+        sheet.layoutIfNeeded()
+        XCTAssertEqual(sheet.contentLayoutRect.height, 640, accuracy: 1)
+        return (model, driver, sheet)
+    }
+
+    @MainActor
+    private func descendants<V: NSView>(_ type: V.Type, in view: NSView?) -> [V] {
+        guard let view else { return [] }
+        return [view].compactMap { $0 as? V } + view.subviews.flatMap { descendants(type, in: $0) }
+    }
+
+    @MainActor
+    private func assertListHeight(in sheet: NSWindow, line: UInt = #line) throws {
+        let content = try XCTUnwrap(sheet.contentView)
+        let list = descendants(NSScrollView.self, in: content).map { $0.convert($0.bounds, to: nil).intersection(content.convert(content.bounds, to: nil)).height }.max()
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(list, line: line), 240, "技能列表高度不足", line: line)
+    }
+
+    @MainActor
+    private func isVisible(_ element: NSObject, in sheet: NSWindow) -> Bool {
+        let frame = (element as AnyObject).accessibilityFrame?() ?? .zero
+        return !frame.isEmpty && sheet.convertToScreen(sheet.contentLayoutRect).contains(frame)
+    }
+
+    @MainActor
+    private func click(_ label: String, in sheet: NSWindow, _ driver: SkillSurfaceWindowDriver) async throws {
+        let button = try await driver.element(label)
+        XCTAssertTrue(isVisible(button, in: sheet), "「\(label)」须留在 640px 面板内")
+        let frame = (button as AnyObject).accessibilityFrame?() ?? .zero
+        let point = sheet.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSApp.postEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: sheet.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )), atStart: false)
+        }
+    }
+
+    @MainActor
+    private func attachment(_ name: String, _ sheet: NSWindow) throws -> XCTAttachment {
+        let view = try XCTUnwrap(sheet.contentView)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let attachment = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
+                                       uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        return attachment
+    }
 }
 
 private struct ReadOnlyPreviewProjections: ProjectionReconciling {
