@@ -1,7 +1,7 @@
 import Foundation
 
 enum HandoffBlock: Equatable, Sendable {
-    case sharedEntry(paths: [String])
+    case sharedEntry(paths: [String], constraint: MagpieImport.Constraint)
     case stillDistributed(listed: Bool, bodyPresent: Bool)
     case originalOnlyInLibrary
     case unsupportedLocation(MagpieImport.Location.Kind, HostSkillScope)
@@ -9,8 +9,8 @@ enum HandoffBlock: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .sharedEntry(let paths):
-            "共享入口 · \(paths.joined(separator: "、"))。其他读者仍可使用。请先在 Magpie 改为专属链接，再重新核对。"
+        case .sharedEntry(let paths, let constraint):
+            Self.sharedEntryMessage(paths, constraint)
         case .stillDistributed(let listed, let body):
             "Magpie 名单\(listed ? "仍含" : "已移除")所选宿主，路径\(body ? "仍被占用" : "已空")。请在 Magpie 停发并核对路径后重新核对。"
         case .originalOnlyInLibrary:
@@ -19,6 +19,20 @@ enum HandoffBlock: Equatable, Sendable {
             "V1 不支持该入口（\(scope) · \(kind)）。请改用个人专属链接后重新核对。"
         case .unknown(let reason):
             "\(reason) 请核实原件、名单和入口后重新核对。"
+        }
+    }
+}
+
+private extension HandoffBlock {
+    static func sharedEntryMessage(_ paths: [String], _ constraint: MagpieImport.Constraint) -> String {
+        let joined = paths.joined(separator: "、")
+        return switch constraint {
+        case .coupled(let reason):
+            "共享入口 · \(joined)。\(reason.detail)。请先在 Magpie 改为专属链接，再重新核对。"
+        case .unknown(let reason):
+            "入口读者未核实 · \(joined)。\(reason.detail)。确认这些宿主不读取此入口前，请继续由 Magpie 分发。"
+        case .independent:
+            joined
         }
     }
 }
@@ -208,7 +222,7 @@ struct MagpieHandoff {
                 return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
             }
             guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path]), entries: rows)
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
             }
         }
         guard selected.count == 1, let entry = selected.first, let impact = choice.installation,
@@ -248,7 +262,7 @@ extension MagpieHandoff {
                 return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
             }
             guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path]), entries: rows)
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
             }
         }
         let path = export.destination.path

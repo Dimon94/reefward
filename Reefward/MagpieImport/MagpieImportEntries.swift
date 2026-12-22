@@ -140,9 +140,7 @@ extension MagpieImportReader.Inventory {
                                 enabled: reportedEnabled, authority: authority, physicalAuthority: isManagedHost ? .reefward : nil,
                                 control: control, evidence: evidence + physicalEvidence + [basis]))
         })
-        let shared: MagpieImport.Constraint = placement.readers.count > 1 || placement.listed.contains { Self.host($0) == nil }
-            ? .coupled(note(.observed, "多个宿主共用同一入口。按宿主调整名单仍会保留共用路径", at: path))
-            : placement.readers.isEmpty ? .unknown(note(.insufficientEvidence, "待核实入口的实际读者", at: path)) : .independent
+        let shared = sharedConstraint(placement)
         let roots = placement.project.map { project in
             Set([project] + projectRoots.filter { FS.contains(FS.path(path), in: FS.path($0)) }).sorted().map(FS.url)
         } ?? []
@@ -150,6 +148,61 @@ extension MagpieImportReader.Inventory {
                                                       asFoundURL: FS.url(path), kind: kind,
                                                       position: kind == .routerMember ? .section(skill.name) : nil),
                      target: target, linkDestination: link, sharedConstraint: shared, hostsByRecord: [id: byHost])
+    }
+
+    func sharedConstraint(_ placement: Placement) -> MagpieImport.Constraint {
+        let path = placement.path
+        let unsupported = Array(Set(placement.listed.filter { Self.host($0) == nil })).sorted()
+        let home = FS.path(scope.homeDirectory.path)
+        let folder = FS.path(placement.folder)
+        let directory: String?
+        if placement.project == nil, folder.hasPrefix(home + "/"),
+           (try? disk.resolve(folder)) == folder {
+            directory = String(folder.dropFirst(home.count + 1))
+        } else {
+            directory = nil
+        }
+        let split: [(id: String, verdict: MagpieImportReader.HostSkillDirectories.Verdict)] = unsupported.map { id in
+            var verdict = MagpieImportReader.HostSkillDirectories.verdict(id, directory: directory)
+            if verdict == .doesNotRead, let row = MagpieImportReader.HostSkillDirectories.evidence[id] {
+                for folder in row.reads.sorted() {
+                    let own = home + "/" + folder
+                    do {
+                        if try disk.resolve(own, within: own) != own { verdict = .unconfirmed; break }
+                    } catch FS.Failure.missing {
+                        continue
+                    } catch {
+                        verdict = .unconfirmed
+                        break
+                    }
+                }
+            }
+            return (id, verdict)
+        }
+        let reading = split.filter { $0.verdict == .reads }.map { MagpieImportReader.HostSkillDirectories.displayName($0.id) }
+        let unconfirmed = split.filter { $0.verdict == .unconfirmed }
+            .map { MagpieImportReader.HostSkillDirectories.displayName($0.id) }
+        var sentences: [String] = []
+        if placement.readers.count > 1 {
+            sentences.append(placement.readers.sorted().map(\.displayName).joined(separator: "、") + " 共用此入口")
+        }
+        if !reading.isEmpty {
+            sentences.append(reading.joined(separator: "、") + " 也会读取此入口")
+        }
+        if !unconfirmed.isEmpty {
+            sentences.append("无法确定 " + unconfirmed.joined(separator: "、") + " 是否读取此入口")
+        }
+        let detail = sentences.joined(separator: "。")
+        if placement.readers.count > 1 || !reading.isEmpty {
+            return .coupled(note(.observed, detail, at: path))
+        }
+        if !unconfirmed.isEmpty {
+            return .unknown(note(.insufficientEvidence, detail, at: path))
+        }
+        if placement.readers.isEmpty {
+            return .unknown(note(.insufficientEvidence, "待核实入口的实际读者", at: path))
+        }
+        return .independent
     }
 
     private func projectCandidate(_ folder: String) -> (AgentHost, String)? {
@@ -193,8 +246,14 @@ extension MagpieImportReader.Inventory {
             shared = .coupled(note(.observed, "多个范围或宿主共用入口", at: path))
         } else if case .coupled = other.sharedConstraint {
             shared = other.sharedConstraint
-        } else {
+        } else if case .coupled = use.sharedConstraint {
             shared = use.sharedConstraint
+        } else if case .unknown = other.sharedConstraint {
+            shared = other.sharedConstraint
+        } else if case .unknown = use.sharedConstraint {
+            shared = use.sharedConstraint
+        } else {
+            shared = .independent
         }
         entries[path] = .init(location: location, target: use.target, linkDestination: use.linkDestination,
                               sharedConstraint: shared, hostsByRecord: hosts)
