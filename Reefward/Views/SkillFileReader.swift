@@ -1,6 +1,17 @@
 import AppKit
 import SwiftUI
 
+extension CheckoutCardReadModel {
+    var summary: String {
+        if isChecking { return "正在检查…" }
+        if facts.dirty.isDirty { return "本地有未提交修改 · 暂停更新" }
+        if state == .updateAvailable, case .behindOnly(let count) = facts.relativePosition {
+            return "可安全更新（\(count) 个新提交）"
+        }
+        return state.displayName
+    }
+}
+
 struct SkillReaderSelection {
     let node: SkillDirectoryNode
     let name: String

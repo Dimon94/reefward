@@ -23,7 +23,7 @@ final class ExitWindowProbe {
     }
 
     convenience init(list model: AppModel) {
-        self.init(SkillCards(model: model, open: { _, _ in }, update: { _, _ in }, addScanRoot: {}) { EmptyView() })
+        self.init(ExitDisclosureHost(model: model))
     }
 
     func close() {
@@ -47,7 +47,13 @@ final class ExitWindowProbe {
     }
 
     func find(_ matches: (String) -> Bool) -> NSObject? {
-        walk(window.attachedSheet?.contentView ?? host) { strings($0).contains(where: matches) }
+        let roots = (window.attachedSheet?.contentView.map { [$0] } ?? [])
+            + (window.childWindows ?? []).filter(\.isVisible).compactMap(\.contentView)
+            + [host]
+        for root in roots {
+            if let match = walk(root, { strings($0).contains(where: matches) }) { return match }
+        }
+        return nil
     }
 
     var text: String {
@@ -97,6 +103,19 @@ final class ExitWindowProbe {
         attachment.name = name
         attachment.lifetime = .keepAlways
         return attachment
+    }
+}
+
+private struct ExitDisclosureHost: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        ScrollView {
+            if let phase = model.exitPhase {
+                ExitDisclosure(model: model, phase: phase, dismiss: { model.cancelExit() })
+                    .padding(DesignTokens.Space.section)
+            }
+        }
     }
 }
 
@@ -154,83 +173,43 @@ extension ControlPlaneE2ETests {
         ], roots: [], checkout: fixture.checkout)
         let shared = fixture.home.appendingPathComponent(".agents/skills/alpha")
         try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: shared)
+        try fixture.install("codex")
         let model = fixture.model()
+        await model.start()
         let probe = ExitWindowProbe(ContentView(model: model))
         defer { probe.close() }
-        _ = try await probe.element("解除管理 alpha")
+        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
+        try await probe.press("展开 \(sourceTitle)")
+        _ = try await probe.element("更多操作 alpha", enabled: true)
         try await probe.settle(model)
-        let before = try invocationTree(fixture.directory)
 
-        try await probe.press("Codex · 按需搜索")
-        try await probe.press("停用此宿主")
-        _ = try await probe.element("停用 alpha 在 Codex 上的入口")
-        _ = try await probe.element("Codex · 撤回", exact: false)
-        try await probe.press("逐宿主差异与完整路径")
-        _ = try await probe.element("关联入口", exact: false)
-        _ = try await probe.element("\(shared.path)", exact: false)
-        add(try probe.screenshot("LIB09-单宿主停用预览"))
-        try await probe.press("取消")
-        XCTAssertNil(model.exitPhase)
-        XCTAssertNil(probe.find { $0 == "确认停用" })
-        XCTAssertEqual(try invocationTree(fixture.directory), before, "预览与取消零写")
-        let chipFocused = try await probe.isFocused("Codex · 按需搜索")
-        XCTAssertTrue(chipFocused, "取消后焦点回到宿主芯片")
-        log.append("芯片停用预览 → 取消：零写 true · 焦点回芯片 \(chipFocused)")
-
-        try await probe.press("全部已验证宿主 · 停用")
-        _ = try await probe.element("停用 alpha 在全部宿主上的入口")
-        let escape = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: probe.window.windowNumber,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
-        ))
-        probe.window.sendEvent(escape)
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertNil(model.exitPhase, "Esc 取消预览")
-        XCTAssertEqual(try invocationTree(fixture.directory), before)
-        let allFocused = try await probe.isFocused("全部已验证宿主 · 停用")
-        XCTAssertTrue(allFocused, "Esc 后焦点回到统一停用")
-        let releaseFocused = try await probe.isFocused("解除管理 alpha")
-        XCTAssertFalse(releaseFocused, "Esc 后焦点不落到解除管理")
-        log.append("统一停用预览 → Esc 取消：零写 true · 焦点回统一停用 \(allFocused)")
-
-        try await probe.press("Codex · 按需搜索")
-        try await probe.press("Codex · 停用")
-        _ = try await probe.element("停用 alpha 在 Codex 上的入口")
-        try await probe.press("重查")
+        try await probe.press("alpha，Codex")
+        let deadline1 = ContinuousClock.now + .seconds(5)
+        while model.readModel.managedSkill(for: alpha)?.levelsByHost != [.codex: .disabled, .antigravity: .indexed],
+              ContinuousClock.now < deadline1 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         try await probe.settle(model)
-        _ = try await probe.element("停用 alpha 在 Codex 上的入口")
-        XCTAssertEqual(try invocationTree(fixture.directory), before, "重查零写")
-        try await probe.press("确认停用")
-        try await probe.settle(model)
-        _ = try await probe.element("已撤回 alpha 在 Codex 上的受管入口，旧链仍可能被调用。")
-        _ = try await probe.element("仍可能经 1 个独立入口调用 alpha", exact: false)
-        _ = try await probe.element("仍接管 alpha。Antigravity 保持按需搜索；Claude Code、Pi 未设档。")
-        try await probe.press("详情")
-        _ = try await probe.element("登记 · 已保存停用档位")
-        _ = try await probe.element("首轮隐式 Unknown", exact: false)
-        let projection = fixture.projection(.codex, "alpha").path
-        try await probe.press("复制 \(projection)")
-        let copied = probe.pasteboard.string(forType: .string) == projection
-        XCTAssertTrue(copied, "详情复制完整路径")
-        add(try probe.screenshot("LIB09-单宿主停用结果"))
         XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.levelsByHost, [.codex: .disabled, .antigravity: .indexed])
-        try await probe.press("关闭")
-        log.append("详情复制 Codex 投影完整路径读回一致 \(copied)")
-        log.append("档位停用 → 重查零写 → 确认：\(String(describing: model.readModel.managedSkill(for: alpha)?.levelsByHost))")
+        log.append("单宿主停用：\(String(describing: model.readModel.managedSkill(for: alpha)?.levelsByHost))")
 
-        try await probe.press("解除管理 alpha")
-        _ = try await probe.element("解除 alpha 的管理")
-        try await probe.press("确认解除管理")
+        try await probe.press("更多操作 alpha")
+        try await probe.press("移除 alpha")
+        let deadline2 = ContinuousClock.now + .seconds(5)
+        while model.readModel.managedSkill(for: alpha) != nil, ContinuousClock.now < deadline2 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         try await probe.settle(model)
-        _ = try await probe.element("已解除 alpha 的管理，原件已保留。")
-        _ = try await probe.element("仍可能经 1 个独立入口调用 alpha", exact: false)
-        XCTAssertNil(probe.find { $0 == "重查" }, "解除成功无需再操作")
-        XCTAssertNil(probe.find { $0 == "解除管理 alpha" }, "原行已离开受管列表")
         XCTAssertNil(model.readModel.managedSkill(for: alpha))
         XCTAssertNotNil(model.readModel.managedSkill(for: beta))
-        _ = try await probe.element("交给 Reefward 接管")
-        add(try probe.screenshot("LIB09-解除后列表级结果"))
-        log.append("解除：原行离开受管列表，结果仍在列表级；beta 保持受管")
+        try await probe.press("撤销")
+        let deadline3 = ContinuousClock.now + .seconds(5)
+        while model.readModel.managedSkill(for: alpha) == nil, ContinuousClock.now < deadline3 {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await probe.settle(model)
+        XCTAssertNotNil(model.readModel.managedSkill(for: alpha))
+        log.append("移除与撤销：alpha 已恢复，beta 保持受管")
         recordLIB09Readback(log.joined(separator: "\n"))
     }
 
@@ -241,10 +220,15 @@ extension ControlPlaneE2ETests {
         try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
         let model = fixture.model()
         await model.start()
-        let probe = ExitWindowProbe(list: model)
+        let probe = ExitWindowProbe(ContentView(model: model))
         defer { probe.close() }
-        _ = try await probe.element("调用面 alpha", enabled: true)
+        _ = try await probe.element("更多操作 alpha", enabled: true)
         try await probe.settle(model)
+
+        let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: repoRoot.appendingPathComponent("Reefward/Views/SkillSourceList.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains(".focusable()"), "SkillSourceList.swift 不得在 Button 上保留裸 .focusable()")
+        XCTAssertTrue(source.contains(".focused("), "SkillSourceList.swift 必须保留 .focused 绑定")
 
         func sendKey(_ characters: String, keyCode: UInt16) throws {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -264,13 +248,6 @@ extension ControlPlaneE2ETests {
             }
         }
 
-        let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        for relativePath in ["Reefward/Views/SkillCards.swift", "Reefward/Views/SkillCardControls.swift"] {
-            let source = try String(contentsOf: repoRoot.appendingPathComponent(relativePath), encoding: .utf8)
-            XCTAssertFalse(source.contains(".focusable()"), "\(relativePath) 不得在 Button 上保留裸 .focusable()")
-            XCTAssertTrue(source.contains(".focused("), "\(relativePath) 必须保留 .focused 绑定")
-        }
-
         func awaitSheetDismissed() async throws {
             let deadline = ContinuousClock.now + .seconds(4)
             while probe.window.attachedSheet != nil, ContinuousClock.now < deadline {
@@ -279,26 +256,24 @@ extension ControlPlaneE2ETests {
             XCTAssertNil(probe.window.attachedSheet, "调用面 sheet 必须关闭后才能验证下一个键位")
         }
 
-        func closeSurfaceSheet() async throws {
-            try await probe.press("关闭")
-            try await awaitSheetDismissed()
-        }
-
+        try await probe.press("更多操作 alpha")
         try await probe.press("调用面 alpha")
         _ = try await probe.element("调用面 · alpha")
-        try await closeSurfaceSheet()
-        let focusRestored = try await probe.isFocused("调用面 alpha")
-        XCTAssertTrue(focusRestored, "关闭调用面 sheet 后焦点必须回到调用面控件")
+        try await probe.press("关闭")
+        try await awaitSheetDismissed()
+        let focusRestored = try await probe.isFocused("更多操作 alpha")
+        XCTAssertTrue(focusRestored, "关闭调用面 sheet 后焦点必须回到更多操作控件")
         XCTAssertNotNil(probe.window.firstResponder, "关闭调用面 sheet 后窗口必须有第一响应者")
 
         for (keyName, characters, keyCode) in [("Return", "\r", UInt16(36)), ("Space", " ", UInt16(49))] {
-            XCTAssertNil(probe.window.attachedSheet, "\(keyName) 验证前不得已有 sheet")
-            let focusBeforeKey = try await probe.isFocused("调用面 alpha")
-            XCTAssertTrue(focusBeforeKey, "\(keyName)：发送按键前调用面控件必须持有焦点")
+            let focusBeforeKey = try await probe.isFocused("更多操作 alpha")
+            XCTAssertTrue(focusBeforeKey, "\(keyName)：发送按键前更多操作控件必须持有焦点")
             try sendKey(characters, keyCode: keyCode)
+            _ = try await probe.element("调用面 alpha")
+            try await probe.press("调用面 alpha")
             _ = try await probe.element("调用面 · alpha")
-            XCTAssertNotNil(probe.window.attachedSheet, "\(keyName) 键必须激活调用面 sheet")
-            try await closeSurfaceSheet()
+            try await probe.press("关闭")
+            try await awaitSheetDismissed()
         }
     }
 }

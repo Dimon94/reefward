@@ -189,9 +189,10 @@ struct ContentView: View {
                 ResultAreaView(model: model)
                 SkillSourceList(
                     model: model,
-                    open: { reader = SkillReaderSelection(node: .skill($0.id), name: $0.displayName) },
+                    open: { reader = SkillReaderSelection(node: $0, name: $1) },
                     addSource: { sourceSheet = .publicGit },
-                    handOff: { magpieHandoff = MagpieHandoffRequest(skill: $0) }
+                    handOff: { magpieHandoff = MagpieHandoffRequest(skill: $0) },
+                    openSkillIndex: { showsSkillIndex = true }
                 )
             }
             .disabled(reader != nil)

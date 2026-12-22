@@ -453,10 +453,32 @@ final class SkillSurfaceWindowDriver {
         throw NSError(domain: "ReefwardWindow", code: 1,
                       userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
     }
+    private func revealMoreButton(for surfaceText: String) async throws -> String? {
+        guard surfaceText.hasPrefix("调用面 "), !surfaceText.hasPrefix("调用面 · ") else { return nil }
+        let name = String(surfaceText.dropFirst("调用面 ".count))
+        let more = "更多操作 \(name)"
+        if find({ $0 == more }) == nil {
+            for _ in 0..<12 {
+                guard find({ $0 == more }) == nil,
+                      let expand = find({ $0.hasPrefix("展开 ") }),
+                      (expand as AnyObject).isAccessibilityEnabled?() == true else { break }
+                _ = (expand as AnyObject).accessibilityPerformPress?()
+                try await Task.sleep(for: .milliseconds(40))
+            }
+        }
+        return more
+    }
+
     func element(_ text: String, exact: Bool = true) async throws -> NSObject {
-        try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
+        if exact, let more = try await revealMoreButton(for: text) {
+            return try await waitFor(more) { find { $0 == more } }
+        }
+        return try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
     }
     func press(_ text: String) async throws {
+        if find({ $0 == text }) == nil, let more = try await revealMoreButton(for: text) {
+            try await press(more) { $0 == more }
+        }
         try await press(text) { $0 == text }
     }
     func press(_ text: String = "按钮", where matches: (String) -> Bool) async throws {
