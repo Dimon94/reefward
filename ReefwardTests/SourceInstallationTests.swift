@@ -778,9 +778,12 @@ extension ControlPlaneE2ETests {
         }
         XCTAssertTrue(batch.allVerified)
         let totalCalls = inspector.snapshot()
-        XCTAssertEqual(totalCalls.count, 2)
-        XCTAssertEqual(totalCalls.map(\.checkoutPath), [choices[0].checkoutPath, choices[0].checkoutPath])
-        XCTAssertEqual(totalCalls.map(\.scope), [.localOnly, .localOnly])
+        XCTAssertEqual(totalCalls.count, 3)
+        XCTAssertEqual(
+            totalCalls.map(\.checkoutPath),
+            [choices[0].checkoutPath, choices[0].checkoutPath, preview.destination]
+        )
+        XCTAssertEqual(totalCalls.map(\.scope), [.localOnly, .localOnly, .localOnly])
     }
 
     @MainActor
@@ -992,7 +995,7 @@ extension ControlPlaneE2ETests {
 
         XCTAssertTrue(batch.allVerified)
         XCTAssertEqual(batch.items.count, 20)
-        XCTAssertEqual(inspectCount, 2)
+        XCTAssertEqual(inspectCount, 3)
         XCTAssertGreaterThan(metrics.samples, 0)
         XCTAssertLessThan(
             metrics.maxStallSeconds,
