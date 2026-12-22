@@ -5,22 +5,157 @@ struct ProjectionEntriesInspection: Sendable {
     let issues: [AgentHost: ScanIssue]
 }
 
+struct CheckoutBasisRequest: Sendable {
+    let skill: SelectedSkill
+    let registeredLocalDirectory: DiskDirectoryIdentity?
+}
+
 actor DiscoveryIOCoordinator {
     private let projectionReconciler: any ProjectionReconciling
     private let legacyResidue: any LegacyResidueHandling
     private let personalRoots: [String]
     private let homeDirectory: URL
+    private let contentFingerprint: @Sendable (String, String?) -> String?
 
     init(
         projectionReconciler: any ProjectionReconciling,
         legacyResidue: any LegacyResidueHandling,
         personalRoots: [String],
-        homeDirectory: URL
+        homeDirectory: URL,
+        contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
+            Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
+        }
     ) {
         self.projectionReconciler = projectionReconciler
         self.legacyResidue = legacyResidue
         self.personalRoots = personalRoots
         self.homeDirectory = homeDirectory
+        self.contentFingerprint = contentFingerprint
+    }
+
+    func inspectCheckoutBases(
+        requests: [CheckoutBasisRequest],
+        checkoutFactsByPath: [String: CheckoutGitFacts],
+        stagedIdentity: DiskDirectoryIdentity?,
+        maxConcurrency: Int = 8
+    ) async throws -> [SkillIdentity: InstallPreview.CheckoutBasis] {
+        guard !requests.isEmpty else { return [:] }
+        try Task.checkCancellation()
+
+        let fingerprint = contentFingerprint
+        let concurrencyLimit = max(1, min(maxConcurrency, requests.count))
+
+        let results = await withTaskGroup(
+            of: (Int, Result<InstallPreview.CheckoutBasis, SourceInstallationError>?).self,
+            returning: [Int: Result<InstallPreview.CheckoutBasis, SourceInstallationError>].self
+        ) { group in
+            var results: [Int: Result<InstallPreview.CheckoutBasis, SourceInstallationError>] = [:]
+            results.reserveCapacity(requests.count)
+            var nextIndex = 0
+            var earliestFailureIndex: Int?
+
+            while nextIndex < concurrencyLimit, !Task.isCancelled {
+                let index = nextIndex
+                let request = requests[index]
+                let facts = request.skill.localDirectory == nil ? checkoutFactsByPath[request.skill.checkoutPath] : nil
+                nextIndex += 1
+                group.addTask {
+                    guard !Task.isCancelled else { return (index, nil) }
+                    let outcome = Self.evaluateCheckoutBasis(
+                        request: request,
+                        facts: facts,
+                        stagedIdentity: stagedIdentity,
+                        contentFingerprint: fingerprint
+                    )
+                    return (index, outcome)
+                }
+            }
+
+            while let (index, outcome) = await group.next() {
+                if let outcome {
+                    results[index] = outcome
+                    if case .failure = outcome {
+                        earliestFailureIndex = min(earliestFailureIndex ?? index, index)
+                    }
+                }
+                if !Task.isCancelled, nextIndex < requests.count,
+                   earliestFailureIndex.map({ nextIndex <= $0 }) ?? true {
+                    let indexToRun = nextIndex
+                    let request = requests[indexToRun]
+                    let facts = request.skill.localDirectory == nil ? checkoutFactsByPath[request.skill.checkoutPath] : nil
+                    nextIndex += 1
+                    group.addTask {
+                        guard !Task.isCancelled else { return (indexToRun, nil) }
+                        let outcome = Self.evaluateCheckoutBasis(
+                            request: request,
+                            facts: facts,
+                            stagedIdentity: stagedIdentity,
+                            contentFingerprint: fingerprint
+                        )
+                        return (indexToRun, outcome)
+                    }
+                }
+            }
+
+            return results
+        }
+
+        try Task.checkCancellation()
+
+        var bases: [SkillIdentity: InstallPreview.CheckoutBasis] = [:]
+        bases.reserveCapacity(requests.count)
+        for index in requests.indices {
+            guard let outcome = results[index] else {
+                throw CancellationError()
+            }
+            switch outcome {
+            case .success(let basis):
+                bases[requests[index].skill.id] = basis
+            case .failure(let error):
+                throw error
+            }
+        }
+        return bases
+    }
+
+    private nonisolated static func evaluateCheckoutBasis(
+        request: CheckoutBasisRequest,
+        facts: CheckoutGitFacts?,
+        stagedIdentity: DiskDirectoryIdentity?,
+        contentFingerprint: @Sendable (String, String?) -> String?
+    ) -> Result<InstallPreview.CheckoutBasis, SourceInstallationError> {
+        let skill = request.skill
+        let path = skill.originalPath
+        guard Discovery.resolveCanonical(path) == path,
+              let directory = DiskDirectoryIdentity(skill.checkoutPath) else {
+            return .failure(.sourceChanged(path))
+        }
+        if let local = skill.localDirectory {
+            let registered = request.registeredLocalDirectory
+            guard directory == local, registered == nil || registered == local,
+                  Discovery.resolveCanonical(path + "/SKILL.md") == path + "/SKILL.md",
+                  Discovery.skillMarkdown(atCanonicalPath: path) != nil else {
+                return .failure(.sourceChanged(path))
+            }
+        } else {
+            guard let facts,
+                  facts.checkoutPath == skill.checkoutPath,
+                  facts.inspectionFailure == nil,
+                  facts.head?.sha == skill.revision,
+                  facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == skill.id.sourceKey else {
+                return .failure(.sourceChanged(path))
+            }
+            guard !facts.dirty.isDirty else {
+                return .failure(.dirty(skill.checkoutPath))
+            }
+        }
+        guard let contents = contentFingerprint(path, skill.checkoutPath) else {
+            return .failure(.scanIncomplete(path))
+        }
+        if let stagedIdentity, stagedIdentity != directory {
+            return .failure(.sourceChanged(skill.checkoutPath))
+        }
+        return .success(InstallPreview.CheckoutBasis(directory: directory, contents: contents))
     }
 
     func scanAll(
