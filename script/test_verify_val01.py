@@ -63,6 +63,7 @@ def positive_entry(document, index=0):
             ],
         }
     )
+    entry.pop("home_mode", None)
     if entry["observation"] == "skill-index":
         entry["index_evidence"] = {
             "static-table": {
@@ -97,7 +98,26 @@ def main():
         assert run(write_ledger(directory, valid, "positive")).returncode == 0
 
         unknown_input = copy.deepcopy(baseline)
-        unknown_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture/fixture.md"]
+        unknown_input["entries"][0].update(
+            {
+                "status": "Unknown",
+                "skill_name": "Unknown",
+                "unknown_reason": "VAL-02 待验证",
+                "input": ["请读取 /tmp/reefward-val01-fixture/fixture.md"],
+                "evidence": [
+                    {
+                        "id": "codex/always/implicit-exposure/unknown.session/baseline-unknown",
+                        "kind": "baseline-unknown",
+                        "chain": ["fixture"],
+                        "note": "基线 Unknown 占位。",
+                    }
+                ],
+                "session": "unknown.session",
+                "workspace": "Unknown",
+                "home": "Unknown",
+            }
+        )
+        unknown_input["entries"][0].pop("home_mode", None)
         assert run(write_ledger(directory, unknown_input, "unknown-input")).returncode == 0
 
         unknown_recovery = copy.deepcopy(valid)
