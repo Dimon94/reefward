@@ -73,6 +73,15 @@ struct ContentView: View {
             if !model.registryReady && model.registryRecovery == nil {
                 await model.start()
             }
+            await model.refreshDeveloperTools()
+            await model.checkIfDue()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard model.needsDeveloperTools else { return }
+            Task {
+                await model.refreshDeveloperTools()
+                await model.checkIfDue()
+            }
         }
         .fileImporter(
             isPresented: $showsProjectRootImporter,

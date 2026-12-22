@@ -20,6 +20,7 @@
 		D15A00000000000000000061 /* AppModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000062 /* AppModelTests.swift */; };
 		D19000000000000000000001 /* GitEligibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D19000000000000000000002 /* GitEligibilityTests.swift */; };
 		D19000000000000000000003 /* GitClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D19000000000000000000004 /* GitClient.swift */; };
+		D13900000000000000000040 /* DeveloperTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000041 /* DeveloperTools.swift */; };
 		D19000000000000000000005 /* CheckoutEligibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = D19000000000000000000006 /* CheckoutEligibility.swift */; };
 		D21000000000000000000001 /* CheckRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000002 /* CheckRunTests.swift */; };
 		D21000000000000000000003 /* CheckRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000004 /* CheckRun.swift */; };
@@ -172,6 +173,7 @@
 		D15A00000000000000000062 /* AppModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppModelTests.swift; sourceTree = "<group>"; };
 		D19000000000000000000002 /* GitEligibilityTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GitEligibilityTests.swift; sourceTree = "<group>"; };
 		D19000000000000000000004 /* GitClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GitClient.swift; path = Git/GitClient.swift; sourceTree = "<group>"; };
+		D13900000000000000000041 /* DeveloperTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DeveloperTools.swift; path = Git/DeveloperTools.swift; sourceTree = "<group>"; };
 		D19000000000000000000006 /* CheckoutEligibility.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CheckoutEligibility.swift; path = Eligibility/CheckoutEligibility.swift; sourceTree = "<group>"; };
 		D21000000000000000000002 /* CheckRunTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckRunTests.swift; sourceTree = "<group>"; };
 		D21000000000000000000004 /* CheckRun.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CheckRun.swift; path = Runs/CheckRun.swift; sourceTree = "<group>"; };
@@ -395,6 +397,7 @@
 				D11500000000000000000002 /* MagpieExport.swift */,
 				D84000000000000000000004 /* AntigravityRequest.swift */,
 				D19000000000000000000004 /* GitClient.swift */,
+				D13900000000000000000041 /* DeveloperTools.swift */,
 				D19000000000000000000006 /* CheckoutEligibility.swift */,
 				D94000000000000000000102 /* MagpieImport.swift */,
 				D94000000000000000000202 /* MagpieImportReader.swift */,
@@ -636,6 +639,7 @@
 				D11500000000000000000001 /* MagpieExport.swift in Sources */,
 				D84000000000000000000003 /* AntigravityRequest.swift in Sources */,
 				D19000000000000000000003 /* GitClient.swift in Sources */,
+				D13900000000000000000040 /* DeveloperTools.swift in Sources */,
 				D19000000000000000000005 /* CheckoutEligibility.swift in Sources */,
 				D94000000000000000000101 /* MagpieImport.swift in Sources */,
 				D94000000000000000000201 /* MagpieImportReader.swift in Sources */,

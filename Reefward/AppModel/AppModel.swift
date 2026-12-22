@@ -375,6 +375,9 @@ final class AppModel: ObservableObject {
     private let gitInspector: any GitInspecting
     private let gitExecutor: any GitExecuting
     private let sourceStorage: URL
+    private let now: () -> Date
+    private let hasDeveloperTools: @Sendable () async -> Bool
+    @Published private(set) var needsDeveloperTools = false
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
     private let terminateApplication: () -> Void
@@ -409,8 +412,12 @@ final class AppModel: ObservableObject {
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
         hostSearchPaths: [URL]? = nil,
         hostApplications: [URL]? = nil,
-        feedback: ActionFeedbackCoordinator? = nil
+        feedback: ActionFeedbackCoordinator? = nil,
+        now: @escaping () -> Date = Date.init,
+        hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled
     ) {
+        self.now = now
+        self.hasDeveloperTools = hasDeveloperTools
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
@@ -1859,18 +1866,19 @@ final class AppModel: ObservableObject {
     }
 
     var canStartCheckRun: Bool {
-        guard registryReady, registryRecovery == nil, activeRun == nil else { return false }
+        guard !needsDeveloperTools, registryReady, registryRecovery == nil, activeRun == nil else { return false }
         if case .complete = readModel.scanOutcome { return true }
         return false
     }
 
     var canStartUpdateRun: Bool {
-        guard registryReady, registryRecovery == nil, activeRun == nil else { return false }
+        guard !needsDeveloperTools, registryReady, registryRecovery == nil, activeRun == nil else { return false }
         if case .complete = readModel.scanOutcome { return true }
         return false
     }
 
     var checkRunDisabledReason: String {
+        if needsDeveloperTools { return DeveloperTools.requirement }
         if let activeRun { return activeRun.disabledReason }
         guard registryReady, registryRecovery == nil else {
             return "Registry 处于受限恢复模式。请先完成恢复。"
@@ -1880,6 +1888,7 @@ final class AppModel: ObservableObject {
     }
 
     var updateRunDisabledReason: String {
+        if needsDeveloperTools { return DeveloperTools.requirement }
         if let activeRun { return activeRun.disabledReason }
         guard registryReady, registryRecovery == nil else {
             return "Registry 处于受限恢复模式。请先完成恢复。"
@@ -1888,7 +1897,17 @@ final class AppModel: ObservableObject {
         return "Discovery Scan 不完整。请重新扫描或处理 Scan Issue 后再更新。"
     }
 
-    /// MVP 唯一手动检查入口。scope 在调用时复制冻结；run 瞬态不持久。
+    func refreshDeveloperTools() async {
+        needsDeveloperTools = await !hasDeveloperTools()
+    }
+
+    func checkIfDue() async {
+        guard checkScope.contains(where: { CheckRunner.notApplicableState(for: $0) == nil }) else { return }
+        let last = await registry.checkoutObservations().values.map(\.completedAt).max()
+        guard last.map({ now().timeIntervalSince($0) > 24 * 60 * 60 }) ?? true else { return }
+        await checkNow()
+    }
+
     func checkNow() async {
         guard canStartCheckRun else { return }
         activeRun = .check

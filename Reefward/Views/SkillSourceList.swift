@@ -15,6 +15,7 @@ struct SkillSourceList: View {
     @State private var approvedSources: Set<SkillSourceKey> = []
     @State private var toast: ExposureToast?
     @State private var showsGuide = false
+    @State private var installIssue: String?
     @State private var updating: Set<String> = []
     @State private var updateIssues: [SkillSourceKey: String] = [:]
 
@@ -61,6 +62,7 @@ struct SkillSourceList: View {
             .padding(DesignTokens.Space.cardPadding)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+                    if model.needsDeveloperTools { developerToolsNotice }
                     if sources.isEmpty, !query.isEmpty {
                         Text("没有找到“\(query)”。").foregroundStyle(.secondary)
                     }
@@ -71,6 +73,27 @@ struct SkillSourceList: View {
         }
         .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showsGuide) { ExposureGuide() }
+    }
+
+    private var developerToolsNotice: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
+            HStack(spacing: DesignTokens.Space.block) {
+                Text(DeveloperTools.requirement).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("安装") {
+                    do { try DeveloperTools.requestInstall() } catch {
+                        installIssue = "没有打开安装窗口：\(error.localizedDescription)。请在终端运行 xcode-select --install。"
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel("安装 Apple 命令行工具")
+            }
+            if let installIssue {
+                Text(installIssue).font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+            }
+        }
+        .padding(DesignTokens.Space.cardPadding)
+        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
     private var visibleSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])] {

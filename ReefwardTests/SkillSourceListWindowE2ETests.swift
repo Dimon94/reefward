@@ -227,6 +227,69 @@ extension UpdateBatchE2ETests {
         _ = try await driver.waitFor("显示新档位") { driver.find { $0.hasSuffix("，仅手动") } }
     }
 
+    func testMainWindowChecksOnceOnlyAfterADay() async throws {
+        let fixture = try makeFixture()
+        let repo = try fixture.repository("alpha")
+        try fixture.disk.install("claude")
+        let first = fixture.model()
+        await first.start()
+        await first.checkNow()
+        XCTAssertNotNil(first.checkRunSummary)
+        let checked = Date()
+
+        for (hours, expected) in [(23.0, [String]()), (25.0, [repo.local.path])] {
+            let git = BatchGitAdapter()
+            let model = fixture.model(git: git, now: { checked.addingTimeInterval(hours * 60 * 60) })
+            let driver = SkillSurfaceWindowDriver(model: model)
+            _ = try await driver.waitFor("技能行") { driver.find { $0.hasSuffix("，常驻自动") } }
+            if !expected.isEmpty {
+                try await driver.waitFor("自动检查完成") { model.checkRunSummary != nil && model.activeRun == nil ? () : nil }
+            }
+            try await Task.sleep(for: .milliseconds(500))
+            let opened = await git.fetches
+            XCTAssertEqual(opened, expected, "距上次检查 \(hours) 小时")
+            driver.close()
+            try await Task.sleep(for: .milliseconds(500))
+            let closed = await git.fetches
+            XCTAssertEqual(closed, expected, "关窗后没有新检查")
+        }
+    }
+
+    func testMainWindowWithoutDeveloperToolsStillChangesLevel() async throws {
+        actor Tools {
+            var installed = false
+            func install() { installed = true }
+        }
+        let fixture = try makeFixture()
+        let repo = try fixture.repository("alpha")
+        try fixture.disk.install("claude")
+        let tools = Tools()
+        let git = BatchGitAdapter()
+        let model = fixture.model(git: git, hasDeveloperTools: { await tools.installed })
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+
+        _ = try await driver.element(DeveloperTools.requirement)
+        _ = try await driver.element("安装 Apple 命令行工具")
+        XCTAssertFalse(model.canStartCheckRun)
+        XCTAssertNil(driver.find { $0.contains("不会更新") || $0.contains("没有更新") })
+        try await driver.setLevel("仅手动", from: "常驻自动")
+        try await driver.waitFor("缺少工具时改档生效") {
+            model.activeRun == nil && model.readModel.managedSkill(
+                for: fixture.identity(repo, model: model))?.levelsByHost == [.claude: .manualOnly] ? () : nil
+        }
+        let before = await git.fetches
+        XCTAssertEqual(before, [])
+
+        await tools.install()
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        try await driver.waitFor("安装后提示消失并检查一次") {
+            driver.find { $0 == DeveloperTools.requirement } == nil && model.checkRunSummary != nil ? () : nil
+        }
+        let after = await git.fetches
+        XCTAssertEqual(after, [repo.local.path])
+    }
+
     private func openSourceList(
         _ fixture: UpdateBatchFixture, git: BatchGitAdapter
     ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
