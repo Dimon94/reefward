@@ -164,11 +164,21 @@ extension ControlPlaneE2ETests {
     func testLIB07S4S5() async throws {
         let (s, model) = try await handoffSample()
         let before = try s.inventory()
+        let driver = SkillSurfaceWindowDriver(rootView: MagpieHandoffSheet(model: model))
+        defer { driver.close() }
+        func canPressConfirm() async throws -> Bool {
+            (try await driver.element("确认交接") as AnyObject).isAccessibilityEnabled?() == true
+        }
+        try await driver.press("交接 alpha")
+        model.requestTakeover(for: s.id, host: .codex, initialLevel: .indexed)
+        XCTAssertTrue(model.canConfirmTakeover)
+        _ = try await driver.element("核对 Magpie 分发…")
+        let unreviewed = try await canPressConfirm()
+        XCTAssertFalse(unreviewed, "未核对 Magpie 名单时不能确认")
         await s.review(model)
-        let native = MagpiePreviewTests.NativePreviewWindow(model: model)
-        defer { native.window.orderOut(nil) }
-        _ = try await native.element("核对 Magpie 分发…", in: native.host)
-        _ = try await native.element("复核停发", in: native.host)
+        _ = try await driver.element("复核停发")
+        let distributed = try await canPressConfirm()
+        XCTAssertFalse(distributed, "未停发时不能确认")
         XCTAssertFalse(model.canConfirmTakeover)
         await model.confirmTakeover()
         await model.recheckMagpieStop()
@@ -182,6 +192,14 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(model.magpieHandoff)
         XCTAssertNotNil(model.pendingTakeoverPreview)
         XCTAssertEqual(try s.inventory(), stopped)
+        try s.list(true)
+        try s.f.link(s.slot, at: s.codex)
+        await model.rescan()
+        try await s.stopped(model)
+        try await driver.press("确认交接")
+        _ = try await driver.element("已交接", exact: false)
+        try s.verifyProjection()
+        XCTAssertEqual(model.readModel.managedSkill(for: s.id)?.handoff?.entryPath, s.codex.path)
     }
 }
 

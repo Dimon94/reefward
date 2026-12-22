@@ -464,9 +464,6 @@ struct SkillCards<Actions: View>: View {
                     Text("运行时未证实 — 已锁定只读").font(DesignTokens.Fonts.caption)
                 }
             }
-            if let preview = model.pendingTakeoverPreview, preview.skillIdentity == entry.id {
-                TakeoverImpact(model: model, preview: preview)
-            }
         }
     }
 

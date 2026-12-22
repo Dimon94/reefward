@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum MainWindowPanel {
-    case publicGit, localFolder, magpie, scanRoots, skillIndex, activity
+    case publicGit, localFolder, magpie, magpieHandoff, scanRoots, skillIndex, activity
 }
 
 extension FocusedValues {
@@ -17,7 +17,11 @@ struct MainWindowCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("从公开 Git 仓库添加…") { show?(.publicGit) }.disabled(show == nil)
             Button("从本地文件夹添加…") { show?(.localFolder) }.disabled(show == nil)
-            Button("预览 Magpie 迁移…") { show?(.magpie) }.disabled(show == nil)
+            Menu("Magpie 迁移") {
+                Button("预览 Magpie 库…") { show?(.magpie) }
+                Button("交接 Magpie 原件…") { show?(.magpieHandoff) }
+            }
+            .disabled(show == nil)
         }
         CommandMenu("技能") {
             Button("检查更新") { Task { await model.checkNow() } }.disabled(!model.canStartCheckRun)
@@ -39,6 +43,7 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsMagpieImporter = false
+    @State private var showsMagpieHandoff = false
     @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
 
@@ -117,6 +122,9 @@ struct ContentView: View {
         }
         .onChange(of: magpieLibraryClosed) { _, closed in
             if closed { magpieAccess = nil }
+        }
+        .sheet(isPresented: $showsMagpieHandoff) {
+            MagpieHandoffSheet(model: model)
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -211,6 +219,7 @@ struct ContentView: View {
         case .publicGit: sourceSheet = .publicGit
         case .localFolder: sourceSheet = .localFolder
         case .magpie: showsMagpieImporter = true
+        case .magpieHandoff: showsMagpieHandoff = true
         case .scanRoots: showsProjectScanRoots = true
         case .skillIndex: showsSkillIndex = true
         case .activity: showsRecentActivity = true
