@@ -150,8 +150,7 @@ extension MagpieImportReader.Inventory {
                      target: target, linkDestination: link, sharedConstraint: shared, hostsByRecord: [id: byHost])
     }
 
-    mutating func sharedConstraint(_ placement: Placement) -> MagpieImport.Constraint {
-        let path = placement.path
+    mutating func unsupportedReaders(_ placement: Placement) -> MagpieImport.UnsupportedReaders {
         let unsupported = Array(Set(placement.listed.filter { Self.host($0) == nil })).sorted()
         let home = FS.path(scope.homeDirectory.path)
         let folder = FS.path(placement.folder)
@@ -162,7 +161,8 @@ extension MagpieImportReader.Inventory {
         } else {
             directory = nil
         }
-        let split: [(id: String, verdict: MagpieImportReader.HostSkillDirectories.Verdict)] = unsupported.map { id in
+        var readers = MagpieImport.UnsupportedReaders()
+        for id in unsupported {
             var verdict = MagpieImportReader.HostSkillDirectories.verdict(id, directory: directory)
             if verdict == .doesNotRead, let row = MagpieImportReader.HostSkillDirectories.evidence[id] {
                 for folder in row.reads.sorted() {
@@ -185,11 +185,21 @@ extension MagpieImportReader.Inventory {
                     }
                 }
             }
-            return (id, verdict)
+            let name = MagpieImportReader.HostSkillDirectories.displayName(id)
+            switch verdict {
+            case .reads: readers.reading.append(name)
+            case .unconfirmed: readers.unconfirmed.append(name)
+            case .doesNotRead: readers.unaffected.append(name)
+            }
         }
-        let reading = split.filter { $0.verdict == .reads }.map { MagpieImportReader.HostSkillDirectories.displayName($0.id) }
-        let unconfirmed = split.filter { $0.verdict == .unconfirmed }
-            .map { MagpieImportReader.HostSkillDirectories.displayName($0.id) }
+        return readers
+    }
+
+    mutating func sharedConstraint(_ placement: Placement) -> MagpieImport.Constraint {
+        let path = placement.path
+        let unsupported = unsupportedReaders(placement)
+        let reading = unsupported.reading
+        let unconfirmed = unsupported.unconfirmed
         var sentences: [String] = []
         if placement.readers.count > 1 {
             sentences.append(placement.readers.sorted().map(\.displayName).joined(separator: "、") + " 共用此入口")

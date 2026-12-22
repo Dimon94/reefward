@@ -147,6 +147,7 @@ extension MagpieImportReader {
                 let historical = history(skill)
                 var rules = originalRules + recordRules(skill, label: label)
                 let name = skill.called?.isEmpty == false ? skill.called ?? skill.name : skill.name
+                var unsupported: [URL: MagpieImport.UnsupportedReaders] = [:]
                 for folder in personal {
                     for (path, kind) in personalEntries(folder, skill: skill) {
                         let candidates = HostProfiles.hosts(for: folder.path, scope: .personal, homeDirectory: scope.homeDirectory)
@@ -154,6 +155,7 @@ extension MagpieImportReader {
                         let input = Placement(path: path, folder: folder.path, kind: kind, project: nil,
                                               listed: skill.agents ?? [], readers: candidates, forcedCopy: false,
                                               placed: shared ? manifest.sharedSkills == true : true)
+                        unsupported[FS.url(path)] = unsupportedReaders(input)
                         if let entry = entry(input, id: id, slot: slot, skill: skill, duplicate: duplicate,
                                              original: verdict, folderCheckout: folderCheckout) {
                             add(entry)
@@ -167,7 +169,8 @@ extension MagpieImportReader {
                 rules += commandEntries(applied, skill: skill, id: id, slot: slot, duplicate: duplicate)
                 gaps += original.gaps
                 records.append(.init(id: id, name: name, sourceHint: sourceHint(skill), historicalLocations: historical.map(FS.url),
-                                     originalEvidence: original, managedFolderOriginal: managedFolderOriginal, rules: rules))
+                                     originalEvidence: original, managedFolderOriginal: managedFolderOriginal, rules: rules,
+                                     unsupportedReaders: unsupported))
             }
             return .init(records: records, entries: physicalEntries(), gaps: gaps)
         }

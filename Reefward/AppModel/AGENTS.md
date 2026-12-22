@@ -82,14 +82,14 @@
 ## `MagpieHandoff.swift` 与接管入口（L3–L6）
 
 - `LibrarySelection.swift` 给出选定原件的物理目录身份、目标路径与单宿主期望态。本地目录沿用已登记锚点。`ExternalHandoffPreview.original` 接收已核实的独立目录或 Git 原件。
-- `reviewMagpieHandoff(at:)` 只读用户所选库和当前范围。按原件、实际链接和宿主核实个人名单控制。共享或未知约束、旧库存本、项目、路由和命令入口均阻断。取消释放库访问，改选使旧复核失效。
+- `reviewMagpieHandoff(at:)` 只读用户所选库和当前范围。按原件、实际链接和宿主核实个人名单控制。多个受支持宿主共读、归属不明、实际读者未知、旧库存本、项目、路由和命令入口均阻断。仅因未支持宿主会读取或待核实时，`MagpieHandoff.readers` 分组披露；停发后由 `approveMagpieHandoff(_:)` 记录本次确认。确认绑定当前 `EntryReadback`，不落盘；写入前名单或读者变化即以 `.readersChanged` 作废，须复核停发并重新确认。取消释放库访问，改选使旧复核失效。
 - `recheckMagpieStop()` 从记录核对名单，从磁盘核对路径。仅已停发可确认。`confirmTakeover()` 再读原件身份与内容、旧库和目标，重新登记回到等待停发，其余漂移阻断。仅向空路径执行限定安装。读回投影与索引后登记并核对字节，失败保留入口级原因和已落盘实物。
 - `SkillReadModel.swift` 传递历史交接事实与当前冲突。外部入口重现时优先展示冲突。隔离验收见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。
 
 ## LIB-08 迁出旧库原件
 
 - `prepareMagpieExport`、`confirmMagpieExport` 从当前迁移预览绑定记录、独立目标与文件清单。确认一次消费。迁出完成后用新目录的物理身份按本地来源登记；登记失败保留完整目录，重试只写登记。
-- `reviewExportedMagpieHandoff` 独立复验旧记录的专属入口和新原件。只有原见宿主、唯一旧记录、实际 Magpie 分发和单宿主停发均核实才使用同一 `ExternalHandoffPreview`、`recheckMagpieStop` 和 `confirmTakeover`。共享、项目和未知入口保留，不转用旧入口写权。
+- `reviewExportedMagpieHandoff` 独立复验旧记录的专属入口和新原件。只有原见宿主、唯一旧记录、实际 Magpie 分发和单宿主停发均核实才使用同一 `ExternalHandoffPreview`、兼容读者确认、`recheckMagpieStop` 和 `confirmTakeover`。受支持宿主共享、项目和归属未知的入口保留，不转用旧入口写权。
 - 复核时仍在分发可再次读取同一入口。迁出后的接管已写入投影及索引但登记失败时，当前预览保留已核实的停发和投影证据。重试核对原件、名单、投影物理身份、文件树及模式、索引和 Registry，完全一致时只补登记。
 - 隔离验收见 repo://ReefwardTests/MagpieExportE2ETests.swift 的 `testLIB08` 系列。
 

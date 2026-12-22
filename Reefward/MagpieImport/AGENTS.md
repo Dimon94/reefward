@@ -8,7 +8,7 @@
 - `MagpieLibraryAccess` 管理目录选择器返回的短期 security scope。迁移页和安装来源会话各自持有本轮访问，释放时结束授权。
 - `MagpieImportReader.swift` 解码所选库的 `library.json`，编排库位、宿主入口和历史线索的盘点。个人入口由 HostProfile 按 `Scope.homeDirectory` 归因，读取仍受所选范围约束。有效空库返回空清单。缺清单、不可读和格式错误分别抛出 `ReadProblem`。单个坏记录、重复库位、未知宿主和旧规则缺口进入 `Facts.gaps`，其余记录照常返回。
 - `MagpieScopedDisk.swift` 在每次读取前核对范围。遇到软链接时先取得链接文本，再核对解析后路径。个人范围来自 `HostProfiles.personalSkillRoots`。检出的 Git 来源只读精确的 `.git/config`，此权限不延伸到同检出的其他原件。
-- `MagpieHostDirectories.swift` 保存未支持宿主的默认技能目录证据。裁决只覆盖宿主默认配置的家目录相对路径；证据不完整或无证据的宿主一律保留待核实。
+- `MagpieHostDirectories.swift` 保存未支持宿主的默认技能目录证据。裁决只覆盖宿主默认配置的家目录相对路径；证据不完整或无证据的宿主一律保留待核实。`Record.unsupportedReaders` 按入口路径给出会读取、待核实和不受影响三组名单宿主。
   - 全部证据于 2026-12-21 核对，仅覆盖宿主默认配置，路径为家目录相对路径。
   - Copilot CLI 读 `.copilot/skills`、`.agents/skills`：来源 https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference 的 Skill locations 一节；`.claude/skills` 被列为项目级位置，家目录本身即项目时无法证实，保留待核实。
   - Craft Agents 读 `.agents/skills`、`.claude/skills`：来源 craft-ai-agents/craft-agents-oss@cfe64f4919981e02c31b4c0b875936828b98c981 的 packages/shared/src/skills/storage.ts 与 agent/claude-agent.ts；settingSources 缺省，按 https://code.claude.com/docs/en/agent-sdk/skills 该 SDK 加载 ~/.claude/skills。

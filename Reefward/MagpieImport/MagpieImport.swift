@@ -46,9 +46,11 @@ enum MagpieImport {
         let originalEvidence: OriginalEvidence
         let managedFolderOriginal: SourceAnchor?
         let rules: [RuleEvidence]
+        let unsupportedReaders: [URL: UnsupportedReaders]
 
         init(id: RecordID, name: String, sourceHint: SourceHint?, historicalLocations: [URL],
-             originalEvidence: OriginalEvidence, managedFolderOriginal: SourceAnchor? = nil, rules: [RuleEvidence]) {
+             originalEvidence: OriginalEvidence, managedFolderOriginal: SourceAnchor? = nil, rules: [RuleEvidence],
+             unsupportedReaders: [URL: UnsupportedReaders] = [:]) {
             self.id = id
             self.name = name
             self.sourceHint = sourceHint
@@ -56,7 +58,16 @@ enum MagpieImport {
             self.originalEvidence = originalEvidence
             self.managedFolderOriginal = managedFolderOriginal
             self.rules = rules
+            self.unsupportedReaders = unsupportedReaders
         }
+    }
+
+    struct UnsupportedReaders: Equatable, Sendable {
+        var reading: [String] = []
+        var unconfirmed: [String] = []
+        var unaffected: [String] = []
+
+        var needsApproval: Bool { !reading.isEmpty || !unconfirmed.isEmpty }
     }
 
     struct SourceHint: Sendable {
