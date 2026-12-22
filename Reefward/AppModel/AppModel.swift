@@ -385,6 +385,7 @@ final class AppModel: ObservableObject {
     private var inFlightAvatars: Set<String> = []
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
+    private(set) var cachedInstalledHosts: [AgentHost] = []
     private let terminateApplication: () -> Void
     private let magpieReader: any MagpieReading
     private let previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)?
@@ -463,6 +464,25 @@ final class AppModel: ObservableObject {
         self.feedbackCancellable = coordinator.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        self.cachedInstalledHosts = Self.computeInstalledHosts(
+            searchPaths: self.hostSearchPaths,
+            applications: self.hostApplications
+        )
+    }
+
+    private static func computeInstalledHosts(
+        searchPaths: [URL], applications: [URL]
+    ) -> [AgentHost] {
+        AgentHost.allCases.filter {
+            HostProfiles.availability(for: $0, searchPaths: searchPaths, applications: applications) == .installed
+        }
+    }
+
+    private func refreshHostAvailability() {
+        cachedInstalledHosts = Self.computeInstalledHosts(
+            searchPaths: hostSearchPaths,
+            applications: hostApplications
+        )
     }
 
     // MARK: - 启动流水线（ADR-0009 §13）
@@ -472,6 +492,7 @@ final class AppModel: ObservableObject {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
+        refreshHostAvailability()
         let residue = await ioCoordinator.inspectLegacyResidue()
         guard !isTerminating else { return }
         legacyResidueReport = residue
@@ -556,9 +577,20 @@ final class AppModel: ObservableObject {
                 : .localOnly
         }
         var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
-        for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() where localDirectories[path] == nil {
+        let managedCheckoutPaths = Set(managedRecords.map(\.upstreamCheckoutCanonicalPath))
+            .filter { localDirectories[$0] == nil }
+            .sorted()
+        if isInvocationInspection {
+            for path in managedCheckoutPaths {
+                if cancelled { return nil }
+                factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
+            }
+        } else if !managedCheckoutPaths.isEmpty {
+            let fetched = await inspectCheckoutsConcurrently(
+                managedCheckoutPaths.map { ($0, inspectionScope(for: $0)) }
+            )
             if cancelled { return nil }
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
+            for (path, facts) in fetched { factsByCheckoutPath[path] = facts }
         }
         if cancelled { return nil }
         let desired = DesiredManagedSkill.fromRegistry(
@@ -609,10 +641,19 @@ final class AppModel: ObservableObject {
         if cancelled { return nil }
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
+            .filter { factsByCheckoutPath[$0] == nil && localDirectories[$0] == nil }
             .sorted()
-        for path in checkoutPaths where factsByCheckoutPath[path] == nil && localDirectories[path] == nil {
+        if isInvocationInspection {
+            for path in checkoutPaths {
+                if cancelled { return nil }
+                factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
+            }
+        } else if !checkoutPaths.isEmpty {
+            let fetched = await inspectCheckoutsConcurrently(
+                checkoutPaths.map { ($0, inspectionScope(for: $0)) }
+            )
             if cancelled { return nil }
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
+            for (path, facts) in fetched { factsByCheckoutPath[path] = facts }
         }
         let mappings = await registry.sourceMappings()
         let contents = SkillDirectory.contents(
@@ -690,6 +731,19 @@ final class AppModel: ObservableObject {
         )
         if cancelled { return nil }
         if isInvocationInspection { legacyResidueReport = legacy }
+        let sourcesByID = Dictionary(contents.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let handoffByIdentity: [SkillIdentity: ManagedSkillRecord.ExternalHandoff] = Dictionary(
+            managedRecords.compactMap { record in
+                guard let handoff = record.externalHandoff,
+                      let key = SkillSourceKey(registryValue: record.skillSourceKey) else { return nil }
+                return (SkillIdentity(sourceKey: key, repositoryRelativePath: record.repositoryRelativePath), handoff)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let conflictsByIdentity = Dictionary(
+            grouping: isInvocationInspection ? inventory.conflicts : projectionConflicts,
+            by: \.skillIdentity
+        )
         readModel = SkillReadModel(
             sources: contents.sources,
             unattributedInstallations: contents.unattributedInstallations,
@@ -701,15 +755,11 @@ final class AppModel: ObservableObject {
             projectScanRoots: projectScanRoots,
             checkoutCardsBySource: checkoutCardsBySource,
             managedSkills: desired.map { skill in
-                let sources = contents.sources.first { $0.id == skill.identity.sourceKey }
-                let entry = sources?.skills(atCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath)
+                let source = sourcesByID[skill.identity.sourceKey]
+                let entry = source?.skills(atCheckoutCanonicalPath: skill.upstreamCheckoutCanonicalPath)
                     .first { $0.id == skill.identity }
-                let handoff = managedRecords.first {
-                    $0.skillSourceKey == skill.identity.sourceKey.registryValue &&
-                        $0.repositoryRelativePath == skill.identity.repositoryRelativePath
-                }?.externalHandoff
-                var conflicts = (isInvocationInspection ? inventory.conflicts : projectionConflicts)
-                    .filter { $0.skillIdentity == skill.identity }
+                let handoff = handoffByIdentity[skill.identity]
+                var conflicts = conflictsByIdentity[skill.identity] ?? []
                 if let handoff {
                     conflicts = conflicts.map { conflict in
                         guard conflict.host == handoff.host,
@@ -751,6 +801,39 @@ final class AppModel: ObservableObject {
                               inventory: inventory, reconciliation: reconciliation)
     }
 
+    private func inspectCheckoutsConcurrently(
+        _ targets: [(path: String, scope: GitInspectionScope)]
+    ) async -> [String: CheckoutGitFacts] {
+        let inspector = gitInspector
+        let maxConcurrency = 8
+        return await withTaskGroup(of: (String, CheckoutGitFacts).self) { group in
+            var results: [String: CheckoutGitFacts] = [:]
+            results.reserveCapacity(targets.count)
+            var nextIndex = 0
+            let initialCount = min(maxConcurrency, targets.count)
+            while nextIndex < initialCount {
+                let target = targets[nextIndex]
+                nextIndex += 1
+                group.addTask {
+                    let facts = await inspector.inspectCheckout(at: target.path, scope: target.scope)
+                    return (target.path, facts)
+                }
+            }
+            for await (path, facts) in group {
+                results[path] = facts
+                if nextIndex < targets.count {
+                    let target = targets[nextIndex]
+                    nextIndex += 1
+                    group.addTask {
+                        let facts = await inspector.inspectCheckout(at: target.path, scope: target.scope)
+                        return (target.path, facts)
+                    }
+                }
+            }
+            return results
+        }
+    }
+
     private func matchesUpdateFacts(_ current: CheckoutGitFacts, _ checked: CheckoutGitFacts, sourceKey: SkillSourceKey) -> Bool {
         guard let identity = CheckoutEligibility.identityDigest(facts: checked, sourceKey: sourceKey) else { return false }
         return current.inspectionFailure == nil && current.head == checked.head &&
@@ -767,6 +850,7 @@ final class AppModel: ObservableObject {
         guard registryReady, activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
+        refreshHostAvailability()
         let residue = await ioCoordinator.inspectLegacyResidue()
         guard !isTerminating else { return }
         legacyResidueReport = residue

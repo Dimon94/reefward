@@ -705,4 +705,60 @@ extension View {
                     .strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
             }
     }
+
+    func cardSegmentSurface(_ position: CardSegmentPosition) -> some View {
+        modifier(CardSegmentSurfaceModifier(position: position))
+    }
+}
+
+enum CardSegmentPosition: Equatable {
+    case single
+    case top
+    case middle
+    case bottom
+}
+
+private struct CardSegmentSurfaceModifier: ViewModifier {
+    let position: CardSegmentPosition
+
+    func body(content: Content) -> some View {
+        let r = DesignTokens.Radius.card
+        switch position {
+        case .single:
+            content.prototypeCardSurface()
+        case .top:
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: r, bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0, topTrailingRadius: r
+            )
+            content
+                .background(DesignTokens.Surface.card, in: shape)
+                .overlay {
+                    shape.strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+                        .padding(.bottom, -1)
+                }
+                .clipped()
+        case .middle:
+            content
+                .background(DesignTokens.Surface.card)
+                .overlay(alignment: .leading) {
+                    DesignTokens.Surface.line.frame(width: 1)
+                }
+                .overlay(alignment: .trailing) {
+                    DesignTokens.Surface.line.frame(width: 1)
+                }
+        case .bottom:
+            let shape = UnevenRoundedRectangle(
+                topLeadingRadius: 0, bottomLeadingRadius: r,
+                bottomTrailingRadius: r, topTrailingRadius: 0
+            )
+            content
+                .background(DesignTokens.Surface.card, in: shape)
+                .overlay {
+                    shape.strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+                        .padding(.top, -1)
+                }
+                .clipped()
+        }
+    }
 }

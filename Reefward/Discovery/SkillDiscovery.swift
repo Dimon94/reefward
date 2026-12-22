@@ -1,5 +1,7 @@
 import CryptoKit
+import Darwin
 import Foundation
+import os
 
 struct DiskDirectoryIdentity: Codable, Hashable, Sendable {
     let volume: UInt64
@@ -185,7 +187,9 @@ enum Discovery {
     ]
 
     static func scanPersonalRoots(_ roots: [String], discoverMarkerCheckouts: Bool = true) -> ScanResult {
-        let results = roots.map { scanRoot($0, origin: .personalSkillRoot, discoverMarkerCheckouts: discoverMarkerCheckouts) }
+        let scans = collectPersonalRootsConcurrently(roots, discoverMarkerCheckouts: discoverMarkerCheckouts)
+        let evaluated = evaluatePendingSkills(in: scans)
+        let results = scans.map { $0.finalize(with: evaluated) }
         return ScanResult(
             outcome: results.contains { $0.outcome == .partial } ? .partial : .complete,
             skills: results.flatMap(\.skills),
@@ -193,6 +197,22 @@ enum Discovery {
             candidateSourceRoots: Set(results.flatMap(\.candidateSourceRoots)),
             entryPaths: results.flatMap(\.entryPaths), entryPathIssues: results.flatMap(\.entryPathIssues)
         )
+    }
+
+    private static func collectPersonalRootsConcurrently(
+        _ roots: [String], discoverMarkerCheckouts: Bool
+    ) -> [CollectedRoot] {
+        guard roots.count > 1 else {
+            return roots.map { collectRoot($0, origin: .personalSkillRoot, discoverMarkerCheckouts: discoverMarkerCheckouts) }
+        }
+        let storage = OSAllocatedUnfairLock(initialState: [CollectedRoot?](repeating: nil, count: roots.count))
+        DispatchQueue.concurrentPerform(iterations: roots.count) { index in
+            let collected = collectRoot(
+                roots[index], origin: .personalSkillRoot, discoverMarkerCheckouts: discoverMarkerCheckouts
+            )
+            storage.withLock { $0[index] = collected }
+        }
+        return storage.withLock { $0.compactMap { $0 } }
     }
 
     static func scanProjectRoot(_ root: String) -> ScanResult {
@@ -207,19 +227,141 @@ enum Discovery {
         scanRoot(root, origin: .projectScanRoot, discoverMarkerCheckouts: false, checkoutBoundary: root)
     }
 
+    private struct EvaluatedSkill: Sendable {
+        let metadata: (name: String?, description: String)?
+        let repositoryRoot: String?
+        let fingerprint: String?
+    }
+
+    private static func evaluatePendingSkills(in scans: [CollectedRoot]) -> [String: EvaluatedSkill] {
+        var uniqueSpecs: [String: (needsRepoAndFingerprint: Bool, needsRepo: Bool)] = [:]
+        var orderedPaths: [String] = []
+        for scan in scans {
+            for pending in scan.pendingSkills {
+                let needsRepo = pending.recordContent && pending.marker == nil
+                if let existing = uniqueSpecs[pending.canonicalPath] {
+                    if needsRepo && !existing.needsRepo {
+                        uniqueSpecs[pending.canonicalPath] = (needsRepo, needsRepo)
+                    }
+                } else {
+                    uniqueSpecs[pending.canonicalPath] = (needsRepo, needsRepo)
+                    orderedPaths.append(pending.canonicalPath)
+                }
+            }
+        }
+        guard !orderedPaths.isEmpty else { return [:] }
+        let specs = uniqueSpecs
+        let paths = orderedPaths
+        let results = OSAllocatedUnfairLock(initialState: [String: EvaluatedSkill](minimumCapacity: paths.count))
+        if paths.count == 1 {
+            let canonical = paths[0]
+            let evaluated = evaluateSingleSkill(at: canonical, needsRepoAndFingerprint: specs[canonical]?.needsRepo == true)
+            return [canonical: evaluated]
+        }
+        DispatchQueue.concurrentPerform(iterations: paths.count) { index in
+            let canonical = paths[index]
+            let evaluated = evaluateSingleSkill(
+                at: canonical,
+                needsRepoAndFingerprint: specs[canonical]?.needsRepo == true
+            )
+            results.withLock { $0[canonical] = evaluated }
+        }
+        return results.withLock { $0 }
+    }
+
+    private static func evaluateSingleSkill(at canonical: String, needsRepoAndFingerprint: Bool) -> EvaluatedSkill {
+        let metadata = readSkillMetadata(at: (canonical as NSString).appendingPathComponent("SKILL.md"))
+        guard metadata != nil, needsRepoAndFingerprint else {
+            return EvaluatedSkill(metadata: metadata, repositoryRoot: nil, fingerprint: nil)
+        }
+        let repoRoot = enclosingWorkTreeRoot(of: canonical)
+        let fingerprint = repoRoot == nil ? contentFingerprint(ofSkillAtCanonicalPath: canonical) : nil
+        return EvaluatedSkill(metadata: metadata, repositoryRoot: repoRoot, fingerprint: fingerprint)
+    }
+
+    private struct CollectedRoot: Sendable {
+        let immediate: ScanResult?
+        let scan: RootScan?
+        var pendingSkills: [RootScan.PendingSkill] { scan?.pendingSkills ?? [] }
+
+        func finalize(with evaluated: [String: EvaluatedSkill]) -> ScanResult {
+            if let immediate { return immediate }
+            guard var scan else {
+                return ScanResult(outcome: .complete, skills: [], issues: [])
+            }
+            for pending in scan.pendingSkills {
+                let eval = evaluated[pending.canonicalPath]
+                guard let metadata = eval?.metadata else {
+                    scan.recordIssue(
+                        at: pending.asFoundPath,
+                        reason: "SKILL.md 不可解析。请核对 frontmatter 的格式和描述后重新扫描。",
+                        affectsContents: pending.recordContent
+                    )
+                    continue
+                }
+                guard pending.recordContent else { continue }
+                let repositoryRoot = pending.marker == nil ? eval?.repositoryRoot : nil
+                let fingerprint: String?
+                if pending.marker == nil && repositoryRoot == nil {
+                    fingerprint = eval?.fingerprint
+                    if fingerprint == nil {
+                        scan.recordIssue(
+                            at: pending.asFoundPath,
+                            reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合",
+                            affectsContents: true
+                        )
+                    }
+                } else {
+                    fingerprint = nil
+                }
+                scan.skills.append(DiscoveredSkill(
+                    asFoundPath: pending.asFoundPath,
+                    canonicalPath: pending.canonicalPath,
+                    name: metadata.name ?? (pending.asFoundPath as NSString).lastPathComponent,
+                    description: metadata.description,
+                    origin: scan.origin,
+                    repositoryRootPath: repositoryRoot,
+                    contentFingerprint: fingerprint,
+                    managedMarker: pending.marker,
+                    verifiedName: metadata.name
+                ))
+            }
+            return ScanResult(
+                outcome: scan.partial ? .partial : .complete,
+                skills: scan.skills,
+                issues: scan.issues,
+                candidateSourceRoots: scan.candidateSourceRoots.union(scan.skills.compactMap(\.repositoryRootPath)),
+                projectCheckouts: scan.projectCheckouts,
+                entryPaths: scan.entryPaths, entryPathIssues: scan.entryPathIssues
+            )
+        }
+    }
+
     private static func scanRoot(
         _ root: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool = true,
         selectedSkillOnly: Bool = false, checkoutBoundary: String? = nil
     ) -> ScanResult {
+        let collected = collectRoot(
+            root, origin: origin, discoverMarkerCheckouts: discoverMarkerCheckouts,
+            selectedSkillOnly: selectedSkillOnly, checkoutBoundary: checkoutBoundary
+        )
+        let evaluated = evaluatePendingSkills(in: [collected])
+        return collected.finalize(with: evaluated)
+    }
+
+    private static func collectRoot(
+        _ root: String, origin: DiscoveryOrigin, discoverMarkerCheckouts: Bool = true,
+        selectedSkillOnly: Bool = false, checkoutBoundary: String? = nil
+    ) -> CollectedRoot {
         let fileManager = FileManager.default
-        let link = try? fileManager.destinationOfSymbolicLink(atPath: root)
+        let link = readSymlinkTarget(at: root)
         var isDirectory: ObjCBool = false
         let exists = fileManager.fileExists(atPath: root, isDirectory: &isDirectory)
         guard exists, isDirectory.boolValue else {
             let isProject = origin == .projectScanRoot
             if !exists, let link {
                 let issue = ScanIssue(path: root, reason: RootScan.brokenLinkReason)
-                return ScanResult(
+                return CollectedRoot(immediate: ScanResult(
                     outcome: isProject ? .failed : .complete,
                     skills: [],
                     issues: isProject ? [issue] : [],
@@ -228,27 +370,20 @@ enum Discovery {
                         scanRoot: root, projectRoot: isProject ? root : nil, linkTarget: link
                     )],
                     entryPathIssues: isProject ? [] : [issue]
-                )
+                ), scan: nil)
             }
-            return ScanResult(
+            return CollectedRoot(immediate: ScanResult(
                 outcome: isProject ? .failed : .complete,
                 skills: [],
                 issues: isProject ? [ScanIssue(path: root, reason: "目录不存在或不可读")] : []
-            )
+            ), scan: nil)
         }
 
         let canonical = resolveCanonical(root)
         var scan = RootScan(root: root, canonicalRoot: canonical, origin: origin, discoverMarkerCheckouts: discoverMarkerCheckouts,
                             selectedSkillOnly: selectedSkillOnly, checkoutBoundary: checkoutBoundary)
         scan.visit(root, canonical: canonical, depth: 0, linkTarget: link, contributesContent: true)
-        return ScanResult(
-            outcome: scan.partial ? .partial : .complete,
-            skills: scan.skills,
-            issues: scan.issues,
-            candidateSourceRoots: scan.candidateSourceRoots.union(scan.skills.compactMap(\.repositoryRootPath)),
-            projectCheckouts: scan.projectCheckouts,
-            entryPaths: scan.entryPaths, entryPathIssues: scan.entryPathIssues
-        )
+        return CollectedRoot(immediate: nil, scan: scan)
     }
 
     /// 一次完整 Discovery Scan：Personal Skill Root 与全部持久 Project Scan Root 共用同一产物。
@@ -256,12 +391,23 @@ enum Discovery {
         personalRoots: [String], projectRoots: [String], discoverMarkerCheckouts: Bool = true,
         selectedSkillRoots: [String: String] = [:]
     ) -> ScanResult {
-        let personalResult = scanPersonalRoots(personalRoots, discoverMarkerCheckouts: discoverMarkerCheckouts)
-        let projectResults = projectRoots.map {
+        let personalScans = collectPersonalRootsConcurrently(personalRoots, discoverMarkerCheckouts: discoverMarkerCheckouts)
+        let projectScans = projectRoots.map {
             let checkout = selectedSkillRoots[$0]
-            return scanRoot($0, origin: .projectScanRoot, discoverMarkerCheckouts: discoverMarkerCheckouts && checkout == nil,
-                            selectedSkillOnly: checkout != nil, checkoutBoundary: checkout)
+            return collectRoot($0, origin: .projectScanRoot, discoverMarkerCheckouts: discoverMarkerCheckouts && checkout == nil,
+                               selectedSkillOnly: checkout != nil, checkoutBoundary: checkout)
         }
+        let evaluated = evaluatePendingSkills(in: personalScans + projectScans)
+        let personalResults = personalScans.map { $0.finalize(with: evaluated) }
+        let personalResult = ScanResult(
+            outcome: personalResults.contains { $0.outcome == .partial } ? .partial : .complete,
+            skills: personalResults.flatMap(\.skills),
+            issues: personalResults.flatMap(\.issues),
+            candidateSourceRoots: Set(personalResults.flatMap(\.candidateSourceRoots)),
+            entryPaths: personalResults.flatMap(\.entryPaths),
+            entryPathIssues: personalResults.flatMap(\.entryPathIssues)
+        )
+        let projectResults = projectScans.map { $0.finalize(with: evaluated) }
         let results = [personalResult] + projectResults
         let hasIncompleteResult = results.contains { result in
             switch result.outcome {
@@ -288,11 +434,18 @@ enum Discovery {
         )
     }
 
-    private struct RootScan {
+    private struct RootScan: Sendable {
         static let brokenLinkReason = "软链接目标不存在或不可访问。请核对目标或修复链接后重新扫描。"
 
-        enum DirectoryContents {
-            case skill(metadata: (name: String?, description: String)?, marker: ManagedOwnershipMarker?)
+        struct PendingSkill: Sendable {
+            let asFoundPath: String
+            let canonicalPath: String
+            let marker: ManagedOwnershipMarker?
+            let recordContent: Bool
+        }
+
+        enum DirectoryContents: Sendable {
+            case skill(marker: ManagedOwnershipMarker?)
             case children([String])
             case index
             case invalidMarker
@@ -306,6 +459,7 @@ enum Discovery {
         let selectedSkillOnly: Bool
         let checkoutBoundary: String?
         var skills: [DiscoveredSkill] = []
+        var pendingSkills: [PendingSkill] = []
         var entryPaths: [DiscoveredEntryPath] = []
         var issues: [ScanIssue] = []
         var entryPathIssues: [ScanIssue] = []
@@ -313,7 +467,6 @@ enum Discovery {
         var projectCheckouts = Set<String>()
         var partial = false
 
-        private let fileManager = FileManager.default
         private var ancestors = Set<String>()
         private var contentVisited = Set<String>()
         private var contentsByCanonical: [String: DirectoryContents] = [:]
@@ -362,59 +515,54 @@ enum Discovery {
                 break
             }
 
-            if recordContent, fileManager.fileExists(atPath: (path as NSString).appendingPathComponent(".git")) {
+            if recordContent, Discovery.pathExists((path as NSString).appendingPathComponent(".git")) {
                 candidateSourceRoots.insert(canonical)
                 if origin == .projectScanRoot { projectCheckouts.insert(canonical) }
             }
 
             switch contents {
-            case .skill(let metadata, let marker):
+            case .skill(let marker):
                 recordEntry(at: path, canonical: canonical, linkTarget: linkTarget)
                 if discoverMarkerCheckouts, recordContent, let upstream = marker?.upstreamCheckoutCanonicalPath,
-                   fileManager.fileExists(atPath: (upstream as NSString).appendingPathComponent(".git")) {
+                   Discovery.pathExists((upstream as NSString).appendingPathComponent(".git")) {
                     candidateSourceRoots.insert(upstream)
                 }
-                guard let metadata else {
-                    recordIssue(at: path, reason: "SKILL.md 不可解析。请核对 frontmatter 的格式和描述后重新扫描。",
-                                affectsContents: recordContent)
-                    return
-                }
-                guard recordContent else { return }
-                let repositoryRoot = marker == nil ? Discovery.enclosingWorkTreeRoot(of: canonical) : nil
-                var fingerprint: String?
-                if marker == nil && repositoryRoot == nil {
-                    fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: canonical)
-                    if fingerprint == nil {
-                        recordIssue(at: path, reason: "Skill 内容读取不完整，无法计算内容指纹；该复制安装不参与聚合",
-                                    affectsContents: recordContent)
-                    }
-                }
-                skills.append(DiscoveredSkill(
+                pendingSkills.append(PendingSkill(
                     asFoundPath: path,
                     canonicalPath: canonical,
-                    name: metadata.name ?? (path as NSString).lastPathComponent,
-                    description: metadata.description,
-                    origin: origin,
-                    repositoryRootPath: repositoryRoot,
-                    contentFingerprint: fingerprint,
-                    managedMarker: marker, verifiedName: metadata.name
+                    marker: marker,
+                    recordContent: recordContent
                 ))
             case .children(let children):
                 if selectedSkillOnly { return }
                 for child in children {
-                    let childPath = (path as NSString).appendingPathComponent(child)
-                    let childCanonical = Discovery.resolveCanonical(childPath)
-                    guard !ancestors.contains(childCanonical) else { continue }
-
-                    var isDirectory: ObjCBool = false
-                    let exists = fileManager.fileExists(atPath: childPath, isDirectory: &isDirectory)
-                    guard exists, isDirectory.boolValue else {
-                        if !exists, let brokenLink = try? fileManager.destinationOfSymbolicLink(atPath: childPath) {
-                            recordEntry(at: childPath, canonical: nil, linkTarget: brokenLink)
-                            recordIssue(at: childPath, reason: Self.brokenLinkReason, affectsContents: recordContent)
+                    let childPath = path == "/" ? "/" + child : path + "/" + child
+                    var lstatBuf = stat()
+                    guard lstat(childPath, &lstatBuf) == 0 else { continue }
+                    let isSymlink = (lstatBuf.st_mode & S_IFMT) == S_IFLNK
+                    let isDir: Bool
+                    let directLink: String?
+                    if isSymlink {
+                        directLink = Discovery.readSymlinkTarget(at: childPath)
+                        var statBuf = stat()
+                        if stat(childPath, &statBuf) != 0 {
+                            if let brokenLink = directLink {
+                                recordEntry(at: childPath, canonical: nil, linkTarget: brokenLink)
+                                recordIssue(at: childPath, reason: Self.brokenLinkReason, affectsContents: recordContent)
+                            }
+                            continue
                         }
-                        continue
+                        isDir = (statBuf.st_mode & S_IFMT) == S_IFDIR
+                    } else {
+                        directLink = nil
+                        isDir = (lstatBuf.st_mode & S_IFMT) == S_IFDIR
                     }
+                    guard isDir else { continue }
+
+                    let childCanonical = isSymlink
+                        ? Discovery.resolveCanonical(childPath)
+                        : (canonical == "/" ? "/" + child : canonical + "/" + child)
+                    guard !ancestors.contains(childCanonical) else { continue }
 
                     if origin == .projectScanRoot,
                        let deniedName = Discovery.deniedProjectDirectoryName(
@@ -432,7 +580,6 @@ enum Discovery {
                     }
                     if child == ".git" { continue }
 
-                    let directLink = try? fileManager.destinationOfSymbolicLink(atPath: childPath)
                     visit(childPath, canonical: childCanonical, depth: depth + 1,
                           linkTarget: directLink ?? linkTarget, contributesContent: recordContent)
                 }
@@ -444,8 +591,8 @@ enum Discovery {
         }
 
         private func readDirectory(at path: String) -> DirectoryContents {
-            let markerPath = (path as NSString).appendingPathComponent(ManagedOwnershipMarker.fileName)
-            let skillMD = (path as NSString).appendingPathComponent("SKILL.md")
+            let markerPath = path == "/" ? "/" + ManagedOwnershipMarker.fileName : path + "/" + ManagedOwnershipMarker.fileName
+            let skillMD = path == "/" ? "/SKILL.md" : path + "/SKILL.md"
             if let checkoutBoundary, [markerPath, skillMD].contains(where: {
                 !Discovery.contains(Discovery.resolveCanonical($0), inCheckout: checkoutBoundary)
             }) {
@@ -459,11 +606,11 @@ enum Discovery {
             }
             if marker?.kind == .skillIndex { return .index }
 
-            if marker != nil || fileManager.fileExists(atPath: skillMD) {
-                return .skill(metadata: Discovery.readSkillMetadata(at: skillMD), marker: marker)
+            if marker != nil || Discovery.pathExists(skillMD) {
+                return .skill(marker: marker)
             }
             do {
-                return .children(try fileManager.contentsOfDirectory(atPath: path).sorted())
+                return .children(try FileManager.default.contentsOfDirectory(atPath: path).sorted())
             } catch {
                 return .unreadable("目录不可读：\(error.localizedDescription)")
             }
@@ -476,7 +623,7 @@ enum Discovery {
             ))
         }
 
-        private mutating func recordIssue(at path: String, reason: String, affectsContents: Bool) {
+        mutating func recordIssue(at path: String, reason: String, affectsContents: Bool) {
             let issue = ScanIssue(path: path, reason: reason)
             if affectsContents {
                 issues.append(issue)
@@ -487,16 +634,25 @@ enum Discovery {
         }
     }
 
+    private static func pathExists(_ path: String) -> Bool {
+        var st = stat()
+        return stat(path, &st) == 0
+    }
+
+    private static func readSymlinkTarget(at path: String) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let length = readlink(path, &buffer, buffer.count - 1)
+        guard length >= 0 else { return nil }
+        return String(decoding: buffer[..<length].map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
     private static func readManagedMarker(at path: String) throws -> ManagedOwnershipMarker? {
-        let attributes: [FileAttributeKey: Any]
-        do {
-            attributes = try FileManager.default.attributesOfItem(atPath: path)
-        } catch CocoaError.fileReadNoSuchFile {
-            return nil
-        } catch CocoaError.fileNoSuchFile {
-            return nil
+        var st = stat()
+        if lstat(path, &st) != 0 {
+            if errno == ENOENT || errno == ENOTDIR { return nil }
+            throw CocoaError(.fileReadCorruptFile)
         }
-        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+        guard (st.st_mode & S_IFMT) == S_IFREG else {
             throw CocoaError(.fileReadCorruptFile)
         }
 
@@ -587,70 +743,94 @@ enum Discovery {
     }
 
     static func contentFingerprint(ofSkillAtCanonicalPath path: String, checkoutBoundary: String? = nil) -> String? {
-        let fm = FileManager.default
-        let rootURL = URL(fileURLWithPath: path, isDirectory: true)
-        // .producesRelativePathURLs：枚举器会把根解析到真实路径（/tmp→/private/tmp 等），
-        // 相对路径只能由枚举器自身给出，不能用字符串前缀自算。
-        var readFailed = false
-        guard let enumerator = fm.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey],
-            options: [.producesRelativePathURLs],
-            errorHandler: { _, _ in
-                readFailed = true
-                return false
-            }
-        ) else { return nil }
-
-        enum EntryPayload { case file(Data), symlink(String) }
+        enum EntryPayload { case file(String), symlink(String) }
         var entries: [(relativePath: String, payload: EntryPayload)] = []
 
-        for case let url as URL in enumerator {
-            let values: URLResourceValues
-            do {
-                values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey])
-            } catch {
-                return nil
-            }
-            // 目录不贡献字节（其存在由文件相对路径隐含）；其余类型分支落空即 fail closed
-            if checkoutBoundary != nil, url.lastPathComponent == ".git" {
-                if values.isDirectory == true { enumerator.skipDescendants() }
-                continue
-            }
-            if values.isDirectory == true { continue }
-            let relativePath = url.relativePath
+        func walk(directory: String, relativePrefix: String) -> Bool {
+            guard let dir = opendir(directory) else { return false }
+            defer { closedir(dir) }
+            while let entryPtr = readdir(dir) {
+                let name = withUnsafePointer(to: entryPtr.pointee.d_name) { ptr in
+                    ptr.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) {
+                        String(cString: $0)
+                    }
+                }
+                if name == "." || name == ".." { continue }
+                if checkoutBoundary != nil, name == ".git" { continue }
 
-            if values.isSymbolicLink == true {
-                // 只记录链接目标字符串，绝不解析跟随
-                guard let dest = try? fm.destinationOfSymbolicLink(atPath: url.path) else { return nil }
-                if let checkoutBoundary, !contains(resolveCanonical(url.path), inCheckout: checkoutBoundary) { return nil }
-                entries.append((relativePath, .symlink(dest)))
-            } else if values.isRegularFile == true {
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                entries.append((relativePath, .file(data)))
-            } else {
-                return nil // 非常规或未知文件类型：内容未知
+                let fullPath = directory == "/" ? "/" + name : directory + "/" + name
+                let relPath = relativePrefix.isEmpty ? name : relativePrefix + "/" + name
+
+                var st = stat()
+                guard lstat(fullPath, &st) == 0 else { return false }
+                let fileType = st.st_mode & S_IFMT
+                if fileType == S_IFDIR {
+                    if !walk(directory: fullPath, relativePrefix: relPath) { return false }
+                } else if fileType == S_IFLNK {
+                    guard let dest = readSymlinkTarget(at: fullPath) else { return false }
+                    if let checkoutBoundary, !contains(resolveCanonical(fullPath), inCheckout: checkoutBoundary) { return false }
+                    entries.append((relPath, .symlink(dest)))
+                } else if fileType == S_IFREG {
+                    entries.append((relPath, .file(fullPath)))
+                } else {
+                    return false
+                }
             }
+            return true
         }
 
-        guard !readFailed else { return nil }
+        guard walk(directory: path, relativePrefix: "") else { return nil }
         entries.sort { $0.relativePath < $1.relativePath }
 
         var hasher = SHA256()
+        let zeroByte: [UInt8] = [0x00]
+        let fileTag: [UInt8] = [0x46] // 'F'
+        let linkTag: [UInt8] = [0x4C] // 'L'
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+
         for entry in entries {
-            hasher.update(data: Data(entry.relativePath.utf8))
-            hasher.update(data: Data([0x00]))
+            entry.relativePath.utf8.withContiguousStorageIfAvailable { ptr in
+                hasher.update(bufferPointer: UnsafeRawBufferPointer(ptr))
+            } ?? hasher.update(data: Data(entry.relativePath.utf8))
+            hasher.update(data: zeroByte)
             switch entry.payload {
-            case .file(let data):
-                hasher.update(data: Data([0x46])) // 'F'
-                hasher.update(data: data)
+            case .file(let filePath):
+                hasher.update(data: fileTag)
+                let fd = open(filePath, O_RDONLY)
+                guard fd >= 0 else { return nil }
+                defer { close(fd) }
+                while true {
+                    let bytesRead = buffer.withUnsafeMutableBytes { raw -> Int in
+                        guard let base = raw.baseAddress else { return -1 }
+                        return read(fd, base, raw.count)
+                    }
+                    if bytesRead > 0 {
+                        buffer.withUnsafeBytes { raw in
+                            hasher.update(bufferPointer: UnsafeRawBufferPointer(start: raw.baseAddress, count: bytesRead))
+                        }
+                    } else if bytesRead == 0 {
+                        break
+                    } else {
+                        return nil
+                    }
+                }
             case .symlink(let dest):
-                hasher.update(data: Data([0x4C])) // 'L'
-                hasher.update(data: Data(dest.utf8))
+                hasher.update(data: linkTag)
+                dest.utf8.withContiguousStorageIfAvailable { ptr in
+                    hasher.update(bufferPointer: UnsafeRawBufferPointer(ptr))
+                } ?? hasher.update(data: Data(dest.utf8))
             }
-            hasher.update(data: Data([0x00]))
+            hasher.update(data: zeroByte)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        let digest = hasher.finalize()
+        let hex = Array("0123456789abcdef".utf8)
+        var out = [UInt8]()
+        out.reserveCapacity(64)
+        for byte in digest {
+            out.append(hex[Int(byte >> 4)])
+            out.append(hex[Int(byte & 0x0F)])
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     // MARK: - SKILL.md 原文读取
@@ -666,8 +846,59 @@ enum Discovery {
     // MARK: - SKILL.md frontmatter 解析
 
     private static func readSkillMetadata(at path: String) -> (name: String?, description: String)? {
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        let bytesRead = chunk.withUnsafeMutableBytes { raw -> Int in
+            guard let base = raw.baseAddress else { return -1 }
+            return read(fd, base, raw.count)
+        }
+        guard bytesRead > 0 else { return nil }
+        let isEOF = bytesRead < chunk.count
+        if !isEOF, let closingEnd = findFrontmatterClosingEnd(in: chunk, count: bytesRead) {
+            let prefix = Data(chunk[0..<closingEnd])
+            if let content = String(data: prefix, encoding: .utf8),
+               let markdown = try? SkillMarkdown(content: content, path: URL(fileURLWithPath: path)) {
+                return (markdown.name.flatMap { $0.isEmpty ? nil : $0 }, markdown.description)
+            }
+        } else if isEOF {
+            let data = Data(chunk[0..<bytesRead])
+            guard let content = String(data: data, encoding: .utf8),
+                  let markdown = try? SkillMarkdown(content: content, path: URL(fileURLWithPath: path)) else { return nil }
+            return (markdown.name.flatMap { $0.isEmpty ? nil : $0 }, markdown.description)
+        }
         guard let markdown = try? SkillMarkdown(at: URL(fileURLWithPath: path)) else { return nil }
         return (markdown.name.flatMap { $0.isEmpty ? nil : $0 }, markdown.description)
+    }
+
+    private static func findFrontmatterClosingEnd(in bytes: [UInt8], count: Int) -> Int? {
+        var i = 0
+        var lineIndex = 0
+        while i < count {
+            let lineStart = i
+            while i < count && bytes[i] != 0x0A && bytes[i] != 0x0D { i += 1 }
+            var trimmedStart = lineStart
+            var trimmedEnd = i
+            while trimmedStart < trimmedEnd && (bytes[trimmedStart] == 0x20 || bytes[trimmedStart] == 0x09) { trimmedStart += 1 }
+            while trimmedEnd > trimmedStart && (bytes[trimmedEnd - 1] == 0x20 || bytes[trimmedEnd - 1] == 0x09) { trimmedEnd -= 1 }
+            let isDelimiter = (trimmedEnd - trimmedStart) == 3
+                && bytes[trimmedStart] == 0x2D && bytes[trimmedStart + 1] == 0x2D && bytes[trimmedStart + 2] == 0x2D
+            if i < count {
+                if bytes[i] == 0x0D && i + 1 < count && bytes[i + 1] == 0x0A {
+                    i += 2
+                } else {
+                    i += 1
+                }
+            }
+            if lineIndex == 0 {
+                guard isDelimiter else { return nil }
+            } else if isDelimiter {
+                return i
+            }
+            lineIndex += 1
+        }
+        return nil
     }
 }
 
@@ -686,16 +917,43 @@ struct SkillMarkdown {
     }
 
     init(content: String, path: URL) throws {
-        let lines = content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        let delimiter: (Substring) -> Bool = { $0.trimmingCharacters(in: .whitespaces) == "---" }
-        guard let first = lines.first, delimiter(first), let closing = lines.dropFirst().firstIndex(where: delimiter) else {
+        var header: [String] = []
+        var cursor = content.startIndex
+        let end = content.endIndex
+        var lineIndex = 0
+        var closingEndIndex: String.Index?
+
+        while cursor < end {
+            let lineStart = cursor
+            while cursor < end && !content[cursor].isNewline {
+                cursor = content.index(after: cursor)
+            }
+            let line = content[lineStart..<cursor]
+            let lineEnd = cursor
+            if cursor < end {
+                cursor = content.index(after: cursor)
+            }
+            let isDelimiter = line.trimmingCharacters(in: .whitespaces) == "---"
+            if lineIndex == 0 {
+                guard isDelimiter else {
+                    throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: path.path])
+                }
+            } else if isDelimiter {
+                closingEndIndex = lineEnd
+                break
+            } else {
+                header.append(String(line))
+            }
+            lineIndex += 1
+        }
+
+        guard let closingEnd = closingEndIndex else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: path.path])
         }
-        let header = lines[1..<closing].map(String.init)
-        let fields = header.enumerated().compactMap { offset, line in
-            line.wholeMatch(of: #/^( *)([a-zA-Z0-9_-]+|"[^"]+"|'[^']+') *: *(.*)$/#).map {
-                (offset: offset, indent: String($0.1), key: $0.2.trimmingCharacters(in: CharacterSet(charactersIn: "\"'")), value: String($0.3))
-            }
+
+        let fields = header.enumerated().compactMap { offset, line -> (offset: Int, indent: String, key: String, value: String)? in
+            guard let parsed = Self.parseFrontmatterLine(line) else { return nil }
+            return (offset: offset, indent: parsed.indent, key: parsed.key, value: parsed.value)
         }
         let indent = fields.map(\.indent).min() ?? ""
         self.indent = indent
@@ -729,7 +987,46 @@ struct SkillMarkdown {
         userInvocable = scalar("user-invocable")?.trimmingCharacters(in: .whitespaces) == "true"
         frontmatter = header
         rootFieldOffsets = rootFields.map { ($0.key, $0.offset) }
-        body = content[lines[closing].endIndex...]
+        body = content[closingEnd...]
+    }
+
+    private static func parseFrontmatterLine(_ line: String) -> (indent: String, key: String, value: String)? {
+        let utf8 = line.utf8
+        var i = utf8.startIndex
+        let end = utf8.endIndex
+        while i < end && utf8[i] == 0x20 { i = utf8.index(after: i) }
+        let indentEnd = i
+        guard i < end else { return nil }
+
+        let key: String
+        let firstByte = utf8[i]
+        if firstByte == 0x22 || firstByte == 0x27 {
+            let quote = firstByte
+            i = utf8.index(after: i)
+            let keyStart = i
+            while i < end && utf8[i] != quote { i = utf8.index(after: i) }
+            guard i < end, i > keyStart else { return nil }
+            key = String(decoding: utf8[keyStart..<i], as: UTF8.self)
+            i = utf8.index(after: i)
+        } else {
+            let keyStart = i
+            while i < end {
+                let b = utf8[i]
+                let isKeyChar = (b >= 0x61 && b <= 0x7A) || (b >= 0x41 && b <= 0x5A)
+                    || (b >= 0x30 && b <= 0x39) || b == 0x5F || b == 0x2D
+                if !isKeyChar { break }
+                i = utf8.index(after: i)
+            }
+            guard i > keyStart else { return nil }
+            key = String(decoding: utf8[keyStart..<i], as: UTF8.self)
+        }
+        while i < end && utf8[i] == 0x20 { i = utf8.index(after: i) }
+        guard i < end && utf8[i] == 0x3A else { return nil }
+        i = utf8.index(after: i)
+        while i < end && utf8[i] == 0x20 { i = utf8.index(after: i) }
+        let indent = String(decoding: utf8[utf8.startIndex..<indentEnd], as: UTF8.self)
+        let value = String(decoding: utf8[i..<end], as: UTF8.self)
+        return (indent, key, value)
     }
 
     func rendered(setting key: String, to value: String?, forManagedProjection: Bool = false) -> Data {
