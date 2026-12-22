@@ -13,7 +13,7 @@ extension ControlPlaneE2ETests {
         defer { driver.close() }
         let bytes = try Data(contentsOf: original)
 
-        try await driver.choose("仅手动", in: "仅手动")
+        try await driver.setLevel("仅手动", from: "常驻自动")
         try await driver.waitFor("改档生效") {
             model.activeRun == nil && model.readModel.managedSkill(for: fixture.localIdentity("alpha")) != nil ? () : nil
         }
@@ -41,13 +41,13 @@ extension ControlPlaneE2ETests {
         defer { driver.close() }
         let link = try fixture.linkTarget(shared)
 
-        try await driver.choose("仅手动", in: "仅手动")
+        try await driver.setLevel("仅手动", from: "常驻自动")
         try await driver.press("取消")
         XCTAssertFalse(fixture.exists(fixture.registry))
         XCTAssertFalse(fixture.exists(fixture.projection(.codex, "alpha")))
-        try await driver.waitFor("档位不变") { driver.popup(containing: "仅手动")?.titleOfSelectedItem == "常驻自动" ? () : nil }
+        try await driver.waitFor("档位不变") { driver.find { $0.hasSuffix("，常驻自动") } }
 
-        try await driver.choose("仅手动", in: "仅手动")
+        try await driver.setLevel("仅手动", from: "常驻自动")
         try await driver.press("继续")
         try await driver.waitFor("同意后生效") {
             model.activeRun == nil && model.readModel.managedSkill(for: fixture.localIdentity("alpha")) != nil ? () : nil
@@ -57,7 +57,7 @@ extension ControlPlaneE2ETests {
         XCTAssertFalse(fixture.exists(fixture.projection(.pi, "alpha")))
         XCTAssertEqual(try fixture.linkTarget(shared), link)
 
-        try await driver.choose("按需搜索", in: "仅手动")
+        try await driver.setLevel("按需搜索", from: "仅手动")
         try await driver.waitFor("再次改档不询问") {
             model.activeRun == nil &&
                 model.readModel.managedSkill(for: fixture.localIdentity("alpha"))?.levelsByHost == [.codex: .indexed] ? () : nil
@@ -68,18 +68,173 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testSourceListHostToggleRestoresPreviousLevel() async throws {
+        let fixture = try makeFixture()
+        try fixture.link(fixture.checkout.appendingPathComponent("alpha"), at: fixture.projection(.claude, "alpha"))
+        let (model, driver) = try await openSourceList(fixture, installed: ["claude"])
+        defer { driver.close() }
+        let alpha = fixture.localIdentity("alpha")
+        let entry = fixture.projection(.claude, "alpha").appendingPathComponent("SKILL.md")
+
+        try await driver.press { $0.hasSuffix("，Claude Code") }
+        try await driver.waitFor("停用生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost == [.claude: .disabled] ? () : nil
+        }
+        XCTAssertFalse(fixture.exists(entry))
+        try await driver.press { $0.hasSuffix("，Claude Code") }
+        try await driver.waitFor("恢复原档") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost == [.claude: .direct] ? () : nil
+        }
+        XCTAssertTrue(fixture.exists(entry))
+        XCTAssertTrue(fixture.exists(fixture.checkout.appendingPathComponent("alpha/SKILL.md")))
+    }
+
+    @MainActor
+    func testSourceListRemoveKeepsBlockedSkillAndUndoRestoresLevel() async throws {
+        let fixture = try makeFixture()
+        for skill in ["alpha", "beta"] {
+            try fixture.link(fixture.checkout.appendingPathComponent(skill), at: fixture.projection(.claude, skill))
+        }
+        let (model, driver) = try await openSourceList(fixture, installed: ["claude"])
+        defer { driver.close() }
+        let (alpha, beta) = (fixture.localIdentity("alpha"), fixture.localIdentity("beta"))
+        try await driver.setLevel("仅手动", from: "常驻自动")
+        try await driver.waitFor("组内一致") {
+            model.activeRun == nil && [alpha, beta].allSatisfy {
+                model.readModel.managedSkill(for: $0)?.levelsByHost == [.claude: .manualOnly]
+            } ? () : nil
+        }
+        let residue = fixture.projection(.pi, "beta")
+        try FileManager.default.createDirectory(at: residue.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: fixture.projection(.claude, "beta"), to: residue)
+
+        try await driver.press { $0.hasPrefix("展开 ") }
+        try await driver.press { $0.hasPrefix("移除 ") }
+        _ = try await driver.element("没有移除。", exact: false)
+        XCTAssertNil(model.readModel.managedSkill(for: alpha))
+        XCTAssertFalse(fixture.exists(fixture.projection(.claude, "alpha")))
+        XCTAssertEqual(model.readModel.managedSkill(for: beta)?.levelsByHost, [.claude: .manualOnly])
+        XCTAssertTrue(fixture.exists(fixture.projection(.claude, "beta").appendingPathComponent("SKILL.md")))
+        XCTAssertTrue(fixture.exists(fixture.checkout.appendingPathComponent("alpha/SKILL.md")))
+
+        try await driver.press("撤销")
+        try await driver.waitFor("撤销后恢复原档") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost == [.claude: .manualOnly] ? () : nil
+        }
+        XCTAssertTrue(try fixture.text(fixture.projection(.claude, "alpha").appendingPathComponent("SKILL.md"))
+            .contains("disable-model-invocation: true"))
+        XCTAssertEqual(try fixture.git(["status", "--porcelain"], at: fixture.checkout), "")
+    }
+
+    @MainActor
     private func openSourceList(
         _ fixture: Fixture, installed commands: [String]
     ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
-        for command in commands {
-            let url = fixture.home.appendingPathComponent(".local/bin/\(command)")
-            try fixture.write("#!/bin/sh\n", at: url)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-        }
+        for command in commands { try fixture.install(command) }
         let model = fixture.model()
         await model.start()
         let driver = SkillSurfaceWindowDriver(rootView: SkillSourceList(model: model))
-        _ = try await driver.waitFor("技能行") { driver.popup(containing: "仅手动") }
+        _ = try await driver.waitFor("技能行") { driver.find { $0.hasSuffix("，常驻自动") } }
+        return (model, driver)
+    }
+}
+
+extension ControlPlaneE2ETests.Fixture {
+    func install(_ command: String) throws {
+        let url = home.appendingPathComponent(".local/bin/\(command)")
+        try write("#!/bin/sh\n", at: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+}
+
+extension UpdateBatchE2ETests {
+    func testSourceListUpdateAllAdvancesOnlySafeSource() async throws {
+        let fixture = try makeFixture()
+        let ready = try fixture.repository("a-ready")
+        let dirty = try fixture.repository("b-dirty")
+        let fork = try fixture.repository("c-fork")
+        let target = try fixture.advance(ready, revision: "V2")
+        for repo in [dirty, fork] { _ = try fixture.advance(repo, revision: "V2") }
+        try fixture.disk.write("keep", at: dirty.local.appendingPathComponent("scratch.txt"))
+        try fixture.disk.write("local", at: fork.local.appendingPathComponent("fork.txt"))
+        try fixture.disk.commit("local", at: fork.local)
+        let forkHead = try fixture.head(fork)
+        await fixture.check([ready, dirty, fork])
+        let (model, driver) = try await openSourceList(fixture, git: BatchGitAdapter())
+        defer { driver.close() }
+
+        _ = try await driver.element("不会更新：有未提交改动", exact: false)
+        _ = try await driver.element("不会更新：本地与上游已分叉", exact: false)
+        try await driver.press("全部更新")
+        try await driver.waitFor("更新完成") { model.updateBatchResult != nil && model.activeRun == nil ? () : nil }
+
+        XCTAssertNil(driver.window.attachedSheet)
+        XCTAssertEqual(try fixture.head(ready), target)
+        XCTAssertEqual(try fixture.head(dirty), dirty.initial)
+        XCTAssertEqual(try fixture.disk.text(dirty.local.appendingPathComponent("scratch.txt")), "keep")
+        XCTAssertEqual(try fixture.head(fork), forkHead)
+        try await driver.waitFor("没有可更新来源") { driver.find { $0 == "全部更新" } == nil ? () : nil }
+    }
+
+    func testSourceListUpdateSkipsSourcesChangedAfterClick() async throws {
+        let fixture = try makeFixture()
+        let moved = try fixture.repository("a-moved")
+        let edited = try fixture.repository("b-edited")
+        let ready = try fixture.repository("c-ready")
+        for repo in [moved, edited] { _ = try fixture.advance(repo, revision: "V2") }
+        let target = try fixture.advance(ready, revision: "V2")
+        await fixture.check([moved, edited, ready])
+        let git = BatchGitAdapter()
+        let (model, driver) = try await openSourceList(fixture, git: git)
+        defer { driver.close() }
+
+        await git.pause(.fetch, at: moved.local.path)
+        try await driver.press("全部更新")
+        await git.waitForPause()
+        _ = try fixture.advance(moved, revision: "V3")
+        try fixture.disk.write("keep", at: edited.local.appendingPathComponent("scratch.txt"))
+        await git.resume()
+        try await driver.waitFor("更新完成") { model.updateBatchResult != nil && model.activeRun == nil ? () : nil }
+
+        XCTAssertEqual(try fixture.head(moved), moved.initial)
+        XCTAssertEqual(try fixture.head(edited), edited.initial)
+        XCTAssertEqual(try fixture.disk.text(edited.local.appendingPathComponent("scratch.txt")), "keep")
+        XCTAssertEqual(try fixture.head(ready), target)
+        _ = try await driver.element("没有更新：远端又有新版本", exact: false)
+        _ = try await driver.element("没有更新：有未提交改动", exact: false)
+    }
+
+    func testSourceListQueuesLevelChangeDuringCheck() async throws {
+        let fixture = try makeFixture()
+        let repo = try fixture.repository("alpha")
+        let git = BatchGitAdapter()
+        let (model, driver) = try await openSourceList(fixture, git: git)
+        defer { driver.close() }
+        let alpha = fixture.identity(repo, model: model)
+
+        await git.pause(.fetch, at: repo.local.path)
+        try await driver.press("检查更新")
+        await git.waitForPause()
+        try await driver.setLevel("仅手动", from: "常驻自动")
+        _ = try await driver.waitFor("显示等待") { driver.find { $0.hasSuffix("，等待中") } }
+        XCTAssertEqual(model.activeRun, .check)
+        XCTAssertNil(model.readModel.managedSkill(for: alpha))
+        await git.resume()
+        try await driver.waitFor("检查后生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost == [.claude: .manualOnly] ? () : nil
+        }
+        XCTAssertNotNil(model.checkRunSummary)
+        _ = try await driver.waitFor("显示新档位") { driver.find { $0.hasSuffix("，仅手动") } }
+    }
+
+    private func openSourceList(
+        _ fixture: UpdateBatchFixture, git: BatchGitAdapter
+    ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
+        try fixture.disk.install("claude")
+        let model = fixture.model(git: git)
+        await model.start()
+        let driver = SkillSurfaceWindowDriver(rootView: SkillSourceList(model: model))
+        _ = try await driver.waitFor("技能行") { driver.find { $0.hasSuffix("，常驻自动") } }
         return (model, driver)
     }
 }

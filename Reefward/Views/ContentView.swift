@@ -1,6 +1,36 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum MainWindowPanel {
+    case publicGit, localFolder, magpie, scanRoots, skillIndex, activity
+}
+
+extension FocusedValues {
+    @Entry var showMainWindowPanel: ((MainWindowPanel) -> Void)?
+}
+
+struct MainWindowCommands: Commands {
+    @ObservedObject var model: AppModel
+    @FocusedValue(\.showMainWindowPanel) private var show
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("从公开 Git 仓库添加…") { show?(.publicGit) }.disabled(show == nil)
+            Button("从本地文件夹添加…") { show?(.localFolder) }.disabled(show == nil)
+            Button("预览 Magpie 迁移…") { show?(.magpie) }.disabled(show == nil)
+        }
+        CommandMenu("技能") {
+            Button("检查更新") { Task { await model.checkNow() } }.disabled(!model.canStartCheckRun)
+            Divider()
+            Button("扫描范围…") { show?(.scanRoots) }.disabled(show == nil)
+            Button("技能索引…") { show?(.skillIndex) }.disabled(show == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Button("操作记录…") { show?(.activity) }.disabled(show == nil)
+        }
+    }
+}
+
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @State private var reader: SkillReaderSelection?
@@ -85,7 +115,7 @@ struct ContentView: View {
         )) {
             MagpiePreview(model: model, openRoot: openMagpie)
         }
-        .onChange(of: { if case .library = model.magpieMigration { return true } else { return false } }()) { _, closed in
+        .onChange(of: magpieLibraryClosed) { _, closed in
             if closed { magpieAccess = nil }
         }
         .sheet(isPresented: $showsSkillIndex) {
@@ -123,20 +153,27 @@ struct ContentView: View {
         )) { batch in
             PreparedUpdateSheet(model: model, batch: batch)
         }
+        .focusedSceneValue(\.showMainWindowPanel, panelAction)
+    }
+
+    private var panelAction: ((MainWindowPanel) -> Void)? {
+        guard model.registryReady, reader == nil else { return nil }
+        return { show($0) }
+    }
+
+    private var magpieLibraryClosed: Bool {
+        if case .library = model.magpieMigration { return true }
+        return false
     }
 
     private var skillBrowser: some View {
         ZStack {
             VStack(spacing: 0) {
                 ResultAreaView(model: model)
-                SkillCards(
+                SkillSourceList(
                     model: model,
-                    open: { reader = SkillReaderSelection(node: $0, name: $1) },
-                    update: requestUpdate,
-                    addScanRoot: { showsProjectRootImporter = true },
-                    addSource: { sourceSheet = .publicGit },
-                    installSource: { sourceSheet = .retained($0) },
-                    toolbarActions: { toolbarActions }
+                    open: { reader = SkillReaderSelection(node: .skill($0.id), name: $0.displayName) },
+                    addSource: { sourceSheet = .publicGit }
                 )
             }
             .disabled(reader != nil)
@@ -169,27 +206,15 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var toolbarActions: some View {
-        if let progress = model.checkRunProgress {
-            ProgressView().controlSize(.small)
-            Text("检查中 \(progress.completed)/\(progress.total)").monospacedDigit()
-        } else {
-            Button("检查更新", systemImage: "arrow.triangle.2.circlepath") {
-                Task { await model.checkNow() }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!model.canStartCheckRun)
-            .help(model.canStartCheckRun ? "检查全部来源仓库的更新" : model.checkRunDisabledReason)
+    private func show(_ panel: MainWindowPanel) {
+        switch panel {
+        case .publicGit: sourceSheet = .publicGit
+        case .localFolder: sourceSheet = .localFolder
+        case .magpie: showsMagpieImporter = true
+        case .scanRoots: showsProjectScanRoots = true
+        case .skillIndex: showsSkillIndex = true
+        case .activity: showsRecentActivity = true
         }
-        Menu("添加来源", systemImage: "plus") {
-            Button("从公开 Git 仓库添加…") { sourceSheet = .publicGit }
-            Button("从本地文件夹添加…") { sourceSheet = .localFolder }
-            Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
-        }
-        Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }
-        Button("技能索引", systemImage: "list.bullet.rectangle") { showsSkillIndex = true }
-        Button("最近活动", systemImage: "clock.arrow.circlepath") { showsRecentActivity = true }
     }
 
     private func openMagpie(_ url: URL) {

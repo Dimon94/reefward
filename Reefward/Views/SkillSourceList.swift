@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SkillSourceList: View {
     @ObservedObject var model: AppModel
+    var open: (SkillDirectoryEntry) -> Void = { _ in }
+    var addSource: () -> Void = {}
     @State private var query = ""
     @State private var openSources: Set<SkillSourceKey> = []
     @State private var openSkills: Set<SkillIdentity> = []
@@ -11,6 +13,8 @@ struct SkillSourceList: View {
     @State private var approvedSources: Set<SkillSourceKey> = []
     @State private var toast: ExposureToast?
     @State private var showsGuide = false
+    @State private var updating: Set<String> = []
+    @State private var updateIssues: [SkillSourceKey: String] = [:]
 
     typealias ExposureChanges = [SkillIdentity: [AgentHost: ExposureLevel]]
 
@@ -23,8 +27,7 @@ struct SkillSourceList: View {
     private struct ExposureToast: Identifiable {
         let id = UUID()
         let message: String
-        let source: SkillSourceKey
-        let undo: ExposureChanges
+        let undo: () -> Void
     }
 
     private var hosts: [AgentHost] { AgentHost.allCases.filter { model.availability(for: $0) == .installed } }
@@ -37,7 +40,21 @@ struct SkillSourceList: View {
                 TextField("搜索技能", text: $query, prompt: Text("搜索 \(model.readModel.totalSkillNodeCount) 个技能"))
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 240)
+                if let progress = model.checkRunProgress {
+                    ProgressView().controlSize(.small)
+                    Text("检查中 \(progress.completed)/\(progress.total)").monospacedDigit()
+                } else {
+                    Button("检查更新", systemImage: "arrow.clockwise") { Task { await model.checkNow() } }
+                        .labelStyle(.iconOnly)
+                        .disabled(!model.canStartCheckRun)
+                        .help(model.canStartCheckRun ? "检查更新" : model.checkRunDisabledReason)
+                }
                 Spacer()
+                let updates = Set(model.readModel.sources.flatMap { updatePaths($0.id) })
+                if !updates.isEmpty {
+                    Button("全部更新") { update(updates) }.disabled(!updating.isEmpty)
+                }
+                Button("添加", action: addSource)
             }
             .padding(DesignTokens.Space.cardPadding)
             ScrollView {
@@ -74,9 +91,10 @@ struct SkillSourceList: View {
         return VStack(alignment: .leading, spacing: 0) {
             row(
                 source.displayName, detail: single ? summary(of: source.skills[0]) : "\(source.skills.count) 个技能",
-                source: source.id, skills: source.skills, hosts: hosts, isOpen: isOpen
+                source: source.id, skills: source.skills, hosts: hosts, isOpen: isOpen, updates: updatePaths(source.id)
             ) { openSources.formSymmetricDifference([source.id]) }
             if let asking, asking.source == source.id { question(asking) }
+            if let note = updateNote(source.id) { issueLine(note) }
             if single { issueLines(source.skills[0]) }
             if isOpen {
                 if single {
@@ -89,10 +107,12 @@ struct SkillSourceList: View {
                             hosts: hosts, isOpen: openSkills.contains(skill.id)
                         ) { openSkills.formSymmetricDifference([skill.id]) }
                             .padding(.leading, DesignTokens.Size.childIndent)
+                            .contextMenu { Button("查看内容") { open(skill) } }
                         issueLines(skill)
                         if openSkills.contains(skill.id) { hostRows(skill, source: source.id, hosts: hosts) }
                     }
                 }
+                footer(source)
             } else if !single {
                 ForEach(source.skills.filter { issues[$0.id] != nil }) { issueLines($0, named: true) }
             }
@@ -102,7 +122,7 @@ struct SkillSourceList: View {
 
     private func row(
         _ title: String, detail: String, source: SkillSourceKey, skills: [SkillDirectoryEntry],
-        hosts: [AgentHost], isOpen: Bool, toggleOpen: @escaping () -> Void
+        hosts: [AgentHost], isOpen: Bool, updates: Set<String>? = nil, toggleOpen: @escaping () -> Void
     ) -> some View {
         let waiting = skills.contains { pending[$0.id] != nil }
         return HStack(spacing: DesignTokens.Space.block) {
@@ -115,6 +135,11 @@ struct SkillSourceList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
             .onTapGesture(perform: toggleOpen)
+            if let updates, !updates.isEmpty {
+                Button("更新") { update(updates) }
+                    .disabled(!updating.isEmpty)
+                    .accessibilityLabel("更新 \(title)")
+            }
             ExposureLevelMenu(
                 subject: title, level: level(of: skills, hosts: hosts), isWaiting: waiting,
                 choose: { set($0, title: title, source: source, skills: skills, hosts: hosts) },
@@ -182,11 +207,89 @@ struct SkillSourceList: View {
 
     private func issueLines(_ skill: SkillDirectoryEntry, named: Bool = false) -> some View {
         ForEach(issues[skill.id] ?? [], id: \.self) { issue in
-            Text(named ? "\(skill.displayName)：\(issue)" : issue)
-                .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, DesignTokens.Space.cardPadding)
-                .padding(.bottom, DesignTokens.Space.row)
+            issueLine(named ? "\(skill.displayName)：\(issue)" : issue)
+        }
+    }
+
+    private func issueLine(_ text: String) -> some View {
+        Text(text)
+            .font(DesignTokens.Fonts.caption).foregroundStyle(DesignTokens.Status.warning)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, DesignTokens.Space.cardPadding)
+            .padding(.bottom, DesignTokens.Space.row)
+    }
+
+    private func footer(_ source: SkillSourceItem) -> some View {
+        let managed = source.skills.map(\.id).filter { model.readModel.managedSkill(for: $0) != nil }
+        return HStack(spacing: DesignTokens.Space.block) {
+            Text("\(source.skills.count) 个技能来自 \(source.displayName)")
+                .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            if source.skills.count == 1 {
+                Button("查看内容") { open(source.skills[0]) }
+            }
+            if !managed.isEmpty {
+                Button("移除") { remove(managed, title: source.displayName) }
+                    .disabled(model.activeRun != nil)
+                    .help("Reefward 不再管理这些技能，原件保留。")
+                    .accessibilityLabel("移除 \(source.displayName)")
+            }
+        }
+        .padding(DesignTokens.Space.cardPadding)
+    }
+
+    private func updatePaths(_ source: SkillSourceKey) -> Set<String> {
+        Set(model.readModel.checkoutCards(for: source).filter { $0.state == .updateAvailable }.map(\.id))
+    }
+
+    private func updateNote(_ source: SkillSourceKey) -> String? {
+        if let issue = updateIssues[source] { return issue }
+        for card in model.readModel.checkoutCards(for: source) {
+            switch (card.state, card.facts.relativePosition) {
+            case (.dirty, .behindOnly), (.dirty, .diverged), (.diverged, _):
+                return "不会更新：\(card.state.displayName)。\(card.state.recoveryDirection)"
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    private func update(_ paths: Set<String>) {
+        let owners = Dictionary(
+            model.readModel.sources.flatMap { source in
+                model.readModel.checkoutCards(for: source.id).filter { paths.contains($0.id) }.map { ($0.id, source.id) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        for source in owners.values { updateIssues[source] = nil }
+        updating = paths
+        Task {
+            defer { updating = [] }
+            do {
+                try await model.updateDisclosed(paths)
+                for item in model.updateBatchResult?.items ?? [] {
+                    guard case .failed(let failure) = item.outcome, let source = owners[item.checkoutPath] else { continue }
+                    let reason = failure.changedImpact ? "使用位置已变化" : failure.actualTipSHA != nil
+                        ? "远端又有新版本" : failure.blockingState?.displayName ?? failure.displayName
+                    updateIssues[source] = "没有更新：\(reason)。\(failure.recoveryDirection)"
+                }
+            } catch {
+                let recovery = (error as? UpdateRunContractError)?.recoveryDirection ?? error.localizedDescription
+                for source in owners.values { updateIssues[source] = "没有更新。\(recovery)" }
+            }
+        }
+    }
+
+    private func remove(_ identities: [SkillIdentity], title: String) {
+        toast = nil
+        for identity in identities { issues[identity] = nil }
+        Task {
+            let result = await model.release(identities)
+            issues.merge(result.issues) { $1 }
+            guard !result.released.isEmpty else { return }
+            toast = ExposureToast(message: "已移除 \(title)") {
+                Task { issues.merge(await model.restore(result.released)) { $1 } }
+            }
         }
     }
 
@@ -197,7 +300,7 @@ struct SkillSourceList: View {
                 Text(toast.message)
                 Button("撤销") {
                     self.toast = nil
-                    request(toast.undo, source: toast.source, message: nil)
+                    toast.undo()
                 }
             }
             .padding(.horizontal, DesignTokens.Space.toastHorizontal)
@@ -274,7 +377,9 @@ struct SkillSourceList: View {
             case .finished(let found):
                 issues.merge(found) { $1 }
                 let undo = previous.filter { found[$0.key] == nil }
-                if let message, !undo.isEmpty { toast = ExposureToast(message: message, source: source, undo: undo) }
+                if let message, !undo.isEmpty {
+                    toast = ExposureToast(message: message) { request(undo, source: source, message: nil) }
+                }
             }
         }
     }

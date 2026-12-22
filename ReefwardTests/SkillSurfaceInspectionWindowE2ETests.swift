@@ -420,7 +420,10 @@ final class SkillSurfaceWindowDriver {
         pasteboard.releaseGlobally()
     }
 
-    private func roots() -> [NSObject] { (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host] }
+    private func roots() -> [NSObject] {
+        (window.attachedSheet?.contentView.map { [$0] } ?? [])
+            + (window.childWindows ?? []).filter(\.isVisible).compactMap(\.contentView) + [host]
+    }
     func find(_ matches: (String) -> Bool) -> NSObject? {
         func descend(_ node: NSObject) -> NSObject? {
             let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
@@ -454,8 +457,11 @@ final class SkillSurfaceWindowDriver {
         try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
     }
     func press(_ text: String) async throws {
+        try await press(text) { $0 == text }
+    }
+    func press(_ text: String = "按钮", where matches: (String) -> Bool) async throws {
         let control: NSObject = try await waitFor(text) {
-            guard let control = find({ $0 == text }),
+            guard let control = find(matches),
                   (control as AnyObject).isAccessibilityEnabled?() == true else { return nil }
             return control
         }
@@ -487,6 +493,14 @@ final class SkillSurfaceWindowDriver {
         XCTAssertGreaterThanOrEqual(index, 0, title)
         button.menu?.performActionForItem(at: index)
         XCTAssertEqual(button.titleOfSelectedItem, title)
+    }
+
+    func setLevel(_ title: String, from current: String) async throws {
+        let menu = try await waitFor("四档菜单 \(current)") {
+            find { $0.hasSuffix("，\(current)") }.flatMap { ($0 as AnyObject).isAccessibilityEnabled?() == true ? $0 : nil }
+        }
+        XCTAssertEqual((menu as AnyObject).accessibilityPerformPress?(), true, current)
+        try await press(title)
     }
 
     func scrollDetail(to fraction: CGFloat) throws {

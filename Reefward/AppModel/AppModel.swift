@@ -56,6 +56,12 @@ enum ExposureChangeOutcome: Equatable, Sendable {
     case finished(issues: [SkillIdentity: [String]])
 }
 
+struct ReleasedSkill: Sendable {
+    let identity: SkillIdentity
+    fileprivate let record: ManagedSkillRecord
+    fileprivate let claims: [VisibilityClaim]
+}
+
 struct Selection: Equatable, Sendable {
     let skills: [SelectedSkill]
     let targets: [AgentHost: TargetChoice]
@@ -1025,14 +1031,59 @@ final class AppModel: ObservableObject {
     func changeExposure(
         _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
     ) async -> ExposureChangeOutcome {
+        await enqueue { await self.applyExposure(changes, sharedEntryApproved: sharedEntryApproved) }
+    }
+
+    private func enqueue<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value {
         let previous = exposureQueue
         let change = Task {
             await previous?.value
             await waitUntilIdle()
-            return await applyExposure(changes, sharedEntryApproved: sharedEntryApproved)
+            if unverifiedExit != nil {
+                await recheckExit()
+                cancelExit()
+            }
+            return await work()
         }
         exposureQueue = Task { _ = await change.value }
         return await change.value
+    }
+
+    func release(_ identities: [SkillIdentity]) async -> (released: [ReleasedSkill], issues: [SkillIdentity: [String]]) {
+        await enqueue {
+            var released: [ReleasedSkill] = []
+            var issues: [SkillIdentity: [String]] = [:]
+            for identity in identities {
+                await self.previewExit(.release, for: identity)
+                if case .review = self.exitPhase { await self.confirmExit() }
+                if case .finished(let report) = self.exitPhase, let preview = report.preview {
+                    released.append(ReleasedSkill(identity: identity, record: preview.record, claims: preview.claims))
+                } else if case .attention(let report) = self.exitPhase {
+                    issues[identity] = ["没有移除。\(report.recovery ?? "请重新扫描后再试。")"]
+                } else {
+                    issues[identity] = ["没有移除。请重新扫描后再试。"]
+                }
+                self.cancelExit()
+            }
+            return (released, issues)
+        }
+    }
+
+    func restore(_ skills: [ReleasedSkill]) async -> [SkillIdentity: [String]] {
+        await enqueue {
+            var issues: [SkillIdentity: [String]] = [:]
+            self.activeRun = .projectionSync
+            defer { self.activeRun = nil }
+            for skill in skills where self.readModel.managedSkill(for: skill.identity) == nil {
+                do {
+                    try await self.registry.upsertManagedSkill(skill.record, initialClaims: skill.claims)
+                } catch {
+                    issues[skill.identity] = ["没有恢复。\(error.localizedDescription)"]
+                }
+            }
+            await self.publishDiscovery(projectionRefresh: .reconcile)
+            return issues
+        }
     }
 
     private func waitUntilIdle() async {
@@ -1996,11 +2047,30 @@ final class AppModel: ObservableObject {
         try await prepareUpdates(paths: [checkoutPath], primary: skillIdentity)
     }
 
+    func updateDisclosed(_ paths: Set<String>) async throws {
+        let disclosed = Dictionary(
+            checkScope.filter { paths.contains($0.facts.checkoutPath) }
+                .compactMap { target in target.facts.upstream?.sha.map { (target.facts.checkoutPath, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        try await enqueue { () async -> Result<Void, any Error> in
+            do {
+                try await self.prepareUpdates(paths: paths, disclosed: disclosed)
+                if let batch = self.pendingUpdateBatch { try await self.confirmUpdate(batch.id) }
+                return .success(())
+            } catch {
+                return .failure(error)
+            }
+        }.get()
+    }
+
     private var updateRunner: UpdateRunner {
         UpdateRunner(gitInspector: gitInspector, gitExecutor: gitExecutor, audit: audit)
     }
 
-    private func prepareUpdates(paths: Set<String>, primary: SkillIdentity? = nil) async throws {
+    private func prepareUpdates(
+        paths: Set<String>, primary: SkillIdentity? = nil, disclosed: [String: String]? = nil
+    ) async throws {
         guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
         guard canStartUpdateRun else { throw UpdateRunContractError.invalidRequest }
         let targets = Dictionary(checkScope.map { ($0.facts.checkoutPath, $0) }, uniquingKeysWith: { first, _ in first })
@@ -2034,6 +2104,11 @@ final class AppModel: ObservableObject {
                 try checkUpdateContinuing()
                 switch preparation {
                 case .ready(var plan):
+                    if let disclosed, disclosed[path] != plan.targetSHA {
+                        var failure = UpdateRunFailure(reason: .preconditionChanged)
+                        failure.actualTipSHA = plan.targetSHA
+                        throw failure
+                    }
                     let impact = try await updateImpact(for: target)
                     guard impact.members.contains(where: { $0.identity == identity }) else {
                         var failure = UpdateRunFailure(reason: .preconditionChanged)
