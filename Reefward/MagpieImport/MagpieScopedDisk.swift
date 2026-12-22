@@ -64,7 +64,7 @@ extension MagpieImportReader {
                         guard !link.split(separator: "/").drop(while: { $0 == ".." || $0 == "." }).contains("..") else {
                             throw Failure.invalid
                         }
-                        replacement = ([relocated] + parts.dropFirst(index + 1).map(String.init)).joined(separator: "/")
+                        replacement = Self.path(([relocated] + parts.dropFirst(index + 1).map(String.init)).joined(separator: "/"))
                         break
                     }
                     if !leaf, kind != .typeDirectory { throw Failure.invalid }

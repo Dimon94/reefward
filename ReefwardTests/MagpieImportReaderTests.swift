@@ -679,6 +679,43 @@ final class MagpieImportReaderTests: XCTestCase {
                                       withDestinationPath: "/System/Volumes/Data" + entry)
             XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.copilot/skills/reed/SKILL.md")), "(o) 别名链接应可达")
         }
+        let rootVolume = ((try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? [])
+            .map { "/Volumes/" + $0 }
+            .first { (try? FileManager.default.destinationOfSymbolicLink(atPath: $0)) == "/" } ?? "/Volumes/Macintosh HD"
+        try await expectUnconfirmed("(r)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/SKILL.md")), "(r) 根卷别名链接应可达")
+        }
+        try await expectUnconfirmed("(s)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createSymbolicLink(atPath: fixture.path("root-alias"), withDestinationPath: "/")
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: fixture.path("root-alias") + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/SKILL.md")), "(s) 自建根链接应可达")
+        }
+        try await expectUnconfirmed("(t)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entryDir = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + entryDir)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/reed/SKILL.md")), "(t) 根卷入口目录链接应可达")
+        }
+        try await expectUnconfirmed("(u)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let home = MagpieImportReader.ScopedDisk.path(fixture.path("home"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + home)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/.codex/skills/reed/SKILL.md")),
+                          "(u) 根卷 Home 链接应可达")
+        }
 
         let direct = try await sharedConstraint { fixture in
             try fixture.link("home/.copilot/skills/reed", "old/library/skills/reed")
