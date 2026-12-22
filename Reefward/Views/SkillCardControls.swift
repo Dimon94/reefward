@@ -185,10 +185,13 @@ struct ManagedRow<Surface: View>: View {
                     }
                 }
                 surface
-                Button("解除管理…") { beginExit(.release, skill.id, .release(skill.id)) }
+                let beginRelease = { beginExit(.release, skill.id, .release(skill.id)) }
+                Button("解除管理…") { beginRelease() }
                     .disabled(model.activeRun != nil)
-                    .focusable()
+                    .focusable(true, interactions: .automatic)
                     .focused(focusedExit, equals: .release(skill.id))
+                    .onKeyPress(.return) { beginRelease(); return .handled }
+                    .onKeyPress(.space) { beginRelease(); return .handled }
                     .accessibilityLabel("解除管理 \(skill.displayName)")
                     .help("移除 Reefward 的接管记录与受管入口，原件和其他入口保持原样")
             }
@@ -263,7 +266,7 @@ struct ManagedRow<Surface: View>: View {
     private func levelButtons(selection: ExposureLevel?, host: AgentHost?) -> some View {
         HStack(spacing: DesignTokens.Space.tight) {
             ForEach(ExposureLevel.allCases, id: \.self) { level in
-                let button = Button {
+                let applyLevel = {
                     if level == .disabled {
                         selectedHost = nil
                         if let host {
@@ -277,6 +280,9 @@ struct ManagedRow<Surface: View>: View {
                     } else {
                         Task { _ = await model.setExposureLevelForAllVerifiedHosts(level, for: skill.id) }
                     }
+                }
+                let button = Button {
+                    applyLevel()
                 } label: {
                     Text(level.displayName)
                         .padding(.horizontal, DesignTokens.Space.row).padding(.vertical, DesignTokens.Space.inline)
@@ -288,7 +294,9 @@ struct ManagedRow<Surface: View>: View {
                 .accessibilityAddTraits(selection == level ? .isSelected : [])
                 .help("\(host?.displayName ?? "全部已验证宿主")：\(level.explanation)")
                 if host == nil, level == .disabled {
-                    button.focusable().focused(focusedExit, equals: .disableAll(skill.id))
+                    button.focusable(true, interactions: .automatic).focused(focusedExit, equals: .disableAll(skill.id))
+                        .onKeyPress(.return) { applyLevel(); return .handled }
+                        .onKeyPress(.space) { applyLevel(); return .handled }
                 } else {
                     button
                 }
@@ -312,8 +320,9 @@ struct ManagedRow<Surface: View>: View {
         } else {
             level?.displayName ?? "未启用"
         }
+        let toggleHost = { selectedHost = selectedHost == host ? nil : host }
         return Button {
-            selectedHost = selectedHost == host ? nil : host
+            toggleHost()
         } label: {
             HStack(spacing: DesignTokens.Space.tight) {
                 if locked { Image(systemName: "lock.fill") }
@@ -331,8 +340,10 @@ struct ManagedRow<Surface: View>: View {
             .reefwardGlassSurface(.control, in: Capsule())
         }
         .fixedSize().buttonStyle(.plain)
-        .focusable()
+        .focusable(true, interactions: .automatic)
         .focused(focusedExit, equals: .host(skill.id, host))
+        .onKeyPress(.return) { toggleHost(); return .handled }
+        .onKeyPress(.space) { toggleHost(); return .handled }
         .accessibilityLabel("\(host.displayName) · \(status)")
         .help(locked ? "\(status)。通过真实登录态验证后开放调控。" : "\(host.displayName) · \(status)，点击设置")
         .disabled(!locked && !canChange)

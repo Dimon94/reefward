@@ -69,6 +69,14 @@ enum CheckRunOutcome: String, Equatable, Sendable {
     case complete
     case partial
     case failed
+
+    var displayName: String {
+        switch self {
+        case .complete: return "全部完成"
+        case .partial: return "部分完成"
+        case .failed: return "失败"
+        }
+    }
 }
 
 struct CheckRunSummary: Equatable, Sendable {

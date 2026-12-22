@@ -266,11 +266,14 @@ struct SkillCards<Actions: View>: View {
     }
 
     private func surfaceButton(_ node: SkillDirectoryNode, _ name: String) -> some View {
-        Button("调用面", systemImage: "scope") { openSurface(node, name, host: hostChoice ?? .codex) }
+        let open = { openSurface(node, name, host: hostChoice ?? .codex) }
+        return Button("调用面", systemImage: "scope") { open() }
             .buttonStyle(.borderless)
             .font(DesignTokens.Fonts.caption)
-            .focusable()
+            .focusable(true, interactions: .automatic)
             .focused($focusedSurface, equals: node)
+            .onKeyPress(.return) { open(); return .handled }
+            .onKeyPress(.space) { open(); return .handled }
             .help("只读查看 \(name) 的入口与观测")
             .accessibilityLabel("调用面 \(name)")
     }

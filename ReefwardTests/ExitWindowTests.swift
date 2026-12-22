@@ -233,4 +233,72 @@ extension ControlPlaneE2ETests {
         log.append("解除：原行离开受管列表，结果仍在列表级；beta 保持受管")
         recordLIB09Readback(log.joined(separator: "\n"))
     }
+
+    @MainActor
+    func testSkillCardsSurfaceButtonActivatesOnReturnAndSpace() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        await model.start()
+        let probe = ExitWindowProbe(list: model)
+        defer { probe.close() }
+        _ = try await probe.element("调用面 alpha", enabled: true)
+        try await probe.settle(model)
+
+        func sendKey(_ characters: String, keyCode: UInt16) throws {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: type,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: probe.window.windowNumber,
+                    context: nil,
+                    characters: characters,
+                    charactersIgnoringModifiers: characters,
+                    isARepeat: false,
+                    keyCode: keyCode
+                ))
+                probe.window.sendEvent(event)
+            }
+        }
+
+        let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for relativePath in ["Reefward/Views/SkillCards.swift", "Reefward/Views/SkillCardControls.swift"] {
+            let source = try String(contentsOf: repoRoot.appendingPathComponent(relativePath), encoding: .utf8)
+            XCTAssertFalse(source.contains(".focusable()"), "\(relativePath) 不得在 Button 上保留裸 .focusable()")
+            XCTAssertTrue(source.contains(".focused("), "\(relativePath) 必须保留 .focused 绑定")
+        }
+
+        func awaitSheetDismissed() async throws {
+            let deadline = ContinuousClock.now + .seconds(4)
+            while probe.window.attachedSheet != nil, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            XCTAssertNil(probe.window.attachedSheet, "调用面 sheet 必须关闭后才能验证下一个键位")
+        }
+
+        func closeSurfaceSheet() async throws {
+            try await probe.press("关闭")
+            try await awaitSheetDismissed()
+        }
+
+        try await probe.press("调用面 alpha")
+        _ = try await probe.element("调用面 · alpha")
+        try await closeSurfaceSheet()
+        let focusRestored = try await probe.isFocused("调用面 alpha")
+        XCTAssertTrue(focusRestored, "关闭调用面 sheet 后焦点必须回到调用面控件")
+        XCTAssertNotNil(probe.window.firstResponder, "关闭调用面 sheet 后窗口必须有第一响应者")
+
+        for (keyName, characters, keyCode) in [("Return", "\r", UInt16(36)), ("Space", " ", UInt16(49))] {
+            XCTAssertNil(probe.window.attachedSheet, "\(keyName) 验证前不得已有 sheet")
+            let focusBeforeKey = try await probe.isFocused("调用面 alpha")
+            XCTAssertTrue(focusBeforeKey, "\(keyName)：发送按键前调用面控件必须持有焦点")
+            try sendKey(characters, keyCode: keyCode)
+            _ = try await probe.element("调用面 · alpha")
+            XCTAssertNotNil(probe.window.attachedSheet, "\(keyName) 键必须激活调用面 sheet")
+            try await closeSurfaceSheet()
+        }
+    }
 }
