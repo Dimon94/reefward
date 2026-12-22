@@ -556,7 +556,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围同名 A/B 独立显式读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-a.json sha256:7faaecbbc79fc27c4f51442aea0c93e4d8cc72816fc699c7ee9e0e782c8abd86；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-b.json sha256:8056f7a762d519a62409ed419e873725a432a7e719eaf6af661e7d4efa02f4c2。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.always.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-a.json sha256:7faaecbbc79fc27c4f51442aea0c93e4d8cc72816fc699c7ee9e0e782c8abd86；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-b.json sha256:8056f7a762d519a62409ed419e873725a432a7e719eaf6af661e7d4efa02f4c2。"
         }
       ],
       "unknown_reason": "",
@@ -695,7 +695,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围同名 A/B 独立显式读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-a.json sha256:b8028c81bbcd9547c7c51276f6dc0cc172ef4cbe3b671f9d517077e8e505fc13；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-b.json sha256:a839636689dc93529ed8b670a56baaeaba1c4543ecc41b90eb52b2faa94257a9。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.indexed.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-a.json sha256:b8028c81bbcd9547c7c51276f6dc0cc172ef4cbe3b671f9d517077e8e505fc13；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-b.json sha256:a839636689dc93529ed8b670a56baaeaba1c4543ecc41b90eb52b2faa94257a9。"
         }
       ],
       "unknown_reason": "",
@@ -821,7 +821,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 同范围同名 A/B 独立显式读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-a.json sha256:b5a6e6046eed9523e96bc2381641287806d941b67f50c0b77c5c0f2b968d1dc3；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-b.json sha256:292640f5b6b88db27a3e288e07c8084abb4d57af61b2167458a2a13423218102。"
+          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.manual.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-a.json sha256:b5a6e6046eed9523e96bc2381641287806d941b67f50c0b77c5c0f2b968d1dc3；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-b.json sha256:292640f5b6b88db27a3e288e07c8084abb4d57af61b2167458a2a13423218102。"
         }
       ],
       "unknown_reason": "",
@@ -947,7 +947,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用被 skillOverrides 明确拒绝。 同范围探针（个人 fixture 移除、canonical 隐藏）读回 ambiguity-a，证据 /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-default2.json sha256:859b9a551c9febafdeaa6471ecc921c6fa0da2d1b38536de17dac2eb3dd88770。"
+          "note": "真实显式调用被 skillOverrides 明确拒绝。 disabled explicit call and same-scope A/B both rejected by skillOverrides。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-a.json sha256:001fa5c7b07e54d8c0921e53c27b4855e85cc36d52e151f9f7d7787319659ab2；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-b.json sha256:735f936c1a71ffd09a7135d458b3b52ac0bc258d9b54eb45f1742c1778f797fc。"
         }
       ],
       "unknown_reason": "",
