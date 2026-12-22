@@ -71,11 +71,12 @@ struct SkillSourceList: View {
                 LazyVStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                     if model.needsDeveloperTools { developerToolsNotice }
                     if !abnormalIndexHosts.isEmpty { skillIndexNotice }
-                    if sources.isEmpty, visibleUnattributed.isEmpty, !query.isEmpty {
+                    if sources.isEmpty, visibleUnattributed.isEmpty, visibleProjectGroups.isEmpty, !query.isEmpty {
                         Text("没有找到“\(query)”。").foregroundStyle(.secondary)
                     }
                     ForEach(sources, id: \.source.id) { card($0.source, skills: $0.skills, hosts: hosts) }
                     if !visibleUnattributed.isEmpty { unattributedCard(visibleUnattributed, hosts: hosts) }
+                    ForEach(visibleProjectGroups) { projectCard($0, hosts: hosts) }
                     if hasAttentionItems { attentionSection }
                 }
                 .padding(DesignTokens.Space.toastHorizontal)
@@ -139,7 +140,11 @@ struct SkillSourceList: View {
     private var visibleSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])] {
         model.readModel.sources.compactMap { source in
             let skills = source.skills.filter { skill in
-                query.isEmpty || [source.displayName, skill.displayName, summary(of: skill)]
+                let isPersonal = skill.installations.contains { $0.scope == .personal }
+                    || model.readModel.managedSkill(for: skill.id) != nil
+                    || skill.installations.isEmpty
+                guard isPersonal else { return false }
+                return query.isEmpty || [source.displayName, skill.displayName, summary(of: skill)]
                     .contains { $0.localizedCaseInsensitiveContains(query) }
             }
             return skills.isEmpty ? nil : (source, skills)
@@ -148,8 +153,19 @@ struct SkillSourceList: View {
 
     private var visibleUnattributed: [UnattributedInstallationItem] {
         model.readModel.unattributedInstallations.filter { item in
+            guard item.installations.contains(where: { $0.scope == .personal }) else { return false }
             let summary = model.readModel.description(for: .unattributedInstallation(item.id)) ?? ""
             return query.isEmpty || [item.displayName, summary].contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    private var visibleProjectGroups: [ProjectSkillGroup] {
+        model.readModel.projectSkillGroups.compactMap { group in
+            let skills = group.skills.filter { skill in
+                query.isEmpty || [group.title, skill.displayName, skill.summary]
+                    .contains { $0.localizedCaseInsensitiveContains(query) }
+            }
+            return skills.isEmpty ? nil : ProjectSkillGroup(id: group.id, title: group.title, skills: skills)
         }
     }
 
@@ -280,6 +296,70 @@ struct SkillSourceList: View {
         .padding(.horizontal, DesignTokens.Space.cardPadding)
         .padding(.vertical, DesignTokens.Space.row)
         .frame(minHeight: 46)
+    }
+
+    private func projectCard(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignTokens.Space.block) {
+                Image(systemName: "folder")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                    Text(group.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                    Text("项目技能 · \(group.skills.count) 个 · 只读")
+                        .font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, DesignTokens.Space.cardPadding)
+            .padding(.vertical, DesignTokens.Space.row)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("项目 \(group.title)，\(group.skills.count) 个技能，只读")
+            ForEach(group.skills) { item in
+                Divider()
+                HStack(spacing: DesignTokens.Space.block) {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                        Text(item.displayName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                        if !item.summary.isEmpty {
+                            Text(item.summary).font(DesignTokens.Fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                    .onTapGesture { open(item.node, item.displayName) }
+                    HStack(spacing: DesignTokens.Space.inline) {
+                        ForEach(hosts, id: \.self) { host in
+                            let present = item.hosts.contains(host)
+                            HostLogo(host: host)
+                                .grayscale(present ? 0 : 1)
+                                .opacity(present ? 1 : 0.3)
+                                .frame(width: 30, height: 30)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+                                        .strokeBorder(.secondary.opacity(present ? 0.5 : 0), lineWidth: 1)
+                                }
+                                .accessibilityLabel("\(group.title) · \(item.displayName)，\(host.displayName)")
+                                .accessibilityValue(present ? "已启用" : "已停用")
+                        }
+                    }
+                    RowMoreMenu(
+                        name: item.displayName,
+                        node: item.node,
+                        focusedNode: $focusedNode,
+                        canRemove: false,
+                        removeDisabled: true,
+                        openContent: { open(item.node, item.displayName) },
+                        openSurface: { openSurface(item.node, item.displayName) },
+                        remove: {}
+                    )
+                }
+                .padding(.horizontal, DesignTokens.Space.cardPadding)
+                .padding(.vertical, DesignTokens.Space.row)
+                .frame(minHeight: 46)
+            }
+        }
+        .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func unattributedCard(_ items: [UnattributedInstallationItem], hosts: [AgentHost]) -> some View {

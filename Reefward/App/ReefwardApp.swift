@@ -44,5 +44,10 @@ struct ReefwardApp: App {
                 .tint(DesignTokens.Brand.accent)
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView(model: model)
+                .tint(DesignTokens.Brand.accent)
+        }
     }
 }

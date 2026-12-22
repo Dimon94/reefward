@@ -471,77 +471,136 @@ private struct ResultAreaView: View {
 
 // MARK: - Project Scan Root 管理
 
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @State private var showsImporter = false
+
+    var body: some View {
+        ProjectScanRootManagementView(
+            feedback: model.feedback,
+            roots: model.readModel.projectScanRoots,
+            showsCloseButton: false,
+            add: { showsImporter = true },
+            remove: { canonicalPath in
+                await model.removeProjectScanRoot(canonicalPath: canonicalPath)
+            }
+        )
+        .fileImporter(
+            isPresented: $showsImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.projectScanRoot.dedupeKey, in: .projectScanRootsSheet)
+                guard let url = urls.first else { return }
+                let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
+                Task {
+                    defer {
+                        if hasSecurityScopedAccess { url.stopAccessingSecurityScopedResource() }
+                    }
+                    await model.addProjectScanRoot(url)
+                }
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .projectScanRoot,
+                    scope: .projectScanRootsSheet,
+                    retry: { showsImporter = true }
+                )
+            }
+        }
+        .fileDialogMessage("选择一个项目文件夹。Reefward 会只读列出其中的技能。")
+        .fileDialogConfirmationLabel("添加项目文件夹")
+    }
+}
+
 private struct ProjectScanRootManagementView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
+    var showsCloseButton = true
     let add: () -> Void
     let remove: (String) async -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             HStack {
-                Text("扫描范围")
-                    .font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("关闭") {
-                    dismiss()
+                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                    Text("项目里的技能")
+                        .font(DesignTokens.Fonts.panelTitle)
+                    Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .keyboardShortcut(.cancelAction)
+                Spacer()
+                if showsCloseButton {
+                    Button("关闭") {
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                }
             }
             ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
             if roots.isEmpty {
                 ContentUnavailableView(
-                    "尚未添加 Project Scan Root",
+                    "还没有添加项目文件夹",
                     systemImage: "folder.badge.plus",
-                    description: Text("添加项目父目录后，Reefward 会保存顺序并执行一次完整 Discovery Scan。")
+                    description: Text("个人目录里的技能会自动列出；需要查看项目技能时再在这里添加项目文件夹。")
                 )
             } else {
-                List(roots) { root in
-                    HStack(spacing: DesignTokens.Space.block) {
-                        Image(systemName: root.isAvailable ? "folder" : "folder.badge.questionmark")
-                            .foregroundStyle(root.isAvailable ? DesignTokens.Status.neutral : DesignTokens.Status.warning)
-                            .accessibilityHidden(true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(roots.enumerated()), id: \.element.id) { index, root in
+                            if index > 0 { Divider() }
+                            HStack(spacing: DesignTokens.Space.block) {
+                                Image(systemName: root.isAvailable ? "folder" : "folder.badge.questionmark")
+                                    .foregroundStyle(root.isAvailable ? DesignTokens.Status.neutral : DesignTokens.Status.warning)
+                                    .accessibilityHidden(true)
 
-                        VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                            Text(root.asFoundPath)
-                                .font(DesignTokens.Fonts.evidenceBody)
-                                .textSelection(.enabled)
-                            if let reason = root.unavailableReason {
-                                Text("不可用：\(reason)。路径恢复后会自动复活。")
-                                    .font(DesignTokens.Fonts.caption)
-                                    .foregroundStyle(DesignTokens.Status.warning)
+                                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                    Text(URL(fileURLWithPath: root.asFoundPath).lastPathComponent)
+                                        .fontWeight(.semibold)
+                                    Text(root.asFoundPath)
+                                        .font(DesignTokens.Fonts.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                    if let reason = root.unavailableReason {
+                                        Text("暂时无法访问：\(reason)。恢复后会自动重新列出。")
+                                            .font(DesignTokens.Fonts.caption)
+                                            .foregroundStyle(DesignTokens.Status.warning)
+                                    }
+                                }
+
+                                Spacer()
+
+                                Button("移除", role: .destructive) {
+                                    Task { await remove(root.canonicalPath) }
+                                }
+                                .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
                             }
+                            .padding(DesignTokens.Space.cardPadding)
                         }
-
-                        Spacer()
-
-                        Button("删除", systemImage: "trash", role: .destructive) {
-                            Task { await remove(root.canonicalPath) }
-                        }
-                        .labelStyle(.iconOnly)
-                        .accessibilityLabel("删除扫描范围 \(root.asFoundPath)")
                     }
+                    .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
                 }
-                .scrollContentBackground(.hidden)
-                .background(DesignTokens.Brand.themeBackground)
             }
 
             HStack {
-                Text("删除只移除主张记录，不会触碰目录、Skill Source 或 Git 工作树。")
+                Text("移除只从列表去掉，不会改动项目里的任何文件。")
                     .font(DesignTokens.Fonts.caption)
                     .foregroundStyle(DesignTokens.Status.neutral)
                 Spacer()
-                Button("添加 Project Scan Root", systemImage: "plus") {
+                Button("添加项目文件夹…", systemImage: "plus") {
                     add()
                 }
                 .buttonStyle(.borderedProminent)
             }
         }
         .padding(DesignTokens.Space.sheetPadding)
-        .frame(minWidth: 660, minHeight: 420)
+        .frame(minWidth: 560, minHeight: 380)
         .background(DesignTokens.Brand.themeBackground)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
