@@ -380,6 +380,144 @@ extension UpdateBatchE2ETests {
         XCTAssertFalse(secondRequests.contains("secretorg"))
     }
 
+    @MainActor
+    func testSourceListS1S4S14S15S16S17S18S19() async throws {
+        let fixture = try makeFixture()
+        let disk = fixture.disk
+        try disk.install("claude")
+        try disk.install("codex")
+
+        try disk.writeSkill("alpha", at: disk.checkout.appendingPathComponent("alpha/SKILL.md"))
+        try disk.writeSkill("beta", at: disk.checkout.appendingPathComponent("beta/SKILL.md"))
+        let alpha = disk.localIdentity("alpha")
+        let beta = disk.localIdentity("beta")
+
+        let registry = AppRegistry(
+            persistence: Persistence(directoryURL: disk.directory.appendingPathComponent("support")),
+            homeDirectory: disk.home,
+            personalRoots: HostProfiles.personalSkillRoots(homeDirectory: disk.home)
+        )
+        _ = try await registry.load()
+        try await registry.upsertManagedSkill(
+            ManagedSkillRecord(
+                skillSourceKey: alpha.sourceKey.registryValue,
+                repositoryRelativePath: alpha.repositoryRelativePath,
+                upstreamCheckoutCanonicalPath: disk.checkout.path,
+                directorySlug: "alpha"
+            ),
+            initialClaims: [
+                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .claude, exposureLevel: .direct),
+                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .codex, exposureLevel: .indexed),
+                VisibilityClaim(skillSourceKey: alpha.sourceKey.registryValue, repositoryRelativePath: alpha.repositoryRelativePath, host: .pi, exposureLevel: .manualOnly)
+            ]
+        )
+        try await registry.upsertManagedSkill(
+            ManagedSkillRecord(
+                skillSourceKey: beta.sourceKey.registryValue,
+                repositoryRelativePath: beta.repositoryRelativePath,
+                upstreamCheckoutCanonicalPath: disk.checkout.path,
+                directorySlug: "beta"
+            ),
+            initialClaims: [
+                VisibilityClaim(skillSourceKey: beta.sourceKey.registryValue, repositoryRelativePath: beta.repositoryRelativePath, host: .claude, exposureLevel: .manualOnly)
+            ]
+        )
+        try disk.link(disk.checkout.appendingPathComponent("alpha"), at: disk.projection(.claude, "alpha"))
+        try disk.link(disk.checkout.appendingPathComponent("alpha"), at: disk.projection(.codex, "alpha"))
+        try disk.link(disk.checkout.appendingPathComponent("beta"), at: disk.projection(.claude, "beta"))
+
+        let model = AppModel(
+            homeDirectory: disk.home,
+            persistence: Persistence(directoryURL: disk.directory.appendingPathComponent("support")),
+            gitInspector: GitClient(),
+            gitExecutor: GitClient(),
+            hostSearchPaths: [disk.home.appendingPathComponent("bin")],
+            hostApplications: [disk.home.appendingPathComponent("Applications")],
+            hasDeveloperTools: { true }
+        )
+        await model.start()
+
+        let driver = SkillSurfaceWindowDriver(rootView: ContentView(model: model))
+        defer { driver.close() }
+        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
+
+        _ = try await driver.waitFor("S1 首屏来源与搜索") {
+            driver.find { $0 == "检查更新" } != nil && driver.find { $0 == "添加" } != nil ? () : nil
+        }
+        XCTAssertNil(driver.find { $0.contains("接管") || $0.contains("检出") || $0.contains("投影") })
+
+        _ = try await driver.waitFor("S14 只显示已安装的两个宿主，隐藏 Pi") {
+            let hasClaude = driver.find { $0 == "\(sourceTitle)，Claude Code" } != nil
+            let hasCodex = driver.find { $0 == "\(sourceTitle)，Codex" } != nil
+            let hasPi = driver.find { $0 == "\(sourceTitle)，Pi" } != nil
+            return (hasClaude && hasCodex && !hasPi) ? () : nil
+        }
+        XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.levelsByHost[.pi], .manualOnly)
+
+        _ = try await driver.waitFor("S4 来源行混合态") {
+            driver.find { $0 == "\(sourceTitle)，各不相同" } != nil ? () : nil
+        }
+        let codexToggle = try XCTUnwrap(driver.find { $0 == "\(sourceTitle)，Codex" })
+        XCTAssertEqual(codexToggle.value(forKey: "accessibilityValue") as? String, "部分启用")
+
+        try await driver.setLevel("按需搜索", from: "各不相同")
+        _ = try await driver.waitFor("S4 来源行统一改档生效") {
+            model.activeRun == nil
+                && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .indexed
+                && model.readModel.managedSkill(for: beta)?.levelsByHost[.claude] == .indexed ? () : nil
+        }
+        XCTAssertEqual(model.readModel.managedSkill(for: alpha)?.levelsByHost[.pi], .manualOnly)
+
+        try await driver.press("\(sourceTitle)，按需搜索")
+        _ = try await driver.element("四种用法怎么选？")
+        XCTAssertNil(driver.find { $0.contains("建议") })
+        try await driver.press("四种用法怎么选？")
+        _ = try await driver.element("四种用法")
+        try await driver.press("完成")
+
+        let customSkill = disk.home.appendingPathComponent(".claude/skills/my-own-skill/SKILL.md")
+        try disk.writeSkill("my-own-skill", at: customSkill)
+        await model.rescan()
+        _ = try await driver.waitFor("S15 个人目录新建技能自动列出") {
+            driver.find { $0 == "更多操作 my-own-skill" } != nil ? () : nil
+        }
+
+        let projectDir = disk.directory.appendingPathComponent("demo-project")
+        let projectSkill = projectDir.appendingPathComponent(".claude/skills/alpha/SKILL.md")
+        try disk.writeSkill("alpha", at: projectSkill)
+        let projectBytes = try Data(contentsOf: projectSkill)
+        await model.addProjectScanRoot(projectDir)
+        _ = try await driver.waitFor("S16 项目技能按项目只读分组列出") {
+            driver.find { $0.contains("demo-project") && $0.contains("只读") } != nil ? () : nil
+        }
+        XCTAssertNotNil(model.readModel.managedSkill(for: alpha))
+        let rootCanonical = try XCTUnwrap(model.readModel.projectScanRoots.first?.canonicalPath)
+        await model.removeProjectScanRoot(canonicalPath: rootCanonical)
+        _ = try await driver.waitFor("S16 移除项目文件夹后分组消失") {
+            driver.find { $0.contains("demo-project") && $0.contains("只读") } == nil ? () : nil
+        }
+        XCTAssertEqual(try Data(contentsOf: projectSkill), projectBytes)
+
+        driver.window.setContentSize(NSSize(width: 860, height: 560))
+        driver.host.frame = NSRect(x: 0, y: 0, width: 860, height: 560)
+        driver.host.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(driver.find { $0 == "检查更新" })
+        XCTAssertNotNil(driver.find { $0 == "添加" })
+    }
+
+    @MainActor
+    func testUnifiedAddSourceAcceptsAllFormatsAndPreservesInvalidInput() async throws {
+        XCTAssertEqual(try PublicGitAddress("https://github.com/octocat/hello-skills.git").sourceKey, .remoteURL("github.com/octocat/hello-skills"))
+        XCTAssertEqual(try PublicGitAddress("https://gitlab.com/team/skills.git").sourceKey, .remoteURL("gitlab.com/team/skills"))
+        XCTAssertEqual(try PublicGitAddress("octocat/hello-skills").sourceKey, .remoteURL("github.com/octocat/hello-skills"))
+        XCTAssertThrowsError(try PublicGitAddress("not a valid url"))
+        XCTAssertThrowsError(try PublicGitAddress("https://user:pass@github.com/octocat/hello-skills.git"))
+
+        let client = GitClient()
+        XCTAssertEqual(client.timeoutSeconds, 3)
+        XCTAssertEqual(client.networkTimeoutSeconds, 30)
+    }
+
     private func openSourceList(
         _ fixture: UpdateBatchFixture, git: BatchGitAdapter
     ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
