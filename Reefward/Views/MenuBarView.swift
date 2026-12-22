@@ -23,10 +23,7 @@ struct MenuBarView: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 200)
-        .reefwardGlassSurface(
-            .popover,
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous)
-        )
+        .reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
     }
 }
