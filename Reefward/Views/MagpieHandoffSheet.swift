@@ -1,14 +1,20 @@
 import SwiftUI
 
+struct MagpieHandoffRequest: Identifiable {
+    let id = UUID()
+    let skill: SkillIdentity?
+}
+
 struct MagpieHandoffSheet: View {
     @ObservedObject var model: AppModel
+    var requested: SkillIdentity? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var selected: SkillIdentity?
 
     private var candidates: [SkillDirectoryEntry] {
         let links = model.readModel.entryInventory.discoveredLinks
         return model.readModel.sources.flatMap(\.skills).filter { skill in
-            model.readModel.canRequestTakeover(for: skill.id) &&
+            (requested == nil || requested == skill.id) && model.readModel.canRequestTakeover(for: skill.id) &&
                 skill.installations.contains { links[$0.asFoundPath] != nil }
         }
     }
@@ -30,7 +36,7 @@ struct MagpieHandoffSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-                    if candidates.isEmpty {
+                    if candidates.isEmpty, selected == nil {
                         Text("没有以链接安装、尚未由 Reefward 管理的技能。").foregroundStyle(.secondary)
                     }
                     ForEach(candidates) { skill in
@@ -57,6 +63,11 @@ struct MagpieHandoffSheet: View {
         .padding(DesignTokens.Space.section)
         .frame(width: 680, height: 520)
         .overlay(alignment: .bottomTrailing) { ActionFeedbackToastView(feedback: model.feedback) }
+        .onAppear {
+            guard let requested else { return }
+            selected = requested
+            model.requestTakeover(for: requested)
+        }
         .onDisappear { model.cancelTakeover() }
     }
 }

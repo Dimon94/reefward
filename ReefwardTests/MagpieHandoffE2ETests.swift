@@ -92,6 +92,31 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
+    func testFirstLevelChangeStopsAtMagpieDistribution() async throws {
+        let (s, model) = try await handoffSample()
+        for command in ["claude", "codex"] { try s.f.install(command) }
+        await model.rescan()
+        let before = try s.inventory()
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+
+        try await driver.press { $0.hasPrefix("展开 ") }
+        try await driver.press { $0 == "alpha，常驻自动" }
+        try await driver.press("仅手动")
+        _ = try await driver.element("这个技能由 Magpie 分发", exact: false)
+        XCTAssertNil(model.readModel.managedSkill(for: s.id))
+        XCTAssertEqual(try s.f.linkTarget(s.codex), s.slot.path)
+        XCTAssertEqual(try s.f.linkTarget(s.claude), s.slot.path)
+        XCTAssertEqual(try s.inventory(), before)
+
+        try await driver.press("去交接 alpha")
+        _ = try await driver.element("交接 Magpie 原件")
+        XCTAssertEqual(model.pendingTakeoverPreview?.skillIdentity, s.id)
+        XCTAssertNil(driver.find { $0 == "交接 beta" })
+        XCTAssertEqual(try s.inventory(), before)
+    }
+
+    @MainActor
     func testLIB07S1S2S2rS6() async throws {
         let (s, model) = try await handoffSample()
         try await s.stopped(model)

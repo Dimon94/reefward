@@ -43,7 +43,7 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsMagpieImporter = false
-    @State private var showsMagpieHandoff = false
+    @State private var magpieHandoff: MagpieHandoffRequest?
     @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
 
@@ -123,8 +123,8 @@ struct ContentView: View {
         .onChange(of: magpieLibraryClosed) { _, closed in
             if closed { magpieAccess = nil }
         }
-        .sheet(isPresented: $showsMagpieHandoff) {
-            MagpieHandoffSheet(model: model)
+        .sheet(item: $magpieHandoff) {
+            MagpieHandoffSheet(model: model, requested: $0.skill)
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -181,7 +181,8 @@ struct ContentView: View {
                 SkillSourceList(
                     model: model,
                     open: { reader = SkillReaderSelection(node: .skill($0.id), name: $0.displayName) },
-                    addSource: { sourceSheet = .publicGit }
+                    addSource: { sourceSheet = .publicGit },
+                    handOff: { magpieHandoff = MagpieHandoffRequest(skill: $0) }
                 )
             }
             .disabled(reader != nil)
@@ -219,7 +220,7 @@ struct ContentView: View {
         case .publicGit: sourceSheet = .publicGit
         case .localFolder: sourceSheet = .localFolder
         case .magpie: showsMagpieImporter = true
-        case .magpieHandoff: showsMagpieHandoff = true
+        case .magpieHandoff: magpieHandoff = MagpieHandoffRequest(skill: nil)
         case .scanRoots: showsProjectScanRoots = true
         case .skillIndex: showsSkillIndex = true
         case .activity: showsRecentActivity = true

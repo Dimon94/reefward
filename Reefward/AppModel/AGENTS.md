@@ -30,7 +30,7 @@
 - 每项轮到时重查相同检出的 Git 和已披露的技能、宿主及投影正文影响。已知冲突先排除入口。新增冲突改变影响时终止该项。批末取已确认且复核成功的入口集合，带完整 Registry 期望集限定调和，再执行完整发现。原页分列 Git 结果、宿主冲突、索引与扫描。post-verify 事实仅在同次刷新且仍匹配实时状态时使用。取消或失败的检出通过新的成功检查解锁旧观察。
 - `uninstallLegacyPiExtension()` 委派 LegacyResidue 实时核实并卸载 Pi 独占文件，发布剩余残留或具体失败。来源映射仍只绑定用户选定的复制 Installation。
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
-- `changeExposure(_:sharedEntryApproved:)` 是列表改档入口。请求按先后排队，等 `activeRun` 空闲后执行。未接管技能首次改档即登记并接管所选宿主。任一共用入口未获同意时，整批零写并返回 `needsSharedEntryApproval`。停用现有入口时先按现状接管，再走停用撤回。重新启用取停用主张的 `previousLevel`，没有原档则用默认档。
+- `changeExposure(_:sharedEntryApproved:)` 是列表改档入口。请求按先后排队，等 `activeRun` 空闲后执行。未接管技能首次改档即登记并接管所选宿主。任一共用入口未获同意时，整批零写并返回 `needsSharedEntryApproval`。未接管技能有入口直接链到默认位置的 Magpie 库时，该技能零写并列入 `distributedByMagpie`，由用户走交接。停用现有入口时先按现状接管，再走停用撤回。重新启用取停用主张的 `previousLevel`，没有原档则用默认档。
 - `inspectInvocationSurface()` 与详情共用 `canInspectInvocationSurface`，在 Registry 就绪且 `activeRun` 空闲时占用互斥，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。盘点差异保留在当前读模型和完整清单。`projectionConflicts` 记录实际调和失败，供行内同步恢复使用。写入和调和意图继续走各自入口。
 - `unscannedAntigravityPersonalRoutes` 将盘点使用的 Home 和个人扫描根传给 HostProfile。详情单列该覆盖缺口。
 - `previewExit`、`cancelExit`、`confirmExit`、`recheckExit` 共用 `exitPhase`。预览保留完整 `EntryInventory`、关联入口、全部旧主张、计划及精确交接差异。阻断附路径和恢复方向。取消使当前确认失效。

@@ -4,11 +4,13 @@ struct SkillSourceList: View {
     @ObservedObject var model: AppModel
     var open: (SkillDirectoryEntry) -> Void = { _ in }
     var addSource: () -> Void = {}
+    var handOff: (SkillIdentity) -> Void = { _ in }
     @State private var query = ""
     @State private var openSources: Set<SkillSourceKey> = []
     @State private var openSkills: Set<SkillIdentity> = []
     @State private var pending: ExposureChanges = [:]
     @State private var issues: [SkillIdentity: [String]] = [:]
+    @State private var distributed: Set<SkillIdentity> = []
     @State private var asking: SharedEntryQuestion?
     @State private var approvedSources: Set<SkillSourceKey> = []
     @State private var toast: ExposureToast?
@@ -114,7 +116,7 @@ struct SkillSourceList: View {
                 }
                 footer(source)
             } else if !single {
-                ForEach(source.skills.filter { issues[$0.id] != nil }) { issueLines($0, named: true) }
+                ForEach(source.skills.filter { issues[$0.id] != nil || distributed.contains($0.id) }) { issueLines($0, named: true) }
             }
         }
         .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
@@ -205,7 +207,18 @@ struct SkillSourceList: View {
         .padding(DesignTokens.Space.cardPadding)
     }
 
+    @ViewBuilder
     private func issueLines(_ skill: SkillDirectoryEntry, named: Bool = false) -> some View {
+        if distributed.contains(skill.id), model.readModel.managedSkill(for: skill.id) == nil {
+            HStack(spacing: DesignTokens.Space.block) {
+                Text((named ? "\(skill.displayName)：" : "") + "这个技能由 Magpie 分发。先交接给 Reefward，再改档位。")
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("去交接") { handOff(skill.id) }.accessibilityLabel("去交接 \(skill.displayName)")
+            }
+            .padding(.horizontal, DesignTokens.Space.cardPadding)
+            .padding(.bottom, DesignTokens.Space.row)
+        }
         ForEach(issues[skill.id] ?? [], id: \.self) { issue in
             issueLine(named ? "\(skill.displayName)：\(issue)" : issue)
         }
@@ -367,6 +380,7 @@ struct SkillSourceList: View {
         asking = nil
         toast = nil
         for identity in changes.keys { issues[identity] = nil }
+        distributed.subtract(changes.keys)
         pending.merge(changes) { $1 }
         Task {
             let outcome = await model.changeExposure(changes, sharedEntryApproved: approvedSources.contains(source))
@@ -374,9 +388,10 @@ struct SkillSourceList: View {
             switch outcome {
             case .needsSharedEntryApproval:
                 asking = SharedEntryQuestion(source: source, changes: changes, message: message ?? "已撤销")
-            case .finished(let found):
+            case .finished(let found, let blocked):
                 issues.merge(found) { $1 }
-                let undo = previous.filter { found[$0.key] == nil }
+                distributed.formUnion(blocked)
+                let undo = previous.filter { found[$0.key] == nil && !blocked.contains($0.key) }
                 if let message, !undo.isEmpty {
                     toast = ExposureToast(message: message) { request(undo, source: source, message: nil) }
                 }

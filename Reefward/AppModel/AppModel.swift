@@ -53,7 +53,7 @@ enum TargetChoice: Hashable, Sendable {
 
 enum ExposureChangeOutcome: Equatable, Sendable {
     case needsSharedEntryApproval
-    case finished(issues: [SkillIdentity: [String]])
+    case finished(issues: [SkillIdentity: [String]], distributedByMagpie: Set<SkillIdentity> = [])
 }
 
 struct ReleasedSkill: Sendable {
@@ -1101,27 +1101,29 @@ final class AppModel: ObservableObject {
         var managed = changes.filter { readModel.managedSkill(for: $0.key) != nil }
         var issues: [SkillIdentity: [String]] = [:]
         let first = changes.filter { managed[$0.key] == nil }
+        var distributed: Set<SkillIdentity> = []
         if !first.isEmpty {
             guard let taken = await takeOver(first, sharedEntryApproved: sharedEntryApproved) else {
                 return .needsSharedEntryApproval
             }
             issues = taken.issues
+            distributed = taken.distributed
             managed.merge(taken.disabling) { $1 }
         }
-        guard !managed.isEmpty else { return .finished(issues: issues) }
+        guard !managed.isEmpty else { return .finished(issues: issues, distributedByMagpie: distributed) }
         await previewBatchExposure(managed.mapValues { levels in
             levels.mapValues { $0 == .disabled ? .disabled : .enabled($0) }
         })
         guard let preview = pendingBatchExposure else {
             for identity in managed.keys { issues[identity, default: []].append("现在无法改档。请重新扫描后再试。") }
-            return .finished(issues: issues)
+            return .finished(issues: issues, distributedByMagpie: distributed)
         }
         for row in preview.rows {
             if let issue = row.issue { issues[row.identity, default: []].append(issue) }
         }
         guard !preview.eligible.isEmpty else {
             pendingBatchExposure = nil
-            return .finished(issues: issues)
+            return .finished(issues: issues, distributedByMagpie: distributed)
         }
         for issue in await applyBatchExposure(preview) {
             for identity in issue.identity.map({ [$0] }) ?? Array(managed.keys) {
@@ -1134,7 +1136,17 @@ final class AppModel: ObservableObject {
                 issues[row.identity, default: []].append(Self.sharedEntryNotice(row.host, path: entry.asFoundPath))
             }
         }
-        return .finished(issues: issues)
+        return .finished(issues: issues, distributedByMagpie: distributed)
+    }
+
+    private func isDistributedByMagpie(_ entry: SkillDirectoryEntry) -> Bool {
+        let library = InstallMagpieReview.path(homeDirectory.appendingPathComponent(".config/magpie/library/skills").path) + "/"
+        return entry.installations.contains { installation in
+            guard let link = readModel.entryInventory.discoveredLinks[installation.asFoundPath] else { return false }
+            let parent = URL(fileURLWithPath: installation.asFoundPath).deletingLastPathComponent()
+            let target = URL(fileURLWithPath: link, relativeTo: parent).standardizedFileURL.path
+            return InstallMagpieReview.path(target).hasPrefix(library)
+        }
     }
 
     private static func sharedEntryNotice(_ host: AgentHost, path: String) -> String {
@@ -1143,19 +1155,27 @@ final class AppModel: ObservableObject {
 
     private func takeOver(
         _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
-    ) async -> (issues: [SkillIdentity: [String]], disabling: [SkillIdentity: [AgentHost: ExposureLevel]])? {
+    ) async -> (
+        issues: [SkillIdentity: [String]], disabling: [SkillIdentity: [AgentHost: ExposureLevel]],
+        distributed: Set<SkillIdentity>
+    )? {
         activeRun = .invocationInspection
         defer { activeRun = nil }
         projectionError = nil
         guard await publishDiscovery() != nil else {
-            return (changes.mapValues { _ in ["扫描已中断。请重新扫描后再试。"] }, [:])
+            return (changes.mapValues { _ in ["扫描已中断。请重新扫描后再试。"] }, [:], [])
         }
         var issues: [SkillIdentity: [String]] = [:]
+        var distributed: Set<SkillIdentity> = []
         var ready: [SkillIdentity: [TakeoverSelectionPreview]] = [:]
         var disabling: [SkillIdentity: [AgentHost: ExposureLevel]] = [:]
         for (identity, levels) in changes {
             guard readModel.canRequestTakeover(for: identity), let entry = readModel.skillEntry(for: identity) else {
                 issues[identity] = ["技能位置已变化。请重新扫描后再试。"]
+                continue
+            }
+            if isDistributedByMagpie(entry) {
+                distributed.insert(identity)
                 continue
             }
             for (host, level) in levels.sorted(by: { $0.key < $1.key }) {
@@ -1202,14 +1222,14 @@ final class AppModel: ObservableObject {
                 disabling[identity] = nil
             }
         }
-        guard !installs.isEmpty else { return (issues, disabling) }
+        guard !installs.isEmpty else { return (issues, disabling, distributed) }
         await publishDiscovery(projectionRefresh: .batch(installs))
         for issue in batchIssues(for: installs) {
             for identity in issue.identity.map({ [$0] }) ?? Array(Set(installs.map(\.target.identity))) {
                 issues[identity, default: []].append(issue.text)
             }
         }
-        return (issues, disabling)
+        return (issues, disabling, distributed)
     }
 
     func previewBatchExposure(_ choices: [SkillIdentity: [AgentHost: TargetChoice]]) async {
