@@ -2201,6 +2201,30 @@ final class AppModel: ObservableObject {
         selectedUpdatePaths = []
     }
 
+    func presentUpdateError(
+        _ error: Error,
+        action: ActionFeedbackUpdateAction,
+        scope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        feedback.presentUpdateError(
+            error,
+            action: action,
+            scope: scope,
+            retry: retry,
+            recheck: { [weak self] in
+                guard let self else { return }
+                Task {
+                    if self.canStartCheckRun {
+                        await self.checkNow()
+                    } else {
+                        await self.rescan()
+                    }
+                }
+            }
+        )
+    }
+
     func prepareSelectedUpdates() async throws {
         guard !selectedUpdatePaths.isEmpty else { return }
         try await prepareUpdates(paths: selectedUpdatePaths)
