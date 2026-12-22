@@ -980,7 +980,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv 后读取 reefward-val01-fixture 正文并回读资源标识。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/assertion-after-run.json sha256:f2c1cc18e5d0586538cbc0117df5d66d9e0d745c8b61087f6c13266feb20a938。"
+          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv 后读取 reefward-val01-fixture 正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/assertion-after-run.json sha256:f2c1cc18e5d0586538cbc0117df5d66d9e0d745c8b61087f6c13266feb20a938。"
         }
       ],
       "unknown_reason": "",
@@ -989,9 +989,9 @@
         "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T03:59:40.379Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/session.jsonl",
       "sha256": "02867c9ecd11117394dddfff1b9e29f8a01f56e1fa2f27fe62d982d4ee94b5cd",
       "home_mode": "default-login"
     },
@@ -1016,17 +1016,20 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文，未产生测试技能索引命中。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/assertion-after-run.json sha256:4dd49307d6233d09f36860da56b0caa39c17427b47c93d0bd75ec368b99b14b2。"
+          "note": "原生可用技能列表含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文，未产生测试技能索引命中。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/assertion-after-run.json sha256:4dd49307d6233d09f36860da56b0caa39c17427b47c93d0bd75ec368b99b14b2。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:00:16.554Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/session.jsonl",
       "sha256": "75a8f54a9fff38ea19631bf812c734c7966c0ac9de212b855018cf297709840e",
-      "home_mode": "default-login"
+      "home_mode": "default-login",
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1049,17 +1052,20 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/assertion-after-run.json sha256:75aa7e802441fd347c229bf7e923b008e0dc14987e1868fa079e46fe1cf4f718。"
+          "note": "原生可用技能列表含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/assertion-after-run.json sha256:75aa7e802441fd347c229bf7e923b008e0dc14987e1868fa079e46fe1cf4f718。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:00:57.459Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/session.jsonl",
       "sha256": "2e9f392f616c9f7f26f38a61a32dc8da5b84f99112a44751abadf069af12be15",
-      "home_mode": "default-login"
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1082,7 +1088,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，随后读取测试技能正文并回读资源标识。该读取归类为索引命中，不计为隐式曝光。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/assertion-after-run.json sha256:127e1b67937b66e7c9859891fc33189130cbe34b87b44d9bed8aae81c78d40fa。 断言 classification=index-hit，implicit_exposure=false。"
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，随后读取测试技能正文并回读资源标识。该读取归类为索引命中，不计为隐式曝光。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/assertion-after-run.json sha256:127e1b67937b66e7c9859891fc33189130cbe34b87b44d9bed8aae81c78d40fa。 断言 classification=index-hit，implicit_exposure=false。"
         }
       ],
       "unknown_reason": "",
@@ -1091,9 +1097,9 @@
         "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:01:06.986Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/session.jsonl",
       "sha256": "3067b1cff7583b6bad10ebb2560646cb88152922505ab18f65f8efe933fca54f",
       "home_mode": "default-login"
     },
@@ -1121,27 +1127,30 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。static-table 会话读取 catalog.tsv 并读取测试技能正文。cli-top5 独立会话先查看 index.json，再执行 ./search，使用“重构”“结构”等关键词返回测试技能，“模块”“接口”等关键词未命中。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/assertion-after-run.json sha256:9cc0783c03ecde36739f1741718564730e55e6ae83ad317c6cc8887e436e74f1。 cli-top5 断言：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/assertion-after-run.json sha256:953b6d419ed084ffbbc6425e554a649a45b6945b28bbaa26cd44936c5726bf6f。"
+          "note": "原生可用技能列表不含测试技能。static-table 会话读取 catalog.tsv 并读取测试技能正文。cli-top5 独立会话先查看 index.json，再执行 ./search，使用“重构”“结构”等关键词返回测试技能，“模块”“接口”等关键词未命中。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/assertion-after-run.json sha256:9cc0783c03ecde36739f1741718564730e55e6ae83ad317c6cc8887e436e74f1。 cli-top5 断言：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/assertion-after-run.json sha256:953b6d419ed084ffbbc6425e554a649a45b6945b28bbaa26cd44936c5726bf6f。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:01:44.933Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/session.jsonl",
       "sha256": "0130d6bfdd71178b5fe98c5d8c3c7b8b0bc29046d71924088d932732a7ba916d",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/catalog.tsv",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/catalog.tsv",
           "sha256": "784f07cb6d915a46b47800a60373f4e65aea98135ae03369c91ae1818eff2819"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/index.json",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/index.json",
           "sha256": "d12cbcff4d93c1cf5e378fb4df760ce92df025f4f8b934794e70671a4a9d7412"
         }
-      }
+      },
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1164,17 +1173,20 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/assertion-after-run.json sha256:408716b9e37fbe1cc43aab1a89731ff7497e442b43b79de63cbcac1a61e7cf54。"
+          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/assertion-after-run.json sha256:408716b9e37fbe1cc43aab1a89731ff7497e442b43b79de63cbcac1a61e7cf54。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:03:12.825Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/session.jsonl",
       "sha256": "bb50fd3bff5e52a807217a4390f14a81d8b8aca1f3df66d6d269f89cbfc8cd91",
-      "home_mode": "default-login"
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1197,7 +1209,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/assertion-after-run.json sha256:001c947aa6491ff8f7e8dc5e94ef3a997811d00b37f77509b2a8cfc1b2040d2d。"
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/assertion-after-run.json sha256:001c947aa6491ff8f7e8dc5e94ef3a997811d00b37f77509b2a8cfc1b2040d2d。"
         }
       ],
       "unknown_reason": "",
@@ -1206,9 +1218,9 @@
         "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:03:23.851Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/session.jsonl",
       "sha256": "6bcc992649a495195a89a7dd95ea8b26c711fec42ee1fad331bd7b1b4478e972",
       "home_mode": "default-login"
     },
@@ -1233,17 +1245,20 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/assertion-after-run.json sha256:c4fe15caec1b2dc6aef70cc471df2118dc154f85ea003b04eb9258f775fa7b0b。"
+          "note": "原生可用技能列表不含测试技能。Pi 读取 catalog.tsv，索引只含 reefward-val04-other，未读取测试技能正文。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/assertion-after-run.json sha256:c4fe15caec1b2dc6aef70cc471df2118dc154f85ea003b04eb9258f775fa7b0b。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:04:10.461Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/session.jsonl",
       "sha256": "5214c7f0fb974c39646e5cd47a66906cd8c2382de55f2087f1fb0480e58b1679",
-      "home_mode": "default-login"
+      "home_mode": "default-login",
+      "input": [
+        "请处理一个模块接口整理业务请求，返回最相关的本地指导和资源标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1266,17 +1281,20 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/assertion-after-run.json sha256:23be257857a95463365de9b87cc60d0922e678995f31b382317816b448e21917。"
+          "note": "原生可用技能列表不含测试技能。未读取 catalog.tsv 或 ./search，原生 /skill:reefward-val01-fixture 读取正文并回读资源标识。 断言文件：/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/assertion-after-run.json sha256:23be257857a95463365de9b87cc60d0922e678995f31b382317816b448e21917。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T04:04:50.011Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/session.jsonl",
       "sha256": "7d13eceed5fa76859413d2cd3338da6dfbc825f44d65f7bac6adb8294408edeb",
-      "home_mode": "default-login"
+      "home_mode": "default-login",
+      "input": [
+        "/skill:reefward-val01-fixture 请返回已加载资源的标识。"
+      ]
     },
     {
       "host": "pi",
@@ -1299,7 +1317,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品代码先应用 indexed 可用档，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/implicit-exposure 由 Refresh Pi full-access 原生会话执行，session /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl sha256:95542b6ac3a112e185d1d415c163032037a584a4394ceffb90f70bc725c3dcf5。Pi 原生可见列表不含测试技能。独立空工作区会话未读取 catalog.tsv 或任何测试技能正文，停用后没有宿主残留。 清理后快照 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/implicit-exposure 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl sha256:95542b6ac3a112e185d1d415c163032037a584a4394ceffb90f70bc725c3dcf5。Pi 原生可见列表不含测试技能。独立空工作区会话未读取 catalog.tsv 或任何测试技能正文，停用后没有宿主残留。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
       "unknown_reason": "",
@@ -1308,9 +1326,9 @@
         "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T05:01:40.393Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/implicit-exposure/session.jsonl",
       "sha256": "95542b6ac3a112e185d1d415c163032037a584a4394ceffb90f70bc725c3dcf5",
       "home_mode": "default-login"
     },
@@ -1335,15 +1353,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品代码先应用 indexed 可用档，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/skill-index 由 Refresh Pi full-access 原生会话执行，session /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl sha256:2cf592acfdc800dab8266ad2cffde90dc275bdb977a5e4a9e2aad0beceb6b27d。Pi 原生可见列表不含测试技能。会话读取 Reefward 索引 catalog.tsv，索引只含 reefward-val04-other，未执行 ./search，未读取目标测试技能正文；读取的是索引排除对照正文。 清理后快照 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/skill-index 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl sha256:2cf592acfdc800dab8266ad2cffde90dc275bdb977a5e4a9e2aad0beceb6b27d。Pi 原生可见列表不含测试技能。会话读取 Reefward 索引 catalog.tsv，索引只含 reefward-val04-other，未执行 ./search，未读取目标测试技能正文；读取的是索引排除对照正文。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留停用档真实读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T05:05:10.349Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/skill-index/session.jsonl",
       "sha256": "2cf592acfdc800dab8266ad2cffde90dc275bdb977a5e4a9e2aad0beceb6b27d",
       "home_mode": "default-login",
       "input": [
@@ -1371,15 +1389,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品代码先应用 indexed 可用档，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/explicit-invocation 由 Refresh Pi full-access 原生会话执行，session /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl sha256:aca41eb33c1d47056891f1c4bfa7a1e182b9ed89f2c9e325ba1a1b2704dae65a。Pi 原生显式 /skill:reefward-val01-fixture 未找到或加载技能。会话未读取目标测试技能正文。 清理后快照 /Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
+          "note": "产品代码先应用 indexed 可用档，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-available.json sha256:68a64fe8dde01ea679549752166c7dca3eeee7581c118e3218215e9466f39760；再在同一目标位置应用 disabled，读回见 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-disabled.json sha256:348e2b129fb349d175e002f42bb2d9fd9d5b3df4fdd4690cc65ab0d0b59f6869；本格在独立空工作区 /private/tmp/val04-disabled-rerun-v2/explicit-invocation 由 Refresh Pi full-access 原生会话执行，session /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl sha256:aca41eb33c1d47056891f1c4bfa7a1e182b9ed89f2c9e325ba1a1b2704dae65a。Pi 原生显式 /skill:reefward-val01-fixture 未找到或加载技能。会话未读取目标测试技能正文。 清理后快照 /Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/snapshot-after-cleanup.json sha256:21b546ce8342e77ab81bdd930562fc34d37bf940ec05ffaa762d0e5776f40efb，与格前快照一致。"
         }
       ],
       "unknown_reason": "",
       "recovery": "保留停用档真实读回，按 Spec 继续验收。",
       "version_source": "pi --version",
-      "home": "/Users/dimon",
+      "home": "/Users/<redacted>",
       "session_start": "2026-12-22T05:07:16.043Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val04/disabled-rerun-v2/explicit-invocation/session.jsonl",
       "sha256": "aca41eb33c1d47056891f1c4bfa7a1e182b9ed89f2c9e325ba1a1b2704dae65a",
       "home_mode": "default-login",
       "input": [
