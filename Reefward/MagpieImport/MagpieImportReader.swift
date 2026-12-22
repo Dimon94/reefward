@@ -103,6 +103,7 @@ extension MagpieImportReader {
         let disk: ScopedDisk
         var gaps: [MagpieImport.Reason] = []
         var entries: [String: MagpieImport.Entry] = [:]
+        var hostTrails: [String: Result<Set<String>, any Error>] = [:]
 
         var store: String { root + "/library/skills" }
         var routerStore: String { root + "/skill-router" }

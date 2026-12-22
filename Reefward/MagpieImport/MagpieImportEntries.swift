@@ -150,7 +150,7 @@ extension MagpieImportReader.Inventory {
                      target: target, linkDestination: link, sharedConstraint: shared, hostsByRecord: [id: byHost])
     }
 
-    func sharedConstraint(_ placement: Placement) -> MagpieImport.Constraint {
+    mutating func sharedConstraint(_ placement: Placement) -> MagpieImport.Constraint {
         let path = placement.path
         let unsupported = Array(Set(placement.listed.filter { Self.host($0) == nil })).sorted()
         let home = FS.path(scope.homeDirectory.path)
@@ -169,6 +169,15 @@ extension MagpieImportReader.Inventory {
                     let own = home + "/" + folder
                     do {
                         if try disk.resolve(own, within: own) != own { verdict = .unconfirmed; break }
+                        if hostTrails[own] == nil {
+                            hostTrails[own] = Result { try disk.linkTrail(in: own) }
+                        }
+                        let path = FS.path(placement.path)
+                        let reaches = try? hostTrails[own]?.get().contains { hop in
+                            let hop = hop.lowercased(), path = path.lowercased()
+                            return FS.contains(hop, in: path) || FS.contains(path, in: hop)
+                        }
+                        if reaches != false { verdict = .unconfirmed; break }
                     } catch FS.Failure.missing {
                         continue
                     } catch {

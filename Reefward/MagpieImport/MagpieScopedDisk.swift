@@ -42,7 +42,8 @@ extension MagpieImportReader {
         private func type(_ path: String) throws -> FileAttributeType {
             try read(path) { try fm.attributesOfItem(atPath: path)[.type] as? FileAttributeType ?? .typeUnknown }
         }
-        func resolve(_ raw: String, within boundary: String? = nil, followLeaf: Bool = true) throws -> String {
+        func resolve(_ raw: String, within boundary: String? = nil, followLeaf: Bool = true,
+                     onHop: (String) -> Void = { _ in }) throws -> String {
             let allowed = boundary.map { [$0] } ?? roots
             var path = Self.path(raw)
             var links = Set<String>()
@@ -69,6 +70,7 @@ extension MagpieImportReader {
                     if !leaf, kind != .typeDirectory { throw Failure.invalid }
                 }
                 guard let replacement else { return path }
+                onHop(replacement)
                 path = replacement
             }
             throw Failure.outside
@@ -83,10 +85,33 @@ extension MagpieImportReader {
             guard try type(file) == .typeRegular else { throw Failure.invalid }
             return try read(file) { try Data(contentsOf: Self.url(file)) }
         }
-        func names(_ path: String) throws -> [String] {
-            let directory = try resolve(path)
+        func names(_ path: String, within root: String? = nil) throws -> [String] {
+            let directory = try resolve(path, within: root)
             guard try type(directory) == .typeDirectory else { throw Failure.invalid }
             return try read(directory) { try fm.contentsOfDirectory(atPath: directory).sorted() }
+        }
+        func linkTrail(in folder: String) throws -> Set<String> {
+            var hops = Set<String>()
+            for name in try names(folder, within: folder) {
+                let child = folder + "/" + name
+                let target: String
+                do {
+                    target = try resolve(child, within: "/") { hops.insert($0) }
+                } catch Failure.missing {
+                    continue
+                }
+                guard try type(target) == .typeDirectory else { continue }
+                do {
+                    _ = try resolve(child + "/SKILL.md", within: "/") { hops.insert($0) }
+                } catch Failure.missing {
+                    if target == child {
+                        hops.formUnion(try linkTrail(in: child))
+                    } else {
+                        throw Failure.invalid
+                    }
+                }
+            }
+            return hops
         }
         func sameContents(_ copy: String, _ original: String) throws -> Bool {
             let contents = try names(copy).filter { $0 != ".magpie-library" }
