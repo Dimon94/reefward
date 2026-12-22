@@ -391,9 +391,13 @@ final class SkillSurfaceWindowDriver {
     let host: NSHostingView<AnyView>
     let window: NSWindow
 
-    init(model: AppModel, animated: Bool = true) {
+    convenience init(model: AppModel, animated: Bool = true) {
+        self.init(rootView: ContentView(model: model), animated: animated)
+    }
+
+    init(rootView: some View, animated: Bool = true) {
         pasteboard = NSPasteboard.withUniqueName()
-        host = NSHostingView(rootView: AnyView(ContentView(model: model)
+        host = NSHostingView(rootView: AnyView(rootView
             .transaction {
                 if !animated {
                     $0.animation = nil

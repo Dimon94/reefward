@@ -245,6 +245,10 @@ struct SkillReadModel: Sendable {
         ] ?? []
     }
 
+    func restoredLevel(for identity: SkillIdentity, host: AgentHost) -> ExposureLevel {
+        visibilityClaims(for: identity).first { $0.host == host }?.previousLevel ?? .defaultManaged
+    }
+
     func description(for node: SkillDirectoryNode) -> String? {
         skillDirectory(for: node).flatMap { descriptionsByPath[$0] }
     }

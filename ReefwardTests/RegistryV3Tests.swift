@@ -120,7 +120,7 @@ final class RegistryV3Tests: XCTestCase {
         let claims = await reopened.visibilityClaims()
         XCTAssertEqual(records, [managed])
         XCTAssertEqual(Set(claims), Set([
-            claim("alpha", .claude, .direct), claim("alpha", .codex, .indexed), claim("alpha", .pi, .disabled),
+            claim("alpha", .claude, .direct), claim("alpha", .codex, .indexed), claim("alpha", .pi, .indexed).disabled(),
             claim("beta", .claude, .direct), claim("gamma", .codex, .manualOnly), claim("delta", .codex, .disabled),
         ]))
 

@@ -371,10 +371,7 @@ actor AppRegistry {
             }
             updated.visibilityClaims = updated.visibilityClaims.map { claim in
                 guard belongsToTarget(claim), hosts.contains(claim.host) else { return claim }
-                return VisibilityClaim(
-                    skillSourceKey: claim.skillSourceKey, repositoryRelativePath: claim.repositoryRelativePath,
-                    host: claim.host, exposureLevel: .disabled
-                )
+                return claim.disabled()
             }
             if !ending.isEmpty {
                 updated.managedSkills[recordIndex].confirmedSharedLinks = confirmedLinks.filter { !ending.contains($0) }
@@ -514,6 +511,10 @@ actor AppRegistry {
     ) async throws {
         let replacedSlots = Set(claims.map(VisibilityClaimKey.init))
         let retainedClaims = current.visibilityClaims.filter { !replacedSlots.contains(VisibilityClaimKey($0)) }
+        let previous = Dictionary(uniqueKeysWithValues: current.visibilityClaims.map { (VisibilityClaimKey($0), $0) })
+        let claims = claims.map { claim in
+            claim.exposureLevel == .disabled ? previous[VisibilityClaimKey(claim)]?.disabled() ?? claim : claim
+        }
         var updated = current
         updated.managedSkills = records
         updated.visibilityClaims = retainedClaims + claims

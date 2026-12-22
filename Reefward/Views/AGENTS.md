@@ -22,6 +22,10 @@
 
 供 `ContentView.swift` 的技能索引面板与 `SkillSurfaceSheet.swift` 复用的 Antigravity 会话记录只读观测视图。经 `.fileImporter` 选择记录并以每次独立 UUID 驱动 `.task(id:)`，在读取前后配对调用 `startAccessingSecurityScopedResource()` 与 `stopAccessingSecurityScopedResource()`，调用 `AppModel.inspectAntigravityRequestResult(at:)` 并在写回结果前检查 `Task.isCancelled`。通过显式参数适配标题、空态与加载文案、请求时间、完整路径或文件名以及底部说明；`resetKey` 变化或宿主面板关闭时立即清空状态并取消进行中的读取。
 
+## `SkillSourceList.swift` 文件合同（L3）
+
+按来源分组列出技能，在行内改档。只渲染 AppModel 投影，不另存档位。未接管技能按发现到的入口显示，被宿主读取即「常驻自动」。启用的宿主档位不一致时显示「不一致」，停用的宿主不计入。共用入口先在行内问一次。尚未接入主窗口。
+
 ## `SkillCards.swift` 文件合同（L3）
 
 技能列表在常驻视图处理 Esc。退出预览、待处理和结果共用按钮的取消或关闭动作，焦点回发起控件。执行中或无退出面板时不消费 Esc。
