@@ -797,6 +797,7 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        selectedUpdatePaths.formIntersection(eligibleUpdateCheckoutPaths)
         return DiscoveryRound(records: managedRecords, claims: claims, desired: desired, modes: modes,
                               inventory: inventory, reconciliation: reconciliation)
     }

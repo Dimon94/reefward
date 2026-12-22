@@ -474,7 +474,7 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
     }
 
     static func isValidFullSHA(_ value: String) -> Bool {
-        [40, 64].contains(value.count) && value.allSatisfy(\.isHexDigit)
+        [40, 64].contains(value.count) && value.allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 
     static func changeLogArguments(currentHeadSHA: String, targetSHA: String, maxCommits: Int) -> [String] {
