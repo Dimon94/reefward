@@ -333,6 +333,69 @@ def main():
         fullwidth_skill_input["entries"][0]["input"] = ["请使用 ｆｒｏｎｔｅｎｄ＿ｄｅｓｉｇｎ 完成页面设计"]
         assert_rejected(directory, fullwidth_skill_input, "fullwidth-skill-input")
 
+        isolated_home_mode = copy.deepcopy(valid)
+        isolated_home_mode["entries"][0]["home_mode"] = "isolated"
+        assert run(write_ledger(directory, isolated_home_mode, "isolated-home-mode")).returncode == 0
+
+        for bad_value, name in (
+            (None, "none-home-mode"),
+            ("", "empty-home-mode"),
+            ("   ", "whitespace-home-mode"),
+            ("Unknown", "unknown-home-mode"),
+            ("shared", "invalid-home-mode"),
+            (123, "non-string-home-mode"),
+        ):
+            bad_home_mode = copy.deepcopy(valid)
+            bad_home_mode["entries"][0]["home_mode"] = bad_value
+            assert_rejected(directory, bad_home_mode, name)
+
+        default_login_dup_home = copy.deepcopy(valid)
+        positive_entry(default_login_dup_home, 1)
+        default_login_dup_home["entries"][0]["home"] = "/tmp/val03-default-login-home"
+        default_login_dup_home["entries"][0]["home_mode"] = "default-login"
+        default_login_dup_home["entries"][1]["home"] = "/TMP/val03-default-login-home/./"
+        default_login_dup_home["entries"][1]["home_mode"] = "default-login"
+        assert run(write_ledger(directory, default_login_dup_home, "default-login-dup-home")).returncode == 0
+
+        unmarked_dup_home = copy.deepcopy(valid)
+        positive_entry(unmarked_dup_home, 1)
+        unmarked_dup_home["entries"][1]["home"] = unmarked_dup_home["entries"][0]["home"]
+        assert_rejected(directory, unmarked_dup_home, "unmarked-dup-home")
+
+        first_unmarked_dup_home = copy.deepcopy(default_login_dup_home)
+        del first_unmarked_dup_home["entries"][0]["home_mode"]
+        assert_rejected(directory, first_unmarked_dup_home, "first-unmarked-dup-home")
+
+        second_unmarked_dup_home = copy.deepcopy(default_login_dup_home)
+        del second_unmarked_dup_home["entries"][1]["home_mode"]
+        assert_rejected(directory, second_unmarked_dup_home, "second-unmarked-dup-home")
+
+        isolated_dup_home = copy.deepcopy(default_login_dup_home)
+        isolated_dup_home["entries"][0]["home_mode"] = "isolated"
+        isolated_dup_home["entries"][1]["home_mode"] = "isolated"
+        assert_rejected(directory, isolated_dup_home, "isolated-dup-home")
+
+        mixed_dup_home = copy.deepcopy(default_login_dup_home)
+        mixed_dup_home["entries"][1]["home_mode"] = "isolated"
+        assert_rejected(directory, mixed_dup_home, "mixed-dup-home")
+
+        default_login_dup_workspace = copy.deepcopy(default_login_dup_home)
+        default_login_dup_workspace["entries"][1]["workspace"] = default_login_dup_workspace["entries"][0]["workspace"]
+        assert_rejected(directory, default_login_dup_workspace, "default-login-dup-workspace")
+
+        default_login_dup_session = copy.deepcopy(default_login_dup_home)
+        default_login_dup_session["entries"][1]["session"] = default_login_dup_session["entries"][0]["session"]
+        assert_rejected(directory, default_login_dup_session, "default-login-dup-session")
+
+        default_login_home_workspace_overlap = copy.deepcopy(default_login_dup_home)
+        default_login_home_workspace_overlap["entries"][1]["workspace"] = default_login_home_workspace_overlap["entries"][0]["home"]
+        assert_rejected(directory, default_login_home_workspace_overlap, "default-login-home-workspace-overlap")
+
+        default_login_same_row_overlap = copy.deepcopy(valid)
+        default_login_same_row_overlap["entries"][0]["home_mode"] = "default-login"
+        default_login_same_row_overlap["entries"][0]["home"] = default_login_same_row_overlap["entries"][0]["workspace"]
+        assert_rejected(directory, default_login_same_row_overlap, "default-login-same-row-overlap")
+
     print("VAL-01 contract checks passed")
 
 

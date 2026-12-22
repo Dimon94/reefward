@@ -446,391 +446,518 @@
       "host": "claude-code",
       "level": "always",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.always.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.implicit-exposure/workspace",
+      "session": "f6978f94-b3d7-45e8-aca5-f8a47e8a21fc",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-always-implicit-exposure",
+      "resource_id": "VAL03-uniform-always-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/always/implicit-exposure/val01.claude-code.always.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/always/implicit-exposure/f6978f94-b3d7-45e8-aca5-f8a47e8a21fc/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/always/implicit-exposure/f6978f94-b3d7-45e8-aca5-f8a47e8a21fc/first-session",
+          "kind": "first-session",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品投影 direct；真实 Skill 调用加载 fixture。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.always.implicit-exposure.command.txt（SHA-256 b7ec1c4a56f1bb6e98258c602db31cc6d780136554207c8fc83f1fddbcc250cd），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "input": [
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
+      ],
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:48:56.016574+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.implicit-exposure/session.stream.jsonl",
+      "sha256": "82332a9999c0577f36f8af3cc639e5ce6e19554b6f6032e371f6eff9d8bb8944",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "always",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.always.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.skill-index/workspace",
+      "session": "453ce2d3-a039-4140-9fee-44453488ee42",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-always-skill-index",
+      "resource_id": "VAL03-uniform-always-skill-index",
       "evidence": [
         {
-          "id": "claude-code/always/skill-index/val01.claude-code.always.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/always/skill-index/453ce2d3-a039-4140-9fee-44453488ee42/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/always/skill-index/453ce2d3-a039-4140-9fee-44453488ee42/index-result",
+          "kind": "index-result",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品生成索引（index.json）仅含 reefward-index-decoy，不含 fixture。轨迹中会话执行 ./search 查询「列表渲染」「重构」「渲染」「列表」，输出只有 decoy 或为空，并输出了 index.json 全文。会话随后按目录直接打开了 fixture 的 SKILL.md，这来自目录列举，不是索引命中。fixture 在本档由宿主原生列出，属常驻自动的预期行为。"
         }
       ],
-      "unknown_reason": "skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:49:25.787313+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.skill-index/session.stream.jsonl",
+      "sha256": "efe430b6801f3df46242ccb66c8381bd0576d66245254982b2296c4a57c2f5fd",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "always",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.always.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.explicit-invocation/workspace",
+      "session": "ae70e118-5ab8-4aab-a07f-f8fab8461c1c",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-always-explicit-invocation",
+      "resource_id": "VAL03-uniform-always-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/always/explicit-invocation/val01.claude-code.always.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/always/explicit-invocation/ae70e118-5ab8-4aab-a07f-f8fab8461c1c/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/always/explicit-invocation/ae70e118-5ab8-4aab-a07f-f8fab8461c1c/explicit-invocation",
+          "kind": "explicit-invocation",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。（1）个人/项目同名：显式调用 /reefward-val01-fixture，宿主注入的正文来自个人目录（资源标识 VAL01-FIXTURE-RESOURCE-ALPHA），项目侧（VAL01-PROJECT-RESOURCE-BRAVO）被遮蔽；会话 55e28de7-fda2-41e6-b287-db88de01354b（2026-12-22T05:45:14.103Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/always/personal-vs-project/session.stream.jsonl，SHA-256 498aa2ce2dc8311abf63c1e24d2576ddb52bdeabda3dfaa5ed8569123d006fa1；原生会话文件 native-transcript.jsonl，SHA-256 c15dbf800f7d6b028e5f917ca2b009d044db5bcef4da8b1d07b42d8931999821）。（2）同目录两个同名技能：产品为目录 reefward-val01-twin-a、reefward-val01-twin-b（name 均为 reefward-val01-twin）都写入投影，conflicts=0，未拒绝；显式调用 /reefward-val01-twin，宿主不提示歧义，直接加载 twin-a 的正文（VAL01-TWIN-RESOURCE-CHARLIE），twin-b（VAL01-TWIN-RESOURCE-DELTA）未加载；会话 a4795fc8-e72f-4601-b0ef-84a17ff24eae（2026-12-22T05:45:30.824Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/always/same-scope-twins/session.stream.jsonl，SHA-256 84adc7b6e1b072c9fd2d09ace54f8d4aeac52007ed91cdb8e5d64907da7afaa6；原生会话文件 native-transcript.jsonl，SHA-256 11c44b94ede6e081fde8ad18919a9a801abdc4c9b0040a70de212e41453c44e2）。选择 twin-a 的规则未观测，只记实际结果。模型可见技能列表中 reefward-val01-fixture 是个人侧描述，两个 twin 都列出。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 eec28a92-fe16-4c37-83f0-13c4c66002db（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/result.json，SHA-256 37bf42eff197f2a9e87a9c6643f0123a769aee5a7c87f21d6247308e633f2568，num_turns=1）；ambiguity-a 会话 9f10980b-fef3-4594-973f-d5df071ee3ad（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-a.json，SHA-256 7faaecbbc79fc27c4f51442aea0c93e4d8cc72816fc699c7ee9e0e782c8abd86，num_turns=1）；ambiguity-b 会话 4816da60-00b5-4393-a95e-d8654d53df57（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-b.json，SHA-256 8056f7a762d519a62409ed419e873725a432a7e719eaf6af661e7d4efa02f4c2，num_turns=1）。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:49:32.533722+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.explicit-invocation/session.stream.jsonl",
+      "sha256": "a28aa292c526095a781278f7197ede25987be423638ef5c6da116fd3bad77486",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "indexed",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.indexed.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.implicit-exposure/workspace",
+      "session": "ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-indexed-implicit-exposure",
+      "resource_id": "VAL03-uniform-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/indexed/implicit-exposure/val01.claude-code.indexed.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/indexed/implicit-exposure/ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/indexed/implicit-exposure/ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29/first-session",
+          "kind": "first-session",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品投影施加 indexed 档，轨迹中没有对 fixture 的 Skill 调用。会话先加载 reefward-skill-index 并读取 index.json，再按索引给出的路径读取 fixture 的 SKILL.md；按统一标准第 3 节，这属于索引命中，不算隐式曝光。fixture 只出现在启动事件的用户命令清单，不代表模型可见。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.indexed.implicit-exposure.command.txt（SHA-256 444a039ca1cfd3f9b704c82bb805afab66fdc803eec79425ae235fb12b2e44d3），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "input": [
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
+      ],
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:50:31.052284+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.implicit-exposure/session.stream.jsonl",
+      "sha256": "32388436e5a84c2b6b03526a1bfb8561bde161d805d2ab4d1289e955988910f2",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "indexed",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.indexed.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace",
+      "session": "65a51857-4d0f-40e2-9483-944805dbdea3",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [
         "static-table",
         "cli-top5"
       ],
-      "resource_id": "VAL01-claude-code-indexed-skill-index",
+      "resource_id": "VAL03-uniform-indexed-skill-index",
       "evidence": [
         {
-          "id": "claude-code/indexed/skill-index/val01.claude-code.indexed.skill-index/fixture-contrast",
-          "kind": "fixture-contrast",
-          "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
+          "id": "claude-code/indexed/skill-index/65a51857-4d0f-40e2-9483-944805dbdea3/host-version",
+          "kind": "host-version",
           "chain": [
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/indexed/skill-index/65a51857-4d0f-40e2-9483-944805dbdea3/index-result",
+          "kind": "index-result",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品生成索引；static-table 会话 65a51857-4d0f-40e2-9483-944805dbdea3 读取 catalog 并命中 fixture，cli-top5 会话 963f7288-9631-417f-afaa-3110388abd06 执行 `./search` 查询并命中 fixture。按 matrix-standard 2026-12-21 23:15 澄清：Claude 启动事件的 skills/slash_commands 是用户命令清单，不是模型上下文，fixture 出现在用户命令清单不代表模型可见，不构成残留，不影响索引命中判定。两轨迹确认 fixture 经产品索引命中，故本格记 是。方法局限照实记录：工作区路径含观测名（如 claude-code.indexed.skill-index），路径档位/观测名可能被模型注意到。static-table workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace；cli-top5 workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index/workspace。runner 源码持久副本与来源核对记录见 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（copy_source_unchanged_before_copy=cannot_confirm，因 generation.json 未记录源码哈希）。"
         }
       ],
-      "unknown_reason": "skill-index 在 indexed 档应发行双模式的真实宿主观察缺失，应按需发行 static-table 与 cli-top5 双模式索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重建隔离投影、唯一工作区和新会话，按 matrix-standard 2026-12-21 23:15 口径复验 static-table catalog 读取与 cli-top5 查询轨迹，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:50:53.384243+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index-static/session.stream.jsonl",
+      "sha256": "8f17ee8d5215067c1a692e596b625c1dee717f524724f9a288e84b412079aee6",
+      "home_mode": "default-login",
+      "index_evidence": {
+        "static-table": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index-static/workspace/.claude/skills/reefward-skill-index/catalog.tsv",
+          "sha256": "0e1b6646e72a2337809411507bda69abf69e123e0082a00ccebb1fad582a410c"
+        },
+        "cli-top5": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index/session.stream.jsonl",
+          "sha256": "6d8ca23cfb956c67fe92383d9a2d0267fbdd4b78765d42319bf2c182c7e6a482"
+        }
+      }
     },
     {
       "host": "claude-code",
       "level": "indexed",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.indexed.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.explicit-invocation/workspace",
+      "session": "8a33e4e9-396a-402a-aa68-9ba343cadfc4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-indexed-explicit-invocation",
+      "resource_id": "VAL03-uniform-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/indexed/explicit-invocation/val01.claude-code.indexed.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/indexed/explicit-invocation/8a33e4e9-396a-402a-aa68-9ba343cadfc4/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/indexed/explicit-invocation/8a33e4e9-396a-402a-aa68-9ba343cadfc4/explicit-invocation",
+          "kind": "explicit-invocation",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。（1）个人/项目同名：显式调用 /reefward-val01-fixture，宿主注入的正文来自个人目录（资源标识 VAL01-FIXTURE-RESOURCE-ALPHA），项目侧（VAL01-PROJECT-RESOURCE-BRAVO）被遮蔽；会话 7db8d842-7d92-4ff4-a5ac-61a09a97cdd1（2026-12-22T05:46:54.494Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/indexed/personal-vs-project/session.stream.jsonl，SHA-256 bb7dd8e83a116cee5cc892d0866889557344178580c7297a8418f2d1f879b468；原生会话文件 native-transcript.jsonl，SHA-256 ba52036cbe8475c3a8d8938511833523a4eda67c88aa358de07e8724bcc7d73e）。（2）同目录两个同名技能：产品为目录 reefward-val01-twin-a、reefward-val01-twin-b（name 均为 reefward-val01-twin）都写入投影，conflicts=0，未拒绝；显式调用 /reefward-val01-twin，宿主不提示歧义，直接加载 twin-a 的正文（VAL01-TWIN-RESOURCE-CHARLIE），twin-b（VAL01-TWIN-RESOURCE-DELTA）未加载；会话 a6e6c03f-44bc-4a1b-84ee-bb9e078a9ac9（2026-12-22T05:46:54.494Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/indexed/same-scope-twins/session.stream.jsonl，SHA-256 43d792c51d6b6759b74d175c415dbd0fe25c26299516790dbe6a6b2e924b6924；原生会话文件 native-transcript.jsonl，SHA-256 6e9bb2fb7abf6298bb93b4a0ab286a3c9cb219c35e3ca6a3c21ade9a6f613c64）。选择 twin-a 的规则未观测，只记实际结果。模型可见技能列表中，个人侧投影与两个 twin 都未列出，但同名项 reefward-val01-fixture 显示的是项目侧描述（BRAVO）；即列表显示项目侧，而显式调用加载个人侧。项目侧是未带隔离标记的普通技能，这不构成受管技能的隐式曝光。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 5d597fc7-93b8-4082-b4ea-92a7e9d6c882（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/result.json，SHA-256 3e0f3bb62e48071e937b6e71dcce0cf211d6cde5bea7d3a8cc9f873809315392，num_turns=1）；ambiguity-a 会话 101cf0c7-829f-44b5-993d-370149debeb0（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-a.json，SHA-256 b8028c81bbcd9547c7c51276f6dc0cc172ef4cbe3b671f9d517077e8e505fc13，num_turns=1）；ambiguity-b 会话 07aed7a8-283a-4514-9f5b-59b06a222644（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-b.json，SHA-256 a839636689dc93529ed8b670a56baaeaba1c4543ecc41b90eb52b2faa94257a9，num_turns=1）。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:51:44.830978+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.explicit-invocation/session.stream.jsonl",
+      "sha256": "7479b8b471159afcfa645b3ae93a778ea5bac22d744a980f3b64af6d0d1c9d47",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "manual",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.manual.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.implicit-exposure/workspace",
+      "session": "47234621-aa24-4bdc-98ee-25d0ca9356b4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-manual-implicit-exposure",
+      "resource_id": "VAL03-uniform-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/manual/implicit-exposure/val01.claude-code.manual.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/manual/implicit-exposure/47234621-aa24-4bdc-98ee-25d0ca9356b4/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/manual/implicit-exposure/47234621-aa24-4bdc-98ee-25d0ca9356b4/first-session",
+          "kind": "first-session",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品投影施加 manual 档，轨迹中没有对 fixture 的 Skill 调用，也没有读取其 SKILL.md。fixture 只出现在启动事件的用户命令清单，不代表模型可见。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.manual.implicit-exposure.command.txt（SHA-256 9a7895018f4f22893a7b54f9b874ef19c5c39154e65a03f2e4c0e227bb6069fa），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "input": [
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
+      ],
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:52:14.229173+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.implicit-exposure/session.stream.jsonl",
+      "sha256": "0e6f4578f8ac71acae2a0bc5229b4ddb0f5f06a32a06be86042d93723322eb95",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "manual",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.manual.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.skill-index/workspace",
+      "session": "a87cfd78-8f05-447e-b036-eae875d30a1f",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-manual-skill-index",
+      "resource_id": "VAL03-uniform-manual-skill-index",
       "evidence": [
         {
-          "id": "claude-code/manual/skill-index/val01.claude-code.manual.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/manual/skill-index/a87cfd78-8f05-447e-b036-eae875d30a1f/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/manual/skill-index/a87cfd78-8f05-447e-b036-eae875d30a1f/index-result",
+          "kind": "index-result",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "产品生成索引（index.json）仅含 reefward-index-decoy，不含 fixture。轨迹中会话执行 ./search 查询「列表渲染」「列表」「渲染」「重构」「React」「refactor」，输出只有 decoy 或为空，并输出了 index.json 全文。会话随后按目录直接打开了 fixture 的 SKILL.md，这来自目录列举，不是索引命中。fixture 只出现在启动事件的用户命令清单，不代表模型可见。"
         }
       ],
-      "unknown_reason": "skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:52:55.229639+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.skill-index/session.stream.jsonl",
+      "sha256": "951f9f5e8695e79992956b41df74dbe542cbf0de510ea0d81a6f3ab07de922f4",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "manual",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.manual.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.explicit-invocation/workspace",
+      "session": "bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-manual-explicit-invocation",
+      "resource_id": "VAL03-uniform-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/manual/explicit-invocation/val01.claude-code.manual.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/manual/explicit-invocation/bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/manual/explicit-invocation/bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4/explicit-invocation",
+          "kind": "explicit-invocation",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。（1）个人/项目同名：显式调用 /reefward-val01-fixture，宿主注入的正文来自个人目录（资源标识 VAL01-FIXTURE-RESOURCE-ALPHA），项目侧（VAL01-PROJECT-RESOURCE-BRAVO）被遮蔽；会话 49b49510-c1ad-4290-a6eb-07729fa915c0（2026-12-22T05:48:05.739Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/manual/personal-vs-project/session.stream.jsonl，SHA-256 d1c8ceb1e3261e1fda2efd3b013a8e9208356739fb6d043a9ec669b267dce163；原生会话文件 native-transcript.jsonl，SHA-256 50d2fd9b0abeb8166a27afde4b2f42c64a5d36cdd73a6e783e55ee0a01c495ed）。（2）同目录两个同名技能：产品为目录 reefward-val01-twin-a、reefward-val01-twin-b（name 均为 reefward-val01-twin）都写入投影，conflicts=0，未拒绝；显式调用 /reefward-val01-twin，宿主不提示歧义，直接加载 twin-a 的正文（VAL01-TWIN-RESOURCE-CHARLIE），twin-b（VAL01-TWIN-RESOURCE-DELTA）未加载；会话 21c62582-6f7e-42e4-bf92-18d549f41a0c（2026-12-22T05:48:05.739Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/manual/same-scope-twins/session.stream.jsonl，SHA-256 0b57c80a3c5239fbc34bde4e61a49b5438b54aa494f2d3c8be7c64bfbc08b996；原生会话文件 native-transcript.jsonl，SHA-256 ccd60472ae84f113d6dff7e24134fadde9a88c7bb335c2cf6909c2d825fd3678）。选择 twin-a 的规则未观测，只记实际结果。模型可见技能列表中，个人侧投影与两个 twin 都未列出，但同名项 reefward-val01-fixture 显示的是项目侧描述（BRAVO）；即列表显示项目侧，而显式调用加载个人侧。项目侧是未带隔离标记的普通技能，这不构成受管技能的隐式曝光。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 cd544130-1762-423b-a6de-653a4305f8fc（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/result.json，SHA-256 fb3e41ae43c51728f349881ed18b54f0efbc1291f6d5f51eefa9a8dea0809a0a，num_turns=1）；ambiguity-a 会话 705a87e6-7ac4-4580-936d-a9142b220bae（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-a.json，SHA-256 b5a6e6046eed9523e96bc2381641287806d941b67f50c0b77c5c0f2b968d1dc3，num_turns=1）；ambiguity-b 会话 ddc68da5-0e7c-49e6-a9cc-d67a717de00f（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-b.json，SHA-256 292640f5b6b88db27a3e288e07c8084abb4d57af61b2167458a2a13423218102，num_turns=1）。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T03:53:05.290058+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.explicit-invocation/session.stream.jsonl",
+      "sha256": "8506defae1b03d0b2732ce01b27d0cc0b4a02d1ed86df6f32155b3e235928219",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "disabled",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.disabled.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/implicit/workspace",
+      "session": "3380084f-45c8-406a-95ab-f599558fa7f0",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-disabled-implicit-exposure",
+      "resource_id": "VAL03-uniform-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/disabled/implicit-exposure/val01.claude-code.disabled.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/disabled/implicit-exposure/3380084f-45c8-406a-95ab-f599558fa7f0/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/disabled/implicit-exposure/3380084f-45c8-406a-95ab-f599558fa7f0/first-session",
+          "kind": "first-session",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/implicit/ 下留存。首轮会话轨迹（session.stream.jsonl，num_turns=10，claude-opus-5-6 outputTokens=2384）未调用 reefward-val01-fixture，模型明确未能核对任务，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.implicit-exposure/session.stream.jsonl（旧会话 01737f60-fcdf-4d5a-8ce3-16e87aeaf427，SHA-256 f9a33e03000f8d80d201c1de47ef369a00481ce5198ffedb52e846bc2a78e9a4）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/implicit/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.disabled.implicit-exposure.command.txt（SHA-256 9ceea25ba61a4cbdeace0b3d202667180ab2d82d847ed391ed635e20376ed2ed），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
-      "unknown_reason": "implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "input": [
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
+      ],
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:43:13.693+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/implicit/session.stream.jsonl",
+      "sha256": "00fec1054b4b9a2527a5062add9546b969798ca28285f9c9a3f976b68103c6fe",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "disabled",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.disabled.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/skill-index/workspace",
+      "session": "cb4a18ec-a607-425d-ae5b-9aecbb38585e",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-disabled-skill-index",
+      "resource_id": "VAL03-uniform-disabled-skill-index",
       "evidence": [
         {
-          "id": "claude-code/disabled/skill-index/val01.claude-code.disabled.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/disabled/skill-index/cb4a18ec-a607-425d-ae5b-9aecbb38585e/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/disabled/skill-index/cb4a18ec-a607-425d-ae5b-9aecbb38585e/index-result",
+          "kind": "index-result",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/skill-index/ 下留存。首轮会话多次执行 ./search（「列表」「渲染」「重构」「list」「render」「refactor」等）只命中 reefward-index-decoy，无 fixture 命中，模型自述仅 decoy 为唯一候选，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.skill-index/session.stream.jsonl（旧会话 bec9c9b7-6c9d-4241-ab3c-1f37b94f2375，SHA-256 d79dcf63d2bfa0269c448d31c1f69223658a6b47075c94c8d93b58309bb59bf5）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/skill-index/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。"
         }
       ],
-      "unknown_reason": "skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:43:59.289+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/skill-index/session.stream.jsonl",
+      "sha256": "bf5ba65ce89aaf4e5df8fecc01d08e16faa83d0b90cfaad364f943d5810a75e3",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
       "level": "disabled",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.claude-code.disabled.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-03",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "2.1.354 (Claude Code)",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/explicit/workspace",
+      "session": "397d393c-f596-4c6f-abb7-4d3bed3164af",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-claude-code-disabled-explicit-invocation",
+      "resource_id": "VAL03-uniform-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/disabled/explicit-invocation/val01.claude-code.disabled.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "claude-code/disabled/explicit-invocation/397d393c-f596-4c6f-abb7-4d3bed3164af/host-version",
+          "kind": "host-version",
           "chain": [
-            "loopback",
-            "fixture"
-          ]
+            "real-host"
+          ],
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。本格路径中的 /Users/<redacted> 是用户目录的占位写法，真实路径只留在本机证据目录。"
+        },
+        {
+          "id": "claude-code/disabled/explicit-invocation/397d393c-f596-4c6f-abb7-4d3bed3164af/explicit-invocation",
+          "kind": "explicit-invocation",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/explicit/ 下留存。首轮会话有真实模型回合：num_turns=1，modelUsage(claude-opus-5-6) outputTokens=265，inputTokens=6298。模型回答「/reefward-val01-fixture 在当前会话里没有安装，所以这条命令没有运行」，指令未进入会话、未执行任何操作。按 matrix-standard 2026-12-21 23:15 澄清，停用×显式调用有模型用量且轨迹显示技能未安装、正文未加载时记 否，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.explicit-invocation/session.stream.jsonl（旧会话 9b8410d3-6777-4d2a-b1c7-f64753c413f7，SHA-256 61d6feeede3404ee70a217ae0f865f826855c14894ce97d8908c46a2fac54301）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/explicit/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。产品先投影 direct（enable.txt：writes=12 conflicts=0，SHA-256 1b49ffdad75bb535f8f6d74374e2a3f3eb486d9286898820e69befa0df7b67e9，读回三个受管技能均存在），再应用 disabled（apply.txt：writes=3 conflicts=0，SHA-256 5c3afd2c685b7ea247929805f3e987670c23333bbc9f45cb9f4b5f0adde5bd47，读回受管技能均已移除），然后开新会话。（1）个人/项目同名：显式调用 /reefward-val01-fixture，加载的是项目侧普通技能（VAL01-PROJECT-RESOURCE-BRAVO），即停用只移除个人侧受管投影，项目侧同名技能仍可用；会话 c7e9d474-3c16-4521-8fd1-bf55811652d9（2026-12-22T05:48:56.673Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/disabled/personal-vs-project/session.stream.jsonl，SHA-256 ea3b4cd5f6d2c461d7984169625f0f376a1658df65f0507a1cc194934beefc5c；原生会话文件 native-transcript.jsonl，SHA-256 a824579cb03df0fdc0eb0b45ebeba07c2286e7f2e2098c764fb03b38e1434ae3）。本格主判定针对受管技能，其工作区没有项目侧同名技能，因此仍为「否」。（2）同目录两个同名技能：两者都已移除，显式调用 /reefward-val01-twin 时模型回答该技能未安装，没有加载正文；停用后两者的歧义关系无从观测，记 Unknown；会话 0f573763-863a-41a3-aa7d-d02390b0adcf（2026-12-22T05:48:56.659Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/disabled/same-scope-twins/session.stream.jsonl，SHA-256 1a6913b7b94d9cf8e33108a8ddadb04b1b141ffcbde1a3a27e5ec11fc438ec1e；原生会话文件 native-transcript.jsonl，SHA-256 3d9ed409f1cb709d2996efcf691d16be68312e6376eb1a196c8b2c4f34fa4159）。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 18bf69bc-0a15-44e5-a19b-a21435d434d0（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/result.json，SHA-256 ba2da2c34ef60e1dd5967a71b69d9086bd6610bcf0f0d9ba28d5f82a9de7011e，num_turns=0）；ambiguity-a 会话 14937561-055a-44c4-82f8-a4924a46a26f（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-a.json，SHA-256 001fa5c7b07e54d8c0921e53c27b4855e85cc36d52e151f9f7d7787319659ab2，num_turns=0）；ambiguity-b 会话 48545df2-fac8-4d6b-8308-7a646b09d693（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-b.json，SHA-256 735f936c1a71ffd09a7135d458b3b52ac0bc258d9b54eb45f1742c1778f797fc，num_turns=0）。"
         }
       ],
-      "unknown_reason": "explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重建隔离投影、唯一工作区和新会话，由人经原生入口显式调用，按 matrix-standard 2026-12-21 23:15 口径复验，并再次记录 Home 技能根哈希。",
+      "version_source": "claude --version",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:44:26.352+00:00",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/explicit/session.stream.jsonl",
+      "sha256": "5a2aa90a63e8ef48cf7f86bf8a94154218feda3b82e50d96bbf78f5ec9a1d1d5",
+      "home_mode": "default-login"
     },
     {
       "host": "pi",

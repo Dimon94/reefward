@@ -21,6 +21,7 @@ OBSERVATIONS = ["implicit-exposure", "skill-index", "explicit-invocation"]
 STATUSES = ["是", "否", "Unknown"]
 INDEX_MODES = ["static-table", "cli-top5"]
 DUAL_INDEX = ["static-table", "cli-top5"]
+HOME_MODES = ["default-login", "isolated"]
 EVIDENCE_CHAINS = ["loopback", "fixture", "real-host", "real-model-chain"]
 EVIDENCE_KINDS = [
     "host-version",
@@ -123,6 +124,16 @@ def normalize_path(value):
     return normalized
 
 
+def normalize_abs_location(value, field_path, display, failures):
+    if not nonempty_string(value) or value == "Unknown":
+        return None
+    normalized = normalize_path(value)
+    if not posixpath.isabs(normalized):
+        failures.add(field_path, f"{display} 必须是绝对路径，实际为 {value!r}")
+        return None
+    return normalized
+
+
 def normalize_identifier(value):
     normalized = unicodedata.normalize("NFKC", value).casefold()
     return "".join(character for character in normalized if character.isalnum())
@@ -177,7 +188,8 @@ def check_entries(doc, failures):
 
     seen_coords = set()
     seen_sessions = set()
-    seen_locations = {}
+    seen_workspaces = {}
+    seen_homes = {}
     seen_evidence_ids = {}
     seen_evidence_paths = {}
     seen_conclusion_sha256 = {}
@@ -208,10 +220,10 @@ def check_entries(doc, failures):
         for field in minimum:
             if field not in row:
                 failures.add(f"{label}.{field}", "必填字段缺失")
-        allowed = set(minimum) | {"input", "index_evidence"}
+        allowed = set(minimum) | {"input", "index_evidence", "home_mode"}
         for key in row:
             if key not in allowed:
-                failures.add(f"{label}.{key}", "出现必填字段与 input 之外的字段")
+                failures.add(f"{label}.{key}", "出现必填字段与可选字段之外的字段")
 
         producer = row.get("producer")
         if not isinstance(producer, str) or not PRODUCER_RE.fullmatch(producer):
@@ -249,21 +261,54 @@ def check_entries(doc, failures):
         if nonempty_string(session) and session != "Unknown" and not SESSION_SEGMENT_RE.match(session):
             failures.add(f"{label}.session", f"会话标识含非法字符：{session!r}")
 
-        for field, display in (("workspace", "工作区"), ("home", "Home")):
-            value = row.get(field)
-            if nonempty_string(value) and value != "Unknown":
-                normalized = normalize_path(value)
-                if not posixpath.isabs(normalized):
-                    failures.add(f"{label}.{field}", f"{display} 必须是绝对路径，实际为 {value!r}")
-                else:
-                    previous = seen_locations.get(normalized)
-                    if previous is not None:
-                        failures.add(
-                            f"{label}.{field}",
-                            f"位置 {value!r} 规范化为 {normalized!r} 后与 {previous} 复用",
-                        )
-                    else:
-                        seen_locations[normalized] = f"{label}.{field}"
+        home_mode = None
+        if "home_mode" in row:
+            raw_home_mode = row.get("home_mode")
+            if not isinstance(raw_home_mode, str) or raw_home_mode not in HOME_MODES:
+                failures.add(f"{label}.home_mode", f"应为 {HOME_MODES} 之一，实际为 {raw_home_mode!r}")
+            else:
+                home_mode = raw_home_mode
+
+        normalized_workspace = normalize_abs_location(row.get("workspace"), f"{label}.workspace", "工作区", failures)
+        if normalized_workspace is not None:
+            previous_workspace = seen_workspaces.get(normalized_workspace)
+            previous_homes = seen_homes.get(normalized_workspace)
+            if previous_workspace is not None:
+                failures.add(
+                    f"{label}.workspace",
+                    f"位置 {row['workspace']!r} 规范化为 {normalized_workspace!r} 后与 {previous_workspace} 复用",
+                )
+            elif previous_homes is not None:
+                failures.add(
+                    f"{label}.workspace",
+                    f"位置 {row['workspace']!r} 规范化为 {normalized_workspace!r} 后与 {previous_homes[0][0]} 重叠",
+                )
+            else:
+                seen_workspaces[normalized_workspace] = f"{label}.workspace"
+
+        normalized_home = normalize_abs_location(row.get("home"), f"{label}.home", "Home", failures)
+        if normalized_home is not None:
+            previous_workspace = seen_workspaces.get(normalized_home)
+            if previous_workspace is not None:
+                failures.add(
+                    f"{label}.home",
+                    f"位置 {row['home']!r} 规范化为 {normalized_home!r} 后与 {previous_workspace} 重叠",
+                )
+            else:
+                previous_homes = seen_homes.get(normalized_home)
+                if previous_homes is not None and (
+                    home_mode != "default-login"
+                    or any(prev_mode != "default-login" for _, prev_mode in previous_homes)
+                ):
+                    non_default_labels = [
+                        prev_label for prev_label, prev_mode in previous_homes if prev_mode != "default-login"
+                    ]
+                    first_conflict = non_default_labels[0] if non_default_labels else previous_homes[0][0]
+                    failures.add(
+                        f"{label}.home",
+                        f"位置 {row['home']!r} 规范化为 {normalized_home!r} 后与 {first_conflict} 复用",
+                    )
+                seen_homes.setdefault(normalized_home, []).append((f"{label}.home", home_mode))
 
         modes = row.get("index_modes")
         is_dual = row.get("level") == "indexed" and row.get("observation") == "skill-index"
