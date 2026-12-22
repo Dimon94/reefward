@@ -179,9 +179,12 @@ struct SkillSourceList: View {
     }
 
     private var visibleUnattributed: [UnattributedInstallationItem] {
-        model.readModel.unattributedInstallations.filter { item in
-            guard item.installations.contains(where: { $0.scope == .personal }) else { return false }
-            let summary = model.readModel.description(for: .unattributedInstallation(item.id)) ?? ""
+        let projectNodes = Set(model.readModel.projectSkillGroups.flatMap(\.skills).map(\.node))
+        return model.readModel.unattributedInstallations.filter { item in
+            let node = SkillDirectoryNode.unattributedInstallation(item.id)
+            let isPersonal = item.installations.contains(where: { $0.scope == .personal })
+            guard isPersonal || !projectNodes.contains(node) else { return false }
+            let summary = model.readModel.description(for: node) ?? ""
             return query.isEmpty || [item.displayName, summary].contains { $0.localizedCaseInsensitiveContains(query) }
         }
     }

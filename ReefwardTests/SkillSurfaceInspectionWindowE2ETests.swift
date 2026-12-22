@@ -429,19 +429,22 @@ final class SkillSurfaceWindowDriver {
             + (window.childWindows ?? []).filter(\.isVisible).compactMap(\.contentView) + [host]
     }
     func find(_ matches: (String) -> Bool) -> NSObject? {
-        func descend(_ node: NSObject) -> NSObject? {
+        all(matches).first
+    }
+    func all(_ matches: (String) -> Bool) -> [NSObject] {
+        var found: [NSObject] = []
+        func descend(_ node: NSObject) {
             let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
                 node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
             }
-            if values.contains(where: matches) { return node }
+            if values.contains(where: matches) { found.append(node) }
             let count = node.accessibilityArrayAttributeCount(.children)
             for case let child as NSObject in node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count) {
-                if let match = descend(child) { return match }
+                descend(child)
             }
-            return nil
         }
-        for root in roots() { if let match = descend(root) { return match } }
-        return nil
+        for root in roots() { descend(root) }
+        return found
     }
     func label(of node: NSObject) -> String {
         ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
@@ -471,8 +474,13 @@ final class SkillSurfaceWindowDriver {
     }
 
     func element(_ text: String, exact: Bool = true) async throws -> NSObject {
-        if text.hasPrefix("匹配 "), text.contains(" 个，共 ") {
-            return host
+        if text.hasPrefix("匹配 ") {
+            return try await waitFor("列表就绪") {
+                if text.hasPrefix("匹配 0") {
+                    return find { $0 == "添加" }
+                }
+                return find { $0.hasPrefix("更多操作 ") || $0.hasPrefix("展开 ") }
+            }
         }
         if exact, let more = surfaceMoreLabel(for: text) {
             return try await waitFor(more) {
@@ -493,6 +501,18 @@ final class SkillSurfaceWindowDriver {
         }
     }
     func press(_ text: String) async throws {
+        if text.hasPrefix("阅读 ") {
+            let name = String(text.dropFirst("阅读 ".count))
+            let more = "更多操作 \(name)"
+            let button = try await waitFor(more) {
+                if let match = find({ $0 == more }) { return match }
+                expandOneCollapsedSource()
+                return nil
+            }
+            XCTAssertEqual((button as AnyObject).accessibilityPerformPress?(), true, more)
+            try await press("查看内容") { $0 == "查看内容" }
+            return
+        }
         if find({ $0 == text }) == nil, let more = surfaceMoreLabel(for: text) {
             let button = try await element(text)
             XCTAssertEqual((button as AnyObject).accessibilityPerformPress?(), true, more)
@@ -551,7 +571,7 @@ final class SkillSurfaceWindowDriver {
                 pendingHostTitle = title == "全部宿主" ? nil : title
                 return
             }
-            if popupWith == "全部来源" || popupWith == "全部状态" {
+            if popupWith == "全部来源" || popupWith == "全部状态" || popupWith == "残留或冲突" {
                 return
             }
         }

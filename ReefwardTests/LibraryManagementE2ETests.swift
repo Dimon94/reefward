@@ -144,7 +144,7 @@ extension ControlPlaneE2ETests {
                 && model.readModel.managedSkill(for: fixture.localIdentity("alpha"))?.levelsByHost[.codex] == .manualOnly
                 && model.readModel.managedSkill(for: fixture.localIdentity("beta"))?.levelsByHost[.codex] == .manualOnly ? () : nil
         }
-        XCTAssertNotNil(driver.find { $0 == "\(sourceTitle)，仅手动" })
+        _ = try await driver.element("\(sourceTitle)，仅手动")
     }
 
     @MainActor

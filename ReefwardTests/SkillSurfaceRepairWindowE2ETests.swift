@@ -43,7 +43,12 @@ extension ControlPlaneE2ETests {
             try await driver.press("关闭")
             try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
 
-            try await driver.press("阅读 alpha")
+            let moreButtons = try await driver.waitFor("更多操作 alpha[\(index)]") {
+                let matches = driver.all { $0 == "更多操作 alpha" }
+                return matches.count > index ? matches : nil
+            }
+            XCTAssertEqual((moreButtons[index] as AnyObject).accessibilityPerformPress?(), true)
+            try await driver.press("查看内容")
             try await driver.press("安装位置与维护详情")
             _ = try await driver.element(links[index].path)
             _ = try await driver.element("同名共存组 · 2")
