@@ -862,7 +862,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话在保留 Skill 工具且按该档生成受管投影标记后未加载 fixture。"
+          "note": "真实首轮会话在保留 Skill 工具后未加载 fixture。disabled 档没有 fixture 投影，全新真实会话的首轮读回未加载 fixture。"
         }
       ],
       "unknown_reason": "",
