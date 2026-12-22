@@ -315,6 +315,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
         case sourceMapping = "source-mapping"
         case checkRun = "check-run"
         case updateRun = "update-run"
+        case oneClickTakeover = "one-click-takeover"
     }
 
     enum Outcome: String, Codable, Equatable, Sendable {
@@ -342,6 +343,20 @@ struct AuditRecord: Codable, Equatable, Sendable {
         case commandFailure = "command-failure"
         case verificationFailed = "verification-failed"
         case interruptedUnknown = "interrupted-unknown"
+    }
+
+    struct TakeoverSummary: Codable, Equatable, Sendable {
+        let toolName: String
+        let succeededCount: Int
+        let failedCount: Int
+        let backupPath: String
+        let isUndo: Bool
+
+        fileprivate var isValid: Bool {
+            !toolName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                succeededCount >= 0 && failedCount >= 0 &&
+                isNormalizedAbsolutePath(backupPath)
+        }
     }
 
     struct CheckRunScope: Codable, Equatable, Sendable {
@@ -423,6 +438,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
     let updateRunTarget: UpdateRunTarget?
     let updateRunPlan: UpdateRunPlan?
     let updateFailureReason: String?
+    let takeoverSummary: TakeoverSummary?
 
     init(
         id: String,
@@ -443,6 +459,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
         self.updateRunTarget = nil
         self.updateRunPlan = nil
         self.updateFailureReason = nil
+        self.takeoverSummary = nil
     }
 
     init(
@@ -463,6 +480,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
         self.updateRunTarget = nil
         self.updateRunPlan = nil
         self.updateFailureReason = nil
+        self.takeoverSummary = nil
     }
 
     init(
@@ -487,6 +505,28 @@ struct AuditRecord: Codable, Equatable, Sendable {
         self.updateRunTarget = target
         self.updateRunPlan = plan
         self.updateFailureReason = failureReason
+        self.takeoverSummary = nil
+    }
+
+    init(
+        id: String,
+        recordedAt: Date,
+        outcome: Outcome,
+        takeoverSummary: TakeoverSummary
+    ) {
+        self.id = id
+        self.recordedAt = recordedAt
+        self.action = .oneClickTakeover
+        self.outcome = outcome
+        self.installationCanonicalPath = nil
+        self.target = nil
+        self.checkRunScope = nil
+        self.updateRunID = nil
+        self.updateRunPhase = nil
+        self.updateRunTarget = nil
+        self.updateRunPlan = nil
+        self.updateFailureReason = nil
+        self.takeoverSummary = takeoverSummary
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -502,6 +542,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
         case updateRunTarget
         case updateRunPlan
         case updateFailureReason
+        case takeoverSummary
     }
 
     init(from decoder: Decoder) throws {
@@ -520,6 +561,7 @@ struct AuditRecord: Codable, Equatable, Sendable {
         updateRunTarget = try container.decodeIfPresent(UpdateRunTarget.self, forKey: .updateRunTarget)
         updateRunPlan = try container.decodeIfPresent(UpdateRunPlan.self, forKey: .updateRunPlan)
         updateFailureReason = try container.decodeIfPresent(String.self, forKey: .updateFailureReason)
+        takeoverSummary = try container.decodeIfPresent(TakeoverSummary.self, forKey: .takeoverSummary)
         action = try container.decodeIfPresent(Action.self, forKey: .action) ?? .sourceMapping
     }
 
@@ -532,7 +574,8 @@ struct AuditRecord: Codable, Equatable, Sendable {
                   let target,
                   checkRunScope == nil,
                   updateRunID == nil, updateRunPhase == nil, updateRunTarget == nil,
-                  updateRunPlan == nil, updateFailureReason == nil else { return false }
+                  updateRunPlan == nil, updateFailureReason == nil,
+                  takeoverSummary == nil else { return false }
             return isNormalizedAbsolutePath(installationCanonicalPath) &&
                 isNormalizedSkillSourceKey(target.skillSourceKey) &&
                 isNormalizedRelativePath(target.repositoryRelativePath)
@@ -543,7 +586,8 @@ struct AuditRecord: Codable, Equatable, Sendable {
                   let checkRunScope,
                   checkRunScope.isValid,
                   updateRunID == nil, updateRunPhase == nil, updateRunTarget == nil,
-                  updateRunPlan == nil, updateFailureReason == nil else { return false }
+                  updateRunPlan == nil, updateFailureReason == nil,
+                  takeoverSummary == nil else { return false }
             switch outcome {
             case .complete:
                 return checkRunScope.failedCount == 0
@@ -554,8 +598,19 @@ struct AuditRecord: Codable, Equatable, Sendable {
             case .created, .deleted, .success, .cancelled:
                 return false
             }
+        case .oneClickTakeover:
+            guard let outcome, [.complete, .partial, .failed, .success].contains(outcome),
+                  installationCanonicalPath == nil,
+                  target == nil,
+                  checkRunScope == nil,
+                  updateRunID == nil, updateRunPhase == nil, updateRunTarget == nil,
+                  updateRunPlan == nil, updateFailureReason == nil,
+                  let takeoverSummary,
+                  takeoverSummary.isValid else { return false }
+            return true
         case .updateRun:
             guard installationCanonicalPath == nil, target == nil, checkRunScope == nil,
+                  takeoverSummary == nil,
                   let updateRunID, !updateRunID.isEmpty,
                   let updateRunPhase,
                   updateRunTarget?.isValid ?? true,
