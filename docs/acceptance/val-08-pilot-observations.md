@@ -1,6 +1,7 @@
 # VAL-08 M8 新主窗口隔离自动段观察
 
 - build_commit: `7257419c58749d5ee341a9ca07864e4613ccc116`
+- product_tree_sha: `0e5b6824b7ba444256059eddb1ed93a2d62ce77c` (`HEAD:Reefward` equals `build_commit:Reefward`)
 - run_type: isolated HOME automatic UI pilot
 - evidence_file: `/tmp/val08-pilot-run-isolated-v2.json`
 - evidence_sha256: `400f2159e6261c21ce1a05d52dcc49554d5d2bc2a2d104498f06b7a4dbbeb9c0`
