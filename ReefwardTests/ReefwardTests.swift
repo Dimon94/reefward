@@ -328,4 +328,48 @@ final class ReefwardTests: XCTestCase {
         XCTAssertEqual(DesignTokens.statusColor(for: .checkUnknown), DesignTokens.Status.neutral)
         XCTAssertEqual(DesignTokens.statusColor(for: .aheadOnly), DesignTokens.Status.neutral)
     }
+
+    func testFourHundredSkillsScanAndReadModelPerformance() throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("reefward-400-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempRoot) }
+        let claudeRoot = tempRoot.appendingPathComponent(".claude/skills")
+        let codexRoot = tempRoot.appendingPathComponent(".codex/skills")
+        let agentsRoot = tempRoot.appendingPathComponent(".agents/skills")
+        try fm.createDirectory(at: claudeRoot, withIntermediateDirectories: true)
+        try fm.createDirectory(at: codexRoot, withIntermediateDirectories: true)
+        try fm.createDirectory(at: agentsRoot, withIntermediateDirectories: true)
+
+        for i in 0..<400 {
+            let dir = agentsRoot.appendingPathComponent(String(format: "skill-%03d", i))
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let md = "---\nname: skill-\(i)\ndescription: Synthetic benchmark skill number \(i)\n---\n\n# Skill \(i)\nBody content.\n"
+            try md.write(to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+            if i % 2 == 0 {
+                try fm.createSymbolicLink(at: claudeRoot.appendingPathComponent(String(format: "skill-%03d", i)), withDestinationURL: dir)
+            }
+            if i % 3 == 0 {
+                try fm.createSymbolicLink(at: codexRoot.appendingPathComponent(String(format: "skill-%03d", i)), withDestinationURL: dir)
+            }
+        }
+
+        let roots = [claudeRoot.path, codexRoot.path, agentsRoot.path]
+        let clock = ContinuousClock()
+        var scanResult: ScanResult!
+        let scanElapsed = clock.measure {
+            scanResult = Discovery.scanAll(personalRoots: roots, projectRoots: [])
+        }
+        XCTAssertEqual(scanResult.outcome, .complete)
+        XCTAssertGreaterThanOrEqual(scanResult.skills.count, 400)
+
+        let contents = SkillDirectory.contents(
+            from: scanResult,
+            homeDirectory: tempRoot,
+            gitFactsByCheckoutPath: [:],
+            mappings: [:],
+            managedRecords: []
+        )
+        XCTAssertEqual(contents.unattributedInstallations.count, 400)
+        XCTAssertLessThan(scanElapsed, .seconds(2), "400-skill scanAll took \(scanElapsed)")
+    }
 }
