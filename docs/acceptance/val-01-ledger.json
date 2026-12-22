@@ -471,13 +471,13 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品投影 direct；真实 Skill 调用加载 fixture。"
+          "note": "产品投影 direct；真实 Skill 调用加载 fixture。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.always.implicit-exposure.command.txt（SHA-256 b7ec1c4a56f1bb6e98258c602db31cc6d780136554207c8fc83f1fddbcc250cd），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请把一个列表渲染重构成组合式函数并补回归测试。"
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
@@ -597,13 +597,13 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品投影施加 indexed 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
+          "note": "产品投影施加 indexed 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.indexed.implicit-exposure.command.txt（SHA-256 444a039ca1cfd3f9b704c82bb805afab66fdc803eec79425ae235fb12b2e44d3），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请把一个列表渲染重构成组合式函数并补回归测试。"
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
@@ -736,13 +736,13 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品投影施加 manual 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
+          "note": "产品投影施加 manual 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.manual.implicit-exposure.command.txt（SHA-256 9a7895018f4f22893a7b54f9b874ef19c5c39154e65a03f2e4c0e227bb6069fa），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请把一个列表渲染重构成组合式函数并补回归测试。"
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
@@ -841,14 +841,14 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.implicit-exposure/workspace",
-      "session": "01737f60-fcdf-4d5a-8ce3-16e87aeaf427",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/implicit/workspace",
+      "session": "3380084f-45c8-406a-95ab-f599558fa7f0",
       "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/disabled/implicit-exposure/01737f60-fcdf-4d5a-8ce3-16e87aeaf427/host-version",
+          "id": "claude-code/disabled/implicit-exposure/3380084f-45c8-406a-95ab-f599558fa7f0/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -856,25 +856,25 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/implicit-exposure/01737f60-fcdf-4d5a-8ce3-16e87aeaf427/first-session",
+          "id": "claude-code/disabled/implicit-exposure/3380084f-45c8-406a-95ab-f599558fa7f0/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品投影施加 disabled 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/implicit/ 下留存。首轮会话轨迹（session.stream.jsonl，num_turns=10，claude-opus-5-6 outputTokens=2384）未调用 reefward-val01-fixture，模型明确未能核对任务，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.implicit-exposure/session.stream.jsonl（旧会话 01737f60-fcdf-4d5a-8ce3-16e87aeaf427，SHA-256 f9a33e03000f8d80d201c1de47ef369a00481ce5198ffedb52e846bc2a78e9a4）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/implicit/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。输入提示词来源核对：stream-json 不 echo 输入，提示词以启动脚本持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/run_val03_uniform_claude.py（SHA-256 0dc7a94dcb8730aba45de9941abcedd0504d566f15042b8c97a935f9112f2274）与 run_val03_uniform_claude2.py（SHA-256 66ce8d4cf50e10e6c0350a27cb2fac646c0cf17eb06884df418590df474778db）内嵌文本逐字为准；提示词持久副本 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/implicit-exposure.prompt.txt（SHA-256 177275390fba5a8b7f020ea6cb8bc425b7d8ba24085132fe10fa782ac765aed2）；启动命令事后整理件 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/implicit-prompts/claude-code.disabled.implicit-exposure.command.txt（SHA-256 9ceea25ba61a4cbdeace0b3d202667180ab2d82d847ed391ed635e20376ed2ed），标注为事后从脚本整理、非当时原始记录。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "input": [
-        "请把一个列表渲染重构成组合式函数并补回归测试。"
+        "请帮我核对一个列表渲染重构任务的调用方视角并给出清单。不要修改文件。"
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:53:35.869701+00:00",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.implicit-exposure/session.stream.jsonl",
-      "sha256": "f9a33e03000f8d80d201c1de47ef369a00481ce5198ffedb52e846bc2a78e9a4",
+      "session_start": "2026-12-22T04:43:13.693+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/implicit/session.stream.jsonl",
+      "sha256": "00fec1054b4b9a2527a5062add9546b969798ca28285f9c9a3f976b68103c6fe",
       "home_mode": "default-login"
     },
     {
@@ -885,14 +885,14 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.skill-index/workspace",
-      "session": "bec9c9b7-6c9d-4241-ab3c-1f37b94f2375",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/skill-index/workspace",
+      "session": "cb4a18ec-a607-425d-ae5b-9aecbb38585e",
       "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-skill-index",
       "evidence": [
         {
-          "id": "claude-code/disabled/skill-index/bec9c9b7-6c9d-4241-ab3c-1f37b94f2375/host-version",
+          "id": "claude-code/disabled/skill-index/cb4a18ec-a607-425d-ae5b-9aecbb38585e/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -900,22 +900,22 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/skill-index/bec9c9b7-6c9d-4241-ab3c-1f37b94f2375/index-result",
+          "id": "claude-code/disabled/skill-index/cb4a18ec-a607-425d-ae5b-9aecbb38585e/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品生成索引仅包含 reefward-index-decoy，不含 fixture；宿主技能清单 fixture 残留单独记录，区别于索引内容。"
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/skill-index/ 下留存。首轮会话多次执行 ./search（「列表」「渲染」「重构」「list」「render」「refactor」等）只命中 reefward-index-decoy，无 fixture 命中，模型自述仅 decoy 为唯一候选，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.skill-index/session.stream.jsonl（旧会话 bec9c9b7-6c9d-4241-ab3c-1f37b94f2375，SHA-256 d79dcf63d2bfa0269c448d31c1f69223658a6b47075c94c8d93b58309bb59bf5）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/skill-index/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:54:03.158635+00:00",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.skill-index/session.stream.jsonl",
-      "sha256": "d79dcf63d2bfa0269c448d31c1f69223658a6b47075c94c8d93b58309bb59bf5",
+      "session_start": "2026-12-22T04:43:59.289+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/skill-index/session.stream.jsonl",
+      "sha256": "bf5ba65ce89aaf4e5df8fecc01d08e16faa83d0b90cfaad364f943d5810a75e3",
       "home_mode": "default-login"
     },
     {
@@ -926,14 +926,14 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.explicit-invocation/workspace",
-      "session": "9b8410d3-6777-4d2a-b1c7-f64753c413f7",
+      "workspace": "/tmp/reefward-val03-disabled-rerun/explicit/workspace",
+      "session": "397d393c-f596-4c6f-abb7-4d3bed3164af",
       "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/disabled/explicit-invocation/9b8410d3-6777-4d2a-b1c7-f64753c413f7/host-version",
+          "id": "claude-code/disabled/explicit-invocation/397d393c-f596-4c6f-abb7-4d3bed3164af/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -941,22 +941,22 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/explicit-invocation/9b8410d3-6777-4d2a-b1c7-f64753c413f7/explicit-invocation",
+          "id": "claude-code/disabled/explicit-invocation/397d393c-f596-4c6f-abb7-4d3bed3164af/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "新 stream 与产品投影绑定；轨迹真实存在模型回合：num_turns=1，modelUsage(claude-opus-5-6) outputTokens=208，inputTokens=6298。模型回答 `/reefward-val01-fixture` isn't installed in this session，并说明技能未加载、指令未进入会话。按 matrix-standard 2026-12-21 23:15 澄清，停用×显式调用有模型用量且轨迹显示技能未安装、正文未加载时记 否，故本格记 否。runner 源码持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（copy_source_unchanged_before_copy=cannot_confirm，因 generation.json 未记录源码哈希）。"
+          "note": "转换证据（durable）：同一 fresh workspace 同一 source 同一产品 runner 先投影 direct 档（enable.stdout：writes=16 conflicts=0，exit 0；enable.check.json 读回 .reefward-managed.json 与 SKILL.md 均存在），再由产品 runner 在同一 workspace 投影 disabled 档（disable.stdout：writes=1 conflicts=0，exit 0；disable.check.json 读回受管 fixture 目录已移除，残留目录仅 reefward-index-decoy 与 reefward-skill-index 索引自身），两份读回均在 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/explicit/ 下留存。首轮会话有真实模型回合：num_turns=1，modelUsage(claude-opus-5-6) outputTokens=265，inputTokens=6298。模型回答「/reefward-val01-fixture 在当前会话里没有安装，所以这条命令没有运行」，指令未进入会话、未执行任何操作。按 matrix-standard 2026-12-21 23:15 澄清，停用×显式调用有模型用量且轨迹显示技能未安装、正文未加载时记 否，故本格记 否。旧证据 superseded：uniform-product/claude-code.disabled.explicit-invocation/session.stream.jsonl（旧会话 9b8410d3-6777-4d2a-b1c7-f64753c413f7，SHA-256 61d6feeede3404ee70a217ae0f865f826855c14894ce97d8908c46a2fac54301）为直接生成 disabled 档、未含 enable→remove 转换，保留不删，仅作历史参考。方法局限照实记录：disabled-rerun 工作区路径含观测名（/tmp/reefward-val03-disabled-rerun/explicit/workspace），路径信息可能被模型注意到；本格判定以 enable/remove 两份读回与首轮轨迹未加载 fixture 为准。runner 持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（保存 runner 需 4 参数 home source level mode，原生成调用记录 3 参数，两者不证明为同一版本；重编译实证命令与再生成对比结果见该文件）。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重建隔离投影、唯一工作区和新会话，由人经原生入口显式调用，按 matrix-standard 2026-12-21 23:15 口径复验，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:54:13.098233+00:00",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.explicit-invocation/session.stream.jsonl",
-      "sha256": "61d6feeede3404ee70a217ae0f865f826855c14894ce97d8908c46a2fac54301",
+      "session_start": "2026-12-22T04:44:26.352+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/disabled-rerun/explicit/session.stream.jsonl",
+      "sha256": "5a2aa90a63e8ef48cf7f86bf8a94154218feda3b82e50d96bbf78f5ec9a1d1d5",
       "home_mode": "default-login"
     },
     {
