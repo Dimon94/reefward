@@ -343,7 +343,7 @@ final class UpdateBatchE2ETests: XCTestCase {
         let model = fixture.model(git: git)
         let window = ExitWindowProbe(ContentView(model: model))
         defer { window.close() }
-        _ = try await window.element("检查更新", enabled: true)
+        try await waitFor { model.checkRunSummary != nil && model.activeRun == nil }
         await fixture.takeover(model, repo: selected, skills: chosenSkills.filter { $0 != "trust" })
         await fixture.takeover(model, repo: selected, skills: ["trust"], host: .claude, level: .direct)
         let trust = fixture.identity(selected, skill: "trust", model: model)
