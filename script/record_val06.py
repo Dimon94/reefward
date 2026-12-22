@@ -41,7 +41,12 @@ REQUIRED_FIELDS = [
     "recovery",
 ]
 OPTIONAL_FIELDS = ["input", "index_evidence", "home_mode"]
-VAL06_KIND_RE = re.compile(r"^val06-[A-Za-z0-9._-]+$")
+VAL06_KINDS = {
+    "val06-update-readback",
+    "val06-disable-readback",
+    "val06-release-readback",
+}
+VAL06_CHAIN = {"real-host", "real-model-chain"}
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 VAL06_EVIDENCE_FIELDS = {
     "producer",
@@ -98,7 +103,9 @@ def validate_record_shape(record):
     for item in record["evidence"]:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"]:
             return "record evidence 项必须有非空 id"
-        if item.get("producer") == PRODUCER and isinstance(item.get("kind"), str) and VAL06_KIND_RE.fullmatch(item["kind"]):
+        if item.get("producer") == PRODUCER:
+            if item.get("kind") not in VAL06_KINDS:
+                return f"VAL-06 record evidence kind 非法：{item.get('kind')!r}"
             missing_evidence = sorted(VAL06_EVIDENCE_FIELDS - set(item))
             if missing_evidence:
                 return f"VAL-06 record evidence 缺字段：{'、'.join(missing_evidence)}"
@@ -112,8 +119,12 @@ def validate_record_shape(record):
                 return "VAL-06 record evidence home_mode 必须为 default-login"
             if not SHA256_RE.fullmatch(item["sha256"]):
                 return "VAL-06 record evidence sha256 必须是 64 位十六进制摘要"
-            if not isinstance(item["chain"], (str, list)) or not item["chain"]:
-                return "VAL-06 record evidence chain 必须是非空标签或标签数组"
+            chain = [item["chain"]] if isinstance(item["chain"], str) else item["chain"]
+            if not isinstance(chain, list) or set(chain) != VAL06_CHAIN:
+                return "VAL-06 record evidence chain 必须恰有 real-host 与 real-model-chain"
+    val06_items = [item for item in record["evidence"] if item.get("producer") == PRODUCER]
+    if val06_items and len(val06_items) != len(record["evidence"]):
+        return "VAL-06 record evidence 不得混入非 val06-* evidence"
     return None
 
 
@@ -121,8 +132,7 @@ def is_val06_evidence_append(record):
     return bool(record["evidence"]) and all(
         isinstance(item, dict)
         and item.get("producer") == PRODUCER
-        and isinstance(item.get("kind"), str)
-        and VAL06_KIND_RE.fullmatch(item["kind"])
+        and item.get("kind") in VAL06_KINDS
         for item in record["evidence"]
     )
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERIFY = ROOT / "script" / "verify_val01.py"
+RECORD = ROOT / "script" / "record_val06.py"
 LEDGER = ROOT / "docs" / "acceptance" / "val-01-ledger.json"
 
 
@@ -19,6 +20,27 @@ def run(ledger, fixture=False):
     if fixture:
         command.append("--fixture")
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+
+
+def run_record(ledger, record, output):
+    record_path = output.parent / "record.json"
+    record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(RECORD),
+            "--ledger",
+            str(ledger),
+            "--record",
+            str(record_path),
+            "--output",
+            str(output),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
 
 
 def write_ledger(directory, document, name):
@@ -88,7 +110,7 @@ def assert_rejected(directory, document, name):
 
 def val06_evidence(entry):
     evidence_session = "val06.independent.session"
-    kind = "val06-observation-a"
+    kind = "val06-update-readback"
     return {
         "producer": "VAL-06",
         "session": evidence_session,
@@ -116,6 +138,8 @@ def main():
         assert run(LEDGER, fixture=True).returncode == 0
 
         val06_append = copy.deepcopy(baseline)
+        for entry in val06_append["entries"]:
+            entry["evidence"] = [item for item in entry["evidence"] if item.get("producer") != "VAL-06"]
         val06_append["entries"][0]["evidence"].append(val06_evidence(val06_append["entries"][0]))
         assert run(write_ledger(directory, val06_append, "val06-append")).returncode == 0
 
@@ -126,6 +150,34 @@ def main():
         val06_short_sha = copy.deepcopy(val06_append)
         val06_short_sha["entries"][0]["evidence"][-1]["sha256"] = "a" * 63
         assert_rejected(directory, val06_short_sha, "val06-short-sha256")
+
+        val06_unknown_kind = copy.deepcopy(val06_append)
+        val06_unknown_kind["entries"][0]["evidence"][-1]["kind"] = "val06-unrecognized"
+        val06_unknown_kind["entries"][0]["evidence"][-1]["id"] = val06_unknown_kind["entries"][0]["evidence"][-1]["id"].replace(
+            "val06-update-readback", "val06-unrecognized"
+        )
+        assert_rejected(directory, val06_unknown_kind, "val06-unknown-kind")
+
+        val06_fixture_chain = copy.deepcopy(val06_append)
+        val06_fixture_chain["entries"][0]["evidence"][-1]["chain"] = ["fixture"]
+        assert_rejected(directory, val06_fixture_chain, "val06-fixture-chain")
+
+        mixed_record_entry = copy.deepcopy(baseline["entries"][1])
+        mixed_record = copy.deepcopy(mixed_record_entry)
+        mixed_record["producer"] = "VAL-06"
+        mixed_record["evidence"] = [
+            val06_evidence(mixed_record_entry),
+            {
+                "id": f"{mixed_record_entry['host']}/{mixed_record_entry['level']}/{mixed_record_entry['observation']}/{mixed_record_entry['session']}/baseline-unknown",
+                "kind": "baseline-unknown",
+                "chain": ["fixture"],
+                "note": "混入的非 VAL-06 evidence。",
+            },
+        ]
+        mixed_output = directory / "mixed-record-output.json"
+        mixed_result = run_record(LEDGER, mixed_record, mixed_output)
+        assert mixed_result.returncode != 0, "VAL-06 record 混入非 val06-* evidence 时应被拒绝"
+        assert not mixed_output.exists(), "被拒绝的混合 record 不得写入输出"
 
         valid = copy.deepcopy(baseline)
         positive_entry(valid)

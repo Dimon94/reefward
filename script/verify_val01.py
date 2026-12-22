@@ -85,7 +85,12 @@ DEFAULT_LEDGER = Path("docs/acceptance/val-01-ledger.json")
 VAL_REF_RE = re.compile(r"VAL-0[2-8]")
 SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-VAL06_KIND_RE = re.compile(r"^val06-[A-Za-z0-9._-]+$")
+VAL06_KINDS = {
+    "val06-update-readback",
+    "val06-disable-readback",
+    "val06-release-readback",
+}
+VAL06_CHAIN = {"real-host", "real-model-chain"}
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 USERS_COMPONENT_RE = re.compile(r"/Users/([^/\s]+)")
 REDACTED_USERS_COMPONENT = "<redacted>"
@@ -378,7 +383,7 @@ def check_entries(doc, failures):
                     elif not nonempty_string(item.get(efield)):
                         failures.add(f"{epath}.{efield}", "证据字段应为非空字符串")
                 kind = item.get("kind")
-                is_val06 = item.get("producer") == "VAL-06" and isinstance(kind, str) and VAL06_KIND_RE.fullmatch(kind)
+                is_val06 = item.get("producer") == "VAL-06" and kind in VAL06_KINDS
                 if is_val06:
                     val06_fields = {
                         "producer",
@@ -438,7 +443,11 @@ def check_entries(doc, failures):
                 if not isinstance(chain_values, list) or not chain_values or any(tag not in EVIDENCE_CHAINS for tag in chain_values):
                     failures.add(f"{epath}.chain", f"应为 {EVIDENCE_CHAINS} 的标签或非空标签数组，实际为 {chain!r}")
                 if is_val06:
-                    pass
+                    if isinstance(chain_values, list) and set(chain_values) != VAL06_CHAIN:
+                        failures.add(
+                            f"{epath}.chain",
+                            "VAL-06 lifecycle evidence chain 必须恰有 real-host 与 real-model-chain",
+                        )
                 elif kind not in EVIDENCE_KINDS:
                     failures.add(f"{epath}.kind", f"应为冻结枚举 {EVIDENCE_KINDS} 之一，实际为 {kind!r}")
                 elif isinstance(chain_values, list) and set(chain_values) - EVIDENCE_KIND_CHAINS[kind]:
@@ -525,7 +534,7 @@ def check_entries(doc, failures):
                 and not (
                     item.get("producer") == "VAL-06"
                     and isinstance(item.get("kind"), str)
-                    and VAL06_KIND_RE.fullmatch(item["kind"])
+                    and item["kind"] in VAL06_KINDS
                 )
             }
             if expected_kind not in evidence_kinds:
@@ -548,7 +557,7 @@ def check_entries(doc, failures):
                 if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS and not (
                     item.get("producer") == "VAL-06"
                     and isinstance(item.get("kind"), str)
-                    and VAL06_KIND_RE.fullmatch(item["kind"])
+                    and item["kind"] in VAL06_KINDS
                 ):
                     failures.add(
                         f"{label}.evidence[{position}].kind",
@@ -561,7 +570,7 @@ def check_entries(doc, failures):
                 and not (
                     item.get("producer") == "VAL-06"
                     and isinstance(item.get("kind"), str)
-                    and VAL06_KIND_RE.fullmatch(item["kind"])
+                    and item["kind"] in VAL06_KINDS
                 )
                 for tag in ([item.get("chain")] if isinstance(item.get("chain"), str) else item.get("chain", []))
             }
