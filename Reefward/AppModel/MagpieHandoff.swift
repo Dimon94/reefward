@@ -3,6 +3,7 @@ import Foundation
 enum HandoffBlock: Equatable, Sendable {
     case sharedEntry(paths: [String], constraint: MagpieImport.Constraint)
     case stillDistributed(listed: Bool, bodyPresent: Bool)
+    case readersChanged
     case originalOnlyInLibrary
     case unsupportedLocation(MagpieImport.Location.Kind, HostSkillScope)
     case unknown(String)
@@ -13,6 +14,8 @@ enum HandoffBlock: Equatable, Sendable {
             Self.sharedEntryMessage(paths, constraint)
         case .stillDistributed(let listed, let body):
             "Magpie 名单\(listed ? "仍含" : "已移除")所选宿主，路径\(body ? "仍被占用" : "已空")。请在 Magpie 停发并核对路径后重新核对。"
+        case .readersChanged:
+            "Magpie 名单或入口读者已变化，上次确认已作废。请复核停发，查看更新后的影响，再重新确认。"
         case .originalOnlyInLibrary:
             "原件仅存旧库。请先迁出独立原件，再重新核对。"
         case .unsupportedLocation(let kind, let scope):
@@ -40,6 +43,7 @@ private extension HandoffBlock {
 struct EntryReadback: Equatable, Sendable {
     let stoppedAt: Date
     let remainingAgents: Set<String>
+    let readers: MagpieImport.UnsupportedReaders
 }
 
 enum HandoffEntryState: Equatable, Sendable {
@@ -50,7 +54,7 @@ enum HandoffEntryState: Equatable, Sendable {
 
     var canRecheckStop: Bool {
         switch self {
-        case .awaitingStop, .blocked(.stillDistributed): true
+        case .awaitingStop, .blocked(.stillDistributed), .blocked(.readersChanged): true
         default: false
         }
     }
@@ -98,8 +102,9 @@ struct ExternalHandoffPreview: Equatable, Sendable {
         let listed = list.contains { $0.host == host }
         if listed && approved != nil { return .awaitingStop }
         let remaining = Set(list.compactMap(\.legacyHostName))
-        if let approved, approved.remainingAgents != remaining {
-            return .blocked(.unknown("Magpie 名单已变化。"))
+        let readers = record.unsupportedReaders(at: target.entryPath)
+        if let approved, approved.remainingAgents != remaining || approved.readers != readers {
+            return .blocked(.readersChanged)
         }
         if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal)) }
         let occupied: Bool
@@ -116,32 +121,29 @@ struct ExternalHandoffPreview: Equatable, Sendable {
         }) {
             return .blocked(.unknown("仍有入口可供所选宿主读取：\(other.location.asFoundURL.path)。"))
         }
-        return .stopped(approved ?? EntryReadback(stoppedAt: Date(), remainingAgents: remaining))
+        return .stopped(approved ?? EntryReadback(stoppedAt: Date(), remainingAgents: remaining, readers: readers))
     }
 }
 
-private extension MagpieImport.Record {
-    func command(for host: AgentHost) -> MagpieImport.RuleEvidence? {
+extension MagpieImport.Record {
+    fileprivate func command(for host: AgentHost) -> MagpieImport.RuleEvidence? {
         rules.first {
             $0.origin == .history && $0.host == host && $0.effect == .routed &&
                 $0.evidence.locations.contains { $0.pathExtension == "md" }
         }
     }
 
-    var unsupportedHostRows: [String] {
-        let names = Set(rules.filter {
-            $0.origin == .library && ($0.effect == .distributionSetting || $0.effect == .unresolved) &&
-                $0.host == nil && $0.legacyHostName != nil
-        }.compactMap(\.legacyHostName))
-        return names.sorted().map {
-            MagpieImportReader.HostSkillDirectories.displayName($0) + " · 在名单 · 分发不受本次交接影响"
-        }
+    func unsupportedReaders(at entryPath: String) -> MagpieImport.UnsupportedReaders {
+        let path = InstallMagpieReview.path(entryPath)
+        if let readers = unsupportedReaders.first(where: { InstallMagpieReview.path($0.key.path) == path })?.value { return readers }
+        let names = Set(rules.filter { $0.origin == .library && $0.host == nil }.compactMap(\.legacyHostName))
+        return .init(unconfirmed: names.sorted().map(MagpieImportReader.HostSkillDirectories.displayName))
     }
 }
 
 struct MagpieHandoff {
     struct RegistrationRetry {
-        let stop: EntryReadback
+        var stop: EntryReadback
         let directory: DiskDirectoryIdentity
         let contents: [String: MagpieExport.Item]
 
@@ -165,16 +167,35 @@ struct MagpieHandoff {
     var registrationRetry: RegistrationRetry? = nil
     let preview: ExternalHandoffPreview?
     private let blockedEntries: [String]
-    var entries: [String] { preview?.entries ?? blockedEntries }
+    var readers: MagpieImport.UnsupportedReaders
     var state: HandoffEntryState
+    var approval: EntryReadback? = nil
+
+    var entries: [String] {
+        (preview?.entries ?? blockedEntries) + readers.unaffected.map { $0 + " · 在名单 · 分发不受本次交接影响" }
+    }
+
+    var verifiedStop: EntryReadback? {
+        switch state {
+        case .stopped(let readback): readback
+        case .blocked(.readersChanged): nil
+        default: registrationRetry?.stop
+        }
+    }
+
+    var canConfirm: Bool {
+        guard let verifiedStop else { return false }
+        return !verifiedStop.readers.needsApproval || approval == verifiedStop
+    }
 
     static func failure(_ target: ProjectionTarget, _ reason: String, _ artifacts: [String]) -> String {
         let detail = artifacts.isEmpty ? "" : "\n未登记的落盘实物：\n" + artifacts.joined(separator: "\n")
         return target.entryPath + " · " + reason + detail
     }
 
-    static func blocked(_ block: HandoffBlock, entries: [String] = []) -> Self {
-        Self(preview: nil, blockedEntries: entries, state: .blocked(block))
+    static func blocked(_ block: HandoffBlock, entries: [String] = [],
+                        readers: MagpieImport.UnsupportedReaders = .init()) -> Self {
+        Self(preview: nil, blockedEntries: entries, readers: readers, state: .blocked(block))
     }
 
     static func review(_ choice: TakeoverSelectionPreview, library: URL, facts: MagpieImport.Facts, links: [String: String],
@@ -205,7 +226,7 @@ struct MagpieHandoff {
         guard records.count == 1, let record = records.first,
               case .verified(let anchor) = original(record.originalEvidence) else { return .blocked(unknown) }
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        var rows = observed.map { entry in
+        let rows = observed.map { entry in
             let readers = entry.hostsByRecord[record.id, default: [:]].filter { $0.value.reach == .profile }
             let detail = readers.keys.sorted().map { reader in
                 let fact = readers[reader]
@@ -221,19 +242,21 @@ struct MagpieHandoff {
             }
             return entry.location.asFoundURL.path + "\n" + detail.joined(separator: "\n")
         }
-        if !observed.isEmpty { rows += record.unsupportedHostRows }
+        let readers = choice.targetPath.map(record.unsupportedReaders(at:)) ?? .init()
         if let command = record.command(for: host) {
             let history = command.evidence.locations.map { $0.path + " · " + host.displayName + " · 历史命令，现状待核实" }
-            return .blocked(.unsupportedLocation(.command, .personal), entries: rows + history)
+            return .blocked(.unsupportedLocation(.command, .personal), entries: rows + history, readers: readers)
         }
         let selected = observed.filter { $0.hostsByRecord[record.id]?[host]?.reach == .profile }
         for entry in selected {
             let location = entry.location
             guard location.scope == .personal, location.kind == .link else {
-                return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
+                return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows, readers: readers)
             }
-            guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
+            let supported = Set(entry.hostsByRecord.values.flatMap { $0.filter { $0.value.reach == .profile }.keys })
+            guard supported == [host], entry.sharedConstraint == .independent || readers.needsApproval else {
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint),
+                                entries: rows, readers: readers)
             }
         }
         guard selected.count == 1, let entry = selected.first, let impact = choice.installation,
@@ -248,10 +271,10 @@ struct MagpieHandoff {
               InstallMagpieReview.distribution(entry, host: host, records: [record.id])?.control == .agentList,
               let fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path,
                                                              checkoutBoundary: choice.upstreamCheckoutCanonicalPath)
-        else { return .blocked(unknown, entries: rows) }
+        else { return .blocked(unknown, entries: rows, readers: readers) }
         let preview = ExternalHandoffPreview(original: anchor, target: impact.target, recordID: record.id,
                                              fingerprint: fingerprint, entries: rows)
-        return Self(preview: preview, blockedEntries: [], state: .awaitingStop)
+        return Self(preview: preview, blockedEntries: [], readers: readers, state: .awaitingStop)
     }
 }
 
@@ -261,20 +284,22 @@ extension MagpieHandoff {
         let host = target.host
         let export = receipt.export
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        var rows = observed.map { entry in
+        let rows = observed.map { entry in
             let readers = AgentHost.allCases.filter { entry.hostsByRecord[record.id]?[$0]?.reach == .profile }
             return entry.location.asFoundURL.path + " · " + readers.map(\.displayName).joined(separator: "、")
         }
-        if !observed.isEmpty { rows += record.unsupportedHostRows }
-        if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal), entries: rows) }
+        let readers = record.unsupportedReaders(at: target.entryPath)
+        if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal), entries: rows, readers: readers) }
         let selected = observed.filter { $0.hostsByRecord[record.id]?[host]?.reach == .profile }
         for entry in selected {
             let location = entry.location
             guard location.scope == .personal, location.kind == .link else {
-                return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
+                return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows, readers: readers)
             }
-            guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
+            let supported = Set(entry.hostsByRecord.values.flatMap { $0.filter { $0.value.reach == .profile }.keys })
+            guard supported == [host], entry.sharedConstraint == .independent || readers.needsApproval else {
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint),
+                                entries: rows, readers: readers)
             }
         }
         let path = export.destination.path
@@ -288,10 +313,10 @@ extension MagpieHandoff {
               MagpieExport.canonicalURL(linkedSource) == export.source,
               InstallMagpieReview.distribution(entry, host: host, records: [record.id])?.control == .agentList,
               let fingerprint = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: path)
-        else { return .blocked(.unknown("无法核实 Magpie 分发归属。"), entries: rows) }
+        else { return .blocked(.unknown("无法核实 Magpie 分发归属。"), entries: rows, readers: readers) }
         let preview = ExternalHandoffPreview(original: .folder(root: export.destination, skill: export.destination),
                                              target: target, recordID: record.id, fingerprint: fingerprint,
                                              entries: rows, relocatedOriginal: receipt)
-        return Self(preview: preview, blockedEntries: [], state: .awaitingStop)
+        return Self(preview: preview, blockedEntries: [], readers: readers, state: .awaitingStop)
     }
 }

@@ -261,30 +261,6 @@ extension ControlPlaneE2ETests {
 
     @MainActor
     func testLIB07UnsupportedHostEvidenceGatesHandoff() async throws {
-        for host in ["cursor", "alma"] {
-            let (s, model) = try await handoffSample()
-            try s.list(true, alphaAgents: #""codex","claude","\#(host)""#)
-            let before = try s.inventory()
-            await s.review(model)
-            guard case .blocked(.sharedEntry(_, let constraint)) = model.magpieHandoff?.state else {
-                XCTFail("未核实宿主 \(host) 未阻断交接：\(String(describing: model.magpieHandoff?.state))")
-                continue
-            }
-            let detail: String
-            switch constraint {
-            case .coupled(let reason), .unknown(let reason): detail = reason.detail
-            case .independent: detail = ""
-            }
-            XCTAssertTrue(detail.contains(host == "cursor" ? "Cursor" : "Alma"), detail)
-            XCTAssertTrue(model.magpieHandoff?.state.message.contains(host == "cursor" ? "Cursor" : "Alma") == true,
-                          String(describing: model.magpieHandoff?.state))
-            let displayName = host == "cursor" ? "Cursor" : "Alma"
-            XCTAssertTrue(model.magpieHandoff?.entries.contains(displayName + " · 在名单 · 分发不受本次交接影响") == true,
-                          String(describing: model.magpieHandoff?.entries))
-            XCTAssertFalse(model.canConfirmTakeover)
-            XCTAssertEqual(try s.inventory(), before)
-        }
-
         let (s, model) = try await handoffSample()
         try s.list(true, alphaAgents: #""codex","claude","copilot""#)
         await s.review(model)
@@ -297,6 +273,133 @@ extension ControlPlaneE2ETests {
         XCTAssertTrue(model.canConfirmTakeover, String(describing: model.magpieHandoff?.state))
         await model.confirmTakeover()
         try s.verifyProjection()
+    }
+
+    @MainActor
+    func testVAL07CompatibleReadersNeedOneExplicitApproval() async throws {
+        let (s, model) = try await handoffSample()
+        let driver = SkillSurfaceWindowDriver(rootView: MagpieHandoffSheet(model: model))
+        defer { driver.close() }
+        let approve = "我已了解以上影响，同意本次交接"
+        func enabled(_ label: String) async throws -> Bool {
+            (try await driver.element(label) as AnyObject).isAccessibilityEnabled?() == true
+        }
+        func stop() async throws {
+            try s.list(true, alphaAgents: #""codex","claude","cursor","alma""#)
+            if !s.f.exists(s.codex) { try s.f.link(s.slot, at: s.codex) }
+            await model.rescan()
+            await s.review(model)
+            XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop, String(describing: model.magpieHandoff?.state))
+            try s.list(false, alphaAgents: #""claude","cursor","alma""#)
+            try FileManager.default.removeItem(at: s.codex)
+            await model.recheckMagpieStop()
+            XCTAssertFalse(model.canConfirmTakeover, String(describing: model.magpieHandoff?.state))
+        }
+        try await driver.press("交接 alpha")
+        try await stop()
+        _ = try await driver.element("会读取此入口的不支持宿主")
+        _ = try await driver.element("Alma")
+        _ = try await driver.element("无法确定是否读取此入口的宿主")
+        _ = try await driver.element("Cursor")
+        _ = try await driver.element("会看到 Reefward 写入的版本", exact: false)
+        _ = try await driver.element("也可能影响它们", exact: false)
+
+        let before = try s.inventory()
+        let unapproved = try await enabled("确认交接")
+        XCTAssertFalse(unapproved, "未确认影响时不能交接")
+        await model.confirmTakeover()
+        XCTAssertEqual(try s.inventory(), before)
+        try await driver.press(approve)
+        model.cancelTakeover()
+        XCTAssertEqual(try s.inventory(), before)
+
+        try await driver.press("交接 alpha")
+        try await stop()
+        let carriedOver = try await enabled("确认交接")
+        XCTAssertFalse(carriedOver, "上次确认不能沿用")
+        try await driver.press(approve)
+        try await driver.press("确认交接")
+        _ = try await driver.element("已交接", exact: false)
+        try s.verifyProjection()
+    }
+
+    @MainActor
+    func testVAL07ChangedReadersVoidApproval() async throws {
+        enum Drift: CaseIterable { case listed, reader }
+        for drift in Drift.allCases {
+            let (s, model) = try await handoffSample()
+            let driver = SkillSurfaceWindowDriver(rootView: MagpieHandoffSheet(model: model))
+            defer { driver.close() }
+            let approve = "我已了解以上影响，同意本次交接"
+            try s.list(true, alphaAgents: #""codex","claude","copilot","alma""#)
+            try await driver.press("交接 alpha")
+            await s.review(model)
+            XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop, String(describing: model.magpieHandoff?.state))
+            try s.list(false, alphaAgents: #""claude","copilot","alma""#)
+            try FileManager.default.removeItem(at: s.codex)
+            await model.recheckMagpieStop()
+            try await driver.press(approve)
+            switch drift {
+            case .listed: try s.list(false, alphaAgents: #""claude","copilot","alma","cursor""#)
+            case .reader:
+                try s.f.link(s.codex.deletingLastPathComponent(), at: s.f.home.appendingPathComponent(".copilot/skills"))
+            }
+            let before = try s.inventory()
+            try await driver.press("确认交接")
+            _ = try await driver.element("上次确认已作废", exact: false)
+            XCTAssertFalse(model.canConfirmTakeover)
+            XCTAssertEqual(try s.inventory(), before)
+
+            try await driver.press("复核停发")
+            _ = try await driver.element("无法确定是否读取此入口的宿主")
+            _ = try await driver.element(drift == .listed ? "Cursor" : "Copilot CLI")
+            XCTAssertFalse(model.canConfirmTakeover, String(describing: model.magpieHandoff?.state))
+            await model.confirmTakeover()
+            XCTAssertEqual(try s.inventory(), before)
+            try await driver.press(approve)
+            try await driver.press("确认交接")
+            _ = try await driver.element("已交接", exact: false)
+            try s.verifyProjection()
+        }
+    }
+
+    @MainActor
+    func testVAL07ApprovalCannotReleaseHardBlocks() async throws {
+        enum Origin: CaseIterable { case shared, ownership, emptyList, distributed }
+        for origin in Origin.allCases {
+            let (s, model) = try await handoffSample()
+            try s.list(true, alphaAgents: #""codex","claude","alma""#)
+            switch origin {
+            case .shared:
+                try s.list(true, shared: true, alphaAgents: #""codex","claude","alma""#)
+                try s.f.link(s.slot, at: s.shared)
+                try FileManager.default.removeItem(at: s.codex)
+                try s.f.link(s.shared, at: s.codex)
+            case .ownership:
+                try FileManager.default.removeItem(at: s.codex)
+                try s.f.link(s.original, at: s.codex)
+            case .emptyList: try s.list(true, alphaAgents: "")
+            case .distributed: break
+            }
+            await model.rescan()
+            await s.review(model)
+            if origin == .distributed { await model.recheckMagpieStop() }
+            let before = try s.inventory()
+            guard case .blocked(let block) = model.magpieHandoff?.state else {
+                XCTFail("未阻断 \(origin)：\(String(describing: model.magpieHandoff?.state))")
+                continue
+            }
+            switch origin {
+            case .shared:
+                guard case .sharedEntry = block else { XCTFail(block.message); continue }
+            case .distributed: XCTAssertEqual(block, .stillDistributed(listed: true, bodyPresent: true))
+            default: XCTAssertTrue(block.message.contains("无法核实 Magpie 分发归属"), block.message)
+            }
+            model.approveMagpieHandoff(true)
+            XCTAssertFalse(model.canConfirmTakeover)
+            await model.confirmTakeover()
+            XCTAssertEqual(try s.inventory(), before)
+        }
     }
 
     @MainActor

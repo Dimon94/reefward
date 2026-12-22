@@ -149,6 +149,7 @@ private struct HandoffReview: View {
                         Text("核对时 · " + row).textSelection(.enabled)
                     }
                     Text(handoff.state.message).textSelection(.enabled)
+                    CompatibleReadersDisclosure(model: model, handoff: handoff)
                     Text("取消 Reefward 预览不会撤销你在 Magpie 内已执行的停发。如需恢复，请在 Magpie 内重新启用该宿主。")
                         .foregroundStyle(.secondary)
                 }
@@ -166,6 +167,41 @@ private struct HandoffReview: View {
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
         .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+    }
+}
+
+struct CompatibleReadersDisclosure: View {
+    @ObservedObject var model: AppModel
+    let handoff: MagpieHandoff
+
+    var body: some View {
+        if handoff.readers.needsApproval {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+                group("会读取此入口的不支持宿主", handoff.readers.reading)
+                group("无法确定是否读取此入口的宿主", handoff.readers.unconfirmed)
+                Text("交接后，这些宿主若读取此入口，会看到 Reefward 写入的版本，所选档位也可能影响它们。")
+                    .fixedSize(horizontal: false, vertical: true)
+                if handoff.preview != nil {
+                    Toggle("我已了解以上影响，同意本次交接", isOn: Binding(
+                        get: { handoff.approval != nil && handoff.approval == handoff.verifiedStop },
+                        set: { model.approveMagpieHandoff($0) }
+                    ))
+                    .toggleStyle(.checkbox)
+                    .disabled(model.activeRun != nil || handoff.verifiedStop == nil)
+                    if handoff.verifiedStop == nil {
+                        Text("复核停发通过后才能确认。").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func group(_ title: String, _ hosts: [String]) -> some View {
+        if !hosts.isEmpty {
+            Text(title).foregroundStyle(DesignTokens.Status.warning)
+            ForEach(hosts, id: \.self) { Text($0).textSelection(.enabled) }
+        }
     }
 }
 

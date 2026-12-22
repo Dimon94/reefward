@@ -103,7 +103,8 @@ struct MagpieExportPanel: View {
                         }
                     }
                 }
-                if handoff.registrationRetry != nil {
+                CompatibleReadersDisclosure(model: model, handoff: handoff)
+                if handoff.registrationRetry != nil, !handoff.state.canRecheckStop {
                     Button("重试接管登记") { Task { await model.confirmTakeover() } }
                         .buttonStyle(.borderedProminent)
                         .disabled(!model.canConfirmTakeover)

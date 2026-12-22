@@ -870,9 +870,12 @@ final class AppModel: ObservableObject {
 
     var canConfirmTakeover: Bool {
         guard activeRun == nil, pendingTakeoverPreview?.installation != nil else { return false }
-        guard let handoff = magpieHandoff else { return true }
-        if case .stopped = handoff.state { return true }
-        return handoff.registrationRetry != nil
+        return magpieHandoff?.canConfirm ?? true
+    }
+
+    func approveMagpieHandoff(_ approved: Bool) {
+        guard activeRun == nil, let handoff = magpieHandoff else { return }
+        magpieHandoff?.approval = approved ? handoff.verifiedStop : nil
     }
 
     func reviewMagpieHandoff(at library: URL) async {
@@ -938,11 +941,18 @@ final class AppModel: ObservableObject {
         }
         let state = approved.stopState(facts, originalVerdict: originalVerdict, disk: disk,
                                        approved: approvedStop, hasVerifiedProjection: retry != nil)
-        guard case .stopped = state else {
+        if let record = facts.records.first(where: { $0.id == approved.recordID }) {
+            magpieHandoff?.readers = record.unsupportedReaders(at: approved.target.entryPath)
+        }
+        guard case .stopped(let readback) = state else {
             magpieHandoff?.state = state
             return nil
         }
-        if retry != nil { return round }
+        if retry != nil {
+            magpieHandoff?.registrationRetry?.stop = readback
+            magpieHandoff?.state = state
+            return round
+        }
         guard let impact = current.installation, impact.target == approved.target,
               impact.replacedLink == nil, !impact.maintainsProjection, approvedStop == nil || current == selection else {
             magpieHandoff?.state = .blocked(.unknown(current.issue ?? "入口或安装影响已变化。"))
@@ -955,13 +965,12 @@ final class AppModel: ObservableObject {
 
     private func confirmMagpieHandoff() async {
         let retry = magpieHandoff?.registrationRetry
-        let stop: EntryReadback? = switch magpieHandoff?.state {
-        case .stopped(let readback): readback
-        default: retry?.stop
+        guard let readback = magpieHandoff?.verifiedStop, let approved = magpieHandoff?.preview else { return }
+        guard let round = await refreshHandoff(approvedStop: readback) else {
+            magpieHandoff?.approval = nil
+            return
         }
-        guard let readback = stop, let approved = magpieHandoff?.preview,
-              let round = await refreshHandoff(approvedStop: readback),
-              let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
+        guard let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
         let target = impact.target
         let desired = round.desired + [skill]
         let report: ReconciliationReport?
