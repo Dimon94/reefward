@@ -398,11 +398,25 @@ extension MagpiePreviewTests {
         _ = try await driver.element(detail)
         try assertListHeight(in: sheet)
         add(try attachment("val07-gaps-expanded", sheet))
+        let last = try XCTUnwrap(gaps.last?.detail)
+        XCTAssertNil(driver.find { $0 == last }, "未滚到的缺口不预先构建")
+        let gapList = try XCTUnwrap(descendants(NSScrollView.self, in: sheet.contentView)
+            .first { abs($0.frame.height - DesignTokens.Size.gapListMaxHeight) < 1 })
+        _ = try await driver.waitFor("滚到末条缺口") {
+            if let document = gapList.documentView {
+                document.scroll(NSPoint(x: 0, y: document.isFlipped ? document.bounds.maxY : 0))
+            }
+            return driver.find { $0 == last }
+        }
         try await click("迁出原件…", in: sheet, driver)
         _ = try await driver.element("选择文件夹…")
 
         try await driver.press("收起缺口")
         _ = try await driver.waitFor("缺口收起") { driver.find { $0 == detail } == nil ? true : nil }
+
+        try await driver.press("展开缺口")
+        try await driver.press("重新核实")
+        _ = try await driver.element("展开缺口")
     }
 
     @MainActor
