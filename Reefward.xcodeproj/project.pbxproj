@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		D13900000000000000000021 /* SkillSourceListWindowE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000022 /* SkillSourceListWindowE2ETests.swift */; };
 		D13900000000000000000011 /* SkillSourceList.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000012 /* SkillSourceList.swift */; };
+		D13900000000000000000031 /* ExposureControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000032 /* ExposureControls.swift */; };
 		B10000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* Assets.xcassets */; };
 		D17000000000000000000003 /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000004 /* Persistence.swift */; };
 		D17000000000000000000001 /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000002 /* PersistenceTests.swift */; };
@@ -159,6 +160,7 @@
 /* Begin PBXFileReference section */
 		D13900000000000000000022 /* SkillSourceListWindowE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSourceListWindowE2ETests.swift; path = SkillSourceListWindowE2ETests.swift; sourceTree = "<group>"; };
 		D13900000000000000000012 /* SkillSourceList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSourceList.swift; path = Views/SkillSourceList.swift; sourceTree = "<group>"; };
+		D13900000000000000000032 /* ExposureControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExposureControls.swift; path = Views/ExposureControls.swift; sourceTree = "<group>"; };
 		B10000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D17000000000000000000004 /* Persistence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Persistence.swift; path = Persistence/Persistence.swift; sourceTree = "<group>"; };
 		D17000000000000000000002 /* PersistenceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
@@ -355,6 +357,7 @@
 				A71000000000000000000002 /* UpdateDisclosure.swift */,
 				79FBD6D8A56A48E4B1AE7240 /* SkillCardControls.swift */,
 				D13900000000000000000012 /* SkillSourceList.swift */,
+				D13900000000000000000032 /* ExposureControls.swift */,
 				D10300000000000000000002 /* ExitDisclosure.swift */,
 				A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */,
 				9D78EECFAFBC40119A2C4973 /* SkillSurfaceResults.swift */,
@@ -595,6 +598,7 @@
 				A71000000000000000000001 /* UpdateDisclosure.swift in Sources */,
 				257AC23A3A6E46839378FEB4 /* SkillCardControls.swift in Sources */,
 				D13900000000000000000011 /* SkillSourceList.swift in Sources */,
+				D13900000000000000000031 /* ExposureControls.swift in Sources */,
 				D10300000000000000000001 /* ExitDisclosure.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* SkillSurfaceSheet.swift in Sources */,
 				E8E84E94130F4F30A263AF64 /* SkillSurfaceResults.swift in Sources */,
