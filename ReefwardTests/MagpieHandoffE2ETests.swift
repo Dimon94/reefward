@@ -235,6 +235,9 @@ extension ControlPlaneE2ETests {
             XCTAssertTrue(detail.contains(host == "cursor" ? "Cursor" : "Alma"), detail)
             XCTAssertTrue(model.magpieHandoff?.state.message.contains(host == "cursor" ? "Cursor" : "Alma") == true,
                           String(describing: model.magpieHandoff?.state))
+            let displayName = host == "cursor" ? "Cursor" : "Alma"
+            XCTAssertTrue(model.magpieHandoff?.entries.contains(displayName + " · 在名单 · 分发不受本次交接影响") == true,
+                          String(describing: model.magpieHandoff?.entries))
             XCTAssertFalse(model.canConfirmTakeover)
             XCTAssertEqual(try s.inventory(), before)
         }
@@ -243,6 +246,8 @@ extension ControlPlaneE2ETests {
         try s.list(true, alphaAgents: #""codex","claude","copilot""#)
         await s.review(model)
         XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop, String(describing: model.magpieHandoff?.state))
+        XCTAssertTrue(model.magpieHandoff?.entries.contains("Copilot CLI · 在名单 · 分发不受本次交接影响") == true,
+                      String(describing: model.magpieHandoff?.entries))
         try s.list(false, alphaAgents: #""claude","copilot""#)
         try FileManager.default.removeItem(at: s.codex)
         await model.recheckMagpieStop()

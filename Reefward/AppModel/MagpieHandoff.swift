@@ -127,6 +127,16 @@ private extension MagpieImport.Record {
                 $0.evidence.locations.contains { $0.pathExtension == "md" }
         }
     }
+
+    var unsupportedHostRows: [String] {
+        let names = Set(rules.filter {
+            $0.origin == .library && ($0.effect == .distributionSetting || $0.effect == .unresolved) &&
+                $0.host == nil && $0.legacyHostName != nil
+        }.compactMap(\.legacyHostName))
+        return names.sorted().map {
+            MagpieImportReader.HostSkillDirectories.displayName($0) + " · 在名单 · 分发不受本次交接影响"
+        }
+    }
 }
 
 struct MagpieHandoff {
@@ -195,7 +205,7 @@ struct MagpieHandoff {
         guard records.count == 1, let record = records.first,
               case .verified(let anchor) = original(record.originalEvidence) else { return .blocked(unknown) }
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        let rows = observed.map { entry in
+        var rows = observed.map { entry in
             let readers = entry.hostsByRecord[record.id, default: [:]].filter { $0.value.reach == .profile }
             let detail = readers.keys.sorted().map { reader in
                 let fact = readers[reader]
@@ -211,6 +221,7 @@ struct MagpieHandoff {
             }
             return entry.location.asFoundURL.path + "\n" + detail.joined(separator: "\n")
         }
+        if !observed.isEmpty { rows += record.unsupportedHostRows }
         if let command = record.command(for: host) {
             let history = command.evidence.locations.map { $0.path + " · " + host.displayName + " · 历史命令，现状待核实" }
             return .blocked(.unsupportedLocation(.command, .personal), entries: rows + history)
@@ -250,10 +261,11 @@ extension MagpieHandoff {
         let host = target.host
         let export = receipt.export
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        let rows = observed.map { entry in
+        var rows = observed.map { entry in
             let readers = AgentHost.allCases.filter { entry.hostsByRecord[record.id]?[$0]?.reach == .profile }
             return entry.location.asFoundURL.path + " · " + readers.map(\.displayName).joined(separator: "、")
         }
+        if !observed.isEmpty { rows += record.unsupportedHostRows }
         if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal), entries: rows) }
         let selected = observed.filter { $0.hostsByRecord[record.id]?[host]?.reach == .profile }
         for entry in selected {
