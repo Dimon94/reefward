@@ -623,7 +623,7 @@ enum Discovery {
             if values.isSymbolicLink == true {
                 // 只记录链接目标字符串，绝不解析跟随
                 guard let dest = try? fm.destinationOfSymbolicLink(atPath: url.path) else { return nil }
-                if let checkoutBoundary, !contains(resolveCanonical(url.path), inCheckout: checkoutBoundary) { return nil }
+                if let checkoutBoundary, !fm.fileExists(atPath: url.path) || !contains(resolveCanonical(url.path), inCheckout: checkoutBoundary) { return nil }
                 entries.append((relativePath, .symlink(dest)))
             } else if values.isRegularFile == true {
                 guard let data = try? Data(contentsOf: url) else { return nil }

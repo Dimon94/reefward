@@ -34,11 +34,13 @@ struct ProjectionDisk {
     }
 
     func upstreamCheckout(for identity: SkillIdentity, skill: String) -> String? {
+        let body = URL(fileURLWithPath: skill).appendingPathComponent("SKILL.md")
         guard skill.hasPrefix("/"), skill == Discovery.resolveCanonical(skill),
               let checkout = Discovery.enclosingWorkTreeRoot(of: skill),
               skill == (checkout as NSString).appendingPathComponent(identity.repositoryRelativePath),
-              fm.fileExists(atPath: (skill as NSString).appendingPathComponent("SKILL.md")) else { return nil }
+              (try? itemType(body)) == .typeRegular else { return nil }
         if case .localPath(let key) = identity.sourceKey, key != checkout { return nil }
+        guard Discovery.contentFingerprint(ofSkillAtCanonicalPath: skill, checkoutBoundary: checkout) != nil else { return nil }
         return checkout
     }
 
@@ -525,7 +527,11 @@ struct ProjectionDisk {
     func projectionEntries(at source: URL, markdown: SkillMarkdown, isolated: Bool) throws -> [String: Entry] {
         var entries = try resourceLinks(in: source, excluding: ["SKILL.md", "agents", ManagedOwnershipMarker.fileName, ".git"])
         let upstreamAgents = source.appendingPathComponent("agents")
-        var agents = fm.fileExists(atPath: upstreamAgents.path)
+        let agentsType = try itemType(upstreamAgents)
+        if let agentsType, agentsType != .typeDirectory {
+            throw Blocked(reason: .upstreamMissing, path: upstreamAgents)
+        }
+        var agents = agentsType == .typeDirectory
             ? try resourceLinks(in: upstreamAgents, excluding: ["openai.yaml"]) : [:]
         if isolated { agents["openai.yaml"] = .file(Data(Self.implicitPolicy.utf8)) }
         if !agents.isEmpty { entries["agents"] = .directory(agents) }

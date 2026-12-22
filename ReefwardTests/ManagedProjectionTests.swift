@@ -281,6 +281,86 @@ final class ManagedProjectionTests: XCTestCase {
         XCTAssertEqual(try fixture.snapshot(fixture.checkout), before)
     }
 
+    func testGitSkillRejectsEscapingSymlinksAndDanglingLinks() throws {
+        let fixture = try Self.fixture(for: self)
+        let fm = FileManager.default
+        let outsideFile = fixture.dir.appendingPathComponent("outside/secret.md")
+        try fixture.write("---\nname: secret\ndescription: 外部\n---\n机密\n", at: outsideFile)
+        let outsideAgents = fixture.dir.appendingPathComponent("outside-agents")
+        try fixture.write("外部代理", at: outsideAgents.appendingPathComponent("leak.txt"))
+        let missingTarget = fixture.dir.appendingPathComponent("missing/nowhere.txt")
+
+        try fixture.link(outsideFile, at: fixture.upstream("escape-skill-md/SKILL.md"))
+
+        try fixture.writeSkill("escape-agents", description: "代理逃逸", body: "正文")
+        try fixture.link(outsideAgents, at: fixture.upstream("escape-agents/agents"))
+
+        try fixture.writeSkill("escape-resource", description: "资源逃逸", body: "正文")
+        try fixture.link(outsideFile, at: fixture.upstream("escape-resource/leak.txt"))
+
+        try fixture.writeSkill("dangling-resource", description: "悬空链接", body: "正文")
+        try fixture.link(missingTarget, at: fixture.upstream("dangling-resource/broken.txt"))
+
+        let disk = ProjectionDisk(home: fixture.home)
+        for name in ["escape-skill-md", "escape-agents", "escape-resource", "dangling-resource"] {
+            let desired = fixture.desired(name, levels: [.codex: .indexed])
+            XCTAssertNil(disk.upstreamCheckout(for: desired.identity, skill: desired.upstreamSkillCanonicalPath))
+            XCTAssertNil(disk.upstreamCheckout(for: desired))
+            XCTAssertThrowsError(try reconciler.previewTakeover(entry: fixture.entry(name), existingClaims: [], homeDirectory: fixture.home))
+            let report = try reconciler.reconcile(desiredSkills: [desired], indexModes: [:], homeDirectory: fixture.home)
+            XCTAssertEqual(report.conflicts.map(\.reason), [.upstreamMissing])
+            XCTAssertEqual(report.writeOperationsCount, 0)
+            XCTAssertFalse(fm.fileExists(atPath: fixture.target(.codex, name).path))
+        }
+
+        let guide = fixture.desired("guide", levels: [.codex: .indexed])
+        XCTAssertTrue(try reconciler.reconcile(desiredSkills: [guide], indexModes: [:], homeDirectory: fixture.home).conflicts.isEmpty)
+        XCTAssertEqual(reconciler.inspectRefresh([guide], homeDirectory: fixture.home).entries.count, 1)
+
+        try fm.removeItem(at: fixture.upstream("guide/agents"))
+        try fixture.link(outsideAgents, at: fixture.upstream("guide/agents"))
+        let agentsRefresh = reconciler.inspectRefresh([guide], homeDirectory: fixture.home)
+        XCTAssertTrue(agentsRefresh.entries.isEmpty)
+        XCTAssertEqual(agentsRefresh.preserved.map(\.reason), [.upstreamMissing])
+
+        let markdown = try SkillMarkdown(at: fixture.upstream("guide/SKILL.md"))
+        XCTAssertThrowsError(try disk.projectionEntries(at: fixture.upstream("guide"), markdown: markdown, isolated: true))
+
+        try fixture.write("检出内代理", at: fixture.upstream("shared-agents/helper.txt"))
+        try fm.removeItem(at: fixture.upstream("guide/agents"))
+        try fm.createSymbolicLink(atPath: fixture.upstream("guide/agents").path, withDestinationPath: "../shared-agents")
+        XCTAssertThrowsError(try disk.projectionEntries(at: fixture.upstream("guide"), markdown: markdown, isolated: true))
+
+        try fm.removeItem(at: fixture.upstream("guide/agents"))
+        try fixture.link(outsideFile, at: fixture.upstream("guide/leak.txt"))
+        let resourceRefresh = reconciler.inspectRefresh([guide], homeDirectory: fixture.home)
+        XCTAssertTrue(resourceRefresh.entries.isEmpty)
+        XCTAssertEqual(resourceRefresh.preserved.map(\.reason), [.upstreamMissing])
+
+        try fm.removeItem(at: fixture.upstream("guide/leak.txt"))
+        try fm.removeItem(at: fixture.upstream("guide/SKILL.md"))
+        try fixture.link(outsideFile, at: fixture.upstream("guide/SKILL.md"))
+        let bodyRefresh = reconciler.inspectRefresh([guide], homeDirectory: fixture.home)
+        XCTAssertTrue(bodyRefresh.entries.isEmpty)
+        XCTAssertEqual(bodyRefresh.preserved.map(\.reason), [.upstreamMissing])
+    }
+
+    func testGitSkillAllowsIntraCheckoutRelativeSymlink() throws {
+        let fixture = try Self.fixture(for: self)
+        try fixture.write("检出内共享", at: fixture.upstream("shared/note.txt"))
+        try FileManager.default.createSymbolicLink(
+            atPath: fixture.upstream("guide/note.txt").path,
+            withDestinationPath: "../shared/note.txt"
+        )
+        let desired = fixture.desired("guide", levels: [.codex: .indexed])
+        let disk = ProjectionDisk(home: fixture.home)
+        XCTAssertEqual(disk.upstreamCheckout(for: desired), fixture.checkout.path)
+        _ = try reconciler.previewTakeover(entry: fixture.entry("guide"), existingClaims: [], homeDirectory: fixture.home)
+        let report = try reconciler.reconcile(desiredSkills: [desired], indexModes: [:], homeDirectory: fixture.home)
+        XCTAssertTrue(report.conflicts.isEmpty)
+        XCTAssertEqual(try fixture.linkTarget(fixture.target(.codex, "guide/note.txt")), fixture.upstream("guide/note.txt").path)
+    }
+
     private func assertIsolated(_ fixture: Fixture, host: AgentHost) throws {
         let skill = try fixture.text(fixture.target(host, "guide/SKILL.md"))
         XCTAssertEqual(skill.components(separatedBy: "disable-model-invocation").count, 2)
