@@ -14,8 +14,8 @@ extension ControlPlaneE2ETests {
         var shared: URL { f.home.appendingPathComponent(".agents/skills/alpha") }
         var id: SkillIdentity { f.localIdentity("alpha") }
 
-        func list(_ codex: Bool, shared: Bool = false, extra: String = "") throws {
-            let agents = codex ? #""codex","claude""# : #""claude""#
+        func list(_ codex: Bool, shared: Bool = false, extra: String = "", alphaAgents: String? = nil) throws {
+            let agents = alphaAgents ?? (codex ? #""codex","claude""# : #""claude""#)
             try f.write("""
             {"skills":[{"name":"alpha","source":{"kind":"folder","dir":"\(original.path)"},"agents":[\(agents)]},
             {"name":"beta","agents":["codex"]}],"sharedSkills":\(shared)\(extra)}
@@ -212,6 +212,46 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop)
         try s.stop()
         await model.recheckMagpieStop()
+        await model.confirmTakeover()
+        try s.verifyProjection()
+    }
+
+    @MainActor
+    func testLIB07UnsupportedHostEvidenceGatesHandoff() async throws {
+        for host in ["cursor", "alma"] {
+            let (s, model) = try await handoffSample()
+            try s.list(true, alphaAgents: #""codex","claude","\#(host)""#)
+            let before = try s.inventory()
+            await s.review(model)
+            guard case .blocked(.sharedEntry(_, let constraint)) = model.magpieHandoff?.state else {
+                XCTFail("未核实宿主 \(host) 未阻断交接：\(String(describing: model.magpieHandoff?.state))")
+                continue
+            }
+            let detail: String
+            switch constraint {
+            case .coupled(let reason), .unknown(let reason): detail = reason.detail
+            case .independent: detail = ""
+            }
+            XCTAssertTrue(detail.contains(host == "cursor" ? "Cursor" : "Alma"), detail)
+            XCTAssertTrue(model.magpieHandoff?.state.message.contains(host == "cursor" ? "Cursor" : "Alma") == true,
+                          String(describing: model.magpieHandoff?.state))
+            let displayName = host == "cursor" ? "Cursor" : "Alma"
+            XCTAssertTrue(model.magpieHandoff?.entries.contains(displayName + " · 在名单 · 分发不受本次交接影响") == true,
+                          String(describing: model.magpieHandoff?.entries))
+            XCTAssertFalse(model.canConfirmTakeover)
+            XCTAssertEqual(try s.inventory(), before)
+        }
+
+        let (s, model) = try await handoffSample()
+        try s.list(true, alphaAgents: #""codex","claude","copilot""#)
+        await s.review(model)
+        XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop, String(describing: model.magpieHandoff?.state))
+        XCTAssertTrue(model.magpieHandoff?.entries.contains("Copilot CLI · 在名单 · 分发不受本次交接影响") == true,
+                      String(describing: model.magpieHandoff?.entries))
+        try s.list(false, alphaAgents: #""claude","copilot""#)
+        try FileManager.default.removeItem(at: s.codex)
+        await model.recheckMagpieStop()
+        XCTAssertTrue(model.canConfirmTakeover, String(describing: model.magpieHandoff?.state))
         await model.confirmTakeover()
         try s.verifyProjection()
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 enum HandoffBlock: Equatable, Sendable {
-    case sharedEntry(paths: [String])
+    case sharedEntry(paths: [String], constraint: MagpieImport.Constraint)
     case stillDistributed(listed: Bool, bodyPresent: Bool)
     case originalOnlyInLibrary
     case unsupportedLocation(MagpieImport.Location.Kind, HostSkillScope)
@@ -9,8 +9,8 @@ enum HandoffBlock: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .sharedEntry(let paths):
-            "共享入口 · \(paths.joined(separator: "、"))。其他读者仍可使用。请先在 Magpie 改为专属链接，再重新核对。"
+        case .sharedEntry(let paths, let constraint):
+            Self.sharedEntryMessage(paths, constraint)
         case .stillDistributed(let listed, let body):
             "Magpie 名单\(listed ? "仍含" : "已移除")所选宿主，路径\(body ? "仍被占用" : "已空")。请在 Magpie 停发并核对路径后重新核对。"
         case .originalOnlyInLibrary:
@@ -19,6 +19,20 @@ enum HandoffBlock: Equatable, Sendable {
             "V1 不支持该入口（\(scope) · \(kind)）。请改用个人专属链接后重新核对。"
         case .unknown(let reason):
             "\(reason) 请核实原件、名单和入口后重新核对。"
+        }
+    }
+}
+
+private extension HandoffBlock {
+    static func sharedEntryMessage(_ paths: [String], _ constraint: MagpieImport.Constraint) -> String {
+        let joined = paths.joined(separator: "、")
+        return switch constraint {
+        case .coupled(let reason):
+            "共享入口 · \(joined)。\(reason.detail)。请先在 Magpie 改为专属链接，再重新核对。"
+        case .unknown(let reason):
+            "入口读者未核实 · \(joined)。\(reason.detail)。确认这些宿主不读取此入口前，请继续由 Magpie 分发。"
+        case .independent:
+            joined
         }
     }
 }
@@ -113,6 +127,16 @@ private extension MagpieImport.Record {
                 $0.evidence.locations.contains { $0.pathExtension == "md" }
         }
     }
+
+    var unsupportedHostRows: [String] {
+        let names = Set(rules.filter {
+            $0.origin == .library && ($0.effect == .distributionSetting || $0.effect == .unresolved) &&
+                $0.host == nil && $0.legacyHostName != nil
+        }.compactMap(\.legacyHostName))
+        return names.sorted().map {
+            MagpieImportReader.HostSkillDirectories.displayName($0) + " · 在名单 · 分发不受本次交接影响"
+        }
+    }
 }
 
 struct MagpieHandoff {
@@ -181,7 +205,7 @@ struct MagpieHandoff {
         guard records.count == 1, let record = records.first,
               case .verified(let anchor) = original(record.originalEvidence) else { return .blocked(unknown) }
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        let rows = observed.map { entry in
+        var rows = observed.map { entry in
             let readers = entry.hostsByRecord[record.id, default: [:]].filter { $0.value.reach == .profile }
             let detail = readers.keys.sorted().map { reader in
                 let fact = readers[reader]
@@ -197,6 +221,7 @@ struct MagpieHandoff {
             }
             return entry.location.asFoundURL.path + "\n" + detail.joined(separator: "\n")
         }
+        if !observed.isEmpty { rows += record.unsupportedHostRows }
         if let command = record.command(for: host) {
             let history = command.evidence.locations.map { $0.path + " · " + host.displayName + " · 历史命令，现状待核实" }
             return .blocked(.unsupportedLocation(.command, .personal), entries: rows + history)
@@ -208,7 +233,7 @@ struct MagpieHandoff {
                 return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
             }
             guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path]), entries: rows)
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
             }
         }
         guard selected.count == 1, let entry = selected.first, let impact = choice.installation,
@@ -236,10 +261,11 @@ extension MagpieHandoff {
         let host = target.host
         let export = receipt.export
         let observed = facts.entries.filter { $0.recordIDs.contains(record.id) }
-        let rows = observed.map { entry in
+        var rows = observed.map { entry in
             let readers = AgentHost.allCases.filter { entry.hostsByRecord[record.id]?[$0]?.reach == .profile }
             return entry.location.asFoundURL.path + " · " + readers.map(\.displayName).joined(separator: "、")
         }
+        if !observed.isEmpty { rows += record.unsupportedHostRows }
         if record.command(for: host) != nil { return .blocked(.unsupportedLocation(.command, .personal), entries: rows) }
         let selected = observed.filter { $0.hostsByRecord[record.id]?[host]?.reach == .profile }
         for entry in selected {
@@ -248,7 +274,7 @@ extension MagpieHandoff {
                 return .blocked(.unsupportedLocation(location.kind, location.scope), entries: rows)
             }
             guard entry.sharedConstraint == .independent else {
-                return .blocked(.sharedEntry(paths: [location.asFoundURL.path]), entries: rows)
+                return .blocked(.sharedEntry(paths: [location.asFoundURL.path], constraint: entry.sharedConstraint), entries: rows)
             }
         }
         let path = export.destination.path

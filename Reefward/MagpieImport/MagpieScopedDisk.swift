@@ -42,7 +42,8 @@ extension MagpieImportReader {
         private func type(_ path: String) throws -> FileAttributeType {
             try read(path) { try fm.attributesOfItem(atPath: path)[.type] as? FileAttributeType ?? .typeUnknown }
         }
-        func resolve(_ raw: String, within boundary: String? = nil, followLeaf: Bool = true) throws -> String {
+        func resolve(_ raw: String, within boundary: String? = nil, followLeaf: Bool = true,
+                     onHop: (String) -> Void = { _ in }) throws -> String {
             let allowed = boundary.map { [$0] } ?? roots
             var path = Self.path(raw)
             var links = Set<String>()
@@ -63,12 +64,13 @@ extension MagpieImportReader {
                         guard !link.split(separator: "/").drop(while: { $0 == ".." || $0 == "." }).contains("..") else {
                             throw Failure.invalid
                         }
-                        replacement = ([relocated] + parts.dropFirst(index + 1).map(String.init)).joined(separator: "/")
+                        replacement = Self.path(([relocated] + parts.dropFirst(index + 1).map(String.init)).joined(separator: "/"))
                         break
                     }
                     if !leaf, kind != .typeDirectory { throw Failure.invalid }
                 }
                 guard let replacement else { return path }
+                onHop(replacement)
                 path = replacement
             }
             throw Failure.outside
@@ -83,10 +85,39 @@ extension MagpieImportReader {
             guard try type(file) == .typeRegular else { throw Failure.invalid }
             return try read(file) { try Data(contentsOf: Self.url(file)) }
         }
-        func names(_ path: String) throws -> [String] {
-            let directory = try resolve(path)
+        func names(_ path: String, within root: String? = nil) throws -> [String] {
+            let directory = try resolve(path, within: root)
             guard try type(directory) == .typeDirectory else { throw Failure.invalid }
             return try read(directory) { try fm.contentsOfDirectory(atPath: directory).sorted() }
+        }
+        static func comparable(_ path: String) -> String {
+            let path = path.lowercased(), dataVolume = "/system/volumes/data"
+            guard contains(path, in: dataVolume) else { return path }
+            return path == dataVolume ? "/" : String(path.dropFirst(dataVolume.count))
+        }
+        func linkTrail(in folder: String, home: String) throws -> Set<String> {
+            let home = Self.comparable(home)
+            var hops = Set<String>()
+            var visited: Set<String> = [folder]
+            var pending = [folder]
+            while let directory = pending.popLast() {
+                for name in try names(directory, within: "/") {
+                    var target = directory + "/" + name
+                    do {
+                        var kind = try type(target)
+                        if kind == .typeSymbolicLink {
+                            target = try resolve(target, within: "/") { hops.insert(Self.comparable($0)) }
+                            kind = try type(target)
+                        }
+                        guard kind == .typeDirectory, !Self.contains(home, in: Self.comparable(target)),
+                              visited.insert(target).inserted else { continue }
+                        pending.append(target)
+                    } catch Failure.missing {
+                        continue
+                    }
+                }
+            }
+            return hops
         }
         func sameContents(_ copy: String, _ original: String) throws -> Bool {
             let contents = try names(copy).filter { $0 != ".magpie-library" }

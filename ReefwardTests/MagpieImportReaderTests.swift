@@ -480,6 +480,277 @@ final class MagpieImportReaderTests: XCTestCase {
         XCTAssertTrue(facts.records[2].originalEvidence.gaps.contains { $0.kind == .incomplete })
     }
 
+    func testUnsupportedHostsNeedDirectoryEvidenceForIndependence() async throws {
+        struct Row {
+            let folder: String
+            let agents: [String]
+            let expectation: String
+            let names: [String]
+        }
+        let rows: [Row] = [
+            Row(folder: ".codex/skills", agents: ["codex", "copilot"], expectation: "independent", names: []),
+            Row(folder: ".codex/skills", agents: ["codex", "copilot", "craft-agents", "hermes", "droid", "opencode"],
+                expectation: "independent", names: []),
+            Row(folder: ".codex/skills", agents: ["codex", "alma"], expectation: "coupled", names: ["Alma"]),
+            Row(folder: ".codex/skills", agents: ["codex", "cursor"], expectation: "unknown", names: ["Cursor"]),
+            Row(folder: ".codex/skills", agents: ["codex", "kimi"], expectation: "unknown", names: ["kimi"]),
+            Row(folder: ".codex/skills", agents: ["codex", "alma", "cursor"], expectation: "coupled", names: ["Alma", "Cursor"]),
+            Row(folder: ".claude/skills", agents: ["claude", "hermes"], expectation: "independent", names: []),
+            Row(folder: ".claude/skills", agents: ["claude", "opencode"], expectation: "coupled", names: ["OpenCode"]),
+            Row(folder: ".claude/skills", agents: ["claude", "craft-agents"], expectation: "coupled", names: ["Craft Agents"]),
+            Row(folder: ".claude/skills", agents: ["claude", "copilot"], expectation: "unknown", names: ["Copilot CLI"]),
+            Row(folder: ".agents/skills", agents: ["codex"], expectation: "coupled", names: ["Codex", "Pi"])
+        ]
+        for row in rows {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/reed")
+            try fixture.link("home/\(row.folder)/reed", "old/library/skills/reed")
+            try fixture.manifest(["skills": [["name": "reed", "agents": row.agents]], "sharedSkills": true])
+            let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first { $0.location.asFoundURL.path == fixture.path("home/\(row.folder)/reed") },
+                                      "\(row.folder) \(row.agents) 未产生入口")
+            let detail: String
+            switch entry.sharedConstraint {
+            case .independent: detail = ""
+            case .coupled(let reason), .unknown(let reason): detail = reason.detail
+            }
+            switch row.expectation {
+            case "independent":
+                XCTAssertEqual(entry.sharedConstraint, .independent, "\(row.folder) \(row.agents)：\(detail)")
+            case "coupled":
+                guard case .coupled = entry.sharedConstraint else {
+                    XCTFail("\(row.folder) \(row.agents) 应保持联动，实际 \(entry.sharedConstraint)")
+                    continue
+                }
+            default:
+                guard case .unknown = entry.sharedConstraint else {
+                    XCTFail("\(row.folder) \(row.agents) 应未核实，实际 \(entry.sharedConstraint)")
+                    continue
+                }
+            }
+            for name in row.names {
+                XCTAssertTrue(detail.contains(name), "\(row.folder) \(row.agents) 的说明未点名 \(name)：\(detail)")
+            }
+        }
+
+        do {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/reed")
+            try fixture.link("home/.agents/skills/reed", "old/library/skills/reed")
+            let codex = fixture.root.appendingPathComponent("home/.codex", isDirectory: true)
+            try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: codex.appendingPathComponent("skills").path,
+                                                       withDestinationPath: fixture.path("home/.agents/skills"))
+            try fixture.manifest(["skills": [["name": "reed", "agents": ["codex", "copilot"]]]])
+            let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first {
+                $0.location.asFoundURL.path == fixture.path("home/.codex/skills/reed")
+            }, "软链接文件夹未产生 .codex 入口")
+            XCTAssertNotEqual(entry.sharedConstraint, .independent, "软链接入口文件夹不能判独立")
+        }
+
+        for symlinked in [".copilot/skills", ".agents/skills"] {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/reed")
+            try fixture.link("home/.codex/skills/reed", "old/library/skills/reed")
+            let parent = fixture.root.appendingPathComponent("home/\(symlinked)").deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: fixture.path("home/\(symlinked)"),
+                                                       withDestinationPath: fixture.path("home/.codex/skills"))
+            try fixture.manifest(["skills": [["name": "reed", "agents": ["codex", "copilot"]]]])
+            let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first {
+                $0.location.asFoundURL.path == fixture.path("home/.codex/skills/reed")
+            }, "\(symlinked) 场景未产生 .codex 入口")
+            guard case .unknown(let reason) = entry.sharedConstraint else {
+                XCTFail("\(symlinked) 软链接到入口目录时 .codex 入口应未核实，实际 \(entry.sharedConstraint)")
+                continue
+            }
+            XCTAssertTrue(reason.detail.contains("Copilot CLI"), reason.detail)
+        }
+
+        do {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/reed")
+            try fixture.link("home/.codex/skills/reed", "old/library/skills/reed")
+            try FileManager.default.createDirectory(atPath: fixture.path("home/.copilot/skills"),
+                                                    withIntermediateDirectories: true)
+            try fixture.manifest(["skills": [["name": "reed", "agents": ["codex", "copilot"]]]])
+            let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first {
+                $0.location.asFoundURL.path == fixture.path("home/.codex/skills/reed")
+            }, "真实目录场景未产生 .codex 入口")
+            XCTAssertEqual(entry.sharedConstraint, .independent,
+                           "Copilot 默认目录为真实目录且非链接时应判独立：\(entry.sharedConstraint)")
+        }
+
+        do {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/owner")
+            try fixture.skill("old/library/skills/other")
+            try fixture.link("home/.codex/skills/x", "old/library/skills/owner")
+            let owner: [String: Any] = ["name": "owner", "called": "x", "agents": ["codex"], "router": "unsupported"]
+            let other: [String: Any] = ["name": "other", "called": "x", "agents": ["cursor"], "router": "unsupported"]
+            for records in [[owner, other], [other, owner]] {
+                try fixture.manifest(["skills": records])
+                let facts = try await fixture.read()
+                let entry = try XCTUnwrap(facts.entries.first)
+                guard case .unknown(let reason) = entry.sharedConstraint else {
+                    XCTFail("共享入口含未核实宿主时应待核实，实际 \(entry.sharedConstraint)")
+                    continue
+                }
+                XCTAssertTrue(reason.detail.contains("Cursor"), reason.detail)
+            }
+        }
+    }
+
+    func testUnsupportedHostLinksThroughEntryStayUnconfirmed() async throws {
+        func sharedConstraint(agents: [String] = ["codex", "copilot"],
+                              setup: (Fixture) throws -> Void) async throws -> MagpieImport.Constraint {
+            let fixture = try Fixture()
+            defer { fixture.remove() }
+            try fixture.skill("old/library/skills/reed")
+            try fixture.link("home/.codex/skills/reed", "old/library/skills/reed")
+            try setup(fixture)
+            try fixture.manifest(["skills": [["name": "reed", "agents": agents]]])
+            let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first {
+                $0.location.asFoundURL.path == fixture.path("home/.codex/skills/reed")
+            }, "未产生 .codex 入口")
+            return entry.sharedConstraint
+        }
+        func expectUnconfirmed(_ label: String, agents: [String] = ["codex", "copilot"], host: String,
+                               setup: (Fixture) throws -> Void) async throws {
+            let constraint = try await sharedConstraint(agents: agents, setup: setup)
+            guard case .unknown(let reason) = constraint else {
+                return XCTFail("\(label) 应未核实，实际 \(constraint)")
+            }
+            XCTAssertTrue(reason.detail.contains(host), "\(label) 的说明未点名 \(host)：\(reason.detail)")
+        }
+
+        try await expectUnconfirmed("(a)", host: "Copilot CLI") { fixture in
+            try fixture.link("home/.copilot/skills/reed", "home/.codex/skills/reed")
+        }
+        try await expectUnconfirmed("(b)", host: "Copilot CLI") { fixture in
+            try fixture.link("home/.copilot/skills/all", "home/.codex/skills")
+        }
+        try await expectUnconfirmed("(c)", host: "Copilot CLI") { fixture in
+            try fixture.link("home/alias", "home/.codex/skills")
+            try fixture.link("home/.copilot/skills/reed", "home/alias/reed")
+        }
+        try await expectUnconfirmed("(d)", host: "Copilot CLI") { fixture in
+            try fixture.link("home/.copilot/skills/reed/SKILL.md", "home/.codex/skills/reed/SKILL.md")
+        }
+        try await expectUnconfirmed("(e)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.link("home/.hermes/skills/group/reed", "home/.codex/skills/reed")
+        }
+        try await expectUnconfirmed("(f)", host: "Copilot CLI") { fixture in
+            try fixture.link("home/.agents/skills/reed", "home/.codex/skills/reed")
+        }
+        try await expectUnconfirmed("(g)", host: "Copilot CLI") { fixture in
+            let fm = FileManager.default
+            try fm.createDirectory(atPath: fixture.path("home/.copilot/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.copilot/skills/reed"),
+                                      withDestinationPath: fixture.path("home/.CODEX/skills/reed"))
+        }
+        try await expectUnconfirmed("(l)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("home/.hermes/skills/pack")
+            try fixture.link("home/.hermes/skills/pack/reed", "home/.codex/skills/reed")
+        }
+        try await expectUnconfirmed("(m)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("home/.hermes/skills/pack")
+            try fixture.link("home/.hermes/skills/pack/all", "home/.codex/skills")
+        }
+        try await expectUnconfirmed("(n)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            try fixture.skill("outside/pack")
+            try fixture.link("outside/pack/reed", "home/.codex/skills/reed")
+            try fixture.link("home/.hermes/skills/pack", "outside/pack")
+        }
+        try await expectUnconfirmed("(o)", host: "Copilot CLI") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createDirectory(atPath: fixture.path("home/.copilot/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.copilot/skills/reed"),
+                                      withDestinationPath: "/System/Volumes/Data" + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.copilot/skills/reed/SKILL.md")), "(o) 别名链接应可达")
+        }
+        let rootVolume = ((try? FileManager.default.contentsOfDirectory(atPath: "/Volumes")) ?? [])
+            .map { "/Volumes/" + $0 }
+            .first { (try? FileManager.default.destinationOfSymbolicLink(atPath: $0)) == "/" } ?? "/Volumes/Macintosh HD"
+        try await expectUnconfirmed("(r)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/SKILL.md")), "(r) 根卷别名链接应可达")
+        }
+        try await expectUnconfirmed("(s)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entry = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills/reed"))
+            try fm.createSymbolicLink(atPath: fixture.path("root-alias"), withDestinationPath: "/")
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: fixture.path("root-alias") + entry)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/SKILL.md")), "(s) 自建根链接应可达")
+        }
+        try await expectUnconfirmed("(t)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let entryDir = MagpieImportReader.ScopedDisk.path(fixture.path("home/.codex/skills"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + entryDir)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/reed/SKILL.md")), "(t) 根卷入口目录链接应可达")
+        }
+        try await expectUnconfirmed("(u)", agents: ["codex", "hermes"], host: "Hermes Agent") { fixture in
+            let fm = FileManager.default
+            let home = MagpieImportReader.ScopedDisk.path(fixture.path("home"))
+            try fm.createDirectory(atPath: fixture.path("home/.hermes/skills"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(atPath: fixture.path("home/.hermes/skills/x"),
+                                      withDestinationPath: rootVolume + home)
+            XCTAssertTrue(fm.fileExists(atPath: fixture.path("home/.hermes/skills/x/.codex/skills/reed/SKILL.md")),
+                          "(u) 根卷 Home 链接应可达")
+        }
+
+        let direct = try await sharedConstraint { fixture in
+            try fixture.link("home/.copilot/skills/reed", "old/library/skills/reed")
+        }
+        XCTAssertEqual(direct, .independent, "(h) 直达原件的链接不计入：\(direct)")
+        let chained = try await sharedConstraint { fixture in
+            try fixture.link("home/.copilot/skills/reed", "old/library/skills/reed")
+            try FileManager.default.removeItem(atPath: fixture.path("old/library/skills/reed"))
+            try fixture.skill("outside/reed")
+            try fixture.link("old/library/skills/reed", "outside/reed")
+        }
+        XCTAssertEqual(chained, .independent, "(i) 经库位直达范围外原件的链接不计入：\(chained)")
+        let sibling = try await sharedConstraint { fixture in
+            try fixture.skill("old/library/skills/other")
+            try fixture.link("home/.codex/skills/other", "old/library/skills/other")
+            try fixture.link("home/.copilot/skills/other", "home/.codex/skills/other")
+        }
+        XCTAssertEqual(sibling, .independent, "(j) 只到达同目录其他入口时不影响 reed：\(sibling)")
+        let noise = try await sharedConstraint { fixture in
+            try fixture.link("home/.copilot/skills/dangling", "home/.copilot/skills/absent")
+            try fixture.write("home/.copilot/skills/plain.txt", "Synthetic noise")
+        }
+        XCTAssertEqual(noise, .independent, "(k) 悬空链接与纯文件不影响裁决：\(noise)")
+        let unrelated = try await sharedConstraint { fixture in
+            try fixture.write("outside/docs/plain.txt", "Synthetic noise")
+            try fixture.link("home/.copilot/skills/docs", "outside/docs")
+        }
+        XCTAssertEqual(unrelated, .independent, "(p) 无关的链接目录不影响裁决：\(unrelated)")
+        let cycle = try await sharedConstraint { fixture in
+            try fixture.skill("home/.copilot/skills/pack")
+            try fixture.link("home/.copilot/skills/pack/up", "home/.copilot/skills")
+        }
+        XCTAssertEqual(cycle, .independent, "(q) 不经过入口的成环链接不影响裁决：\(cycle)")
+    }
+
     private func expect(_ problem: MagpieImport.ReadProblem, _ fixture: Fixture) async {
         do {
             _ = try await fixture.read()

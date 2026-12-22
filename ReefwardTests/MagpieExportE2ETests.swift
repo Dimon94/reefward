@@ -282,4 +282,43 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(model.pendingTakeoverPreview)
         XCTAssertTrue(f.exists(second.destination.appendingPathComponent("SKILL.md")))
     }
+
+    @MainActor
+    func testLIB08UnsupportedHostEvidenceGatesRelocatedHandoff() async throws {
+        for host in ["cursor", "copilot"] {
+            let (f, library, _, folder) = try exportFixture()
+            let manifest = library.appendingPathComponent("library.json")
+            try f.write(try f.text(manifest).replacingOccurrences(of: #""codex","claude""#,
+                                                                  with: #""codex","claude","\#(host)""#), at: manifest)
+            let model = f.model()
+            await model.start()
+            await model.previewMagpie(.open(library))
+            let id = MagpieImport.RecordID(rawValue: "skills[0]")
+            let review = try await model.prepareMagpieExport(id, in: folder)
+            try await model.confirmMagpieExport(review)
+            await model.reviewExportedMagpieHandoff(for: .codex)
+            let entries = try XCTUnwrap(model.magpieHandoff?.entries)
+            let displayName = host == "cursor" ? "Cursor" : "Copilot CLI"
+            XCTAssertTrue(entries.contains(displayName + " · 在名单 · 分发不受本次交接影响"), String(describing: entries))
+            if host == "cursor" {
+                let state = model.magpieHandoff?.state
+                guard case .blocked(.sharedEntry) = state else {
+                    XCTFail(String(describing: state))
+                    continue
+                }
+                XCTAssertTrue(state?.message.contains("Cursor") == true, String(describing: state))
+                XCTAssertFalse(model.canConfirmTakeover)
+            } else {
+                XCTAssertEqual(model.magpieHandoff?.state, .awaitingStop, String(describing: model.magpieHandoff?.state))
+                let receipt = try XCTUnwrap(model.exportedMagpieOriginal)
+                try f.write(try f.text(manifest).replacingOccurrences(of: #""codex","claude","copilot""#,
+                                                                      with: #""claude","copilot""#), at: manifest)
+                try FileManager.default.removeItem(at: f.projection(.codex, "legacy"))
+                await model.recheckMagpieStop()
+                XCTAssertTrue(model.canConfirmTakeover, String(describing: model.magpieHandoff?.state))
+                await model.confirmTakeover()
+                XCTAssertEqual(model.readModel.managedSkill(for: receipt.identity)?.handoff?.host, .codex)
+            }
+        }
+    }
 }
