@@ -150,98 +150,6 @@ enum MagpiePreviewFixtures {
             return result
         }
     }
-}
-
-extension MagpiePreviewTests {
-    static let alpha = ID(rawValue: "alpha")
-    static let beta = ID(rawValue: "beta")
-    static let gamma = ID(rawValue: "gamma")
-    static let delta = ID(rawValue: "delta")
-    static let legacy = ID(rawValue: "legacy")
-    static let sample = MagpiePreviewFixtures.recordID
-
-    static let toolsKey = SkillSourceKey.remoteURL("example.com/team/tools")
-    static let notesKey = SkillSourceKey.remoteURL("example.com/team/notes")
-
-    static func anchor(_ key: SkillSourceKey, _ name: String) -> Original {
-        .verified(.git(sourceKey: key, checkout: URL(fileURLWithPath: "/reefward-97/checkouts/\(name)"), relativePath: name))
-    }
-
-    static let verdicts: [ID: Original] = [
-        alpha: anchor(toolsKey, "alpha"),
-        beta: anchor(toolsKey, "beta"),
-        gamma: anchor(notesKey, "gamma"),
-        delta: anchor(notesKey, "delta"),
-        legacy: .legacyOnly,
-        sample: .unknown(MagpiePreviewFixtures.outsideScope),
-    ]
-
-    static func reason(_ text: String) -> MagpieImport.Reason { .init(.observed, detail: text) }
-
-    static func rule(
-        _ effect: MagpieImport.RuleEvidence.Effect, _ origin: MagpieImport.RuleEvidence.Origin = .library,
-        host: AgentHost? = .codex
-    ) -> MagpieImport.RuleEvidence {
-        .init(origin: origin, effect: effect, host: host, legacyHostName: host?.rawValue, projectRoot: nil, evidence: reason("合成规则"))
-    }
-
-    static func record(_ id: ID, _ rules: [MagpieImport.RuleEvidence]) -> MagpieImport.Record {
-        .init(
-            id: id, name: id.rawValue, sourceHint: nil, historicalLocations: [],
-            originalEvidence: .init(recordID: id, legacyCopy: .known(true), candidates: [], gaps: []), rules: rules
-        )
-    }
-
-    static func enabled(_ control: MagpieImport.Control = .agentList) -> MagpieImport.HostFact {
-        .init(reach: .profile, legacyHostNames: [], listed: .known(true), enabled: .known(true),
-              authority: .known(.magpie), control: control, evidence: [reason("名单启用")])
-    }
-
-    static let candidate = MagpieImport.HostFact(
-        reach: .versionCandidate("v2"), legacyHostNames: [], listed: .known(true), enabled: .known(true),
-        authority: .known(.magpie), control: .agentList, evidence: [reason("历史版本")]
-    )
-
-    static func entry(_ id: ID, _ hosts: [AgentHost: MagpieImport.HostFact]) -> MagpieImport.Entry {
-        let url = URL(fileURLWithPath: "/reefward-97/personal/skills/\(id.rawValue)")
-        return .init(
-            location: .init(scope: .personal, projectRoots: [], asFoundURL: url, kind: .link, position: nil),
-            target: .known(url), linkDestination: nil, sharedConstraint: .independent, hostsByRecord: [id: hosts]
-        )
-    }
-
-    static let facts: MagpieImport.Facts = {
-        let base = MagpiePreviewFixtures.facts
-        return MagpieImport.Facts(
-            records: base.records + [
-                record(alpha, []),
-                record(beta, [rule(.implicitDisabled)]),
-                record(gamma, [rule(.explicitManualOnly, .original, host: nil)]),
-                record(delta, [rule(.direct), rule(.routed)]),
-                record(legacy, []),
-            ],
-            entries: base.entries + [
-                entry(alpha, [.codex: enabled(), .claude: candidate]),
-                entry(beta, [.codex: enabled()]),
-                entry(gamma, [.codex: enabled(), .claude: enabled()]),
-                entry(delta, [.codex: enabled()]),
-                entry(legacy, [.codex: enabled()]),
-            ],
-            gaps: []
-        )
-    }()
-
-    @MainActor
-    func card(_ content: some View) -> NSView {
-        let view = NSHostingView(rootView: ScrollView { content.padding() }
-            .frame(width: 380, height: 560)
-            .background(Color(nsColor: .windowBackgroundColor)))
-        view.frame = NSRect(x: 0, y: 0, width: 380, height: 560)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = view
-        window.orderFront(nil)
-        return view
-    }
 
     @MainActor
     final class NativePreviewWindow {
@@ -311,3 +219,4 @@ extension MagpiePreviewTests {
         }
     }
 }
+

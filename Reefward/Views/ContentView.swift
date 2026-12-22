@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum MainWindowPanel {
-    case publicGit, localFolder, magpie, magpieHandoff, scanRoots, skillIndex, activity, guide
+    case publicGit, localFolder, scanRoots, skillIndex, activity, guide
 }
 
 extension FocusedValues {
@@ -17,11 +17,6 @@ struct MainWindowCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("从公开 Git 仓库添加…") { show?(.publicGit) }.disabled(show == nil)
             Button("从本地文件夹添加…") { show?(.localFolder) }.disabled(show == nil)
-            Menu("Magpie 迁移") {
-                Button("预览 Magpie 库…") { show?(.magpie) }
-                Button("交接 Magpie 原件…") { show?(.magpieHandoff) }
-            }
-            .disabled(show == nil)
         }
         CommandMenu("技能") {
             Button("检查更新") { Task { await model.checkNow() } }.disabled(!model.canStartCheckRun)
@@ -43,9 +38,6 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsGuide = false
-    @State private var showsMagpieImporter = false
-    @State private var magpieHandoff: MagpieHandoffRequest?
-    @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
 
     private enum SourceSheet: Identifiable, Hashable {
@@ -86,18 +78,6 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showsProjectScanRoots) {
             SettingsView(model: model, showsCloseButton: true)
-        }
-        .sheet(isPresented: Binding(
-            get: { if case .library = model.magpieMigration { return false } else { return true } },
-            set: { if !$0 { Task { await model.previewMagpie(.cancel) } } }
-        )) {
-            MagpiePreview(model: model, openRoot: openMagpie)
-        }
-        .onChange(of: magpieLibraryClosed) { _, closed in
-            if closed { magpieAccess = nil }
-        }
-        .sheet(item: $magpieHandoff) {
-            MagpieHandoffSheet(model: model, requested: $0.skill)
         }
         .sheet(isPresented: $showsGuide) {
             ExposureGuide()
@@ -145,11 +125,6 @@ struct ContentView: View {
         return { show($0) }
     }
 
-    private var magpieLibraryClosed: Bool {
-        if case .library = model.magpieMigration { return true }
-        return false
-    }
-
     private var skillBrowser: some View {
         ZStack {
             VStack(spacing: 0) {
@@ -158,28 +133,11 @@ struct ContentView: View {
                     model: model,
                     open: { reader = SkillReaderSelection(node: $0, name: $1) },
                     addSource: { sourceSheet = .publicGit },
-                    handOff: { magpieHandoff = MagpieHandoffRequest(skill: $0) },
                     openSkillIndex: { showsSkillIndex = true }
                 )
             }
             .disabled(reader != nil)
             .accessibilityHidden(reader != nil)
-            .fileImporter(isPresented: $showsMagpieImporter, allowedContentTypes: [.folder]) { result in
-                switch result {
-                case .success(let url):
-                    model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.magpieLibrary.dedupeKey, in: .mainWindow)
-                    openMagpie(url)
-                case .failure(let error):
-                    model.feedback.presentFileImportError(
-                        error,
-                        context: .magpieLibrary,
-                        scope: .mainWindow,
-                        retry: { showsMagpieImporter = true }
-                    )
-                }
-            }
-            .fileDialogMessage("选择 Magpie 库目录。Reefward 只读预览，不改动旧库。")
-            .fileDialogConfirmationLabel("预览迁移")
             if let reader {
                 Color.black.opacity(0.22).ignoresSafeArea()
                 SkillFileReader(model: model, selection: reader, close: { self.reader = nil }, update: requestUpdate)
@@ -196,21 +154,10 @@ struct ContentView: View {
         switch panel {
         case .publicGit: sourceSheet = .publicGit
         case .localFolder: sourceSheet = .localFolder
-        case .magpie: showsMagpieImporter = true
-        case .magpieHandoff: magpieHandoff = MagpieHandoffRequest(skill: nil)
         case .scanRoots: showsProjectScanRoots = true
         case .skillIndex: showsSkillIndex = true
         case .activity: showsRecentActivity = true
         case .guide: showsGuide = true
-        }
-    }
-
-    private func openMagpie(_ url: URL) {
-        let access = MagpieLibraryAccess(url)
-        magpieAccess = access
-        Task {
-            defer { withExtendedLifetime(access) {} }
-            await model.previewMagpie(.open(access.root))
         }
     }
 
@@ -446,6 +393,7 @@ struct SettingsView: View {
 
     var body: some View {
         ProjectScanRootManagementView(
+            model: model,
             feedback: model.feedback,
             roots: model.readModel.projectScanRoots,
             showsCloseButton: showsCloseButton,
@@ -487,24 +435,119 @@ struct SettingsView: View {
 private struct ProjectScanRootManagementView: View {
     @Environment(\.dismiss) private var dismiss
 
+    @ObservedObject var model: AppModel
     @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
     let showsCloseButton: Bool
     let add: () -> Void
     let remove: (String) async -> Void
 
+    private var magpieSubtitle: String {
+        if model.isMagpieTakeoverRunning {
+            return "\(model.magpieTakeoverCompletedCount) / \(model.magpieTakeoverTotalCount)"
+        }
+        if let journal = model.magpieTakeoverJournal {
+            switch journal.status {
+            case .interrupted:
+                let details = journal.incompleteSkills
+                    .map { "\($0.skillName)（\($0.phase.displayLabel)）" }
+                    .joined(separator: "、")
+                return details.isEmpty ? "上次接管中途退出，可继续或撤销" : "上次接管中断：\(details)"
+            case .completed:
+                if model.magpieTakeoverInventory.isEmpty {
+                    let failed = journal.failedSkills
+                    if failed.isEmpty {
+                        return "已全部接管"
+                    }
+                    let summary = failed.map { "\($0.skillName) \($0.failureReason ?? "未完成")" }.joined(separator: "、")
+                    return "已接管，剩 \(failed.count) 个：\(summary)"
+                }
+            case .running, .undone:
+                break
+            }
+        }
+        let count = model.magpieTakeoverInventory.actionableCount
+        return count > 0 ? "管理着 \(count) 个技能" : "未检测到待接管的技能"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("项目里的技能")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if showsCloseButton {
-                    Button("关闭") { dismiss() }
-                        .buttonStyle(.prototypeSecondary)
-                        .keyboardShortcut(.cancelAction)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("接管其他工具的技能")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    if showsCloseButton {
+                        Button("关闭") { dismiss() }
+                            .buttonStyle(.prototypeSecondary)
+                            .keyboardShortcut(.cancelAction)
+                    }
+                }
+                Text("只接管你电脑上、Reefward 支持的 AI。旧入口会清理掉，并留一份备份。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        Text("M")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24)
+                            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Magpie")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(magpieSubtitle)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        if model.isMagpieTakeoverRunning {
+                            Button("正在接管…") {}
+                                .buttonStyle(.prototypeSecondary)
+                                .disabled(true)
+                        } else if model.magpieTakeoverJournal?.status == .interrupted {
+                            HStack(spacing: 6) {
+                                Button("撤销") {
+                                    Task { await model.undoMagpieOneClickTakeover() }
+                                }
+                                .buttonStyle(.prototypeSecondary)
+                                Button("继续接管") {
+                                    Task { await model.resumeMagpieOneClickTakeover() }
+                                }
+                                .buttonStyle(.prototypePrimary)
+                            }
+                        } else if !model.magpieTakeoverInventory.isEmpty {
+                            Button("一键接管") {
+                                Task { await model.startMagpieOneClickTakeover() }
+                            }
+                            .buttonStyle(.prototypeSecondary)
+                            .accessibilityLabel("接管 Magpie 的技能")
+                        } else if model.magpieTakeoverJournal?.canUndo == true {
+                            Button("撤销") {
+                                Task { await model.undoMagpieOneClickTakeover() }
+                            }
+                            .buttonStyle(.prototypeSecondary)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 46)
+                }
+                .prototypeCardSurface()
+
+                if let error = model.magpieTakeoverError {
+                    Text(error)
+                        .font(.system(size: 12))
+                        .foregroundStyle(DesignTokens.Status.warning)
                 }
             }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("项目里的技能")
+                    .font(.system(size: 13, weight: .semibold))
             Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
@@ -556,6 +599,7 @@ private struct ProjectScanRootManagementView: View {
                 .accessibilityLabel("添加项目文件夹…")
             }
             .padding(.top, 4)
+            }
         }
         .padding(18)
         .frame(width: 540)
@@ -1093,7 +1137,7 @@ private struct RecentActivitySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
             HStack {
-                Text("最近活动")
+                Text("操作记录")
                     .font(DesignTokens.Fonts.panelTitle)
                 Spacer()
                 Button("关闭") { dismiss() }
@@ -1214,6 +1258,14 @@ private struct AuditRecordDetailView: View {
                 LabeledContent("检查范围") {
                     detailText("应检查 \(scope.checkableCount) · 成功 \(scope.succeededCount) · 失败 \(scope.failedCount) · 不适用 \(scope.skippedCount)")
                 }
+            }
+
+            if let summary = item.record.takeoverSummary {
+                LabeledContent("接管工具") { detailText(summary.toolName) }
+                LabeledContent("接管统计") {
+                    detailText("成功 \(summary.succeededCount) · 未完成 \(summary.failedCount)")
+                }
+                LabeledContent("备份位置") { detailText(summary.backupPath) }
             }
 
             if let path = item.record.installationCanonicalPath {
