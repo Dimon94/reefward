@@ -980,7 +980,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
         }
       ],
       "unknown_reason": "",
@@ -1016,7 +1016,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
         }
       ],
       "unknown_reason": "",
@@ -1049,7 +1049,7 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
         }
       ],
       "unknown_reason": "",
@@ -1105,8 +1105,8 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/indexed/skill-index/-static-table",
-      "session": "val04.rerun.pi.indexed.skill-index.static-table",
+      "workspace": "/private/tmp/val04-pi-rerun-product-index/static-table-v2",
+      "session": "val04.rerun.pi.indexed.skill-index.product.static-table",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
@@ -1115,31 +1115,31 @@
       "resource_id": "VAL04-pi-rerun-indexed-skill-index",
       "evidence": [
         {
-          "id": "pi/indexed/skill-index/val04.rerun.pi.indexed.skill-index.static-table/index-result",
+          "id": "pi/indexed/skill-index/val04.rerun.pi.indexed.skill-index.product.static-table/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实索引目录存在受管 marker，static-table 与 cli-top5 均有 fixture 行。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/skill-index/-static-table/assertion.json。 已分别记录 static-table 与 cli-top5。"
+          "note": "产品代码 SkillIndexArtifact 生成 static-table。Pi 读取 catalog.tsv 并返回 reefward-val01-fixture 及资源标识。会话证据：/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/static-table-v2/session.jsonl sha256:e217b8874decc87265ed059f712c67575123491c1736a49798b62f686e6acbd7。 两种模式均有独立证据：static-table 与 cli-top5。 cli-top5 独立会话：/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/cli-top5-v2/session.jsonl sha256:9a3fc484bd0669db29dd8605dee676e978d2d19c8aaf6ec03f0e4bbb30b35472；两种模式均有独立证据：static-table 与 cli-top5。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留产品索引实测结果，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:05:41.879Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/skill-index/-static-table/session.jsonl",
-      "sha256": "e6c1a91a06c72104b87ab2dcda2c8d3eb453cab1eb1161dc8f077fdf88466c32",
+      "session_start": "2026-12-22T03:16:52.571Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/static-table-v2/session.jsonl",
+      "sha256": "e217b8874decc87265ed059f712c67575123491c1736a49798b62f686e6acbd7",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/skill-index/static-table.tsv",
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/generated/static-table-v2/catalog.tsv",
           "sha256": "567c80f3e6c459f834c3f15ffbf05c4396e0d9c4d6acc55b1f37951477922e59"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/skill-index/cli-top5.json",
-          "sha256": "05a1d186add361f64c5d56aad78296169ee9bbb98ec9d7b76ab4edac2bdfad0d"
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/generated/cli-top5-v2/index.json",
+          "sha256": "b5658bea3d73d2aaebe8a60db9f81de338c4dd794211846c7b165638d23ddd7e"
         }
       }
     },
