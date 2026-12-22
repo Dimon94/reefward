@@ -2356,6 +2356,56 @@ final class AppModelTests: XCTestCase {
         let firstPath = try XCTUnwrap(personalRoots.first)
         model.setUpdateSelected(true, checkoutPath: firstPath)
         XCTAssertTrue(model.selectedUpdatePaths.contains(firstPath))
+        model.clearUpdateSelection()
+        XCTAssertTrue(model.selectedUpdatePaths.isEmpty)
+        model.selectAllEligibleUpdates()
+        XCTAssertEqual(model.selectedUpdatePaths, Set(personalRoots))
+        model.setUpdateSelected(false, checkoutPath: firstPath)
+        XCTAssertEqual(model.selectedUpdatePaths.count, personalRoots.count - 1)
+    }
+
+    @MainActor
+    func testSelectAllAndPrepareAllEligibleUpdatesOnlyIncludesUpdatableCheckouts() async throws {
+        var personalRoots: [String] = []
+        var factsByPath: [String: CheckoutGitFacts] = [:]
+        let eligibleIndexes = [0, 2]
+        for index in 0..<3 {
+            let repo = tmp.appendingPathComponent("bulk-\(index)")
+            try makeWorkTree(at: repo)
+            try writeSkill(at: repo.appendingPathComponent("skills/skill-\(index)"), name: "skill-\(index)")
+            personalRoots.append(repo.path)
+            let remoteURL = "https://github.com/acme/bulk-\(index).git"
+            let headSHA = String(repeating: "a", count: 40)
+            let targetSHA = eligibleIndexes.contains(index) ? String(repeating: "b", count: 40) : headSHA
+            factsByPath[repo.path] = updateFacts(
+                path: repo.path,
+                remoteURL: remoteURL,
+                headSHA: headSHA,
+                remoteTipSHA: targetSHA,
+                relativePosition: eligibleIndexes.contains(index) ? .behindOnly(2) : .upToDate
+            )
+        }
+        let git = CountingCheckGitClient(initialByPath: factsByPath, checkedByPath: factsByPath)
+        let model = AppModel(
+            personalRoots: personalRoots,
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("bulk-data")),
+            gitInspector: git,
+            gitExecutor: git
+        )
+
+        await model.start()
+        await model.checkNow()
+
+        let expectedEligible = Set([personalRoots[0], personalRoots[2]])
+        XCTAssertEqual(model.eligibleUpdateCheckoutPaths, expectedEligible)
+
+        model.selectAllEligibleUpdates()
+        XCTAssertEqual(model.selectedUpdatePaths, expectedEligible)
+
+        try await model.prepareAllEligibleUpdates()
+        let batch = try XCTUnwrap(model.pendingUpdateBatch)
+        XCTAssertEqual(Set(batch.ready.map(\.id)), expectedEligible)
+        XCTAssertTrue(model.selectedUpdatePaths.isEmpty)
     }
 
     @MainActor

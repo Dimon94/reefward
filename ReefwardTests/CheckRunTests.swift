@@ -1260,6 +1260,130 @@ final class CheckRunTests: XCTestCase {
         }
     }
 
+    func testPrepareUpdatePopulatesChangeSummaryWithTruncationAndGitHubCompareURL() async throws {
+        let headSHA = String(repeating: "1", count: 40)
+        let targetSHA = String(repeating: "2", count: 40)
+        let remoteURL = "https://github.com/acme/agent-skills.git"
+        let sourceKey = try XCTUnwrap(SkillSourceKey.normalize(remoteURL: remoteURL))
+        let checkoutPath = "/tmp/github-skills"
+        let initialFacts = facts(
+            path: checkoutPath,
+            headSHA: headSHA,
+            remoteURL: remoteURL,
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: remoteURL),
+            remoteTipSHA: targetSHA,
+            relativePosition: .behindOnly(25)
+        )
+        let stubCommits = (1...25).map { index in
+            GitCommitEntry(shortHash: String(format: "%07x", index), subject: "Commit \(index)", authorDate: "2026-12-22T00:00:00Z")
+        }
+        let stubFiles = [
+            GitChangedFileStat(path: "skills/demo/SKILL.md", insertions: 10, deletions: 2, status: "M"),
+            GitChangedFileStat(path: "README.md", insertions: 3, deletions: 1, status: "M"),
+        ]
+        let client = ChangeSummaryStubGitClient(
+            inspectedFacts: initialFacts,
+            changeResult: .success(GitChangeSummary(commits: stubCommits, changedFiles: stubFiles))
+        )
+        let persistence = Persistence(directoryURL: temporaryDirectory)
+        let runner = UpdateRunner(gitInspector: client, gitExecutor: client, audit: AuditEvidence(persistence: persistence))
+        let identity = SkillIdentity(sourceKey: sourceKey, repositoryRelativePath: "skills/demo")
+        let request = UpdateRunRequest(
+            skillIdentity: identity,
+            target: CheckRunTarget(sourceKey: sourceKey, facts: initialFacts),
+            affectedSkills: [UpdateAffectedSkill(identity: identity, displayName: "demo")]
+        )
+
+        let preparation = try await runner.prepareUpdate(request: request)
+        guard case .ready(let plan) = preparation else {
+            return XCTFail("Expected ready UpdatePlan, got \(preparation)")
+        }
+        let summary = try XCTUnwrap(plan.changeSummary)
+        XCTAssertEqual(summary.commits.count, 20)
+        XCTAssertTrue(summary.isTruncated)
+        XCTAssertTrue(summary.hasSkillDocumentChanges)
+        XCTAssertEqual(summary.totalInsertions, 13)
+        XCTAssertEqual(summary.totalDeletions, 3)
+        XCTAssertEqual(
+            summary.compareURL?.absoluteString,
+            "https://github.com/acme/agent-skills/compare/\(headSHA)...\(targetSHA)"
+        )
+
+        XCTAssertNil(UpdateChangeSummary.gitHubCompareURL(
+            remoteURL: "git@github.com:acme/agent-skills.git",
+            currentHeadSHA: headSHA,
+            targetSHA: targetSHA
+        ))
+        XCTAssertNil(UpdateChangeSummary.gitHubCompareURL(
+            remoteURL: "https://gitlab.com/acme/agent-skills.git",
+            currentHeadSHA: headSHA,
+            targetSHA: targetSHA
+        ))
+    }
+
+    func testPrepareUpdateFallsBackToNilChangeSummaryOnInspectionFailure() async throws {
+        let headSHA = String(repeating: "3", count: 40)
+        let targetSHA = String(repeating: "4", count: 40)
+        let remoteURL = "https://github.com/acme/agent-skills.git"
+        let sourceKey = try XCTUnwrap(SkillSourceKey.normalize(remoteURL: remoteURL))
+        let checkoutPath = "/tmp/timeout-skills"
+        let initialFacts = facts(
+            path: checkoutPath,
+            headSHA: headSHA,
+            remoteURL: remoteURL,
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: remoteURL),
+            remoteTipSHA: targetSHA,
+            relativePosition: .behindOnly(3)
+        )
+        let client = ChangeSummaryStubGitClient(
+            inspectedFacts: initialFacts,
+            changeResult: .failure(GitCommandError.timedOut(seconds: 3))
+        )
+        let persistence = Persistence(directoryURL: temporaryDirectory)
+        let runner = UpdateRunner(gitInspector: client, gitExecutor: client, audit: AuditEvidence(persistence: persistence))
+        let identity = SkillIdentity(sourceKey: sourceKey, repositoryRelativePath: "skills/demo")
+        let request = UpdateRunRequest(
+            skillIdentity: identity,
+            target: CheckRunTarget(sourceKey: sourceKey, facts: initialFacts),
+            affectedSkills: [UpdateAffectedSkill(identity: identity, displayName: "demo")]
+        )
+
+        let preparation = try await runner.prepareUpdate(request: request)
+        guard case .ready(let plan) = preparation else {
+            return XCTFail("Expected ready UpdatePlan despite change summary failure, got \(preparation)")
+        }
+        XCTAssertEqual(plan.currentHeadSHA, headSHA)
+        XCTAssertEqual(plan.targetSHA, targetSHA)
+        XCTAssertEqual(plan.behindCount, 3)
+        XCTAssertNil(plan.changeSummary)
+    }
+
+    private actor ChangeSummaryStubGitClient: GitInspecting, GitExecuting {
+        let inspectedFacts: CheckoutGitFacts
+        let changeResult: Result<GitChangeSummary, any Error>
+
+        init(inspectedFacts: CheckoutGitFacts, changeResult: Result<GitChangeSummary, any Error>) {
+            self.inspectedFacts = inspectedFacts
+            self.changeResult = changeResult
+        }
+
+        func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {}
+        func fastForward(to targetSHA: String, at checkoutPath: String) async throws {}
+
+        func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+            inspectedFacts
+        }
+
+        func inspectChanges(
+            at checkoutPath: String,
+            currentHeadSHA: String,
+            targetSHA: String,
+            maxCommits: Int
+        ) async throws -> GitChangeSummary {
+            try changeResult.get()
+        }
+    }
+
     private actor FakeGitClient: GitInspecting, GitExecuting {
         private enum FetchFailure: Error { case expected }
 

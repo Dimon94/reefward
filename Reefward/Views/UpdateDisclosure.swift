@@ -91,6 +91,7 @@ struct PreparedUpdateSheet: View {
             Text(hosts.isEmpty ? "无关联宿主" : hosts.map(\.displayName).joined(separator: "、"))
                 .foregroundStyle(.secondary)
             PreservedUpdateEntries(conflicts: projection.preserved, members: plan.affectedSkills, phase: .preview)
+            UpdateChangeSummarySection(summary: plan.changeSummary, behindCount: plan.behindCount)
             DisclosureGroup("查看版本与入口详情") {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                     Text(plan.upstreamRefName)
@@ -271,5 +272,132 @@ private struct PreservedUpdateEntries: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
+    }
+}
+
+private struct UpdateChangeSummarySection: View {
+    private static let maxDisplayedFiles = 12
+
+    let summary: UpdateChangeSummary?
+    let behindCount: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
+            if let summary {
+                HStack(spacing: DesignTokens.Space.block) {
+                    Text("变更摘要")
+                        .font(DesignTokens.Fonts.caption)
+                        .fontWeight(.semibold)
+                    if !summary.changedFiles.isEmpty {
+                        Text("\(summary.changedFiles.count) 个文件（+\(summary.totalInsertions) / -\(summary.totalDeletions)）")
+                            .font(DesignTokens.Fonts.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    if summary.hasSkillDocumentChanges {
+                        Text("含 SKILL.md 变更")
+                            .font(DesignTokens.Fonts.captionSmall)
+                            .foregroundStyle(DesignTokens.Status.warning)
+                            .padding(.horizontal, DesignTokens.Space.row)
+                            .padding(.vertical, DesignTokens.Space.tight)
+                            .reefwardTintedSurface(DesignTokens.Status.warning, in: Capsule())
+                    }
+                    Spacer()
+                    if let compareURL = summary.compareURL {
+                        Link("在 GitHub 查看对比", destination: compareURL)
+                            .font(DesignTokens.Fonts.caption)
+                            .help(compareURL.absoluteString)
+                    }
+                }
+                if summary.commits.isEmpty {
+                    Text("未读取到提交主题。")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+                        ForEach(Array(summary.commits.enumerated()), id: \.offset) { _, commit in
+                            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.row) {
+                                Text(commit.shortHash)
+                                    .font(DesignTokens.Fonts.evidence)
+                                    .foregroundStyle(.secondary)
+                                Text(commit.subject)
+                                    .font(DesignTokens.Fonts.caption)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: DesignTokens.Space.inline)
+                                Text(shortDate(commit.authorDate))
+                                    .font(DesignTokens.Fonts.captionSmall)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                if summary.isTruncated {
+                    Text("仅展示最近 \(summary.commits.count) 条提交，共 \(behindCount) 条新提交。")
+                        .font(DesignTokens.Fonts.captionSmall)
+                        .foregroundStyle(.secondary)
+                }
+                if !summary.changedFiles.isEmpty {
+                    let orderedFiles = summary.changedFiles.sorted { lhs, rhs in
+                        if lhs.isSkillDocument != rhs.isSkillDocument {
+                            return lhs.isSkillDocument
+                        }
+                        return lhs.path < rhs.path
+                    }
+                    let displayedFiles = Array(orderedFiles.prefix(Self.maxDisplayedFiles))
+                    Divider()
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                        ForEach(Array(displayedFiles.enumerated()), id: \.offset) { _, file in
+                            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.row) {
+                                Text(file.status)
+                                    .font(DesignTokens.Fonts.evidence)
+                                    .foregroundStyle(file.isSkillDocument ? DesignTokens.Status.warning : .secondary)
+                                Text(file.path)
+                                    .font(DesignTokens.Fonts.evidence)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                if file.isSkillDocument {
+                                    Text("SKILL.md")
+                                        .font(DesignTokens.Fonts.captionSmall)
+                                        .foregroundStyle(DesignTokens.Status.warning)
+                                }
+                                Spacer(minLength: DesignTokens.Space.inline)
+                                Text(fileStatText(file))
+                                    .font(DesignTokens.Fonts.captionSmall)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                        if orderedFiles.count > displayedFiles.count {
+                            Text("另有 \(orderedFiles.count - displayedFiles.count) 个变更文件。")
+                                .font(DesignTokens.Fonts.captionSmall)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else {
+                Label("提交详情暂不可用，可展开下方查看版本与入口详情。", systemImage: "info.circle")
+                    .font(DesignTokens.Fonts.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(DesignTokens.Space.block)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+    }
+
+    private func shortDate(_ isoDate: String) -> String {
+        if let tIndex = isoDate.firstIndex(of: "T") {
+            return String(isoDate[..<tIndex])
+        }
+        return isoDate
+    }
+
+    private func fileStatText(_ file: UpdateChangedFileSummary) -> String {
+        guard let insertions = file.insertions, let deletions = file.deletions else {
+            return "二进制"
+        }
+        return "+\(insertions) / -\(deletions)"
     }
 }

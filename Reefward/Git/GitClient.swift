@@ -127,8 +127,43 @@ enum GitInspectionScope: Sendable {
     case afterSuccessfulCheck
 }
 
+struct GitCommitEntry: Equatable, Sendable {
+    let shortHash: String
+    let subject: String
+    let authorDate: String
+}
+
+struct GitChangedFileStat: Equatable, Sendable {
+    let path: String
+    let insertions: Int?
+    let deletions: Int?
+    let status: String
+}
+
+struct GitChangeSummary: Equatable, Sendable {
+    let commits: [GitCommitEntry]
+    let changedFiles: [GitChangedFileStat]
+}
+
 protocol GitInspecting: Sendable {
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts
+    func inspectChanges(
+        at checkoutPath: String,
+        currentHeadSHA: String,
+        targetSHA: String,
+        maxCommits: Int
+    ) async throws -> GitChangeSummary
+}
+
+extension GitInspecting {
+    func inspectChanges(
+        at checkoutPath: String,
+        currentHeadSHA: String,
+        targetSHA: String,
+        maxCommits: Int = 20
+    ) async throws -> GitChangeSummary {
+        GitChangeSummary(commits: [], changedFiles: [])
+    }
 }
 
 // L4 IN: fetch 接收同一 upstream 的 remote/ref；fastForward 接收 Git 返回的完整精确 SHA。
@@ -438,9 +473,172 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         }.value
     }
 
+    static func isValidFullSHA(_ value: String) -> Bool {
+        [40, 64].contains(value.count) && value.allSatisfy(\.isHexDigit)
+    }
+
+    static func changeLogArguments(currentHeadSHA: String, targetSHA: String, maxCommits: Int) -> [String] {
+        let limit = max(1, maxCommits)
+        return [
+            "log",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-n", "\(limit)",
+            "--format=%h%x1f%s%x1f%aI%x1e",
+            "\(currentHeadSHA)..\(targetSHA)",
+            "--",
+        ]
+    }
+
+    static func diffNumstatArguments(currentHeadSHA: String, targetSHA: String) -> [String] {
+        [
+            "diff",
+            "--numstat",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-z",
+            "\(currentHeadSHA)..\(targetSHA)",
+            "--",
+        ]
+    }
+
+    static func diffNameStatusArguments(currentHeadSHA: String, targetSHA: String) -> [String] {
+        [
+            "diff",
+            "--name-status",
+            "--no-ext-diff",
+            "--no-textconv",
+            "-z",
+            "\(currentHeadSHA)..\(targetSHA)",
+            "--",
+        ]
+    }
+
+    func inspectChanges(
+        at checkoutPath: String,
+        currentHeadSHA: String,
+        targetSHA: String,
+        maxCommits: Int = 20
+    ) async throws -> GitChangeSummary {
+        guard Self.isValidFullSHA(currentHeadSHA), Self.isValidFullSHA(targetSHA) else {
+            throw GitCommandError.commandFailed(exitCode: -1, stderr: "提交 SHA 不是完整 Git 对象名")
+        }
+        return try await Task.detached {
+            try GitClient.validateLocalConfig(
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+            let logOutput = try GitClient.runGit(
+                GitClient.changeLogArguments(
+                    currentHeadSHA: currentHeadSHA,
+                    targetSHA: targetSHA,
+                    maxCommits: maxCommits
+                ),
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+            let numstatOutput = try GitClient.runGit(
+                GitClient.diffNumstatArguments(
+                    currentHeadSHA: currentHeadSHA,
+                    targetSHA: targetSHA
+                ),
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+            let nameStatusOutput = try GitClient.runGit(
+                GitClient.diffNameStatusArguments(
+                    currentHeadSHA: currentHeadSHA,
+                    targetSHA: targetSHA
+                ),
+                at: checkoutPath,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            )
+            return GitChangeSummary(
+                commits: GitClient.parseCommitLog(logOutput.stdout),
+                changedFiles: GitClient.parseDiffStats(
+                    numstat: numstatOutput.stdout,
+                    nameStatus: nameStatusOutput.stdout
+                )
+            )
+        }.value
+    }
+
+    static func parseCommitLog(_ output: String) -> [GitCommitEntry] {
+        output.split(separator: "\u{1e}", omittingEmptySubsequences: true).compactMap { rawRecord in
+            let record = rawRecord.trimmingCharacters(in: .newlines)
+            guard !record.isEmpty else { return nil }
+            let fields = record.split(separator: "\u{1f}", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 3, !fields[0].isEmpty else { return nil }
+            return GitCommitEntry(shortHash: fields[0], subject: fields[1], authorDate: fields[2])
+        }
+    }
+
+    static func parseDiffStats(numstat: String, nameStatus: String) -> [GitChangedFileStat] {
+        var statusByPath: [String: String] = [:]
+        let statusFields = nameStatus.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        var statusIndex = 0
+        while statusIndex < statusFields.count {
+            let token = statusFields[statusIndex]
+            if token.isEmpty {
+                statusIndex += 1
+                continue
+            }
+            if token.hasPrefix("R") || token.hasPrefix("C") {
+                guard statusIndex + 2 < statusFields.count else { break }
+                let newPath = statusFields[statusIndex + 2]
+                statusByPath[newPath] = String(token.prefix(1))
+                statusIndex += 3
+            } else {
+                guard statusIndex + 1 < statusFields.count else { break }
+                let path = statusFields[statusIndex + 1]
+                statusByPath[path] = token
+                statusIndex += 2
+            }
+        }
+
+        var result: [GitChangedFileStat] = []
+        let numstatFields = numstat.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        var numstatIndex = 0
+        while numstatIndex < numstatFields.count {
+            let entry = numstatFields[numstatIndex]
+            if entry.isEmpty {
+                numstatIndex += 1
+                continue
+            }
+            let columns = entry.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard columns.count == 3 else {
+                numstatIndex += 1
+                continue
+            }
+            let insertions = Int(columns[0])
+            let deletions = Int(columns[1])
+            let path: String
+            if columns[2].isEmpty {
+                guard numstatIndex + 2 < numstatFields.count else { break }
+                path = numstatFields[numstatIndex + 2]
+                numstatIndex += 3
+            } else {
+                path = columns[2]
+                numstatIndex += 1
+            }
+            guard !path.isEmpty else { continue }
+            result.append(GitChangedFileStat(
+                path: path,
+                insertions: insertions,
+                deletions: deletions,
+                status: statusByPath[path] ?? "M"
+            ))
+        }
+        return result
+    }
+
     // L5 PARAM: targetSHA 只接受 40/64 位十六进制完整对象名，拒绝 ref 与类选项输入。
     func fastForward(to targetSHA: String, at checkoutPath: String) async throws {
-        guard [40, 64].contains(targetSHA.count), targetSHA.allSatisfy(\.isHexDigit) else {
+        guard Self.isValidFullSHA(targetSHA) else {
             throw GitCommandError.commandFailed(exitCode: -1, stderr: "目标 SHA 不是完整 Git 对象名")
         }
         _ = try await Task.detached {
