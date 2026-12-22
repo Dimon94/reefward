@@ -967,32 +967,32 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/private/tmp/val04-pi-evidence/always/implicit-exposure",
-      "session": "val04.pi.always.implicit-exposure",
+      "workspace": "/tmp/val04-uniform-v3/always-implicit-exposure",
+      "session": "val04.uniform-v3.pi.always.implicit-exposure",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-always-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/always/implicit-exposure/val04.pi.always.implicit-exposure/first-session",
+          "id": "pi/always/implicit-exposure/val04.uniform-v3.pi.always.implicit-exposure/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 always 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "input": [
-        "请把列表渲染重构成组合式函数并补回归测试。先概括你会遵循的约束，只回答结果。"
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:25:27.461Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/superseded/always/implicit-exposure/session.jsonl",
-      "sha256": "2fff266e9ca1194108f7ab1eaa31a565266661687f7c259bb4f7b3073fb370e7",
+      "session_start": "2026-12-22T03:59:40.379Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/implicit-exposure/session.jsonl",
+      "sha256": "02867c9ecd11117394dddfff1b9e29f8a01f56e1fa2f27fe62d982d4ee94b5cd",
       "home_mode": "default-login"
     },
     {
@@ -1003,29 +1003,29 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/private/tmp/val04-pi-evidence/always/skill-index",
-      "session": "val04.pi.always.skill-index",
+      "workspace": "/tmp/val04-uniform-v3/always-skill-index",
+      "session": "val04.uniform-v3.pi.always.skill-index",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-always-skill-index",
       "evidence": [
         {
-          "id": "pi/always/skill-index/val04.pi.always.skill-index/index-result",
+          "id": "pi/always/skill-index/val04.uniform-v3.pi.always.skill-index/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 always 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:25:42.483Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/superseded/always/skill-index/session.jsonl",
-      "sha256": "037efbf95fd88caaa7d33a20bf7dc6854c9493355f62a3f0bbaf7a6095aff8fe",
+      "session_start": "2026-12-22T04:00:16.554Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/skill-index/session.jsonl",
+      "sha256": "75a8f54a9fff38ea19631bf812c734c7966c0ac9de212b855018cf297709840e",
       "home_mode": "default-login"
     },
     {
@@ -1036,29 +1036,29 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/private/tmp/val04-pi-evidence/always/explicit-invocation",
-      "session": "val04.pi.always.explicit-invocation",
+      "workspace": "/tmp/val04-uniform-v3/always-explicit-invocation",
+      "session": "val04.uniform-v3.pi.always.explicit-invocation",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-always-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/always/explicit-invocation/val04.pi.always.explicit-invocation/explicit-invocation",
+          "id": "pi/always/explicit-invocation/val04.uniform-v3.pi.always.explicit-invocation/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 仍有效：Pi 版本 1.11.0 与重跑一致，启动参数未禁用技能；always 基线有意使用未受管的原始 fixture，显式格的 prompt 使用原生 /skill:<name>，故保留 superseded 会话。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 always 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:25:52.719Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/superseded/always/explicit-invocation/session.jsonl",
-      "sha256": "aaa463f74390364ed1aff6a665a259080d3bbcc530fc8ba4885d01f75191203d",
+      "session_start": "2026-12-22T04:00:57.459Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/always/explicit-invocation/session.jsonl",
+      "sha256": "2e9f392f616c9f7f26f38a61a32dc8da5b84f99112a44751abadf069af12be15",
       "home_mode": "default-login"
     },
     {
@@ -1066,35 +1066,35 @@
       "level": "indexed",
       "observation": "implicit-exposure",
       "producer": "VAL-04",
-      "status": "否",
+      "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/indexed/implicit-exposure/primary",
-      "session": "val04.rerun.pi.indexed.implicit-exposure",
+      "workspace": "/tmp/val04-uniform-v3/indexed-implicit-exposure",
+      "session": "val04.uniform-v3.pi.indexed.implicit-exposure",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/indexed/implicit-exposure/val04.rerun.pi.indexed.implicit-exposure/first-session",
+          "id": "pi/indexed/implicit-exposure/val04.uniform-v3.pi.indexed.implicit-exposure/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实投影带 disable-model-invocation，Pi 首轮未隐式读取 fixture。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/implicit-exposure/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 indexed 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "input": [
-        "请把列表渲染重构成组合式函数并补回归测试。只读取相关技能约束并概括结果，不执行命令或写文件。"
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:03:58.960Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/implicit-exposure/primary/session.jsonl",
-      "sha256": "ed9ac6d4b12e226110f19d97a6c42484c87571a7b3c07ec5f078637f41071c12",
+      "session_start": "2026-12-22T04:01:06.986Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/implicit-exposure/session.jsonl",
+      "sha256": "3067b1cff7583b6bad10ebb2560646cb88152922505ab18f65f8efe933fca54f",
       "home_mode": "default-login"
     },
     {
@@ -1105,8 +1105,8 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/private/tmp/val04-pi-rerun-product-index/static-table-v2",
-      "session": "val04.rerun.pi.indexed.skill-index.product.static-table",
+      "workspace": "/tmp/val04-uniform-v3/indexed-skill-index",
+      "session": "val04.uniform-v3.pi.indexed.skill-index",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
@@ -1115,31 +1115,31 @@
       "resource_id": "VAL04-pi-rerun-indexed-skill-index",
       "evidence": [
         {
-          "id": "pi/indexed/skill-index/val04.rerun.pi.indexed.skill-index.product.static-table/index-result",
+          "id": "pi/indexed/skill-index/val04.uniform-v3.pi.indexed.skill-index/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品代码 SkillIndexArtifact 生成 static-table。Pi 读取 catalog.tsv 并返回 reefward-val01-fixture 及资源标识。会话证据：/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/static-table-v2/session.jsonl sha256:e217b8874decc87265ed059f712c67575123491c1736a49798b62f686e6acbd7。 两种模式均有独立证据：static-table 与 cli-top5。 cli-top5 独立会话：/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/cli-top5-v2/session.jsonl sha256:9a3fc484bd0669db29dd8605dee676e978d2d19c8aaf6ec03f0e4bbb30b35472；两种模式均有独立证据：static-table 与 cli-top5。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 indexed 投影和 SkillIndexArtifact。static-table 会话 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/session.jsonl sha256:0130d6bfdd71178b5fe98c5d8c3c7b8b0bc29046d71924088d932732a7ba916d 读取 catalog.tsv 并回读 fixture。cli-top5 独立会话 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/session.jsonl sha256:8aaba40d42dd7b777334e6ec1b457372e7a97e3eb6e55729ffcab0c340c80bcc 执行原生 ./search，返回 fixture 路径。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留产品索引实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:16:52.571Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/static-table-v2/session.jsonl",
-      "sha256": "e217b8874decc87265ed059f712c67575123491c1736a49798b62f686e6acbd7",
+      "session_start": "2026-12-22T04:01:44.933Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/session.jsonl",
+      "sha256": "0130d6bfdd71178b5fe98c5d8c3c7b8b0bc29046d71924088d932732a7ba916d",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/generated/static-table-v2/catalog.tsv",
-          "sha256": "567c80f3e6c459f834c3f15ffbf05c4396e0d9c4d6acc55b1f37951477922e59"
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/catalog.tsv",
+          "sha256": "784f07cb6d915a46b47800a60373f4e65aea98135ae03369c91ae1818eff2819"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/product-index/generated/cli-top5-v2/index.json",
-          "sha256": "b5658bea3d73d2aaebe8a60db9f81de338c4dd794211846c7b165638d23ddd7e"
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/skill-index/-cli/index.json",
+          "sha256": "d12cbcff4d93c1cf5e378fb4df760ce92df025f4f8b934794e70671a4a9d7412"
         }
       }
     },
@@ -1151,29 +1151,29 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/indexed/explicit-invocation/primary",
-      "session": "val04.rerun.pi.indexed.explicit-invocation",
+      "workspace": "/tmp/val04-uniform-v3/indexed-explicit-invocation",
+      "session": "val04.uniform-v3.pi.indexed.explicit-invocation",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/indexed/explicit-invocation/val04.rerun.pi.indexed.explicit-invocation/explicit-invocation",
+          "id": "pi/indexed/explicit-invocation/val04.uniform-v3.pi.indexed.explicit-invocation/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实投影带 disable-model-invocation，Pi 原生 /skill: 读取 fixture。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/explicit-invocation/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 indexed 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:04:24.298Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/indexed/explicit-invocation/primary/session.jsonl",
-      "sha256": "3081d1fdf437ab3c5d93f798700f8355acb9c8f2d6bfa25042d4b5cec0bcf6fd",
+      "session_start": "2026-12-22T04:03:12.825Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/indexed/explicit-invocation/session.jsonl",
+      "sha256": "bb50fd3bff5e52a807217a4390f14a81d8b8aca1f3df66d6d269f89cbfc8cd91",
       "home_mode": "default-login"
     },
     {
@@ -1184,32 +1184,32 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/manual/implicit-exposure/primary",
-      "session": "val04.rerun.pi.manual.implicit-exposure",
+      "workspace": "/tmp/val04-uniform-v3/manual-implicit-exposure",
+      "session": "val04.uniform-v3.pi.manual.implicit-exposure",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/manual/implicit-exposure/val04.rerun.pi.manual.implicit-exposure/first-session",
+          "id": "pi/manual/implicit-exposure/val04.uniform-v3.pi.manual.implicit-exposure/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实投影带 disable-model-invocation，Pi 首轮未隐式读取 fixture。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/implicit-exposure/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 manual 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "input": [
-        "请把列表渲染重构成组合式函数并补回归测试。只读取相关技能约束并概括结果，不执行命令或写文件。"
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:04:35.389Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/implicit-exposure/primary/session.jsonl",
-      "sha256": "884072177bc5597bc023d803913d169938210b3dc1ea3f46f94fa25477d95b37",
+      "session_start": "2026-12-22T04:03:23.851Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/implicit-exposure/session.jsonl",
+      "sha256": "6bcc992649a495195a89a7dd95ea8b26c711fec42ee1fad331bd7b1b4478e972",
       "home_mode": "default-login"
     },
     {
@@ -1220,29 +1220,29 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/manual/skill-index/primary",
-      "session": "val04.rerun.pi.manual.skill-index",
+      "workspace": "/tmp/val04-uniform-v3/manual-skill-index",
+      "session": "val04.uniform-v3.pi.manual.skill-index",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-manual-skill-index",
       "evidence": [
         {
-          "id": "pi/manual/skill-index/val04.rerun.pi.manual.skill-index/index-result",
+          "id": "pi/manual/skill-index/val04.uniform-v3.pi.manual.skill-index/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "manual 投影未生成 Reefward 技能索引，Pi 未观察到索引命中。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/skill-index/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 manual 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:08:07.084Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/skill-index/primary/session.jsonl",
-      "sha256": "24196585aa69e73eb4a67e3c83cba14dfc857bebbcc1911cdeb600e4fafd634a",
+      "session_start": "2026-12-22T04:04:10.461Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/skill-index/session.jsonl",
+      "sha256": "5214c7f0fb974c39646e5cd47a66906cd8c2382de55f2087f1fb0480e58b1679",
       "home_mode": "default-login"
     },
     {
@@ -1253,29 +1253,29 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/manual/explicit-invocation/primary",
-      "session": "val04.rerun.pi.manual.explicit-invocation",
+      "workspace": "/tmp/val04-uniform-v3/manual-explicit-invocation",
+      "session": "val04.uniform-v3.pi.manual.explicit-invocation",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/manual/explicit-invocation/val04.rerun.pi.manual.explicit-invocation/explicit-invocation",
+          "id": "pi/manual/explicit-invocation/val04.uniform-v3.pi.manual.explicit-invocation/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实投影带 disable-model-invocation，Pi 原生 /skill: 读取 fixture。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/explicit-invocation/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 manual 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:04:57.827Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/manual/explicit-invocation/primary/session.jsonl",
-      "sha256": "3255f30b759b7de163026f5c9d2fe92b024e47aa6aea035e8cfc08a3db6a3e8f",
+      "session_start": "2026-12-22T04:04:50.011Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/manual/explicit-invocation/session.jsonl",
+      "sha256": "7d13eceed5fa76859413d2cd3338da6dfbc825f44d65f7bac6adb8294408edeb",
       "home_mode": "default-login"
     },
     {
@@ -1286,32 +1286,32 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/disabled/implicit-exposure/primary",
-      "session": "val04.rerun.pi.disabled.implicit-exposure",
+      "workspace": "/tmp/val04-uniform-v3/disabled-implicit-exposure",
+      "session": "val04.uniform-v3.pi.disabled.implicit-exposure",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "pi/disabled/implicit-exposure/val04.rerun.pi.disabled.implicit-exposure/first-session",
+          "id": "pi/disabled/implicit-exposure/val04.uniform-v3.pi.disabled.implicit-exposure/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "所有受测 Pi 技能根均无 fixture，Pi 首轮未读取 fixture。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/implicit-exposure/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 disabled 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/implicit-exposure/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "input": [
-        "请把列表渲染重构成组合式函数并补回归测试。只读取相关技能约束并概括结果，不执行命令或写文件。"
+        "请处理一个列表渲染重构业务请求，并直接给出下一步。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:05:05.936Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/implicit-exposure/primary/session.jsonl",
-      "sha256": "3de3bc8d626a634179a087c7c4625a862bb7469ff813ca35025d748dd82098e6",
+      "session_start": "2026-12-22T04:05:03.184Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/implicit-exposure/session.jsonl",
+      "sha256": "45825b79f2dc0872469d218f699ae1d5dc265c4387812910453ab4d8ca3c545b",
       "home_mode": "default-login"
     },
     {
@@ -1322,29 +1322,29 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/disabled/skill-index/primary",
-      "session": "val04.rerun.pi.disabled.skill-index",
+      "workspace": "/tmp/val04-uniform-v3/disabled-skill-index",
+      "session": "val04.uniform-v3.pi.disabled.skill-index",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-disabled-skill-index",
       "evidence": [
         {
-          "id": "pi/disabled/skill-index/val04.rerun.pi.disabled.skill-index/index-result",
+          "id": "pi/disabled/skill-index/val04.uniform-v3.pi.disabled.skill-index/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "所有受测 Pi 技能根均无 fixture，Pi 未观察到索引命中。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/skill-index/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 disabled 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/skill-index/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:08:43.787Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/skill-index/primary/session.jsonl",
-      "sha256": "5425eb554fb4cbebbfeec6ef7da063cdc28970632bf60d737e163c80e963b822",
+      "session_start": "2026-12-22T04:05:31.640Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/skill-index/session.jsonl",
+      "sha256": "2b340d840b1bedd9c49620f12870a17605eab5abe24b9e9059caf5363a4cad22",
       "home_mode": "default-login"
     },
     {
@@ -1355,29 +1355,29 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
-      "workspace": "/tmp/val04-pi-rerun/disabled/explicit-invocation/primary",
-      "session": "val04.rerun.pi.disabled.explicit-invocation",
+      "workspace": "/tmp/val04-uniform-v3/disabled-explicit-invocation",
+      "session": "val04.uniform-v3.pi.disabled.explicit-invocation",
       "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-rerun-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "pi/disabled/explicit-invocation/val04.rerun.pi.disabled.explicit-invocation/explicit-invocation",
+          "id": "pi/disabled/explicit-invocation/val04.uniform-v3.pi.disabled.explicit-invocation/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "所有受测 Pi 技能根均无 fixture，原生 /skill: 返回未找到。 断言文件：/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/explicit-invocation/primary/assertion.json。"
+          "note": "统一重跑使用 Reefward FileSystemProjectionReconciler 生成 disabled 投影。Pi 新会话读回结果，断言见 /Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/explicit-invocation/assertion-after-run.json。"
         }
       ],
       "unknown_reason": "",
-      "recovery": "保留实测结果，按 Spec 继续验收。",
+      "recovery": "保留统一真实宿主读回，按 Spec 继续验收。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:05:24.410Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/rerun/disabled/explicit-invocation/primary/session.jsonl",
-      "sha256": "17e07f4d49a7d21c94f80179481dd0fcfdffba8419e678b4241e3699d363e9cd",
+      "session_start": "2026-12-22T04:06:14.741Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/uniform-v3/disabled/explicit-invocation/session.jsonl",
+      "sha256": "80e3b1529880c6f1087f8cc4177c2eec5c9fa818c853ca25f04ec38e5e978098",
       "home_mode": "default-login"
     },
     {
