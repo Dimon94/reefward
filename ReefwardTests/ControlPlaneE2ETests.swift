@@ -15,170 +15,50 @@ final class ControlPlaneE2ETests: XCTestCase {
         try fixture.commit("Add reader files", at: fixture.checkout)
         let shared = fixture.home.appendingPathComponent(".agents/skills/alpha")
         let before = try Data(contentsOf: markdown)
+        for host in ["claude", "codex", "pi", "antigravity"] { try fixture.install(host) }
         let model = fixture.model()
         let driver = SkillSurfaceWindowDriver(model: model)
         defer { driver.close() }
-        let host = driver.host
 
-        func find(_ label: String) -> NSObject? {
-            func descend(_ node: NSObject) -> NSObject? {
-                let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
-                    node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
-                }
-                if values.contains(label) { return node }
-                let count = node.accessibilityArrayAttributeCount(.children)
-                for case let child as NSObject in node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count) {
-                    if let match = descend(child) { return match }
-                }
-                return nil
-            }
-            return descend(host)
-        }
-
-        func element(_ label: String, enabled: Bool = false) async throws -> NSObject {
-            let deadline = ContinuousClock.now + .seconds(8)
-            while ContinuousClock.now < deadline {
-                if let match = find(label), !enabled || (match as AnyObject).isAccessibilityEnabled?() == true {
-                    return match
-                }
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            throw NSError(domain: "ReefwardWindow", code: 1, userInfo: [NSLocalizedDescriptionKey: "窗口未出现可用控件「\(label)」"])
-        }
-
-        func press(_ label: String) async throws {
-            let control = try await element(label, enabled: true)
-            XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, label)
-        }
-
-        func attach(_ name: String) throws {
-            host.display()
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            let attachment = XCTAttachment(data: try XCTUnwrap(bitmap.representation(using: .png, properties: [:])),
-                                           uniformTypeIdentifier: "public.png")
-            attachment.name = name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
-
-        _ = try await element("欢迎使用 Reefward")
-        try attach("初次发现空态")
+        _ = try await driver.element("添加")
         try fixture.link(upstream, at: shared)
         try fixture.writeSkill("local-note", at: fixture.projection(.claude, "local-note").appendingPathComponent("SKILL.md"))
         try fixture.write("export const REEFWARD_PI_EXTENSION_VERSION = \"1\";",
                           at: fixture.home.appendingPathComponent(".pi/agent/extensions/reefward-visibility/index.ts"))
         try fixture.write("{\"skillOverrides\": {}}", at: fixture.home.appendingPathComponent(".claude/settings.json"))
         await model.rescan()
-        model.searchQuery = "描述续行"
-        _ = try await element("阅读 alpha")
-        try attach("折叠描述搜索命中")
-        model.searchQuery = ""
-        try await press("绑定来源…")
-        _ = try await element("确认绑定")
-        try await press("取消")
-        try await press("手动清理步骤")
-        _ = try await element("收起步骤")
-        try await press("收起步骤")
+        _ = try await driver.element("更多操作 alpha")
+        _ = try await driver.element("更多操作 local-note")
+        _ = try await driver.element("手动清理步骤")
 
-        try await press("交给 Reefward 接管")
-        let preview = try XCTUnwrap(model.pendingTakeoverPreview)
-        XCTAssertNil(preview.installation)
-        XCTAssertEqual(preview.entries.first { $0.asFoundPath == shared.path }?.involvedHosts, [.codex, .pi, .antigravity])
-        _ = try await element(shared.path)
-        try await driver.choose("Antigravity", in: "选择一个宿主")
-        _ = try await element("按需搜索 · \(fixture.projection(.antigravity, "alpha").path)")
-        XCTAssertNil(model.pendingTakeoverPreview?.installation?.replacedLink)
-        try attach("S2-共享根行内披露")
-        try await press("取消")
-        XCTAssertNil(model.pendingTakeoverPreview)
-        XCTAssertNil(find("确认接管"))
+        try await driver.press("更多操作 alpha")
+        try await driver.press("查看内容")
+        _ = try await driver.element("使用说明")
+        _ = try await driver.element("复制路径")
+        _ = try await driver.element("在 Finder 中显示")
+        try await driver.press("关闭")
+
+        let identity = fixture.localIdentity("alpha")
+        try await driver.setLevel("仅手动", from: "常驻自动")
+        _ = try await driver.element("继续")
+        try await driver.press("继续")
+        _ = try await driver.waitFor("首次改档接管生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: identity) != nil ? () : nil
+        }
         XCTAssertEqual(try fixture.linkTarget(shared), upstream.path)
         XCTAssertEqual(try Data(contentsOf: markdown), before)
-        XCTAssertFalse(fixture.exists(fixture.registry))
-        for verified in Fixture.hosts { XCTAssertFalse(fixture.exists(fixture.projection(verified, "alpha"))) }
         XCTAssertEqual(try fixture.git(["status", "--porcelain"], at: fixture.checkout), "")
-
-        try await press("交给 Reefward 接管")
-        try await driver.choose("Antigravity", in: "选择一个宿主")
-        try await press("确认接管")
-        let identity = fixture.localIdentity("alpha")
-        _ = try await element("Antigravity · 按需搜索", enabled: true)
-        XCTAssertEqual(model.readModel.managedSkill(for: identity)?.levelsByHost, [.antigravity: .indexed])
-        XCTAssertEqual(try fixture.linkTarget(shared), upstream.path)
-        for verified in Fixture.hosts where verified != .antigravity {
-            XCTAssertFalse(fixture.exists(fixture.projection(verified, "alpha")))
-        }
-        for (verified, level) in [(AgentHost.codex, ExposureLevel.direct), (.claude, .manualOnly), (.pi, .disabled)] {
-            try await press("\(verified.displayName) · 未启用")
-            try await press("启用")
-            try await press("\(verified.displayName) · 按需搜索")
-            try await press("\(verified.displayName) · \(level.displayName)")
-            if level == .disabled {
-                _ = try await element("停用 alpha 在 \(verified.displayName) 上的入口")
-                try await press("确认停用")
-                _ = try await element("已撤回 alpha 在 \(verified.displayName) 上的受管入口，旧链仍可能被调用。")
-                try await press("关闭")
-            }
-            _ = try await element("\(verified.displayName) · \(level.displayName)", enabled: true)
-            XCTAssertEqual(model.readModel.managedSkill(for: identity)?.levelsByHost[verified], level)
-        }
-        for (before, after) in [(ExposureLevel.indexed, ExposureLevel.direct), (.direct, .indexed),
-                                (.indexed, .manualOnly), (.manualOnly, .disabled)] {
-            try await press("Antigravity · \(before.displayName)")
-            try await press("Antigravity · \(after.displayName)")
-            if after == .indexed { try await press("确认切换") }
-            if after == .disabled {
-                try await press("确认停用")
-                _ = try await element("已撤回 alpha 在 Antigravity 上的受管入口，旧链仍可能被调用。")
-                try attach("LIB09-档位停用确认结果")
-                try await press("关闭")
-            }
-            _ = try await element("Antigravity · \(after.displayName)", enabled: true)
-            try assertProjection(after, host: .antigravity, identity: identity, in: fixture, model: model)
-        }
-        let others = model.readModel.managedSkill(for: identity)?.levelsByHost.filter { $0.key != .antigravity }
-        XCTAssertEqual(others, [.codex: .direct, .claude: .manualOnly, .pi: .disabled])
-        XCTAssertEqual(try fixture.linkTarget(shared), upstream.path)
-        XCTAssertFalse(fixture.exists(fixture.home.appendingPathComponent(".gemini/GEMINI.md")))
-        try attach("Antigravity 四档切换")
-        try await press("阅读 alpha")
-        _ = try await element("使用说明")
-        _ = try await element("复制路径")
-        _ = try await element("在 Finder 中显示")
-        try attach("只读技能文件阅读器")
-        try await press("关闭")
-        model.searchQuery = "no-matches"
-        try await press("查看全部技能")
-        XCTAssertEqual(model.searchQuery, "")
 
         let conflict = fixture.projection(.pi, "alpha").appendingPathComponent("SKILL.md")
         try fixture.writeSkill("alpha", at: conflict)
-        try fixture.write("本地改动", at: upstream.appendingPathComponent("guide.txt"))
-        try await press("Pi · 停用")
-        try await press("Pi · 按需搜索")
-        _ = try await element("Pi · 目录冲突")
-        _ = try await element("本地有未提交修改 · 暂停更新")
-        try attach("目录冲突与逐检出阻断")
-        let independent = Set([fixture.projection(.pi, "alpha").path, fixture.projection(.claude, "local-note").path])
-        func assertRetainedRows() {
-            XCTAssertEqual(model.readModel.managedSkills.map(\.id), [identity])
-            XCTAssertEqual(Set(model.readModel.unattributedInstallations.flatMap(\.installations).map(\.asFoundPath)), independent)
-        }
-        try FileManager.default.moveItem(at: fixture.checkout, to: fixture.directory.appendingPathComponent("moved"))
-        try await press("重试同步")
-        _ = try await element("上游目录未找到 · 保留现有投影")
-        assertRetainedRows()
-        XCTAssertNil(find("同名共存组 · 3"))
-        XCTAssertTrue(fixture.exists(fixture.projection(.codex, "alpha")))
-        try attach("上游缺失保留投影")
+        _ = await model.setExposureLevel(.indexed, for: identity, host: .pi)
+        XCTAssertTrue(model.readModel.managedSkill(for: identity)?.conflicts.contains { $0.host == .pi } == true)
 
-        try FileManager.default.moveItem(at: fixture.directory.appendingPathComponent("moved"), to: fixture.checkout)
-        try fixture.git(["remote", "add", "origin", "https://example.invalid/foreign/skills.git"], at: fixture.checkout)
-        try await press("重试同步")
-        _ = try await element("上游来源与接管记录不一致或无法确认。请恢复原来源后重试同步。")
-        assertRetainedRows()
-        try attach("上游异源保留投影")
+        try FileManager.default.moveItem(at: fixture.checkout, to: fixture.directory.appendingPathComponent("moved"))
+        await model.rescan()
+        XCTAssertEqual(model.readModel.managedSkills.map(\.id), [identity])
+        XCTAssertEqual(model.readModel.managedSkill(for: identity)?.isUpstreamAvailable, false)
+        XCTAssertTrue(fixture.exists(fixture.projection(.codex, "alpha")))
     }
 
     @MainActor

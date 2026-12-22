@@ -328,12 +328,21 @@ private final class GitProcessRegistry: Sendable {
 struct GitClient: GitInspecting, GitExecuting, Sendable {
     static let defaultAllowedProtocols: Set<String> = ["https", "ssh"]
 
-    // L5 PARAM: timeoutSeconds 为单条 Git 命令上限；默认 3 秒。超时终止并 fail closed。
+    static let defaultLocalTimeoutSeconds: Double = 3
+    static let defaultNetworkTimeoutSeconds: Double = 30
+
     let timeoutSeconds: Double
+    let networkTimeoutSeconds: Double
     let allowedProtocols: Set<String>
 
-    init(timeoutSeconds: Double = 3, allowedProtocols: Set<String> = Self.defaultAllowedProtocols) {
+    init(
+        timeoutSeconds: Double = Self.defaultLocalTimeoutSeconds,
+        networkTimeoutSeconds: Double? = nil,
+        allowedProtocols: Set<String> = Self.defaultAllowedProtocols
+    ) {
         self.timeoutSeconds = timeoutSeconds
+        self.networkTimeoutSeconds = networkTimeoutSeconds
+            ?? (timeoutSeconds == Self.defaultLocalTimeoutSeconds ? Self.defaultNetworkTimeoutSeconds : timeoutSeconds)
         self.allowedProtocols = allowedProtocols
     }
 
@@ -353,7 +362,7 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 throw PublicCheckoutError.landing(previews.path)
             }
             do {
-                let timeout = max(timeoutSeconds, 30)
+                let timeout = networkTimeoutSeconds
                 var cloneArguments = [
                     "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
                     "-c", "credential.helper=", "-c", "http.followRedirects=initial",
@@ -423,7 +432,7 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 ["-c", "protocol.ext.allow=never", "-c", "remote.\(remote).uploadpack=git-upload-pack",
                  "fetch", "--no-tags", "--", remote, refspec],
                 at: checkoutPath,
-                timeoutSeconds: timeoutSeconds,
+                timeoutSeconds: networkTimeoutSeconds,
                 allowedProtocols: allowedProtocols
             )
         }.value
@@ -957,7 +966,8 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_ASKPASS"] = "/usr/bin/false"
         environment["SSH_ASKPASS"] = "/usr/bin/false"
-        environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes"
+        let connectTimeout = max(2, min(15, Int(timeoutSeconds.rounded(.down))))
+        environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=\(connectTimeout) -o StrictHostKeyChecking=yes"
         environment["GIT_ALLOW_PROTOCOL"] = sortedProtocols.joined(separator: ":")
         environment["LC_ALL"] = "C"
         process.environment = environment

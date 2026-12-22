@@ -230,6 +230,12 @@ struct VisibilityClaim: Codable, Equatable, Hashable, Sendable {
     let repositoryRelativePath: String
     let host: AgentHost
     let exposureLevel: ExposureLevel
+    var previousLevel: ExposureLevel? = nil
+
+    func disabled() -> Self {
+        Self(skillSourceKey: skillSourceKey, repositoryRelativePath: repositoryRelativePath, host: host,
+             exposureLevel: .disabled, previousLevel: exposureLevel == .disabled ? previousLevel : exposureLevel)
+    }
 
     var isSupportedByHost: Bool {
         HostProfiles.all.contains { $0.host == host && $0.verificationStatus.isWritable }
@@ -238,7 +244,8 @@ struct VisibilityClaim: Codable, Equatable, Hashable, Sendable {
     fileprivate var isValid: Bool {
         isSupportedByHost &&
             isNormalizedSkillSourceKey(skillSourceKey) &&
-            isNormalizedRelativePath(repositoryRelativePath)
+            isNormalizedRelativePath(repositoryRelativePath) &&
+            (previousLevel == nil || (exposureLevel == .disabled && previousLevel != .disabled))
     }
 }
 

@@ -271,7 +271,7 @@ final class MagpiePreviewTests: XCTestCase {
         let native = NativePreviewWindow(model: model)
         defer { native.window.orderOut(nil) }
 
-        _ = try await native.element("添加来源", in: native.host)
+        _ = try await native.element("添加", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
@@ -333,7 +333,7 @@ final class MagpiePreviewTests: XCTestCase {
         let model = makeModel(MagpiePreviewFixtures.Reader { facts })
         let native = NativePreviewWindow(model: model)
         defer { native.window.orderOut(nil) }
-        _ = try await native.element("添加来源", in: native.host)
+        _ = try await native.element("添加", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)
@@ -394,7 +394,7 @@ final class MagpiePreviewTests: XCTestCase {
         let empty = makeModel(MagpiePreviewFixtures.Reader { .init(records: [], entries: [], gaps: []) })
         let emptyWindow = NativePreviewWindow(model: empty)
         defer { emptyWindow.window.orderOut(nil) }
-        _ = try await emptyWindow.element("添加来源", in: emptyWindow.host)
+        _ = try await emptyWindow.element("添加", in: emptyWindow.host)
         await empty.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await emptyWindow.element("库里没有 Skill", in: emptyWindow.sheet)
         _ = try await emptyWindow.element("另选目录", in: emptyWindow.sheet)
@@ -428,7 +428,7 @@ final class MagpiePreviewTests: XCTestCase {
         let model = makeModel(MagpiePreviewFixtures.Reader { facts })
         let native = NativePreviewWindow(model: model)
         defer { native.window.orderOut(nil) }
-        _ = try await native.element("添加来源", in: native.host)
+        _ = try await native.element("添加", in: native.host)
         await model.previewMagpie(.open(MagpiePreviewFixtures.root))
         _ = try await native.element("预览 Magpie 迁移", in: native.sheet)
         let panel = try XCTUnwrap(native.sheet)

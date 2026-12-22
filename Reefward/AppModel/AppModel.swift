@@ -51,6 +51,17 @@ enum TargetChoice: Hashable, Sendable {
     case unselected, disabled, enabled(ExposureLevel)
 }
 
+enum ExposureChangeOutcome: Equatable, Sendable {
+    case needsSharedEntryApproval
+    case finished(issues: [SkillIdentity: [String]], distributedByMagpie: Set<SkillIdentity> = [])
+}
+
+struct ReleasedSkill: Sendable {
+    let identity: SkillIdentity
+    fileprivate let record: ManagedSkillRecord
+    fileprivate let claims: [VisibilityClaim]
+}
+
 struct Selection: Equatable, Sendable {
     let skills: [SelectedSkill]
     let targets: [AgentHost: TargetChoice]
@@ -312,6 +323,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var pendingTakeoverPreview: TakeoverSelectionPreview?
     @Published private(set) var pendingBatchExposure: BatchExposurePreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
+    private var exposureQueue: Task<Void, Never>?
     @Published private(set) var exitPhase: ExitPhase?
     @Published private(set) var projectionConflicts: [HostProjectionConflict] = []
     @Published private(set) var projectionError: String?
@@ -363,6 +375,14 @@ final class AppModel: ObservableObject {
     private let gitInspector: any GitInspecting
     private let gitExecutor: any GitExecuting
     private let sourceStorage: URL
+    private let now: () -> Date
+    private let hasDeveloperTools: @Sendable () async -> Bool
+    @Published private(set) var needsDeveloperTools = false
+    private let avatarStore: SourceAvatarStore
+    private let fetchAvatar: @Sendable (String) async -> Data?
+    private let publicGitHubSourceOverride: (@Sendable (SkillSourceKey) -> Bool)?
+    @Published private(set) var sourceAvatars: [String: Data] = [:]
+    private var inFlightAvatars: Set<String> = []
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
     private let terminateApplication: () -> Void
@@ -397,8 +417,19 @@ final class AppModel: ObservableObject {
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
         hostSearchPaths: [URL]? = nil,
         hostApplications: [URL]? = nil,
-        feedback: ActionFeedbackCoordinator? = nil
+        feedback: ActionFeedbackCoordinator? = nil,
+        now: @escaping () -> Date = Date.init,
+        hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled,
+        fetchAvatar: @escaping @Sendable (String) async -> Data? = SourceAvatarStore.fetchAnonymousGitHubAvatar,
+        isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil
     ) {
+        self.now = now
+        self.hasDeveloperTools = hasDeveloperTools
+        self.avatarStore = SourceAvatarStore(
+            directory: persistence.directoryURL.appendingPathComponent("avatar-cache", isDirectory: true)
+        )
+        self.fetchAvatar = fetchAvatar
+        self.publicGitHubSourceOverride = isPublicGitHubSource
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
@@ -1016,6 +1047,210 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func changeExposure(
+        _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
+    ) async -> ExposureChangeOutcome {
+        await enqueue { await self.applyExposure(changes, sharedEntryApproved: sharedEntryApproved) }
+    }
+
+    private func enqueue<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value {
+        let previous = exposureQueue
+        let change = Task {
+            await previous?.value
+            await waitUntilIdle()
+            if unverifiedExit != nil {
+                await recheckExit()
+                cancelExit()
+            }
+            return await work()
+        }
+        exposureQueue = Task { _ = await change.value }
+        return await change.value
+    }
+
+    func release(_ identities: [SkillIdentity]) async -> (released: [ReleasedSkill], issues: [SkillIdentity: [String]]) {
+        await enqueue {
+            var released: [ReleasedSkill] = []
+            var issues: [SkillIdentity: [String]] = [:]
+            for identity in identities {
+                await self.previewExit(.release, for: identity)
+                if case .review = self.exitPhase { await self.confirmExit() }
+                if case .finished(let report) = self.exitPhase, let preview = report.preview {
+                    released.append(ReleasedSkill(identity: identity, record: preview.record, claims: preview.claims))
+                } else if case .attention(let report) = self.exitPhase {
+                    issues[identity] = ["没有移除。\(report.recovery ?? "请重新扫描后再试。")"]
+                } else {
+                    issues[identity] = ["没有移除。请重新扫描后再试。"]
+                }
+                self.cancelExit()
+            }
+            return (released, issues)
+        }
+    }
+
+    func restore(_ skills: [ReleasedSkill]) async -> [SkillIdentity: [String]] {
+        await enqueue {
+            var issues: [SkillIdentity: [String]] = [:]
+            self.activeRun = .projectionSync
+            defer { self.activeRun = nil }
+            for skill in skills where self.readModel.managedSkill(for: skill.identity) == nil {
+                do {
+                    try await self.registry.upsertManagedSkill(skill.record, initialClaims: skill.claims)
+                } catch {
+                    issues[skill.identity] = ["没有恢复。\(error.localizedDescription)"]
+                }
+            }
+            await self.publishDiscovery(projectionRefresh: .reconcile)
+            return issues
+        }
+    }
+
+    private func waitUntilIdle() async {
+        while activeRun != nil {
+            for await run in $activeRun.values where run == nil { break }
+        }
+    }
+
+    private func applyExposure(
+        _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
+    ) async -> ExposureChangeOutcome {
+        guard registryReady, unverifiedExit == nil else {
+            return .finished(issues: changes.mapValues { _ in ["现在无法改档。请重新扫描后再试。"] })
+        }
+        var managed = changes.filter { readModel.managedSkill(for: $0.key) != nil }
+        var issues: [SkillIdentity: [String]] = [:]
+        let first = changes.filter { managed[$0.key] == nil }
+        var distributed: Set<SkillIdentity> = []
+        if !first.isEmpty {
+            guard let taken = await takeOver(first, sharedEntryApproved: sharedEntryApproved) else {
+                return .needsSharedEntryApproval
+            }
+            issues = taken.issues
+            distributed = taken.distributed
+            managed.merge(taken.disabling) { $1 }
+        }
+        guard !managed.isEmpty else { return .finished(issues: issues, distributedByMagpie: distributed) }
+        await previewBatchExposure(managed.mapValues { levels in
+            levels.mapValues { $0 == .disabled ? .disabled : .enabled($0) }
+        })
+        guard let preview = pendingBatchExposure else {
+            for identity in managed.keys { issues[identity, default: []].append("现在无法改档。请重新扫描后再试。") }
+            return .finished(issues: issues, distributedByMagpie: distributed)
+        }
+        for row in preview.rows {
+            if let issue = row.issue { issues[row.identity, default: []].append(issue) }
+        }
+        guard !preview.eligible.isEmpty else {
+            pendingBatchExposure = nil
+            return .finished(issues: issues, distributedByMagpie: distributed)
+        }
+        for issue in await applyBatchExposure(preview) {
+            for identity in issue.identity.map({ [$0] }) ?? Array(managed.keys) {
+                issues[identity, default: []].append(issue.text)
+            }
+        }
+        for row in preview.eligible {
+            for case .retain(let entry, _) in row.withdrawal?.hosts[row.host] ?? []
+            where entry.involvedHosts.contains(row.host) {
+                issues[row.identity, default: []].append(Self.sharedEntryNotice(row.host, path: entry.asFoundPath))
+            }
+        }
+        return .finished(issues: issues, distributedByMagpie: distributed)
+    }
+
+    private func isDistributedByMagpie(_ entry: SkillDirectoryEntry) -> Bool {
+        let library = InstallMagpieReview.path(homeDirectory.appendingPathComponent(".config/magpie/library/skills").path) + "/"
+        return entry.installations.contains { installation in
+            guard let link = readModel.entryInventory.discoveredLinks[installation.asFoundPath] else { return false }
+            let parent = URL(fileURLWithPath: installation.asFoundPath).deletingLastPathComponent()
+            let target = URL(fileURLWithPath: link, relativeTo: parent).standardizedFileURL.path
+            return InstallMagpieReview.path(target).hasPrefix(library)
+        }
+    }
+
+    private static func sharedEntryNotice(_ host: AgentHost, path: String) -> String {
+        "\(host.displayName) 仍会从共用位置读到它。要完全停用，请移走 \(path)。"
+    }
+
+    private func takeOver(
+        _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
+    ) async -> (
+        issues: [SkillIdentity: [String]], disabling: [SkillIdentity: [AgentHost: ExposureLevel]],
+        distributed: Set<SkillIdentity>
+    )? {
+        activeRun = .invocationInspection
+        defer { activeRun = nil }
+        projectionError = nil
+        guard await publishDiscovery() != nil else {
+            return (changes.mapValues { _ in ["扫描已中断。请重新扫描后再试。"] }, [:], [])
+        }
+        var issues: [SkillIdentity: [String]] = [:]
+        var distributed: Set<SkillIdentity> = []
+        var ready: [SkillIdentity: [TakeoverSelectionPreview]] = [:]
+        var disabling: [SkillIdentity: [AgentHost: ExposureLevel]] = [:]
+        for (identity, levels) in changes {
+            guard readModel.canRequestTakeover(for: identity), let entry = readModel.skillEntry(for: identity) else {
+                issues[identity] = ["技能位置已变化。请重新扫描后再试。"]
+                continue
+            }
+            if isDistributedByMagpie(entry) {
+                distributed.insert(identity)
+                continue
+            }
+            for (host, level) in levels.sorted(by: { $0.key < $1.key }) {
+                if level == .disabled, !entry.hosts.contains(host) { continue }
+                guard let preview = takeoverPreview(
+                    for: identity, original: nil, host: host, level: level == .disabled ? .direct : level
+                ) else { continue }
+                let shared = preview.entries.first { $0.involvedHosts.count > 1 && $0.involvedHosts.contains(host) }
+                if level == .disabled, let shared {
+                    issues[identity, default: []].append(Self.sharedEntryNotice(host, path: shared.asFoundPath))
+                    continue
+                }
+                if !sharedEntryApproved, preview.entries.contains(where: { $0.involvedHosts.count > 1 }) { return nil }
+                guard preview.installation != nil else {
+                    issues[identity, default: []].append(preview.issue ?? (preview.originalChoices.count > 1
+                        ? "找到多份原件，无法确定改哪一份。请只保留一份后重试。" : "无法改这个技能的档位。"))
+                    continue
+                }
+                ready[identity, default: []].append(preview)
+                if level == .disabled { disabling[identity, default: [:]][host] = .disabled }
+            }
+        }
+        let duplicated = Dictionary(grouping: ready.values.joined().compactMap(\.targetPath)) { $0 }
+            .filter { $0.value.count > 1 }
+        for (identity, previews) in ready where previews.contains(where: { duplicated[$0.targetPath ?? ""] != nil }) {
+            issues[identity, default: []].append("另一个技能使用同一个目录名，不能同时启用。请只改其中一个。")
+            ready[identity] = nil
+            disabling[identity] = nil
+        }
+        var installs: [InstallationImpact] = []
+        for (identity, previews) in ready {
+            let impacts = previews.compactMap(\.installation)
+            let record = ManagedSkillRecord(
+                skillSourceKey: identity.sourceKey.registryValue, repositoryRelativePath: identity.repositoryRelativePath,
+                upstreamCheckoutCanonicalPath: previews[0].upstreamCheckoutCanonicalPath,
+                directorySlug: previews[0].directorySlug
+            )
+            let claims = Dictionary(uniqueKeysWithValues: impacts.map { ($0.target.host, $0.target.level) })
+            do {
+                try await registry.upsertManagedSkill(record, initialClaims: makeClaims(claims, for: identity))
+                installs += impacts
+            } catch {
+                issues[identity, default: []].append(error.localizedDescription)
+                disabling[identity] = nil
+            }
+        }
+        guard !installs.isEmpty else { return (issues, disabling, distributed) }
+        await publishDiscovery(projectionRefresh: .batch(installs))
+        for issue in batchIssues(for: installs) {
+            for identity in issue.identity.map({ [$0] }) ?? Array(Set(installs.map(\.target.identity))) {
+                issues[identity, default: []].append(issue.text)
+            }
+        }
+        return (issues, disabling, distributed)
+    }
+
     func previewBatchExposure(_ choices: [SkillIdentity: [AgentHost: TargetChoice]]) async {
         guard registryReady, activeRun == nil, unverifiedExit == nil else { return }
         pendingBatchExposure = nil
@@ -1041,24 +1276,36 @@ final class AppModel: ObservableObject {
     }
 
     func confirmBatchExposure(_ preview: BatchExposurePreview) async -> [String] {
+        await applyBatchExposure(preview).map(\.text)
+    }
+
+    private typealias BatchIssue = (identity: SkillIdentity?, text: String)
+
+    private func batchIssues(for installs: [InstallationImpact]) -> [BatchIssue] {
+        (projectionError.map { [(nil, $0)] } ?? []) + projectionConflicts.filter { conflict in
+            installs.contains { $0.target.identity == conflict.skillIdentity && $0.target.host == conflict.host }
+        }.map { ($0.skillIdentity, $0.localizedDescription) }
+    }
+
+    private func applyBatchExposure(_ preview: BatchExposurePreview) async -> [BatchIssue] {
         guard registryReady, activeRun == nil, pendingBatchExposure == preview,
-              unverifiedExit == nil, !preview.eligible.isEmpty else { return ["预览已失效。请重新核对批量选择。"] }
+              unverifiedExit == nil, !preview.eligible.isEmpty else { return [(nil, "预览已失效。请重新核对批量选择。")] }
         pendingBatchExposure = nil
         activeRun = .invocationInspection
         defer { activeRun = nil }
-        guard let initial = await publishDiscovery(), !Task.isCancelled else { return ["预览已取消。"] }
+        guard let initial = await publishDiscovery(), !Task.isCancelled else { return [(nil, "预览已取消。")] }
         let current = batchExposure(preview.choices, round: initial)
         guard current.rows == preview.rows, current.retainedRowsByHost == preview.retainedRowsByHost else {
-            return ["原件、档位或宿主入口已变化。请重新核对当前差异。"]
+            return [(nil, "原件、档位或宿主入口已变化。请重新核对当前差异。")]
         }
-        var issues: [String] = []
+        var issues: [BatchIssue] = []
         for row in preview.eligible where row.withdrawal != nil {
             do {
                 guard let round = await publishDiscovery(), let approved = row.withdrawal else { break }
                 let current = try makeExitPreview(.disable(row.host), for: row.identity, round: round)
                 guard current.impact.hosts == approved.hosts, current.impact.endHandoffs == approved.endHandoffs,
                       current.impact.scope.record == approved.scope.record else {
-                    issues.append("\(row.name) · \(row.host.displayName) 的撤回影响已变化。请重新预览。")
+                    issues.append((row.identity, "\(row.name) · \(row.host.displayName) 的撤回影响已变化。请重新预览。"))
                     continue
                 }
                 try await registry.checkRegistryBytes()
@@ -1066,13 +1313,13 @@ final class AppModel: ObservableObject {
                 switch exitPhase {
                 case .finished: exitPhase = nil
                 case .attention(let report):
-                    issues.append("\(row.name) · \(report.recovery ?? "请重查撤回结果。")")
+                    issues.append((row.identity, "\(row.name) · \(report.recovery ?? "请重查撤回结果。")"))
                     if unverifiedExit != nil { return issues }
                     exitPhase = nil
                 default: break
                 }
             } catch {
-                issues.append("\(row.name) · \(exitReason(error))")
+                issues.append((row.identity, "\(row.name) · \(exitReason(error))"))
             }
         }
         let installs = preview.eligible.compactMap(\.installation)
@@ -1082,12 +1329,9 @@ final class AppModel: ObservableObject {
                     makeClaims([$0.target.host: $0.target.level], for: $0.target.identity)
                 })
                 await publishDiscovery(projectionRefresh: .batch(installs))
-                if let projectionError { issues.append(projectionError) }
-                issues += projectionConflicts.filter { conflict in
-                    installs.contains { $0.target.identity == conflict.skillIdentity && $0.target.host == conflict.host }
-                }.map(\.localizedDescription)
+                issues += batchIssues(for: installs)
             } catch {
-                return issues + [error.localizedDescription]
+                return issues + [(nil, error.localizedDescription)]
             }
         }
         return issues
@@ -1634,18 +1878,19 @@ final class AppModel: ObservableObject {
     }
 
     var canStartCheckRun: Bool {
-        guard registryReady, registryRecovery == nil, activeRun == nil else { return false }
+        guard !needsDeveloperTools, registryReady, registryRecovery == nil, activeRun == nil else { return false }
         if case .complete = readModel.scanOutcome { return true }
         return false
     }
 
     var canStartUpdateRun: Bool {
-        guard registryReady, registryRecovery == nil, activeRun == nil else { return false }
+        guard !needsDeveloperTools, registryReady, registryRecovery == nil, activeRun == nil else { return false }
         if case .complete = readModel.scanOutcome { return true }
         return false
     }
 
     var checkRunDisabledReason: String {
+        if needsDeveloperTools { return DeveloperTools.requirement }
         if let activeRun { return activeRun.disabledReason }
         guard registryReady, registryRecovery == nil else {
             return "Registry 处于受限恢复模式。请先完成恢复。"
@@ -1655,6 +1900,7 @@ final class AppModel: ObservableObject {
     }
 
     var updateRunDisabledReason: String {
+        if needsDeveloperTools { return DeveloperTools.requirement }
         if let activeRun { return activeRun.disabledReason }
         guard registryReady, registryRecovery == nil else {
             return "Registry 处于受限恢复模式。请先完成恢复。"
@@ -1663,7 +1909,50 @@ final class AppModel: ObservableObject {
         return "Discovery Scan 不完整。请重新扫描或处理 Scan Issue 后再更新。"
     }
 
-    /// MVP 唯一手动检查入口。scope 在调用时复制冻结；run 瞬态不持久。
+    func refreshDeveloperTools() async {
+        needsDeveloperTools = await !hasDeveloperTools()
+    }
+
+    func avatarData(for source: SkillSourceKey) -> Data? {
+        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return nil }
+        return sourceAvatars[owner]
+    }
+
+    func loadAvatarIfNeeded(for source: SkillSourceKey) async {
+        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return }
+        if sourceAvatars[owner] != nil { return }
+        let current = now()
+        if let cached = avatarStore.cachedData(for: owner, now: current) {
+            sourceAvatars[owner] = cached
+            return
+        }
+        guard inFlightAvatars.insert(owner).inserted else { return }
+        defer { inFlightAvatars.remove(owner) }
+        if let fetched = await fetchAvatar(owner) {
+            avatarStore.store(fetched, for: owner, now: now())
+            sourceAvatars[owner] = fetched
+        }
+    }
+
+    private func isConfirmedPublicGitHubSource(_ source: SkillSourceKey) -> Bool {
+        guard source.githubOwner != nil else { return false }
+        if let override = publicGitHubSourceOverride { return override(source) }
+        let storageRoot = sourceStorage.resolvingSymlinksInPath().path
+        let prefix = storageRoot.hasSuffix("/") ? storageRoot : storageRoot + "/"
+        let checkouts = Set(readModel.checkoutCards(for: source).map(\.id))
+        return checkouts.contains { path in
+            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            return resolved == storageRoot || resolved.hasPrefix(prefix)
+        }
+    }
+
+    func checkIfDue() async {
+        guard checkScope.contains(where: { CheckRunner.notApplicableState(for: $0) == nil }) else { return }
+        let last = await registry.checkoutObservations().values.map(\.completedAt).max()
+        guard last.map({ now().timeIntervalSince($0) > 24 * 60 * 60 }) ?? true else { return }
+        await checkNow()
+    }
+
     func checkNow() async {
         guard canStartCheckRun else { return }
         activeRun = .check
@@ -1842,11 +2131,30 @@ final class AppModel: ObservableObject {
         try await prepareUpdates(paths: [checkoutPath], primary: skillIdentity)
     }
 
+    func updateDisclosed(_ paths: Set<String>) async throws {
+        let disclosed = Dictionary(
+            checkScope.filter { paths.contains($0.facts.checkoutPath) }
+                .compactMap { target in target.facts.upstream?.sha.map { (target.facts.checkoutPath, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        try await enqueue { () async -> Result<Void, any Error> in
+            do {
+                try await self.prepareUpdates(paths: paths, disclosed: disclosed)
+                if let batch = self.pendingUpdateBatch { try await self.confirmUpdate(batch.id) }
+                return .success(())
+            } catch {
+                return .failure(error)
+            }
+        }.get()
+    }
+
     private var updateRunner: UpdateRunner {
         UpdateRunner(gitInspector: gitInspector, gitExecutor: gitExecutor, audit: audit)
     }
 
-    private func prepareUpdates(paths: Set<String>, primary: SkillIdentity? = nil) async throws {
+    private func prepareUpdates(
+        paths: Set<String>, primary: SkillIdentity? = nil, disclosed: [String: String]? = nil
+    ) async throws {
         guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
         guard canStartUpdateRun else { throw UpdateRunContractError.invalidRequest }
         let targets = Dictionary(checkScope.map { ($0.facts.checkoutPath, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1880,6 +2188,11 @@ final class AppModel: ObservableObject {
                 try checkUpdateContinuing()
                 switch preparation {
                 case .ready(var plan):
+                    if let disclosed, disclosed[path] != plan.targetSHA {
+                        var failure = UpdateRunFailure(reason: .preconditionChanged)
+                        failure.actualTipSHA = plan.targetSHA
+                        throw failure
+                    }
                     let impact = try await updateImpact(for: target)
                     guard impact.members.contains(where: { $0.identity == identity }) else {
                         var failure = UpdateRunFailure(reason: .preconditionChanged)

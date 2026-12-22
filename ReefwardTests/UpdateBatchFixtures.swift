@@ -99,11 +99,15 @@ struct UpdateBatchFixture {
     }
 
     @MainActor
-    func model(git: BatchGitAdapter? = nil) -> AppModel {
+    func model(
+        git: BatchGitAdapter? = nil, now: @escaping () -> Date = Date.init,
+        hasDeveloperTools: @escaping @Sendable () async -> Bool = { true }
+    ) -> AppModel {
         let client = GitClient(allowedProtocols: ["https", "ssh", "file"])
         return AppModel(homeDirectory: disk.home, persistence: persistence,
                         gitInspector: git as (any GitInspecting)? ?? client,
-                        gitExecutor: git as (any GitExecuting)? ?? client)
+                        gitExecutor: git as (any GitExecuting)? ?? client,
+                        now: now, hasDeveloperTools: hasDeveloperTools)
     }
 
     @MainActor

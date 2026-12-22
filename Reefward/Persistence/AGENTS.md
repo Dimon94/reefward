@@ -10,7 +10,7 @@
 
 ## `Persistence.swift` 文件合同（L3）
 
-- `Persistence` 使用 Application Support 或注入目录。`loadRegistry()` 首次读取建立进程内字节基线。缺文件返回空态。schema 版本使用 JSON 整数。可读但损坏的文档转存，未来版本保持原位，两者均进入阻断式受限恢复。Registry v3 持久化显式接管记录、已验证宿主的四档主张与逐宿主索引偏好。旧 v3 缺少 `indexModes` 时按空表读取。已有接管记录缺少 Antigravity 主张时保留缺项。非法键或值进入原有受限恢复。
+- `Persistence` 使用 Application Support 或注入目录。`loadRegistry()` 首次读取建立进程内字节基线。缺文件返回空态。schema 版本使用 JSON 整数。可读但损坏的文档转存，未来版本保持原位，两者均进入阻断式受限恢复。Registry v3 持久化显式接管记录、已验证宿主的四档主张与逐宿主索引偏好。旧 v3 缺少 `indexModes` 时按空表读取。已有接管记录缺少 Antigravity 主张时保留缺项。`VisibilityClaim.previousLevel` 是可选的停用前档位，只允许随停用主张出现，自身不能是停用。旧 v3 缺少该字段时按无原档读取，schema 版本不变。非法键或值进入原有受限恢复。
 - `ManagedSkillRecord.externalHandoff` 是可选的单宿主历史事实。旧 v3 缺字段按无交接读取。校验绝对路径与非空标识。交接保存后用 `checkRegistryBytes()` 核对本次落盘字节。
 - `ManagedSkillRecord` 可保存用户确认的共享旧链接绝对路径和原链接文件身份。缺少该字段的 v3 记录照常读入，指向零条已确认共享旧链接。
 - `loadRegistry()` 按来源版本校验 v1/v2 文档。按 repo://docs/adr/0008-app-registry-persistence-contract.md §6，v2 接受 Claude Code 的四档和 Codex 除 `nameOnly` 外的三档。违规主张随原文件转存并进入 `corrupt` 受限恢复。校验通过后按 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md §4 转换档位，接管记录为空。先保留单份 `registry.v<版本>.pre-migration-*.json` 原字节快照，再原子替换。替换前发现外部漂移时保留外部字节并进入 `externallyModified` 受限恢复。快照或替换失败时进入 `writeFailed` 受限恢复。

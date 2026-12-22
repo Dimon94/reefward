@@ -19,10 +19,10 @@ extension ControlPlaneE2ETests {
         let model = fixture.sourceModel(executor: publicSample ? GitClient() : SourceFixtureGit(fixture))
         let window = MagpiePreviewTests.NativePreviewWindow(model: model)
         defer { window.window.orderOut(nil) }
-        _ = try await window.element("我的 Skill", in: window.host)
-        let add = try await window.element("添加公开 Git 来源", in: window.host)
+        _ = try await window.element("检查更新", in: window.host)
+        let add = try await window.element("添加", in: window.host)
         XCTAssertEqual((add as AnyObject).accessibilityPerformPress?(), true)
-        _ = try await window.element("预览仓库", in: window.sheet)
+        _ = try await window.element("预览", in: window.sheet)
         let names = publicSample ? ["composer", "strategist"] : ["alpha", "beta", "gamma"]
         let choices = try await model.previewSource(publicSample
             ? "https://github.com/lishix520/academic-paper-skills.git" : fixtureAddress)

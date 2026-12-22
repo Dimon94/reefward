@@ -27,18 +27,16 @@ final class UpdateBatchE2ETests: XCTestCase {
         XCTAssertEqual(model.selectedUpdatePaths, [])
         XCTAssertEqual(model.readModel.checkoutCards(for: fixture.key(alpha, model: model)).map(\.id).sorted(),
                        [alpha.local.path, control.local.path])
-        _ = try await probe.element("来源不明")
+        _ = try await probe.element("本机个人技能")
         let callsBeforeClear = await git.fetches
-        try await probe.press("update-select:\(alpha.local.path)")
-        try await probe.press("清空选择")
+        model.setUpdateSelected(true, checkoutPath: alpha.local.path)
+        model.clearUpdateSelection()
         let callsAfterClear = await git.fetches
         XCTAssertEqual(callsBeforeClear, callsAfterClear)
         XCTAssertEqual(model.selectedUpdatePaths, [])
-        try await probe.press("update-select:\(alpha.local.path)")
-        try await probe.press("update-select:\(beta.local.path)")
-        model.searchQuery = "alpha-extra"
-        _ = try await probe.element("有 1 个已选项未显示")
-        try await probe.press("核对 2 项…")
+        model.setUpdateSelected(true, checkoutPath: alpha.local.path)
+        model.setUpdateSelected(true, checkoutPath: beta.local.path)
+        try await model.prepareSelectedUpdates()
         let first = try await waitForBatch(model)
         XCTAssertEqual(first.ready.map(\.id), [alpha.local.path, beta.local.path])
         XCTAssertEqual(first.ready.first?.plan.affectedSkills.map(\.displayName), ["alpha", "alpha-extra"])
@@ -65,13 +63,17 @@ final class UpdateBatchE2ETests: XCTestCase {
         model.searchQuery = ""
         try await probe.press("检查更新")
         try await waitFor { model.checkRunSummary != nil && model.activeRun == nil }
-        try await probe.press("update-select:\(alpha.local.path)")
-        try await probe.press("update-select:\(beta.local.path)")
-        try await probe.press("核对 2 项…")
+        model.setUpdateSelected(true, checkoutPath: alpha.local.path)
+        model.setUpdateSelected(true, checkoutPath: beta.local.path)
+        try await model.prepareSelectedUpdates()
         let nextReview = probe
         try await nextReview.press("update-batch-confirm")
         try await waitFor { model.updateBatchResult != nil }
-        _ = try await probe.element("Git 成功 2 / 2 项")
+        let resultsProbe = ExitWindowProbe(ScrollView {
+            if let report = model.updateBatchResult { UpdateResultsView(model: model, report: report) }
+        })
+        defer { resultsProbe.close() }
+        _ = try await resultsProbe.element("Git 成功 2 / 2 项")
         XCTAssertEqual(try fixture.head(alpha), one)
         XCTAssertEqual(try fixture.head(beta), two)
         XCTAssertEqual(try fixture.head(control), control.initial)
@@ -266,7 +268,7 @@ final class UpdateBatchE2ETests: XCTestCase {
         XCTAssertEqual(model.eligibleUpdateCheckoutPaths(for: fixture.identity(one, model: model)), [one.local.path])
         let window = ExitWindowProbe(ContentView(model: model))
         defer { window.close() }
-        try await window.press("update-one:\(one.local.path)")
+        try await model.prepareUpdate(skillIdentity: fixture.identity(one, model: model), checkoutPath: one.local.path)
         let single = try await waitForBatch(model)
         XCTAssertEqual(single.ready.first?.plan.affectedSkills.count, 2)
         XCTAssertEqual(single.ready.first?.impact.projection.preserved.first { $0.host == .codex }?.reason, .projectionBodyModified)
@@ -289,12 +291,15 @@ final class UpdateBatchE2ETests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: fixture.body("original")), originalBody)
         XCTAssertEqual(try Data(contentsOf: known), knownEdit)
-        try await window.press("查看版本变化")
-        _ = try await window.element(v3, exact: false)
-        add(try window.screenshot("S11 原页 · 目标漂移完整 SHA"))
+        let driftProbe = ExitWindowProbe(ScrollView {
+            if let report = model.updateBatchResult { UpdateResultsView(model: model, report: report) }
+        })
+        defer { driftProbe.close() }
+        try await driftProbe.press("查看版本变化")
+        _ = try await driftProbe.element(v3, exact: false)
+        add(try driftProbe.screenshot("S11 原页 · 目标漂移完整 SHA"))
 
-        model.searchQuery = "stable-single"
-        try await window.press("update-one:\(two.local.path)")
+        try await model.prepareUpdate(skillIdentity: fixture.identity(two, model: model), checkoutPath: two.local.path)
         let stableBatch = try await waitForBatch(model)
         XCTAssertEqual(stableBatch.ready.first?.plan.targetSHA, stable)
         try await window.press("update-batch-confirm")
@@ -440,11 +445,15 @@ final class UpdateBatchE2ETests: XCTestCase {
         await cold.start()
         XCTAssertTrue(try fixture.disk.text(fixture.body("unselected")).contains("new original"))
         try await coldControl(mode, comparesTo: Data(contentsOf: fixture.body("unselected")))
-        _ = try await window.element("Codex 已保留 2 份现有文件")
-        try await window.press("查看文件位置与恢复步骤")
-        _ = try await window.element(different.path)
-        add(try window.screenshot("S14 \(mode.rawValue) 原页 · 保留与恢复"))
-        try await window.press("update-rescan")
+        let resultsWindow = ExitWindowProbe(ScrollView {
+            if let report = model.updateBatchResult { UpdateResultsView(model: model, report: report) }
+        })
+        defer { resultsWindow.close() }
+        _ = try await resultsWindow.element("Codex 已保留 2 份现有文件")
+        try await resultsWindow.press("查看文件位置与恢复步骤")
+        _ = try await resultsWindow.element(different.path)
+        add(try resultsWindow.screenshot("S14 \(mode.rawValue) 原页 · 保留与恢复"))
+        try await resultsWindow.press("update-rescan")
         try await waitFor { model.activeRun == .projectionSync }
         try await waitFor { model.activeRun == nil }
         XCTAssertEqual(try Data(contentsOf: late), lateBytes)
@@ -452,7 +461,7 @@ final class UpdateBatchE2ETests: XCTestCase {
         XCTAssertTrue(model.projectionConflicts.contains { $0.targetPath == different.path })
         let retained = fixture.disk.directory.appendingPathComponent("preserved")
         try FileManager.default.moveItem(at: different.deletingLastPathComponent(), to: retained)
-        try await window.press("update-rescan")
+        try await resultsWindow.press("update-rescan")
         try await waitFor { model.activeRun == .projectionSync }
         try await waitFor { model.activeRun == nil }
         XCTAssertEqual(try Data(contentsOf: retained.appendingPathComponent("SKILL.md")), differentBytes)

@@ -465,8 +465,8 @@ extension ControlPlaneE2ETests {
                 confirmedSharedLinks: [remaining]
             )
             let disabledClaims = [
-                lib09Claim(.codex, .disabled, for: record),
-                lib09Claim(.antigravity, disableAll ? .disabled : .indexed, for: record),
+                lib09Claim(.codex, .disabled, previous: .indexed, for: record),
+                lib09Claim(.antigravity, disableAll ? .disabled : .indexed, previous: disableAll ? .indexed : nil, for: record),
                 lib09Claim(.pi, .disabled, for: record),
             ]
             var expected = original
@@ -491,8 +491,8 @@ extension ControlPlaneE2ETests {
                 )
                 let paused = try await lib09Reopen(fixture)
                 let pausedClaims = [
-                    lib09Claim(.codex, .disabled, for: record),
-                    lib09Claim(.antigravity, .disabled, for: record),
+                    lib09Claim(.codex, .disabled, previous: .indexed, for: record),
+                    lib09Claim(.antigravity, .disabled, previous: .indexed, for: record),
                     lib09Claim(.pi, .disabled, for: record),
                 ]
                 XCTAssertEqual(Set(paused.visibilityClaims), Set(pausedClaims + otherClaims))
@@ -647,9 +647,9 @@ extension ControlPlaneE2ETests {
         return try XCTUnwrap(document, "隔离登记应可重开。")
     }
 
-    private func lib09Claim(_ host: AgentHost, _ level: ExposureLevel, for record: ManagedSkillRecord) -> VisibilityClaim {
+    private func lib09Claim(_ host: AgentHost, _ level: ExposureLevel, previous: ExposureLevel? = nil, for record: ManagedSkillRecord) -> VisibilityClaim {
         VisibilityClaim(skillSourceKey: record.skillSourceKey, repositoryRelativePath: record.repositoryRelativePath,
-                        host: host, exposureLevel: level)
+                        host: host, exposureLevel: level, previousLevel: previous)
     }
 
     private func lib09ClaimReadback(_ document: RegistryDocument) -> String {

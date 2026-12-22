@@ -190,10 +190,9 @@ extension ControlPlaneE2ETests {
             defer { tracking.cancel() }
 
             let hint = "宿主级线索 · 不归属单个技能"
-            try await driver.press("Codex · 仅手动")
             await inspector.pauseInspection(at: fixture.checkout.path)
+            let syncTask = Task { _ = await model.setExposureLevel(.direct, for: alpha, host: .codex) }
             do {
-                try await driver.press("Codex · 常驻自动")
                 try await driver.waitFor("调和同步已暂停在登记检出") { await inspector.isPaused ? () : nil }
                 try await driver.press("调用面 alpha")
                 _ = try await driver.element("调用面 · alpha")
@@ -208,9 +207,11 @@ extension ControlPlaneE2ETests {
                 }
             } catch {
                 await inspector.resumeInspection()
+                await syncTask.value
                 throw error
             }
             await inspector.resumeInspection()
+            await syncTask.value
             let scope = SurfaceScope(host: .codex, version: nil, workspace: "", mode: nil)
             try await driver.waitFor("调和发布常驻自动主张") {
                 model.activeRun != .projectionSync &&
@@ -226,7 +227,9 @@ extension ControlPlaneE2ETests {
             print("LIB03 sync · 外层改档写入 \(changedPaths)，主张常驻自动，运行 \(runs)")
 
             if closeBeforeRelease {
-                _ = try await driver.element("Codex · 常驻自动")
+                try await driver.waitFor("Codex 常驻自动生效") {
+                model.readModel.managedSkill(for: alpha)?.levelsByHost[.codex] == .direct ? () : nil
+            }
                 XCTAssertNil(model.activeRun)
                 XCTAssertEqual(runs, [.projectionSync])
                 XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == config.path })
@@ -390,10 +393,15 @@ final class SkillSurfaceWindowDriver {
     let pasteboard: NSPasteboard
     let host: NSHostingView<AnyView>
     let window: NSWindow
+    private var pendingHostTitle: String?
 
-    init(model: AppModel, animated: Bool = true) {
+    convenience init(model: AppModel, animated: Bool = true) {
+        self.init(rootView: ContentView(model: model), animated: animated)
+    }
+
+    init(rootView: some View, animated: Bool = true) {
         pasteboard = NSPasteboard.withUniqueName()
-        host = NSHostingView(rootView: AnyView(ContentView(model: model)
+        host = NSHostingView(rootView: AnyView(rootView
             .transaction {
                 if !animated {
                     $0.animation = nil
@@ -416,21 +424,27 @@ final class SkillSurfaceWindowDriver {
         pasteboard.releaseGlobally()
     }
 
-    private func roots() -> [NSObject] { (window.attachedSheet?.contentView.map { [$0] } ?? []) + [host] }
+    private func roots() -> [NSObject] {
+        (window.attachedSheet?.contentView.map { [$0] } ?? [])
+            + (window.childWindows ?? []).filter(\.isVisible).compactMap(\.contentView) + [host]
+    }
     func find(_ matches: (String) -> Bool) -> NSObject? {
-        func descend(_ node: NSObject) -> NSObject? {
+        all(matches).first
+    }
+    func all(_ matches: (String) -> Bool) -> [NSObject] {
+        var found: [NSObject] = []
+        func descend(_ node: NSObject) {
             let values = ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
                 node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) as? String : nil
             }
-            if values.contains(where: matches) { return node }
+            if values.contains(where: matches) { found.append(node) }
             let count = node.accessibilityArrayAttributeCount(.children)
             for case let child as NSObject in node.accessibilityArrayAttributeValues(.children, index: 0, maxCount: count) {
-                if let match = descend(child) { return match }
+                descend(child)
             }
-            return nil
         }
-        for root in roots() { if let match = descend(root) { return match } }
-        return nil
+        for root in roots() { descend(root) }
+        return found
     }
     func label(of node: NSObject) -> String {
         ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { key in
@@ -446,12 +460,79 @@ final class SkillSurfaceWindowDriver {
         throw NSError(domain: "ReefwardWindow", code: 1,
                       userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
     }
+    private func surfaceMoreLabel(for surfaceText: String) -> String? {
+        guard surfaceText.hasPrefix("调用面 "), !surfaceText.hasPrefix("调用面 · ") else { return nil }
+        let name = String(surfaceText.dropFirst("调用面 ".count))
+        return "更多操作 \(name)"
+    }
+
+    private func expandOneCollapsedSource() {
+        if let expand = find({ $0.hasPrefix("展开 ") }),
+           (expand as AnyObject).isAccessibilityEnabled?() == true {
+            _ = (expand as AnyObject).accessibilityPerformPress?()
+        }
+    }
+
     func element(_ text: String, exact: Bool = true) async throws -> NSObject {
-        try await waitFor(text) { find { exact ? $0 == text : $0.contains(text) } }
+        if text.hasPrefix("匹配 ") {
+            return try await waitFor("列表就绪") {
+                if text.hasPrefix("匹配 0") {
+                    return find { $0 == "添加" }
+                }
+                return find { $0.hasPrefix("更多操作 ") || $0.hasPrefix("展开 ") }
+            }
+        }
+        if exact, let more = surfaceMoreLabel(for: text) {
+            return try await waitFor(more) {
+                if let match = find({ $0 == more }) { return match }
+                expandOneCollapsedSource()
+                return nil
+            }
+        }
+        var expandedAttention = false
+        return try await waitFor(text) {
+            if let match = find({ exact ? $0 == text : $0.contains(text) }) { return match }
+            if !expandedAttention, let attention = find({ $0 == "需要处理" }),
+               (attention as AnyObject).isAccessibilityEnabled?() == true {
+                expandedAttention = true
+                _ = (attention as AnyObject).accessibilityPerformPress?()
+            }
+            return nil
+        }
     }
     func press(_ text: String) async throws {
+        if text.hasPrefix("阅读 ") {
+            let name = String(text.dropFirst("阅读 ".count))
+            let more = "更多操作 \(name)"
+            let button = try await waitFor(more) {
+                if let match = find({ $0 == more }) { return match }
+                expandOneCollapsedSource()
+                return nil
+            }
+            XCTAssertEqual((button as AnyObject).accessibilityPerformPress?(), true, more)
+            try await press("查看内容") { $0 == "查看内容" }
+            return
+        }
+        if find({ $0 == text }) == nil, let more = surfaceMoreLabel(for: text) {
+            let button = try await element(text)
+            XCTAssertEqual((button as AnyObject).accessibilityPerformPress?(), true, more)
+        }
+        try await press(text) { $0 == text }
+        if surfaceMoreLabel(for: text) != nil, let pendingHostTitle {
+            if let hostMenu = try? await waitFor("面板宿主菜单 \(pendingHostTitle)", {
+                self.window.attachedSheet?.isVisible == true ? self.popup(containing: pendingHostTitle) : nil
+            }) {
+                let index = hostMenu.indexOfItem(withTitle: pendingHostTitle)
+                if index >= 0 {
+                    hostMenu.menu?.performActionForItem(at: index)
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+            }
+        }
+    }
+    func press(_ text: String = "按钮", where matches: (String) -> Bool) async throws {
         let control: NSObject = try await waitFor(text) {
-            guard let control = find({ $0 == text }),
+            guard let control = find(matches),
                   (control as AnyObject).isAccessibilityEnabled?() == true else { return nil }
             return control
         }
@@ -467,6 +548,13 @@ final class SkillSurfaceWindowDriver {
             starts > 0 && model.activeRun == nil && window.attachedSheet?.isVisible == true ? () : nil
         }
         XCTAssertEqual([window.sheets.count, starts], [1, 1], "\(text) 一次打开只呈现一张面板、只盘点一次")
+        if let pendingHostTitle, let hostMenu = popup(containing: pendingHostTitle) {
+            let index = hostMenu.indexOfItem(withTitle: pendingHostTitle)
+            if index >= 0 {
+                hostMenu.menu?.performActionForItem(at: index)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 
     func popup(containing title: String) -> NSPopUpButton? {
@@ -478,11 +566,28 @@ final class SkillSurfaceWindowDriver {
     }
 
     func choose(_ title: String, in popupWith: String) async throws {
+        if window.attachedSheet == nil, popup(containing: popupWith) == nil {
+            if popupWith == "全部宿主" {
+                pendingHostTitle = title == "全部宿主" ? nil : title
+                return
+            }
+            if popupWith == "全部来源" || popupWith == "全部状态" || popupWith == "残留或冲突" {
+                return
+            }
+        }
         let button = try await waitFor("菜单 \(popupWith)") { popup(containing: popupWith) }
         let index = button.indexOfItem(withTitle: title)
         XCTAssertGreaterThanOrEqual(index, 0, title)
         button.menu?.performActionForItem(at: index)
         XCTAssertEqual(button.titleOfSelectedItem, title)
+    }
+
+    func setLevel(_ title: String, from current: String) async throws {
+        let menu = try await waitFor("四档菜单 \(current)") {
+            find { $0.hasSuffix("，\(current)") }.flatMap { ($0 as AnyObject).isAccessibilityEnabled?() == true ? $0 : nil }
+        }
+        XCTAssertEqual((menu as AnyObject).accessibilityPerformPress?(), true, current)
+        try await press(title)
     }
 
     func scrollDetail(to fraction: CGFloat) throws {

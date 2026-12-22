@@ -4,6 +4,68 @@ import UniformTypeIdentifiers
 // L3 COORD: Reefward/AppModel/SkillReadModel.swift
 
 /// Skill Read Model：AppModel 发布的只读投影，View 只消费不重建。
+struct ProjectSkillItem: Identifiable, Sendable {
+    let id: String
+    let node: SkillDirectoryNode
+    let displayName: String
+    let summary: String
+    let hosts: Set<AgentHost>
+}
+
+struct ProjectSkillGroup: Identifiable, Sendable {
+    let id: String
+    let title: String
+    let skills: [ProjectSkillItem]
+}
+
+extension SkillReadModel {
+    var projectSkillGroups: [ProjectSkillGroup] {
+        var byRoot: [String: [String: (node: SkillDirectoryNode, name: String, hosts: Set<AgentHost>)]] = [:]
+        for entry in entryInventory.entries where entry.isInstallation && entry.scope == .project {
+            guard let root = entry.projectRoot, let target = entry.canonicalTarget else { continue }
+            let node: SkillDirectoryNode?
+            let name: String
+            if let identity = entry.identity, let skill = skillEntry(for: identity) {
+                node = .skill(identity)
+                name = skill.displayName
+            } else if let unattributed = unattributedNode(at: [entry.asFoundPath]) {
+                node = unattributed
+                name = verifiedNamesByPath[target] ?? URL(fileURLWithPath: target).lastPathComponent
+            } else {
+                node = nil
+                name = verifiedNamesByPath[target] ?? URL(fileURLWithPath: target).lastPathComponent
+            }
+            guard let resolvedNode = node else { continue }
+            var bucket = byRoot[root, default: [:]]
+            if var existing = bucket[target] {
+                existing.hosts.formUnion(entry.involvedHosts)
+                bucket[target] = existing
+            } else {
+                bucket[target] = (resolvedNode, name, entry.involvedHosts)
+            }
+            byRoot[root] = bucket
+        }
+        return byRoot.keys.sorted().compactMap { root in
+            let items = byRoot[root, default: [:]].map { target, info in
+                ProjectSkillItem(
+                    id: "\(root)::\(target)",
+                    node: info.node,
+                    displayName: info.name,
+                    summary: descriptionsByPath[target] ?? "",
+                    hosts: info.hosts
+                )
+            }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+            guard !items.isEmpty else { return nil }
+            return ProjectSkillGroup(
+                id: root,
+                title: URL(fileURLWithPath: root).lastPathComponent,
+                skills: items
+            )
+        }
+    }
+}
+
 struct SkillReadModel: Sendable {
     /// 来源仓库行（Variant F 呈现分组；身份与去重的 canonical 条目是其子 Skill）。
     let sources: [SkillSourceItem]
@@ -243,6 +305,10 @@ struct SkillReadModel: Sendable {
                 repositoryRelativePath: identity.repositoryRelativePath
             )
         ] ?? []
+    }
+
+    func restoredLevel(for identity: SkillIdentity, host: AgentHost) -> ExposureLevel {
+        visibilityClaims(for: identity).first { $0.host == host }?.previousLevel ?? .defaultManaged
     }
 
     func description(for node: SkillDirectoryNode) -> String? {

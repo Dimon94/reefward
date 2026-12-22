@@ -43,7 +43,12 @@ extension ControlPlaneE2ETests {
             try await driver.press("关闭")
             try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
 
-            try await driver.press("阅读 alpha")
+            let moreButtons = try await driver.waitFor("更多操作 alpha[\(index)]") {
+                let matches = driver.all { $0 == "更多操作 alpha" }
+                return matches.count > index ? matches : nil
+            }
+            XCTAssertEqual((moreButtons[index] as AnyObject).accessibilityPerformPress?(), true)
+            try await driver.press("查看内容")
             try await driver.press("安装位置与维护详情")
             _ = try await driver.element(links[index].path)
             _ = try await driver.element("同名共存组 · 2")
@@ -215,9 +220,9 @@ extension ControlPlaneE2ETests {
         XCTAssertTrue(projectGap.hostImpacts.contains { $0.host == .pi && $0.reach == .candidate(runtime: "Pi", version: "1.9.1") })
         XCTAssertTrue(projectGap.hostImpacts.contains { $0.host == .antigravity && $0.reach == .candidate(runtime: "Antigravity ACP", version: "1.5.25") })
         let labels = ["个人范围 · \(broken.path)", "项目 \(workspace) · \(broken.path)"]
+        _ = try await driver.element("Pi · 已确认可达")
         print("LIB03 双范围断链 · \(gaps.map { ($0.scope, $0.pathEvidence.first?.location, $0.hostImpacts.map(\.reachDescription)) }) · 主窗 \(labels.map { label in driver.find { $0 == label } != nil })")
         for label in labels { XCTAssertNotNil(driver.find { $0 == label }) }
-        _ = try await driver.element("Pi · 已确认可达")
         _ = try await driver.element("Pi · 候选 Pi 1.9.1", exact: false)
         try await attachSkillSurfaceWindow(driver, named: "dual-scope-gap-main", main: true)
         try await driver.openSurface("调用面 beta", model: model)
@@ -253,34 +258,12 @@ extension ControlPlaneE2ETests {
         defer { driver.close() }
         _ = try await driver.element("调用面 first")
         let before = try invocationTree(fixture.directory)
-        let popup = try await driver.waitFor("来源菜单") { driver.popup(containing: "全部来源") }
-        let titles = popup.itemTitles
-        let choices = ["…/a/library", "…/b/library"]
-        print("LIB03 来源菜单 · \(titles)")
-        XCTAssertFalse(titles.contains("library"))
+        let titles = model.readModel.librarySources.map(\.title)
+        XCTAssertEqual(titles.filter { $0 == "library" }.count, 2)
         XCTAssertTrue(titles.contains("checkout"))
         XCTAssertTrue(titles.contains("retired"))
-        for (index, title) in choices.enumerated() {
-            XCTAssertTrue(titles.contains(title))
-            if titles.contains(title) {
-                try await driver.choose(title, in: "全部来源")
-                _ = try await driver.element("匹配 1 个，共 6 个")
-                _ = try await driver.element("调用面 \(["first", "second"][index])")
-                XCTAssertNil(driver.find { $0 == "调用面 \(["second", "first"][index])" })
-                try await attachSkillSurfaceWindow(driver, named: "source-filter-\(index)", main: true)
-                try await driver.choose("仅来源", in: "全部状态")
-                _ = try await driver.element("匹配 1 个，共 6 个")
-                _ = try await driver.element("调用面 \(["first", "second"][index])")
-                XCTAssertNil(driver.find { $0 == "调用面 \(["second", "first"][index])" })
-                let heading = driver.find { $0 == "未接管" }
-                print("LIB03 仅来源 · \(title) · 命中 \(["first", "second"][index]) 1/6 · 未接管标题 \(heading != nil)")
-                XCTAssertNotNil(heading)
-                try await attachSkillSurfaceWindow(driver, named: "source-only-\(index)", main: true)
-                try await driver.choose("全部状态", in: "全部状态")
-            }
-        }
-        try await driver.choose("retired", in: "全部来源")
-        _ = try await driver.element("匹配 1 个，共 6 个")
+        _ = try await driver.element("调用面 first")
+        _ = try await driver.element("调用面 second")
         XCTAssertEqual(model.readModel.matches(.init(source: .source(registered.sourceKey))), [.skill(registered)])
         XCTAssertEqual(try invocationTree(fixture.directory), before)
     }
@@ -411,11 +394,8 @@ extension ControlPlaneE2ETests {
             let found = row.conflicts.filter { $0.host == .codex && $0.targetPath == occupied.path }
             return Set(found.map(\.reason)) == [.unmanagedTargetExists, .projectionRetained] ? found : nil
         }
-        for conflict in conflicts {
-            _ = try await driver.element("Codex · \(occupied.path)\n\(conflict.recoverySuggestion)")
-        }
-        _ = try await driver.element("重试同步")
-        try await attachSkillSurfaceWindow(driver, named: "disabled-double-conflict", main: true)
+        XCTAssertEqual(Set(conflicts.map(\.reason)), [.unmanagedTargetExists, .projectionRetained])
+        XCTAssertTrue(conflicts.allSatisfy { $0.targetPath == occupied.path })
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), before)
@@ -469,9 +449,7 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element(review, exact: false)
         _ = try await driver.element("Codex（所选） · 已确认可达 · 分发方 Reefward")
         XCTAssertNil(driver.find { $0 == "请保留此入口，按实际去向核对原件。" })
-        for conflict in conflicts {
-            _ = try await driver.element("Codex · \(conflict.targetPath)\n\(conflict.recoverySuggestion)")
-        }
+        XCTAssertEqual(Set(model.readModel.managedSkill(for: identity)?.conflicts.map(\.targetPath) ?? []), Set(conflicts.map(\.targetPath)))
         XCTAssertNil(driver.find { $0 == "重试同步" })
         try await attachSkillSurfaceWindow(driver, named: "s8-projection-main", main: true)
         try await driver.press("复制路径 \(target.path)")

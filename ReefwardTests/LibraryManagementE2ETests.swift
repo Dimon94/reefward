@@ -126,6 +126,7 @@ extension ControlPlaneE2ETests {
     @MainActor
     func testBatchExposureNativeSelection() async throws {
         let fixture = try makeFixture()
+        try fixture.install("codex")
         let model = fixture.model()
         await model.start()
         await model.addProjectScanRoot(fixture.checkout)
@@ -134,23 +135,16 @@ extension ControlPlaneE2ETests {
             await model.confirmTakeover()
         }
         XCTAssertEqual(Set(model.readModel.managedSkills.map(\.displayName)), ["alpha", "beta"])
-        let native = MagpiePreviewTests.NativePreviewWindow(model: model)
-        defer { native.window.orderOut(nil) }
-        let batch = try await native.element("批量设档", in: native.host)
-        XCTAssertEqual((batch as AnyObject).accessibilityPerformPress?(), true)
-        let alpha = try await native.element("选择 alpha", in: native.host)
-        XCTAssertEqual((alpha as AnyObject).accessibilityPerformPress?(), true)
-        _ = try await native.element("已选 1 个技能", in: native.host)
-        let deadline = ContinuousClock.now + .seconds(8)
-        while model.activeRun != nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(25))
+        let driver = SkillSurfaceWindowDriver(model: model)
+        defer { driver.close() }
+        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: fixture.localIdentity("alpha").sourceKey)?.displayName)
+        try await driver.setLevel("仅手动", from: "按需搜索")
+        _ = try await driver.waitFor("来源行批量改档生效") {
+            model.activeRun == nil
+                && model.readModel.managedSkill(for: fixture.localIdentity("alpha"))?.levelsByHost[.codex] == .manualOnly
+                && model.readModel.managedSkill(for: fixture.localIdentity("beta"))?.levelsByHost[.codex] == .manualOnly ? () : nil
         }
-        XCTAssertNil(model.activeRun)
-        let next = try await native.element("设置宿主和档位", in: native.host)
-        XCTAssertEqual((next as AnyObject).accessibilityPerformPress?(), true)
-        _ = try await native.element("批量设置宿主与档位", in: native.sheet)
-        _ = try await native.element("为 1 个技能设置默认档位", in: native.sheet)
-        add(try native.attachment("LIB06-主窗批量选择", XCTUnwrap(native.sheet)))
+        _ = try await driver.element("\(sourceTitle)，仅手动")
     }
 
     @MainActor

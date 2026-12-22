@@ -1,6 +1,40 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum MainWindowPanel {
+    case publicGit, localFolder, magpie, magpieHandoff, scanRoots, skillIndex, activity
+}
+
+extension FocusedValues {
+    @Entry var showMainWindowPanel: ((MainWindowPanel) -> Void)?
+}
+
+struct MainWindowCommands: Commands {
+    @ObservedObject var model: AppModel
+    @FocusedValue(\.showMainWindowPanel) private var show
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("从公开 Git 仓库添加…") { show?(.publicGit) }.disabled(show == nil)
+            Button("从本地文件夹添加…") { show?(.localFolder) }.disabled(show == nil)
+            Menu("Magpie 迁移") {
+                Button("预览 Magpie 库…") { show?(.magpie) }
+                Button("交接 Magpie 原件…") { show?(.magpieHandoff) }
+            }
+            .disabled(show == nil)
+        }
+        CommandMenu("技能") {
+            Button("检查更新") { Task { await model.checkNow() } }.disabled(!model.canStartCheckRun)
+            Divider()
+            Button("扫描范围…") { show?(.scanRoots) }.disabled(show == nil)
+            Button("技能索引…") { show?(.skillIndex) }.disabled(show == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Button("操作记录…") { show?(.activity) }.disabled(show == nil)
+        }
+    }
+}
+
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @State private var reader: SkillReaderSelection?
@@ -9,6 +43,7 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsMagpieImporter = false
+    @State private var magpieHandoff: MagpieHandoffRequest?
     @State private var magpieAccess: MagpieLibraryAccess?
     @State private var sourceSheet: SourceSheet?
 
@@ -37,6 +72,15 @@ struct ContentView: View {
         .task {
             if !model.registryReady && model.registryRecovery == nil {
                 await model.start()
+            }
+            await model.refreshDeveloperTools()
+            await model.checkIfDue()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard model.needsDeveloperTools else { return }
+            Task {
+                await model.refreshDeveloperTools()
+                await model.checkIfDue()
             }
         }
         .fileImporter(
@@ -85,8 +129,11 @@ struct ContentView: View {
         )) {
             MagpiePreview(model: model, openRoot: openMagpie)
         }
-        .onChange(of: { if case .library = model.magpieMigration { return true } else { return false } }()) { _, closed in
+        .onChange(of: magpieLibraryClosed) { _, closed in
             if closed { magpieAccess = nil }
+        }
+        .sheet(item: $magpieHandoff) {
+            MagpieHandoffSheet(model: model, requested: $0.skill)
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -123,20 +170,29 @@ struct ContentView: View {
         )) { batch in
             PreparedUpdateSheet(model: model, batch: batch)
         }
+        .focusedSceneValue(\.showMainWindowPanel, panelAction)
+    }
+
+    private var panelAction: ((MainWindowPanel) -> Void)? {
+        guard model.registryReady, reader == nil else { return nil }
+        return { show($0) }
+    }
+
+    private var magpieLibraryClosed: Bool {
+        if case .library = model.magpieMigration { return true }
+        return false
     }
 
     private var skillBrowser: some View {
         ZStack {
             VStack(spacing: 0) {
                 ResultAreaView(model: model)
-                SkillCards(
+                SkillSourceList(
                     model: model,
                     open: { reader = SkillReaderSelection(node: $0, name: $1) },
-                    update: requestUpdate,
-                    addScanRoot: { showsProjectRootImporter = true },
                     addSource: { sourceSheet = .publicGit },
-                    installSource: { sourceSheet = .retained($0) },
-                    toolbarActions: { toolbarActions }
+                    handOff: { magpieHandoff = MagpieHandoffRequest(skill: $0) },
+                    openSkillIndex: { showsSkillIndex = true }
                 )
             }
             .disabled(reader != nil)
@@ -169,27 +225,16 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var toolbarActions: some View {
-        if let progress = model.checkRunProgress {
-            ProgressView().controlSize(.small)
-            Text("检查中 \(progress.completed)/\(progress.total)").monospacedDigit()
-        } else {
-            Button("检查更新", systemImage: "arrow.triangle.2.circlepath") {
-                Task { await model.checkNow() }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!model.canStartCheckRun)
-            .help(model.canStartCheckRun ? "检查全部来源仓库的更新" : model.checkRunDisabledReason)
+    private func show(_ panel: MainWindowPanel) {
+        switch panel {
+        case .publicGit: sourceSheet = .publicGit
+        case .localFolder: sourceSheet = .localFolder
+        case .magpie: showsMagpieImporter = true
+        case .magpieHandoff: magpieHandoff = MagpieHandoffRequest(skill: nil)
+        case .scanRoots: showsProjectScanRoots = true
+        case .skillIndex: showsSkillIndex = true
+        case .activity: showsRecentActivity = true
         }
-        Menu("添加来源", systemImage: "plus") {
-            Button("从公开 Git 仓库添加…") { sourceSheet = .publicGit }
-            Button("从本地文件夹添加…") { sourceSheet = .localFolder }
-            Button("预览 Magpie 迁移…") { showsMagpieImporter = true }
-        }
-        Button("扫描范围", systemImage: "folder.badge.gearshape") { showsProjectScanRoots = true }
-        Button("技能索引", systemImage: "list.bullet.rectangle") { showsSkillIndex = true }
-        Button("最近活动", systemImage: "clock.arrow.circlepath") { showsRecentActivity = true }
     }
 
     private func openMagpie(_ url: URL) {
@@ -426,77 +471,136 @@ private struct ResultAreaView: View {
 
 // MARK: - Project Scan Root 管理
 
+struct SettingsView: View {
+    @ObservedObject var model: AppModel
+    @State private var showsImporter = false
+
+    var body: some View {
+        ProjectScanRootManagementView(
+            feedback: model.feedback,
+            roots: model.readModel.projectScanRoots,
+            showsCloseButton: false,
+            add: { showsImporter = true },
+            remove: { canonicalPath in
+                await model.removeProjectScanRoot(canonicalPath: canonicalPath)
+            }
+        )
+        .fileImporter(
+            isPresented: $showsImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                model.feedback.dismiss(dedupeKey: ActionFeedbackImportContext.projectScanRoot.dedupeKey, in: .projectScanRootsSheet)
+                guard let url = urls.first else { return }
+                let hasSecurityScopedAccess = url.startAccessingSecurityScopedResource()
+                Task {
+                    defer {
+                        if hasSecurityScopedAccess { url.stopAccessingSecurityScopedResource() }
+                    }
+                    await model.addProjectScanRoot(url)
+                }
+            case .failure(let error):
+                model.feedback.presentFileImportError(
+                    error,
+                    context: .projectScanRoot,
+                    scope: .projectScanRootsSheet,
+                    retry: { showsImporter = true }
+                )
+            }
+        }
+        .fileDialogMessage("选择一个项目文件夹。Reefward 会只读列出其中的技能。")
+        .fileDialogConfirmationLabel("添加项目文件夹")
+    }
+}
+
 private struct ProjectScanRootManagementView: View {
     @Environment(\.dismiss) private var dismiss
 
     @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
+    var showsCloseButton = true
     let add: () -> Void
     let remove: (String) async -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             HStack {
-                Text("扫描范围")
-                    .font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("关闭") {
-                    dismiss()
+                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                    Text("项目里的技能")
+                        .font(DesignTokens.Fonts.panelTitle)
+                    Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .keyboardShortcut(.cancelAction)
+                Spacer()
+                if showsCloseButton {
+                    Button("关闭") {
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                }
             }
             ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
             if roots.isEmpty {
                 ContentUnavailableView(
-                    "尚未添加 Project Scan Root",
+                    "还没有添加项目文件夹",
                     systemImage: "folder.badge.plus",
-                    description: Text("添加项目父目录后，Reefward 会保存顺序并执行一次完整 Discovery Scan。")
+                    description: Text("个人目录里的技能会自动列出；需要查看项目技能时再在这里添加项目文件夹。")
                 )
             } else {
-                List(roots) { root in
-                    HStack(spacing: DesignTokens.Space.block) {
-                        Image(systemName: root.isAvailable ? "folder" : "folder.badge.questionmark")
-                            .foregroundStyle(root.isAvailable ? DesignTokens.Status.neutral : DesignTokens.Status.warning)
-                            .accessibilityHidden(true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(roots.enumerated()), id: \.element.id) { index, root in
+                            if index > 0 { Divider() }
+                            HStack(spacing: DesignTokens.Space.block) {
+                                Image(systemName: root.isAvailable ? "folder" : "folder.badge.questionmark")
+                                    .foregroundStyle(root.isAvailable ? DesignTokens.Status.neutral : DesignTokens.Status.warning)
+                                    .accessibilityHidden(true)
 
-                        VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                            Text(root.asFoundPath)
-                                .font(DesignTokens.Fonts.evidenceBody)
-                                .textSelection(.enabled)
-                            if let reason = root.unavailableReason {
-                                Text("不可用：\(reason)。路径恢复后会自动复活。")
-                                    .font(DesignTokens.Fonts.caption)
-                                    .foregroundStyle(DesignTokens.Status.warning)
+                                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                    Text(URL(fileURLWithPath: root.asFoundPath).lastPathComponent)
+                                        .fontWeight(.semibold)
+                                    Text(root.asFoundPath)
+                                        .font(DesignTokens.Fonts.caption)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                    if let reason = root.unavailableReason {
+                                        Text("暂时无法访问：\(reason)。恢复后会自动重新列出。")
+                                            .font(DesignTokens.Fonts.caption)
+                                            .foregroundStyle(DesignTokens.Status.warning)
+                                    }
+                                }
+
+                                Spacer()
+
+                                Button("移除", role: .destructive) {
+                                    Task { await remove(root.canonicalPath) }
+                                }
+                                .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
                             }
+                            .padding(DesignTokens.Space.cardPadding)
                         }
-
-                        Spacer()
-
-                        Button("删除", systemImage: "trash", role: .destructive) {
-                            Task { await remove(root.canonicalPath) }
-                        }
-                        .labelStyle(.iconOnly)
-                        .accessibilityLabel("删除扫描范围 \(root.asFoundPath)")
                     }
+                    .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
                 }
-                .scrollContentBackground(.hidden)
-                .background(DesignTokens.Brand.themeBackground)
             }
 
             HStack {
-                Text("删除只移除主张记录，不会触碰目录、Skill Source 或 Git 工作树。")
+                Text("移除只从列表去掉，不会改动项目里的任何文件。")
                     .font(DesignTokens.Fonts.caption)
                     .foregroundStyle(DesignTokens.Status.neutral)
                 Spacer()
-                Button("添加 Project Scan Root", systemImage: "plus") {
+                Button("添加项目文件夹…", systemImage: "plus") {
                     add()
                 }
                 .buttonStyle(.borderedProminent)
             }
         }
         .padding(DesignTokens.Space.sheetPadding)
-        .frame(minWidth: 660, minHeight: 420)
+        .frame(minWidth: 560, minHeight: 380)
         .background(DesignTokens.Brand.themeBackground)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
@@ -1259,17 +1363,9 @@ private struct PublicSourcePanel: View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
-            if retainedIdentity == nil && result == nil && selectsLocalFolder {
-                Button("选择本地文件夹…") { choosingLocalFolder = true }
-                    .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
-                        switch result {
-                        case .success(let url): fetch(folder: url)
-                        case .failure(let error): issue = error.localizedDescription
-                        }
-                    }
-            } else if retainedIdentity == nil && result == nil {
+            if retainedIdentity == nil && result == nil {
                 HStack {
-                    TextField("公开 Git 仓库地址", text: $address, prompt: Text("owner/repo 或 https://…"))
+                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("https://…、owner/repo 或本机文件夹路径"))
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { fetch() }
                         .onChange(of: address) { _, _ in
@@ -1279,7 +1375,17 @@ private struct PublicSourcePanel: View {
                             selectedSkillIDs.removeAll()
                             issue = nil
                         }
-                    Button("预览仓库") { fetch() }
+                    Button("选择文件夹…") { choosingLocalFolder = true }
+                        .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
+                            switch result {
+                            case .success(let url):
+                                address = url.path
+                                fetch(folder: url)
+                            case .failure(let error):
+                                issue = error.localizedDescription
+                            }
+                        }
+                    Button("预览") { fetch() }
                         .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -1413,7 +1519,11 @@ private struct PublicSourcePanel: View {
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .task {
             selectedHosts = model.rememberedInstallHosts
-            if let retainedIdentity { await reopen(retainedIdentity) }
+            if let retainedIdentity {
+                await reopen(retainedIdentity)
+            } else if selectsLocalFolder {
+                choosingLocalFolder = true
+            }
         }
         .onDisappear {
             activity?.cancel()
@@ -1431,13 +1541,25 @@ private struct PublicSourcePanel: View {
 
     private func fetch() {
         guard !fetching else { return }
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let localURL = resolvedLocalFolderURL(trimmed) {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: localURL.path, isDirectory: &isDirectory),
+                  isDirectory.boolValue else {
+                issue = "找不到这个本地文件夹，请检查路径后重试。"
+                return
+            }
+            fetch(folder: localURL)
+            return
+        }
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
         fetching = true
         activity = Task {
             do {
-                _ = try await model.previewSource(address)
+                _ = try await model.previewSource(trimmed)
                 if !Task.isCancelled {
                     applyInitialSelection(preselected: model.preselectedSourceChoices)
                 }
@@ -1446,6 +1568,16 @@ private struct PublicSourcePanel: View {
             }
             if !Task.isCancelled { fetching = false }
         }
+    }
+
+    private func resolvedLocalFolderURL(_ input: String) -> URL? {
+        if input.hasPrefix("file://"), let url = URL(string: input), url.isFileURL {
+            return url
+        }
+        if input.hasPrefix("/") || input.hasPrefix("~") {
+            return URL(fileURLWithPath: (input as NSString).expandingTildeInPath)
+        }
+        return nil
     }
 
     private func fetch(folder: URL) {
