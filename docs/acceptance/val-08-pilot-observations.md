@@ -6,7 +6,7 @@
 
 ## Isolation gate
 
-应用以隔离 `HOME` 和 `CFFIXED_USER_HOME` 启动，但进程仍显示宿主已有个人 Skill 清单。为保持 fail closed，本轮没有执行安装确认、宿主投影、更新、停用或解除管理写入。P1–P4 记为 `Unknown`。
+应用以隔离 `HOME` 和 `CFFIXED_USER_HOME` 启动，但进程仍显示宿主已有个人 Skill 清单。脱敏门禁读回见 `val-08-isolation-readback.md`，SHA-256 为 `77e60abbfb7d2716f5f7da95143699c3493c56ed1d6c6802317df9a39e73688d`。为保持 fail closed，本轮没有执行安装确认、宿主投影、更新、停用或解除管理写入。P1–P4 记为 `Unknown`。
 
 恢复动作是在能证明隔离 Home 生效的运行上下文中重跑 P1–P4。
 
