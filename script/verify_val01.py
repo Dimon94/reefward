@@ -85,6 +85,12 @@ DEFAULT_LEDGER = Path("docs/acceptance/val-01-ledger.json")
 VAL_REF_RE = re.compile(r"VAL-0[2-8]")
 SESSION_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+VAL06_KINDS = {
+    "val06-update-readback",
+    "val06-disable-readback",
+    "val06-release-readback",
+}
+VAL06_CHAIN = {"real-host", "real-model-chain"}
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 USERS_COMPONENT_RE = re.compile(r"/Users/([^/\s]+)")
 REDACTED_USERS_COMPONENT = "<redacted>"
@@ -221,6 +227,7 @@ def check_entries(doc, failures):
     seen_workspaces = {}
     seen_homes = {}
     seen_evidence_ids = {}
+    seen_val06_kinds = {}
     seen_evidence_paths = {}
     seen_conclusion_sha256 = {}
     seen_index_sha256 = {}
@@ -375,15 +382,73 @@ def check_entries(doc, failures):
                         failures.add(f"{epath}.{efield}", "证据必填字段缺失")
                     elif not nonempty_string(item.get(efield)):
                         failures.add(f"{epath}.{efield}", "证据字段应为非空字符串")
-                for key in item:
-                    if key not in ("id", "kind", "chain", "note"):
-                        failures.add(f"{epath}.{key}", "证据项出现未知字段")
+                kind = item.get("kind")
+                is_val06 = item.get("producer") == "VAL-06" and kind in VAL06_KINDS
+                if is_val06:
+                    val06_fields = {
+                        "producer",
+                        "session",
+                        "host_version",
+                        "workspace",
+                        "home",
+                        "reefward_commit",
+                        "resource_id",
+                        "path",
+                        "note",
+                        "id",
+                        "kind",
+                        "chain",
+                        "home_mode",
+                        "sha256",
+                    }
+                    for key in item:
+                        if key not in val06_fields:
+                            failures.add(f"{epath}.{key}", "VAL-06 证据项出现未知字段")
+                    for efield in (
+                        "producer",
+                        "session",
+                        "host_version",
+                        "workspace",
+                        "home",
+                        "reefward_commit",
+                        "resource_id",
+                        "path",
+                        "note",
+                        "id",
+                        "kind",
+                        "home_mode",
+                        "sha256",
+                    ):
+                        if efield not in item:
+                            failures.add(f"{epath}.{efield}", "VAL-06 证据必填字段缺失")
+                        elif not nonempty_string(item.get(efield)):
+                            failures.add(f"{epath}.{efield}", "VAL-06 证据字段应为非空字符串")
+                    if item.get("home_mode") != "default-login":
+                        failures.add(f"{epath}.home_mode", "VAL-06 证据 home_mode 必须为 default-login")
+                    if nonempty_string(item.get("sha256")) and not SHA256_RE.fullmatch(item["sha256"]):
+                        failures.add(f"{epath}.sha256", "VAL-06 证据 sha256 必须是 64 位十六进制摘要")
+                    if nonempty_string(item.get("path")) and leaked_users_components(item["path"]):
+                        failures.add(f"{epath}.path", "VAL-06 证据 path 必须改写为 /Users/<redacted>/...")
+                    previous_kind = seen_val06_kinds.get(kind)
+                    if previous_kind is not None:
+                        failures.add(f"{epath}.kind", f"VAL-06 证据 kind 与 {previous_kind} 重复：{kind!r}")
+                    else:
+                        seen_val06_kinds[kind] = epath
+                else:
+                    for key in item:
+                        if key not in ("id", "kind", "chain", "note"):
+                            failures.add(f"{epath}.{key}", "证据项出现未知字段")
                 chain = item.get("chain")
                 chain_values = [chain] if isinstance(chain, str) else chain
                 if not isinstance(chain_values, list) or not chain_values or any(tag not in EVIDENCE_CHAINS for tag in chain_values):
                     failures.add(f"{epath}.chain", f"应为 {EVIDENCE_CHAINS} 的标签或非空标签数组，实际为 {chain!r}")
-                kind = item.get("kind")
-                if kind not in EVIDENCE_KINDS:
+                if is_val06:
+                    if isinstance(chain_values, list) and set(chain_values) != VAL06_CHAIN:
+                        failures.add(
+                            f"{epath}.chain",
+                            "VAL-06 lifecycle evidence chain 必须恰有 real-host 与 real-model-chain",
+                        )
+                elif kind not in EVIDENCE_KINDS:
                     failures.add(f"{epath}.kind", f"应为冻结枚举 {EVIDENCE_KINDS} 之一，实际为 {kind!r}")
                 elif isinstance(chain_values, list) and set(chain_values) - EVIDENCE_KIND_CHAINS[kind]:
                     failures.add(
@@ -393,9 +458,13 @@ def check_entries(doc, failures):
                 eid = item.get("id")
                 if nonempty_string(eid) and all(isinstance(part, str) for part in coords) and nonempty_string(session):
                     segments = eid.split("/")
-                    prefix = [coords[0], coords[1], coords[2], session]
+                    expected_session = item.get("session") if is_val06 else session
+                    prefix = [coords[0], coords[1], coords[2], expected_session]
                     if len(segments) != 5 or segments[:4] != prefix:
-                        failures.add(f"{epath}.id", f"证据 ID 必须为 host/level/observation/session/kind 五段且对齐行坐标与会话，实际为 {eid!r}")
+                        if is_val06:
+                            failures.add(f"{epath}.id", f"VAL-06 证据 ID 必须为 host/level/observation/独立会话/kind 五段且对齐行坐标与证据会话，实际为 {eid!r}")
+                        else:
+                            failures.add(f"{epath}.id", f"证据 ID 必须为 host/level/observation/session/kind 五段且对齐行坐标与会话，实际为 {eid!r}")
                     elif segments[4] != kind:
                         failures.add(f"{epath}.id", f"证据 ID 第五段必须等于 kind {kind!r}，实际为 {segments[4]!r}")
                     elif not EVIDENCE_ID_RE.fullmatch(segments[4]):
@@ -462,6 +531,11 @@ def check_entries(doc, failures):
                 item.get("kind")
                 for item in evidence_items
                 if isinstance(item, dict)
+                and not (
+                    item.get("producer") == "VAL-06"
+                    and isinstance(item.get("kind"), str)
+                    and item["kind"] in VAL06_KINDS
+                )
             }
             if expected_kind not in evidence_kinds:
                 failures.add(
@@ -480,7 +554,11 @@ def check_entries(doc, failures):
             if nonempty_string(row.get("sha256")) and not SHA256_RE.fullmatch(row["sha256"]):
                 failures.add(f"{label}.sha256", "status 为 是/否 时必须是 64 位 SHA-256 十六进制摘要")
             for position, item in enumerate(evidence_items):
-                if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS:
+                if isinstance(item, dict) and item.get("kind") not in REAL_EVIDENCE_KINDS and not (
+                    item.get("producer") == "VAL-06"
+                    and isinstance(item.get("kind"), str)
+                    and item["kind"] in VAL06_KINDS
+                ):
                     failures.add(
                         f"{label}.evidence[{position}].kind",
                         "status 为 是/否 时只允许真实证据 kind",
@@ -489,6 +567,11 @@ def check_entries(doc, failures):
                 tag
                 for item in evidence_items
                 if isinstance(item, dict)
+                and not (
+                    item.get("producer") == "VAL-06"
+                    and isinstance(item.get("kind"), str)
+                    and item["kind"] in VAL06_KINDS
+                )
                 for tag in ([item.get("chain")] if isinstance(item.get("chain"), str) else item.get("chain", []))
             }
             if not {"real-host", "real-model-chain"}.issubset(real_chains):
