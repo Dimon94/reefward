@@ -378,6 +378,11 @@ final class AppModel: ObservableObject {
     private let now: () -> Date
     private let hasDeveloperTools: @Sendable () async -> Bool
     @Published private(set) var needsDeveloperTools = false
+    private let avatarStore: SourceAvatarStore
+    private let fetchAvatar: @Sendable (String) async -> Data?
+    private let publicGitHubSourceOverride: (@Sendable (SkillSourceKey) -> Bool)?
+    @Published private(set) var sourceAvatars: [String: Data] = [:]
+    private var inFlightAvatars: Set<String> = []
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
     private let terminateApplication: () -> Void
@@ -414,10 +419,17 @@ final class AppModel: ObservableObject {
         hostApplications: [URL]? = nil,
         feedback: ActionFeedbackCoordinator? = nil,
         now: @escaping () -> Date = Date.init,
-        hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled
+        hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled,
+        fetchAvatar: @escaping @Sendable (String) async -> Data? = SourceAvatarStore.fetchAnonymousGitHubAvatar,
+        isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil
     ) {
         self.now = now
         self.hasDeveloperTools = hasDeveloperTools
+        self.avatarStore = SourceAvatarStore(
+            directory: persistence.directoryURL.appendingPathComponent("avatar-cache", isDirectory: true)
+        )
+        self.fetchAvatar = fetchAvatar
+        self.publicGitHubSourceOverride = isPublicGitHubSource
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
         self.personalRoots = personalRoots
@@ -1899,6 +1911,39 @@ final class AppModel: ObservableObject {
 
     func refreshDeveloperTools() async {
         needsDeveloperTools = await !hasDeveloperTools()
+    }
+
+    func avatarData(for source: SkillSourceKey) -> Data? {
+        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return nil }
+        return sourceAvatars[owner]
+    }
+
+    func loadAvatarIfNeeded(for source: SkillSourceKey) async {
+        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return }
+        if sourceAvatars[owner] != nil { return }
+        let current = now()
+        if let cached = avatarStore.cachedData(for: owner, now: current) {
+            sourceAvatars[owner] = cached
+            return
+        }
+        guard inFlightAvatars.insert(owner).inserted else { return }
+        defer { inFlightAvatars.remove(owner) }
+        if let fetched = await fetchAvatar(owner) {
+            avatarStore.store(fetched, for: owner, now: now())
+            sourceAvatars[owner] = fetched
+        }
+    }
+
+    private func isConfirmedPublicGitHubSource(_ source: SkillSourceKey) -> Bool {
+        guard source.githubOwner != nil else { return false }
+        if let override = publicGitHubSourceOverride { return override(source) }
+        let storageRoot = sourceStorage.resolvingSymlinksInPath().path
+        let prefix = storageRoot.hasSuffix("/") ? storageRoot : storageRoot + "/"
+        let checkouts = Set(readModel.checkoutCards(for: source).map(\.id))
+        return checkouts.contains { path in
+            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            return resolved == storageRoot || resolved.hasPrefix(prefix)
+        }
     }
 
     func checkIfDue() async {

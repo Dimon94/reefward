@@ -290,6 +290,96 @@ extension UpdateBatchE2ETests {
         XCTAssertEqual(after, [repo.local.path])
     }
 
+    @MainActor
+    func testSourceListCachesPublicGitHubAvatarAndSkipsPrivateAndOffline() async throws {
+        let fixture = try makeFixture()
+        let disk = fixture.disk
+        try disk.install("claude")
+
+        func makeRepo(_ name: String, remote: String, skill: String) throws -> URL {
+            let dir = disk.directory.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            _ = try disk.git(["init"], at: dir)
+            _ = try disk.git(["remote", "add", "origin", remote], at: dir)
+            try disk.writeSkill(skill, at: dir.appendingPathComponent("\(skill)/SKILL.md"))
+            try disk.link(dir.appendingPathComponent(skill), at: disk.projection(.claude, skill))
+            return dir
+        }
+
+        _ = try makeRepo("pub", remote: "https://github.com/octocat/public-skills.git", skill: "pub-skill")
+        _ = try makeRepo("priv", remote: "git@github.com:secretorg/private-skills.git", skill: "priv-skill")
+        _ = try makeRepo("gitlab", remote: "https://gitlab.com/team/other-skills.git", skill: "gl-skill")
+        _ = try makeRepo("offline", remote: "https://github.com/offlineorg/offline-skills.git", skill: "off-skill")
+
+        let pngData: Data = {
+            let image = NSImage(size: NSSize(width: 8, height: 8))
+            image.lockFocus()
+            NSColor.systemBlue.setFill()
+            NSRect(x: 0, y: 0, width: 8, height: 8).fill()
+            image.unlockFocus()
+            let tiff = image.tiffRepresentation!
+            return NSBitmapImageRep(data: tiff)!.representation(using: .png, properties: [:])!
+        }()
+
+        actor RequestLog {
+            var owners: [String] = []
+            func record(_ owner: String) { owners.append(owner) }
+        }
+        let log = RequestLog()
+        let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
+        var currentDate = baseDate
+        let publicKeys: Set<SkillSourceKey> = [
+            .remoteURL("github.com/octocat/public-skills"),
+            .remoteURL("github.com/offlineorg/offline-skills")
+        ]
+
+        func makeModel() -> AppModel {
+            AppModel(
+                personalRoots: [disk.home.appendingPathComponent(".claude/skills").path],
+                homeDirectory: disk.home,
+                persistence: Persistence(directoryURL: disk.directory.appendingPathComponent("support")),
+                gitInspector: GitClient(),
+                gitExecutor: GitClient(),
+                hostSearchPaths: [disk.home.appendingPathComponent("bin")],
+                hostApplications: [disk.home.appendingPathComponent("Applications")],
+                now: { currentDate },
+                hasDeveloperTools: { true },
+                fetchAvatar: { owner in
+                    await log.record(owner)
+                    return owner == "octocat" ? pngData : nil
+                },
+                isPublicGitHubSource: { publicKeys.contains($0) }
+            )
+        }
+
+        let firstModel = makeModel()
+        let firstDriver = SkillSurfaceWindowDriver(rootView: ContentView(model: firstModel))
+        _ = try await firstDriver.waitFor("公开 GitHub 头像加载") {
+            firstDriver.find { $0.contains("头像") }
+        }
+        _ = try await firstDriver.waitFor("断网与非公开首字母") {
+            firstDriver.find { $0.contains("首字母") }
+        }
+        firstDriver.close()
+
+        let firstRequests = await log.owners
+        XCTAssertEqual(firstRequests.filter { $0 == "octocat" }.count, 1)
+        XCTAssertFalse(firstRequests.contains("secretorg"))
+        XCTAssertFalse(firstRequests.contains("team"))
+
+        currentDate = baseDate.addingTimeInterval(3 * 24 * 60 * 60)
+        let secondModel = makeModel()
+        let secondDriver = SkillSurfaceWindowDriver(rootView: ContentView(model: secondModel))
+        _ = try await secondDriver.waitFor("7 天内命中本地缓存显示头像") {
+            secondDriver.find { $0.contains("头像") }
+        }
+        secondDriver.close()
+
+        let secondRequests = await log.owners
+        XCTAssertEqual(secondRequests.filter { $0 == "octocat" }.count, 1)
+        XCTAssertFalse(secondRequests.contains("secretorg"))
+    }
+
     private func openSourceList(
         _ fixture: UpdateBatchFixture, git: BatchGitAdapter
     ) async throws -> (AppModel, SkillSurfaceWindowDriver) {

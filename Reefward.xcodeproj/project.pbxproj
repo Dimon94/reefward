@@ -25,6 +25,7 @@
 		D21000000000000000000001 /* CheckRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000002 /* CheckRunTests.swift */; };
 		D21000000000000000000003 /* CheckRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000004 /* CheckRun.swift */; };
 		D15A00000000000000000051 /* SkillReadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000052 /* SkillReadModel.swift */; };
+		D15A00000000000000000091 /* SourceAvatarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000092 /* SourceAvatarStore.swift */; };
 		D88000000000000000000001 /* InvocationSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000002 /* InvocationSurface.swift */; };
 		EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */; };
 		D91000000000000000000001 /* InvocationInventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91000000000000000000002 /* InvocationInventory.swift */; };
@@ -176,6 +177,7 @@
 		D21000000000000000000002 /* CheckRunTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CheckRunTests.swift; sourceTree = "<group>"; };
 		D21000000000000000000004 /* CheckRun.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CheckRun.swift; path = Runs/CheckRun.swift; sourceTree = "<group>"; };
 		D15A00000000000000000052 /* SkillReadModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillReadModel.swift; path = AppModel/SkillReadModel.swift; sourceTree = "<group>"; };
+		D15A00000000000000000092 /* SourceAvatarStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SourceAvatarStore.swift; path = AppModel/SourceAvatarStore.swift; sourceTree = "<group>"; };
 		D88000000000000000000002 /* InvocationSurface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationSurface.swift; path = AppModel/InvocationSurface.swift; sourceTree = "<group>"; };
 		7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InvocationObservations.swift; path = AppModel/InvocationObservations.swift; sourceTree = "<group>"; };
 		D91000000000000000000002 /* InvocationInventory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationInventory.swift; path = AppModel/InvocationInventory.swift; sourceTree = "<group>"; };
@@ -380,6 +382,7 @@
 				D15A00000000000000000034 /* SkillDirectoryEntry.swift */,
 				D15A00000000000000000042 /* SkillDirectory.swift */,
 				D15A00000000000000000052 /* SkillReadModel.swift */,
+				D15A00000000000000000092 /* SourceAvatarStore.swift */,
 				D88000000000000000000002 /* InvocationSurface.swift */,
 				7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */,
 				D91000000000000000000002 /* InvocationInventory.swift */,
@@ -620,6 +623,7 @@
 				D15A00000000000000000033 /* SkillDirectoryEntry.swift in Sources */,
 				D15A00000000000000000041 /* SkillDirectory.swift in Sources */,
 				D15A00000000000000000051 /* SkillReadModel.swift in Sources */,
+				D15A00000000000000000091 /* SourceAvatarStore.swift in Sources */,
 				D88000000000000000000001 /* InvocationSurface.swift in Sources */,
 				EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */,
 				D91000000000000000000001 /* InvocationInventory.swift in Sources */,

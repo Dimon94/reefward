@@ -185,8 +185,10 @@ struct SkillSourceList: View {
                 source.displayName, detail: single ? summary(of: source.skills[0]) : "\(source.skills.count) 个技能",
                 source: source.id, skills: source.skills, hosts: hosts, isOpen: isOpen,
                 updates: updatePaths(source.id),
-                menuSkill: single ? source.skills[0] : nil
+                menuSkill: single ? source.skills[0] : nil,
+                showAvatar: true
             ) { openSources.formSymmetricDifference([source.id]) }
+            .task(id: source.id) { await model.loadAvatarIfNeeded(for: source.id) }
             if let asking, asking.source == source.id { question(asking) }
             if let note = updateNote(source.id) { issueLine(note) }
             if single { issueLines(source.skills[0]) }
@@ -221,10 +223,13 @@ struct SkillSourceList: View {
     private func row(
         _ title: String, detail: String, source: SkillSourceKey, skills: [SkillDirectoryEntry],
         hosts: [AgentHost], isOpen: Bool, updates: Set<String>? = nil,
-        menuSkill: SkillDirectoryEntry? = nil, toggleOpen: @escaping () -> Void
+        menuSkill: SkillDirectoryEntry? = nil, showAvatar: Bool = false, toggleOpen: @escaping () -> Void
     ) -> some View {
         let waiting = skills.contains { pending[$0.id] != nil }
         return HStack(spacing: DesignTokens.Space.block) {
+            if showAvatar {
+                SourceAvatarBadge(title: title, data: model.avatarData(for: source))
+            }
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                 Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                 if !detail.isEmpty {
@@ -640,6 +645,35 @@ struct SkillSourceList: View {
                     toast = ExposureToast(message: message) { request(undo, source: source, message: nil) }
                 }
             }
+        }
+    }
+}
+
+private struct SourceAvatarBadge: View {
+    let title: String
+    let data: Data?
+
+    private var initial: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first else { return "?" }
+        return String(first).uppercased()
+    }
+
+    var body: some View {
+        if let data, let image = NSImage(data: data) {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 24, height: 24)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .accessibilityLabel("\(title) 头像")
+        } else {
+            Text(initial)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: 6))
+                .accessibilityLabel("\(title) 首字母 \(initial)")
         }
     }
 }
