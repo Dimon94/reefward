@@ -1,27 +1,27 @@
-# VAL-08 M8 新主窗口自动段观察
+# VAL-08 M8 新主窗口隔离自动段观察
 
 - build_commit: `67c06f296087b575f29086b7993bee3816112bae`
-- evidence_scope: isolated fixture preview and read-only UI actions
+- run_type: isolated HOME automatic UI pilot
+- evidence_file: `/tmp/val08-pilot-run-isolated.json`
+- evidence_sha256: `45f040db964ba5d4f474cf1f7a2cf61402ef74420cebb399aa4a260f48402da6`
 - public_path_policy: personal paths redacted
 
 ## Isolation gate
 
-应用以隔离 `HOME` 和 `CFFIXED_USER_HOME` 启动，但进程仍显示宿主已有个人 Skill 清单。脱敏门禁读回见 `val-08-isolation-readback.md`，SHA-256 为 `77e60abbfb7d2716f5f7da95143699c3493c56ed1d6c6802317df9a39e73688d`。为保持 fail closed，本轮没有执行安装确认、宿主投影、更新、停用或解除管理写入。P1–P4 记为 `Unknown`。
-
-恢复动作是在能证明隔离 Home 生效的运行上下文中重跑 P1–P4。
+直接启动独立 Bundle 后，窗口只显示隔离 fixture 的 1 个 Skill。`HOME` 与 `CFFIXED_USER_HOME` 均为 `/tmp/val08-isolated-home`。Registry 位于隔离 Home，宿主个人 Skill 数量为 0。运行结束读回没有宿主投影，`registry.json` 的 `managedSkills` 为空，VAL-01 账本未改动。
 
 ## P1–P4
 
 | task | result | observation | recovery |
 | --- | --- | --- | --- |
-| P1 installation | Unknown | 新主窗口的添加来源流程接受隔离 fixture 路径并显示一个可选 Skill。未确认安装。 | 通过隔离 Home 门禁后重跑。 |
-| P2 host level | Unknown | 新预览显示宿主选择和四档调用方式。未执行宿主写入。 | 通过隔离 Home 门禁后重跑。 |
-| P3 check/update | Unknown | 本轮未执行检查或更新写入。 | 通过隔离 Home 门禁后重跑。 |
-| P4 disable/release | Unknown | 本轮未执行停用或解除管理写入。 | 通过隔离 Home 门禁后重跑。 |
+| P1 installation | pass | 添加来源接受隔离 fixture。原件入库后选择 Codex，确认宿主投影和索引读回相符。 | 无 |
+| P2 host level | pass | 打开调用面档位弹层，将 `按需搜索` 改为 `常驻自动`，读回成功提示和列表状态。 | 无 |
+| P3 check/update | pass | 检查完成，读回 `成功 0 · 失败 0 · 不适用 0`。 | 无 |
+| P4 disable/release | pass | 选择移除，读回 `已移除`、列表状态 `停用`，隔离宿主投影已移除。 | 无 |
 
 ## P5 keyboard
 
-`通过`。Tab 聚焦搜索框，键盘输入可以筛选列表。继续 Tab 后，Return 打开调用档位弹层，Escape 关闭弹层且未改变状态。
+`pass`。聚焦搜索框并输入 fixture 名称。Tab 移到调用面按钮。Return 打开调用档位弹层。Escape 关闭弹层且未改变状态。
 
 ## P6 VoiceOver
 
