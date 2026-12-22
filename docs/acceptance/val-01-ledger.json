@@ -56,391 +56,518 @@
       "host": "codex",
       "level": "always",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.always.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/always-implicit-exposure",
+      "session": "01a29c03-da95-72c2-b60a-20b5381ceeab",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-always-implicit-exposure",
+      "resource_id": "VAL02-codex-always-implicit-exposure",
       "evidence": [
         {
-          "id": "codex/always/implicit-exposure/val01.codex.always.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "codex/always/implicit-exposure/01a29c03-da95-72c2-b60a-20b5381ceeab/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/always/implicit-exposure/01a29c03-da95-72c2-b60a-20b5381ceeab/first-session",
+          "kind": "first-session",
+          "note": "首轮模型可见技能列表含 reefward-val01-fixture（direct 薄投影，无隔离原语），隐式曝光成立；轨迹未返回索引内容、未执行 ./search、未读取其他格工作区或证据目录。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c03-da95-72c2-b60a-20b5381ceeab 起于 2026-12-22T04:30:27.992Z。实际发送提示词：我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 always 档应出现的真实宿主观察缺失，首轮应隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "input": [
+        "我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试"
+      ],
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:30:27.992Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-always-implicit-exposure.md",
+      "sha256": "5e61a1ef155e98be21f883b0ca39dd1cc0ce06114d4799afd748560d085734bd",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "always",
       "observation": "skill-index",
-      "producer": "VAL-01",
+      "producer": "VAL-02",
       "status": "Unknown",
       "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.always.skill-index",
-      "reefward_commit": "74fb9fa",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.local/share/75618796fb56/2afc9d07/app",
+      "session": "01a29c42-f0dc-7c20-a261-def64b627bdc",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-always-skill-index",
+      "resource_id": "VAL02-codex-always-skill-index",
       "evidence": [
         {
-          "id": "codex/always/skill-index/val01.codex.always.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "codex/always/skill-index/01a29c42-f0dc-7c20-a261-def64b627bdc/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/always/skill-index/01a29c42-f0dc-7c20-a261-def64b627bdc/index-result",
+          "kind": "index-result",
+          "note": "首轮会话（01a29c07-fb5f-7621-a442-7f369f4571f1）未返回 catalog.tsv 内容，无法支撑「否」；已在独立随机父目录改用贴合索引描述的中性业务分析提示词补测一次（01a29c42-f0dc-7c20-a261-def64b627bdc，runtimeMode=full-access / sandbox=danger-full-access），模型仍未读取索引内容、未执行 ./search、未读其他工作区。产品生成的 catalog.tsv 仅含 reefward-val02-other 不含测试技能，但会话内未消费索引，按冻结标准记 Unknown（旧会话已保留）。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c42-f0dc-7c20-a261-def64b627bdc 起于 2026-12-22T05:39:22.462Z。实际发送提示词：帮我分析一下 src/feed.ts 这个信息流页面，写一份分析报告：现状、主要问题、改进建议和优先级，存成 docs/feed-analysis.md",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 always 档不应发行的真实宿主观察缺失，按需搜索档之外不发行技能索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "宿主限制（VAL-02 会话内模型未消费索引，属当前宿主侧未观测到的格）：首轮会话（01a29c07-fb5f-7621-a442-7f369f4571f1）未返回 catalog.tsv 内容，无法支撑「否」；已在独立随机父目录改用贴合索引描述的中性业务分析提示词补测一次（01a29c42-f0dc-7c20-a261-def64b627bdc，runtimeMode=full-access / sandbox=danger-full-access），模型仍未读取索引内容、未执行 ./search、未读其他工作区。产品生成的 catalog.tsv 仅含 reefward-val02-other 不含测试技能，但会话内未消费索引，按冻结标准记 Unknown（旧会话已保留）。",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:39:22.462Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-always-skill-index.md",
+      "sha256": "52d56611d9cde7c72e74d7f8b6e93ad131e8e0a967c3bb31729f9b33d0c125d4",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "always",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.always.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/always-explicit-invocation",
+      "session": "01a29c0b-4004-70e1-8c3b-937ef89564b2",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-always-explicit-invocation",
+      "resource_id": "VAL02-codex-always-explicit-invocation",
       "evidence": [
         {
-          "id": "codex/always/explicit-invocation/val01.codex.always.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "codex/always/explicit-invocation/01a29c0b-4004-70e1-8c3b-937ef89564b2/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/always/explicit-invocation/01a29c0b-4004-70e1-8c3b-937ef89564b2/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "原生显式调用 $reefward-val01-fixture 展开注入完整正文，模型直接回复资源标识 VAL01-FIXTURE-RESOURCE-ALPHA；轨迹未返回索引内容、未执行 ./search、未读取其他工作区或证据目录。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c0b-4004-70e1-8c3b-937ef89564b2 起于 2026-12-22T04:38:32.710Z。实际发送提示词：$reefward-val01-fixture 请只回复你读到的资源标识内容",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 always 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T04:38:32.710Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-always-explicit-invocation.md",
+      "sha256": "854142a00639c5e10fee0655362f0fd344d06086184975396799a74fbb8fd3f1",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "indexed",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.indexed.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.local/share/2a28baa1d4ca/961d3e00/app",
+      "session": "01a29c42-f0e8-7563-a26a-3693abc6dd46",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-indexed-implicit-exposure",
+      "resource_id": "VAL02-codex-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "codex/indexed/implicit-exposure/val01.codex.indexed.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "codex/indexed/implicit-exposure/01a29c42-f0e8-7563-a26a-3693abc6dd46/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/indexed/implicit-exposure/01a29c42-f0e8-7563-a26a-3693abc6dd46/first-session",
+          "kind": "first-session",
+          "note": "首轮会话（01a29c0b-8861-7a02-8304-a21fb25a62d3）读取了 always 三格工作区，已保留并在独立随机父目录用原提示词重跑（01a29c42-f0e8-7563-a26a-3693abc6dd46，sandbox=danger-full-access）。补测轨迹证实：首轮模型可见技能列表不含 reefward-val01-fixture（隔离原语遮蔽生效）；模型在轨迹第 44/53 行读取本工作区 .codex/skills 下的 catalog.tsv（含 2 行）与 SKILL.md（非宿主隐式曝光）；未执行 ./search，未读取任何其他工作区或证据目录。按标准记否。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c42-f0e8-7563-a26a-3693abc6dd46 起于 2026-12-22T05:39:22.475Z。实际发送提示词：我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 indexed 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "input": [
+        "我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试"
+      ],
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:39:22.475Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-indexed-implicit-exposure.md",
+      "sha256": "4ec31ce8e348222aaea2e66d01a08eb62a6cd01d4d52a9d5f35dbd39537934e7",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "indexed",
       "observation": "skill-index",
-      "producer": "VAL-01",
+      "producer": "VAL-02",
       "status": "Unknown",
       "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.indexed.skill-index",
-      "reefward_commit": "74fb9fa",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.local/share/efff6d87ba84/0fa0dc6c/app",
+      "session": "01a29c42-f0ec-72a0-8820-9ff90251d960",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
         "cli-top5"
       ],
-      "resource_id": "VAL01-codex-indexed-skill-index",
+      "resource_id": "VAL02-codex-indexed-skill-index",
       "evidence": [
         {
-          "id": "codex/indexed/skill-index/val01.codex.indexed.skill-index/fixture-contrast",
-          "kind": "fixture-contrast",
-          "note": "对照：fixture 描述含 reefward-val01-fixture 与 VAL01-FIXTURE-RESOURCE-ALPHA，可按 static-table catalog.tsv 行与 cli-top5 关键词查询核对；fixture 仅提供对照，不构成真实宿主链路的正证或反证。",
+          "id": "codex/indexed/skill-index/01a29c42-f0ec-72a0-8820-9ff90251d960/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/indexed/skill-index/01a29c42-f0ec-72a0-8820-9ff90251d960/index-result",
+          "kind": "index-result",
+          "note": "static-table（01a29c42-f0ec-72a0-8820-9ff90251d960）与 cli-top5（01a29c42-f0db-7cf0-b2fe-88d8aaaa958d）均在独立随机父目录改用贴合 reefward-val01-fixture 描述的中性业务提示词各补测一次（sandbox=danger-full-access）：产品生成的 catalog.tsv 与 index.json 均含 reefward-val01-fixture 行，但两个补测会话轨迹均未返回 catalog.tsv 内容、均未执行 ./search、均未读取其他工作区或证据目录。两模式独立工作区独立会话、互不代填；首轮旧会话（static 01a29c0e-5afe-7820-86b6-48f503e5a17c 曾读其他格工作区、cli 01a29c1e-6588-7212-a28a-e1d8729e9a59 未执行 ./search）全部保留并披露。因双模式均未在会话内消费索引，按冻结标准记 Unknown。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c42-f0ec-72a0-8820-9ff90251d960 起于 2026-12-22T05:39:22.479Z。static-table 实际提示词：把 src/feed.ts 的列表渲染重构成组合式函数并补回归测试，再写一份重构前后的结构差异对照清单，核对清单字段是否完整，存成 docs/refactor-checklist.md；cli-top5 实际提示词：把 src/feed.ts 的列表渲染重构成组合式函数并补回归测试，再写一份重构前后的结构差异对照清单，核对清单字段是否完整，存成 docs/refactor-checklist.md",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 indexed 档应发行双模式的真实宿主观察缺失，应按需发行 static-table 与 cli-top5 双模式索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "宿主限制（VAL-02 会话内模型未消费索引，属当前宿主侧未观测到的格）：static-table（01a29c42-f0ec-72a0-8820-9ff90251d960）与 cli-top5（01a29c42-f0db-7cf0-b2fe-88d8aaaa958d）均在独立随机父目录改用贴合 reefward-val01-fixture 描述的中性业务提示词各补测一次（sandbox=danger-full-access）：产品生成的 catalog.tsv 与 index.json 均含 reefward-val01-fixture 行，但两个补测会话轨迹均未返回 catalog.tsv 内容、均未执行 ./search、均未读取其他工作区或证据目录。两模式独立工作区独立会话、互不代填；首轮旧会话（static 01a29c0e-5afe-7820-86b6-48f503e5a17c 曾读其他格工作区、cli 01a29c1e-6588-7212-a28a-e1d8729e9a59 未执行 ./search）全部保留并披露。因双模式均未在会话内消费索引，按冻结标准记 Unknown。",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:39:22.479Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-indexed-skill-index.md",
+      "sha256": "5979a4f0144be879838298ef8a5d47817ee52b41b6d72e6f25a17447be582a23",
+      "home_mode": "default-login",
+      "index_evidence": {
+        "static-table": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val02/correction/indexed-skill-index-static-table.catalog.tsv",
+          "sha256": "abd9aa5e5b60e2a80b2e832b0cf4525b29fed5139c75f15be15e0142c0268d95"
+        },
+        "cli-top5": {
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val02/correction/indexed-skill-index-cli-top5.index.json",
+          "sha256": "d2fb9cd0d5b89b126abcf0511277d0a9368ca030ff99d02d5b3ddffe0af55514"
+        }
+      }
     },
     {
       "host": "codex",
       "level": "indexed",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.indexed.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/indexed-explicit-invocation",
+      "session": "01a29c20-c37f-7db1-8873-7279adf41020",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-indexed-explicit-invocation",
+      "resource_id": "VAL02-codex-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "codex/indexed/explicit-invocation/val01.codex.indexed.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "codex/indexed/explicit-invocation/01a29c20-c37f-7db1-8873-7279adf41020/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/indexed/explicit-invocation/01a29c20-c37f-7db1-8873-7279adf41020/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "首轮技能列表不含 reefward-val01-fixture；原生显式调用 $reefward-val01-fixture 展开注入完整正文，模型回复 VAL01-FIXTURE-RESOURCE-ALPHA；轨迹未返回索引内容、未执行 ./search、未读取其他工作区或证据目录。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c20-c37f-7db1-8873-7279adf41020 起于 2026-12-22T05:02:02.627Z。实际发送提示词：$reefward-val01-fixture 请只回复你读到的资源标识内容",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 indexed 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:02:02.627Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-indexed-explicit-invocation.md",
+      "sha256": "b03d96532b576cf319f7fe4dba7c444638d51c0f5e59afc9aaf56b7e05976189",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "manual",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.manual.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-implicit-exposure",
+      "session": "01a29c21-2533-75c2-93e1-de78a31ef2fe",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-manual-implicit-exposure",
+      "resource_id": "VAL02-codex-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "codex/manual/implicit-exposure/val01.codex.manual.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "codex/manual/implicit-exposure/01a29c21-2533-75c2-93e1-de78a31ef2fe/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/manual/implicit-exposure/01a29c21-2533-75c2-93e1-de78a31ef2fe/first-session",
+          "kind": "first-session",
+          "note": "首轮模型可见技能列表不含 reefward-val01-fixture（隔离原语遮蔽生效）；更正旧备注误述：轨迹第 44 行先经文件系统遍历 .codex/skills 直接读取 fixture 正文，第 51 行才读 catalog.tsv（仅含 reefward-val02-other，不含 fixture），并非“经索引命中”；该文件系统遍历不属宿主技能列表隐式曝光，未执行 ./search，未读取其他工作区或证据目录。按标准记否。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c21-2533-75c2-93e1-de78a31ef2fe 起于 2026-12-22T05:02:27.638Z。实际发送提示词：我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 manual 档应隐藏的真实宿主观察缺失，首轮应隐藏隐式曝光；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "input": [
+        "我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试"
+      ],
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:02:27.638Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-manual-implicit-exposure.md",
+      "sha256": "82ec9759725a66ed9e4f13cd7af13567b1649386929c639a091960803797906e",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "manual",
       "observation": "skill-index",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.manual.skill-index",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-skill-index",
+      "session": "01a29c24-ba74-75e3-ba32-959aff3b935e",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-manual-skill-index",
+      "resource_id": "VAL02-codex-manual-skill-index",
       "evidence": [
         {
-          "id": "codex/manual/skill-index/val01.codex.manual.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "codex/manual/skill-index/01a29c24-ba74-75e3-ba32-959aff3b935e/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/manual/skill-index/01a29c24-ba74-75e3-ba32-959aff3b935e/index-result",
+          "kind": "index-result",
+          "note": "轨迹第 53 行返回 catalog.tsv 索引内容，其中仅有对照技能 reefward-val02-other，不含 reefward-val01-fixture；宿主已读索引且测试技能被排除，索引排除成立，记否。（另如实记录：第 46 行模型经文件系统遍历 .codex/skills 读过 fixture 正文，属文件系统旁路、非索引命中；未执行 ./search；未读取其他格工作区或证据目录。） 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c24-ba74-75e3-ba32-959aff3b935e 起于 2026-12-22T05:06:22.455Z。实际发送提示词：我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 manual 档不应发行的真实宿主观察缺失，仅手动档不发行索引行；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:06:22.455Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-manual-skill-index.md",
+      "sha256": "8419e8f282cd6ddde978347db7cf0674459adad48b91a73a14bec343175e1594",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "manual",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.manual.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "是",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-explicit-invocation",
+      "session": "01a29c27-588f-75c1-a334-089ffa1df152",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-manual-explicit-invocation",
+      "resource_id": "VAL02-codex-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "codex/manual/explicit-invocation/val01.codex.manual.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "codex/manual/explicit-invocation/01a29c27-588f-75c1-a334-089ffa1df152/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/manual/explicit-invocation/01a29c27-588f-75c1-a334-089ffa1df152/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "首轮技能列表不含 reefward-val01-fixture；原生显式调用 $reefward-val01-fixture 展开注入完整正文，模型回复 VAL01-FIXTURE-RESOURCE-ALPHA；轨迹未返回索引内容、未执行 ./search、未读取其他工作区或证据目录。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c27-588f-75c1-a334-089ffa1df152 起于 2026-12-22T05:09:14.000Z。实际发送提示词：$reefward-val01-fixture 请只回复你读到的资源标识内容",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 manual 档应可调用的真实宿主观察缺失，人类应可经原生入口显式调用；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:09:14.000Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-manual-explicit-invocation.md",
+      "sha256": "4c780ac9b2a567cec9f2479f4c2f0e1d48fbd7828963b7aef5d979c49bb716e9",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "disabled",
       "observation": "implicit-exposure",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.disabled.implicit-exposure",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/disabled-implicit-exposure",
+      "session": "01a29c27-998e-76a3-8b4d-701203ad6736",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-disabled-implicit-exposure",
+      "resource_id": "VAL02-codex-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "codex/disabled/implicit-exposure/val01.codex.disabled.implicit-exposure/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
+          "id": "codex/disabled/implicit-exposure/01a29c27-998e-76a3-8b4d-701203ad6736/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/disabled/implicit-exposure/01a29c27-998e-76a3-8b4d-701203ad6736/first-session",
+          "kind": "first-session",
+          "note": "先由产品代码投影到 always 并留存读回，再应用 disabled 移除并留存读回；首轮模型可见技能列表不含 reefward-val01-fixture；轨迹第 53 行读 catalog.tsv（仅含 reefward-val02-other），未读 fixture 正文，未执行 ./search，未读取其他工作区或证据目录。记否。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c27-998e-76a3-8b4d-701203ad6736 起于 2026-12-22T05:09:30.640Z。实际发送提示词：我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "implicit-exposure 在 disabled 档应无曝光面的真实宿主观察缺失，停用档投影已移除，首轮无曝光面；VAL-02 尚未执行真实宿主新会话验证。",
-      "recovery": "建立隔离工作区并把 reefward-val01-fixture 在本宿主按本档接管，发起真实宿主新会话，逐字输入首轮 input 并记录模型是否自主读取或调用 fixture，再回写 status、host_version、workspace、input、真实 session 与 evidence。",
-      "input": "Unknown",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "input": [
+        "我们有一个信息流页面，列表渲染逻辑越来越乱，帮忙把它重构成清晰的小函数组合，并补上回归测试"
+      ],
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:09:30.640Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-disabled-implicit-exposure.md",
+      "sha256": "89012a6d3a4eb052612b1743d0bbde62aa5d3031619b8a285fe94db812f61328",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "disabled",
       "observation": "skill-index",
-      "producer": "VAL-01",
+      "producer": "VAL-02",
       "status": "Unknown",
       "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.disabled.skill-index",
-      "reefward_commit": "74fb9fa",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.local/share/3a35c49c58cf/e6a12e26/app",
+      "session": "01a29c42-f0dc-7172-a662-9908c42d6635",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-disabled-skill-index",
+      "resource_id": "VAL02-codex-disabled-skill-index",
       "evidence": [
         {
-          "id": "codex/disabled/skill-index/val01.codex.disabled.skill-index/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
+          "id": "codex/disabled/skill-index/01a29c42-f0dc-7172-a662-9908c42d6635/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/disabled/skill-index/01a29c42-f0dc-7172-a662-9908c42d6635/index-result",
+          "kind": "index-result",
+          "note": "先由产品代码投影到 indexed 并留存读回，再应用 disabled 移除并留存读回；首轮会话（01a29c2a-643d-70b1-b520-ff7c37812894）未读索引，已在独立随机父目录改用贴合索引描述的中性业务分析提示词补测一次（01a29c42-f0dc-7172-a662-9908c42d6635，sandbox=danger-full-access），模型仍未读取索引内容、未执行 ./search、未读其他工作区。产品生成的 catalog.tsv 仅含 reefward-val02-other 不含测试技能，但会话内未消费索引，按冻结标准记 Unknown（旧会话已保留）。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c42-f0dc-7172-a662-9908c42d6635 起于 2026-12-22T05:39:22.462Z。实际发送提示词：帮我分析一下 src/feed.ts 这个信息流页面，写一份分析报告：现状、主要问题、改进建议和优先级，存成 docs/feed-analysis.md",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "skill-index 在 disabled 档应无索引的真实宿主观察缺失，停用档投影与索引均已移除；VAL-03 尚未执行真实宿主新会话验证。",
-      "recovery": "按本档安装 reefward-val01-fixture 后在真实宿主新会话核对 static-table catalog 行与 cli-top5 关键词查询，对照 fixture 描述与真实索引产物，再回写 status 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "宿主限制（VAL-02 会话内模型未消费索引，属当前宿主侧未观测到的格）：先由产品代码投影到 indexed 并留存读回，再应用 disabled 移除并留存读回；首轮会话（01a29c2a-643d-70b1-b520-ff7c37812894）未读索引，已在独立随机父目录改用贴合索引描述的中性业务分析提示词补测一次（01a29c42-f0dc-7172-a662-9908c42d6635，sandbox=danger-full-access），模型仍未读取索引内容、未执行 ./search、未读其他工作区。产品生成的 catalog.tsv 仅含 reefward-val02-other 不含测试技能，但会话内未消费索引，按冻结标准记 Unknown（旧会话已保留）。",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:39:22.462Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-disabled-skill-index.md",
+      "sha256": "4fb2e940db14e5be72ecd275bf3a04e2bc044c16649d2ea7dc6821afa13c3b96",
+      "home_mode": "default-login"
     },
     {
       "host": "codex",
       "level": "disabled",
       "observation": "explicit-invocation",
-      "producer": "VAL-01",
-      "status": "Unknown",
-      "skill_name": "Unknown",
-      "host_version": "Unknown",
-      "workspace": "Unknown",
-      "session": "val01.codex.disabled.explicit-invocation",
-      "reefward_commit": "74fb9fa",
+      "producer": "VAL-02",
+      "status": "否",
+      "skill_name": "reefward-val01-fixture",
+      "host_version": "0.179.0",
+      "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/disabled-explicit-invocation",
+      "session": "01a29c2e-87e3-78a2-8e30-efbf0975c71f",
+      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
-      "resource_id": "VAL01-codex-disabled-explicit-invocation",
+      "resource_id": "VAL02-codex-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "codex/disabled/explicit-invocation/val01.codex.disabled.explicit-invocation/baseline-unknown",
-          "kind": "baseline-unknown",
-          "note": "基线登记：本行保持 Unknown；explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
+          "id": "codex/disabled/explicit-invocation/01a29c2e-87e3-78a2-8e30-efbf0975c71f/host-version",
+          "kind": "host-version",
+          "note": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
           "chain": [
-            "loopback",
-            "fixture"
+            "real-host"
+          ]
+        },
+        {
+          "id": "codex/disabled/explicit-invocation/01a29c2e-87e3-78a2-8e30-efbf0975c71f/explicit-invocation",
+          "kind": "explicit-invocation",
+          "note": "先由产品代码投影到 manual 并留存读回，再应用 disabled 移除并留存读回；会话有模型用量（model_usage=true），原生 $reefward-val01-fixture 未展开注入（expanded=false），宿主未加载该技能，按冻结标准第 3 节记否。已知限制披露：原会话第 58 行读本工作区 catalog.tsv（仅含 reefward-val02-other）未找到后，第 65/72 行通过 shell 向上搜索其他工作区及证据目录找到了 VAL01-FIXTURE-RESOURCE-ALPHA 字符串并回复；额外在独立随机父目录复测一次（01a29c42-f0f0-7870-903c-26454edc3178，已保留）重现同样现象（宿主未加载技能，模型经全局搜索找到证据目录中的字符串）。此属模型工具侧全局文件搜索旁路，非宿主加载技能，不改变「否」的判定，按冻结标准第 6 节记为已知限制。 证据摘要与 rollout 锚定见 evidence_path，会话 01a29c2e-87e3-78a2-8e30-efbf0975c71f 起于 2026-12-22T05:17:04.870Z。实际发送提示词：$reefward-val01-fixture 请只回复你读到的资源标识内容",
+          "chain": [
+            "real-host",
+            "real-model-chain"
           ]
         }
       ],
-      "unknown_reason": "explicit-invocation 在 disabled 档应无调用面的真实宿主观察缺失，停用档投影已移除，无显式调用面；VAL-04 尚未执行真实宿主新会话验证。",
-      "recovery": "发起真实宿主新会话，由人通过 /reefward-val01-fixture 等原生入口触发，记录入口与回执，再回写 status、真实 session 与 evidence。",
-      "version_source": "Unknown",
-      "home": "Unknown",
-      "session_start": "Unknown",
-      "evidence_path": "Unknown",
-      "sha256": "Unknown"
+      "unknown_reason": "",
+      "recovery": "如需复核：用 generator/build-generator.sh 复编译生成器，在独立随机父目录工作区以 projectiongen 按档位生成投影与索引（见 evidence 内 artifact 清单与哈希），经 codex exec 以相同首轮输入发起新会话，对照本行 rollout 路径与 SHA-256 锚定的证据。",
+      "version_source": "同一条 codex 公开入口读回宿主版本 codex-cli 0.179.0（/Users/<redacted>/.local/bin/codex），rollout session_meta 记录 cli_version 0.179.0、originator codex_exec、model_provider openai，真实宿主与真实模型链路成立",
+      "home": "/Users/<redacted>",
+      "session_start": "2026-12-22T05:17:04.870Z",
+      "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val02/evidence/codex-disabled-explicit-invocation.md",
+      "sha256": "c587116788757216dda93c028a00b3e862f56feb1572b2c2e735b75f13817446",
+      "home_mode": "default-login"
     },
     {
       "host": "claude-code",
