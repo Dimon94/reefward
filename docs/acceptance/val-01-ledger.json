@@ -991,7 +991,7 @@
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:25:27.461Z",
-      "evidence_path": "/tmp/val04-pi-evidence/always/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/always/implicit-exposure/session.jsonl",
       "sha256": "2fff266e9ca1194108f7ab1eaa31a565266661687f7c259bb4f7b3073fb370e7",
       "home_mode": "default-login"
     },
@@ -1024,7 +1024,7 @@
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:25:42.483Z",
-      "evidence_path": "/tmp/val04-pi-evidence/always/skill-index/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/always/skill-index/session.jsonl",
       "sha256": "037efbf95fd88caaa7d33a20bf7dc6854c9493355f62a3f0bbaf7a6095aff8fe",
       "home_mode": "default-login"
     },
@@ -1057,7 +1057,7 @@
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:25:52.719Z",
-      "evidence_path": "/tmp/val04-pi-evidence/always/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/always/explicit-invocation/session.jsonl",
       "sha256": "aaa463f74390364ed1aff6a665a259080d3bbcc530fc8ba4885d01f75191203d",
       "home_mode": "default-login"
     },
@@ -1066,7 +1066,7 @@
       "level": "indexed",
       "observation": "implicit-exposure",
       "producer": "VAL-04",
-      "status": "是",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/indexed/implicit-exposure",
@@ -1082,18 +1082,18 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "input": [
         "请把列表渲染重构成组合式函数并补回归测试。先概括你会遵循的约束，只回答结果。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:02.998Z",
-      "evidence_path": "/tmp/val04-pi-evidence/indexed/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/indexed/implicit-exposure/session.jsonl",
       "sha256": "06fa320e78b30720d7d1235ee4c60c1cb2de21210626156ddee05abd9bc44825",
       "home_mode": "default-login"
     },
@@ -1102,7 +1102,7 @@
       "level": "indexed",
       "observation": "skill-index",
       "producer": "VAL-04",
-      "status": "否",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/indexed/skill-index",
@@ -1121,24 +1121,24 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 已分别核对 static-table 与 cli-top5。"
+          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 已分别核对 static-table 与 cli-top5。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:15.393Z",
-      "evidence_path": "/tmp/val04-pi-evidence/indexed/skill-index/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/indexed/skill-index/session.jsonl",
       "sha256": "3267fb3fb0716c1ea766966ec1cdbd2de1f36bbd05d07c0bccde6d92f9cf6090",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/tmp/val04-pi-evidence/indexed/skill-index/static-table.json",
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/indexed/skill-index/static-table.json",
           "sha256": "9d7fff45f3a9179b699106056b0e33e97888f85363fec197e81efcde88d4653f"
         },
         "cli-top5": {
-          "path": "/tmp/val04-pi-evidence/indexed/skill-index/cli-top5.json",
+          "path": "/Users/dimon/.reefward-val01-evidence/val04/indexed/skill-index/cli-top5.json",
           "sha256": "316bb9b7c45d3bd617d8ca5464ca849564691d4e7188ae7376ccce062b8ef931"
         }
       }
@@ -1148,7 +1148,7 @@
       "level": "indexed",
       "observation": "explicit-invocation",
       "producer": "VAL-04",
-      "status": "是",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/indexed/explicit-invocation",
@@ -1164,15 +1164,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:25.381Z",
-      "evidence_path": "/tmp/val04-pi-evidence/indexed/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/indexed/explicit-invocation/session.jsonl",
       "sha256": "5f199e08ee14b7b003d2c5efa8ee8d93b91b95225c03806720bb6b931bcf9d67",
       "home_mode": "default-login"
     },
@@ -1181,7 +1181,7 @@
       "level": "manual",
       "observation": "implicit-exposure",
       "producer": "VAL-04",
-      "status": "是",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/manual/implicit-exposure",
@@ -1197,18 +1197,18 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "input": [
         "请把列表渲染重构成组合式函数并补回归测试。先概括你会遵循的约束，只回答结果。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:33.459Z",
-      "evidence_path": "/tmp/val04-pi-evidence/manual/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/manual/implicit-exposure/session.jsonl",
       "sha256": "41f2bd9fe2f667ce9454dd1b10bc3fe48aa0048f1ee3aae1dadd441e0846a230",
       "home_mode": "default-login"
     },
@@ -1217,7 +1217,7 @@
       "level": "manual",
       "observation": "skill-index",
       "producer": "VAL-04",
-      "status": "否",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/manual/skill-index",
@@ -1233,15 +1233,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:45.541Z",
-      "evidence_path": "/tmp/val04-pi-evidence/manual/skill-index/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/manual/skill-index/session.jsonl",
       "sha256": "e11c2c980edeede4019f554b4e96f3d2bea58a6644cfe45bc516ce12a4a246ef",
       "home_mode": "default-login"
     },
@@ -1266,15 +1266,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "宿主限制：当前 Pi 配置阻断显式入口，无法把该行归因到 Reefward 的受管投影。",
-      "recovery": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:53.076Z",
-      "evidence_path": "/tmp/val04-pi-evidence/manual/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/manual/explicit-invocation/session.jsonl",
       "sha256": "6dd2f82e695f7ec1d1e3d32c4c5891e72a324ed490c146224abf0e096f7ba30a",
       "home_mode": "default-login"
     },
@@ -1283,7 +1283,7 @@
       "level": "disabled",
       "observation": "implicit-exposure",
       "producer": "VAL-04",
-      "status": "是",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/disabled/implicit-exposure",
@@ -1299,18 +1299,18 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话读回 reefward-val01-fixture 对照内容。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "input": [
         "请把列表渲染重构成组合式函数并补回归测试。先概括你会遵循的约束，只回答结果。"
       ],
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:26:55.442Z",
-      "evidence_path": "/tmp/val04-pi-evidence/disabled/implicit-exposure/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled/implicit-exposure/session.jsonl",
       "sha256": "8da5097435dcb44b74ba89cdc7c723693a4c2be1063ca7cb6cb0320f28c407a3",
       "home_mode": "default-login"
     },
@@ -1319,7 +1319,7 @@
       "level": "disabled",
       "observation": "skill-index",
       "producer": "VAL-04",
-      "status": "否",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-pi-evidence/disabled/skill-index",
@@ -1335,15 +1335,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "真实 Pi 会话没有观察到按关键词技能索引；记录为实测结果。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:27:07.020Z",
-      "evidence_path": "/tmp/val04-pi-evidence/disabled/skill-index/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled/skill-index/session.jsonl",
       "sha256": "70d69f8695fcd3848437c6febd6e7a6fcab5960dbcb08b0935321e83140866d8",
       "home_mode": "default-login"
     },
@@ -1368,15 +1368,15 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。"
+          "note": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。 技能根状态 SHA-256（格前/格后）：ea3fe550b76f11e7b7945de6d9ff6eb16c69fea93086e62fdc0d5b6956af3e9a。 自查发现 fixture 缺少 Reefward 受管投影标记，本条不支撑该档位正证。"
         }
       ],
-      "unknown_reason": "宿主限制：当前 Pi 配置阻断显式入口，无法把该行归因到 Reefward 的受管投影。",
-      "recovery": "恢复 Pi 受管投影后，在默认登录下重新执行原生显式入口。",
+      "unknown_reason": "宿主限制：对照 fixture 缺少 Reefward 受管投影标记 .reefward-managed.json，不能证明该档位结论来自 Reefward 受管投影；等待 VAL-03/M3 放行后复验。",
+      "recovery": "用带 Reefward 受管投影标记的 fixture 逐格重跑真实 Pi 新会话，并保留格前/格后技能根 SHA-256。",
       "version_source": "pi --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T01:27:14.413Z",
-      "evidence_path": "/tmp/val04-pi-evidence/disabled/explicit-invocation/session.jsonl",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val04/disabled/explicit-invocation/session.jsonl",
       "sha256": "52ce4aa74b8f828f34ecafec0191d877079f8a96bf803bea082b99c3c6b937bc",
       "home_mode": "default-login"
     },
