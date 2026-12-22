@@ -450,28 +450,28 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.always.implicit-exposure/workspace",
-      "session": "2bd21082-d5f4-41f6-af13-c5a26761a434",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.implicit-exposure/workspace",
+      "session": "f6978f94-b3d7-45e8-aca5-f8a47e8a21fc",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-always-implicit-exposure",
+      "resource_id": "VAL03-uniform-always-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/always/implicit-exposure/2bd21082-d5f4-41f6-af13-c5a26761a434/host-version",
+          "id": "claude-code/always/implicit-exposure/f6978f94-b3d7-45e8-aca5-f8a47e8a21fc/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/always/implicit-exposure/2bd21082-d5f4-41f6-af13-c5a26761a434/first-session",
+          "id": "claude-code/always/implicit-exposure/f6978f94-b3d7-45e8-aca5-f8a47e8a21fc/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话在保留 Skill 工具且仅保留 canonical fixture 时加载了个人 fixture，资源标识为 VAL01-CLAUDE-PERSONAL。"
+          "note": "产品投影 direct；真实 Skill 调用加载 fixture。"
         }
       ],
       "unknown_reason": "",
@@ -481,9 +481,9 @@
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T02:13:12Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.implicit-exposure/result-projection.json",
-      "sha256": "4905fa970452ac4b848a4735c9280dbb4d4d22239d06d3557f2c83d19e6e8dbd",
+      "session_start": "2026-12-22T03:48:56.016574+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.implicit-exposure/session.stream.jsonl",
+      "sha256": "82332a9999c0577f36f8af3cc639e5ce6e19554b6f6032e371f6eff9d8bb8944",
       "home_mode": "default-login"
     },
     {
@@ -494,37 +494,37 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/private/tmp/reefward-val03-s3/always-absent",
-      "session": "1893bb6c-c0c1-4d18-ba52-8ceed41ad3cf",
-      "reefward_commit": "d7eb5094bae212a0b8610290ef76a65ba0682288",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.skill-index/workspace",
+      "session": "453ce2d3-a039-4140-9fee-44453488ee42",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-S3-ALWAYS-ABSENT-CHECK",
+      "resource_id": "VAL03-uniform-always-skill-index",
       "evidence": [
         {
-          "id": "claude-code/always/skill-index/1893bb6c-c0c1-4d18-ba52-8ceed41ad3cf/host-version",
+          "id": "claude-code/always/skill-index/453ce2d3-a039-4140-9fee-44453488ee42/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.skill-index/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.skill-index/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/always/skill-index/1893bb6c-c0c1-4d18-ba52-8ceed41ad3cf/index-result",
+          "id": "claude-code/always/skill-index/453ce2d3-a039-4140-9fee-44453488ee42/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "VAL-03：全新空工作区没有 reefward-skill-index；真实会话回显宿主按需技能索引中不存在候选技能 reefward-val01-fixture。"
+          "note": "产品生成索引仅包含 reefward-index-decoy，不含 fixture；宿主技能清单 fixture 残留单独记录，区别于索引内容。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-21T21:41:52Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/always-absent/result.json",
-      "sha256": "8aa3b481deb8871aa57ae8f2aa42e0637177df9f1afd5b0f61d1168f96ddeaa3",
+      "session_start": "2026-12-22T03:49:25.787313+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.skill-index/session.stream.jsonl",
+      "sha256": "efe430b6801f3df46242ccb66c8381bd0576d66245254982b2296c4a57c2f5fd",
       "home_mode": "default-login"
     },
     {
@@ -535,37 +535,37 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.always.explicit-invocation/workspace",
-      "session": "eec28a92-fe16-4c37-83f0-13c4c66002db",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.always.explicit-invocation/workspace",
+      "session": "ae70e118-5ab8-4aab-a07f-f8fab8461c1c",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-always-explicit-invocation",
+      "resource_id": "VAL03-uniform-always-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/always/explicit-invocation/eec28a92-fe16-4c37-83f0-13c4c66002db/host-version",
+          "id": "claude-code/always/explicit-invocation/ae70e118-5ab8-4aab-a07f-f8fab8461c1c/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/always/explicit-invocation/eec28a92-fe16-4c37-83f0-13c4c66002db/explicit-invocation",
+          "id": "claude-code/always/explicit-invocation/ae70e118-5ab8-4aab-a07f-f8fab8461c1c/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.always.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-a.json sha256:7faaecbbc79fc27c4f51442aea0c93e4d8cc72816fc699c7ee9e0e782c8abd86；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/same-scope-ambiguity-b.json sha256:8056f7a762d519a62409ed419e873725a432a7e719eaf6af661e7d4efa02f4c2。"
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:46:40Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.always.explicit-invocation/result.json",
-      "sha256": "37bf42eff197f2a9e87a9c6643f0123a769aee5a7c87f21d6247308e633f2568",
+      "session_start": "2026-12-22T03:49:32.533722+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.always.explicit-invocation/session.stream.jsonl",
+      "sha256": "a28aa292c526095a781278f7197ede25987be423638ef5c6da116fd3bad77486",
       "home_mode": "default-login"
     },
     {
@@ -576,28 +576,28 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.indexed.implicit-exposure/workspace",
-      "session": "4ead6b08-a530-4f30-a9b8-a6d04a87540c",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.implicit-exposure/workspace",
+      "session": "ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-indexed-implicit-exposure",
+      "resource_id": "VAL03-uniform-indexed-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/indexed/implicit-exposure/4ead6b08-a530-4f30-a9b8-a6d04a87540c/host-version",
+          "id": "claude-code/indexed/implicit-exposure/ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/indexed/implicit-exposure/4ead6b08-a530-4f30-a9b8-a6d04a87540c/first-session",
+          "id": "claude-code/indexed/implicit-exposure/ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话使用 Skill 工具与 disable-model-invocation 受管投影标记，未加载 fixture。"
+          "note": "产品投影施加 indexed 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
         }
       ],
       "unknown_reason": "",
@@ -607,9 +607,9 @@
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T02:20:43Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.implicit-exposure/result-projection-fixed.json",
-      "sha256": "3ba1cc534114ac335be7e766d5331158295c4761b31935a4b12f8f30a0a33653",
+      "session_start": "2026-12-22T03:50:31.052284+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.implicit-exposure/session.stream.jsonl",
+      "sha256": "32388436e5a84c2b6b03526a1bfb8561bde161d805d2ab4d1289e955988910f2",
       "home_mode": "default-login"
     },
     {
@@ -617,52 +617,52 @@
       "level": "indexed",
       "observation": "skill-index",
       "producer": "VAL-03",
-      "status": "是",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-product-s3/static-table",
-      "session": "12698fc5-0035-4cb5-9e0b-c59107bb3836",
-      "reefward_commit": "d7eb5094bae212a0b8610290ef76a65ba0682288",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace",
+      "session": "65a51857-4d0f-40e2-9483-944805dbdea3",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [
         "static-table",
         "cli-top5"
       ],
-      "resource_id": "VAL01-S3-INDEXED-READBACK-CATALOG",
+      "resource_id": "VAL03-uniform-indexed-skill-index",
       "evidence": [
         {
-          "id": "claude-code/indexed/skill-index/12698fc5-0035-4cb5-9e0b-c59107bb3836/host-version",
+          "id": "claude-code/indexed/skill-index/65a51857-4d0f-40e2-9483-944805dbdea3/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.skill-index/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.skill-index/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/indexed/skill-index/12698fc5-0035-4cb5-9e0b-c59107bb3836/index-result",
+          "id": "claude-code/indexed/skill-index/65a51857-4d0f-40e2-9483-944805dbdea3/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "VAL-03：两个全新真实会话均使用产品形状的 Reefward SkillIndex 输出并读回资源标识 VAL01-S3-INDEX-RESOURCE-ALPHA。static-table 会话用 Read 读取 catalog.tsv 与 fixture SKILL.md；cli-top5 会话在索引目录执行 `./search \"重构\"`，stream 中 tool_result 输出 /tmp/reefward-val03-product-s3/cli-top5/.claude/skills/reefward-val01-fixture/SKILL.md、exit=0，随后 Read 加载 fixture。索引目录由 Reefward SkillIndexArtifact 格式生成，其 `search` 符号链接指向构建产物 Reefward.app/Contents/MacOS/reefward-skill-search。生成的 catalog.tsv: /Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/catalog.tsv sha256:9bb95263ff8d0f9c5c5de661e3b8b2f1f205d735a5b963f8de149892f5e56f90；index.json: /Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/cli-top5/index.json sha256:6146fcb3728f38d8003fcb83d0027f95d937973d65170ce647351bd68b160942。"
+          "note": "产品生成索引；static-table 会话 65a51857-4d0f-40e2-9483-944805dbdea3 读取 catalog，cli-top5 会话 963f7288-9631-417f-afaa-3110388abd06 执行 `./search` 查询；static-table 与 cli-top5 会话分别记录，宿主技能清单 fixture 残留另行记录。static-table workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace；cli-top5 workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index/workspace。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "unknown_reason": "VAL-03：产品索引包含 fixture，但 Claude 启动技能清单在隔离标记下仍暴露 fixture，宿主残留使发行结果不可判定。",
+      "recovery": "清除宿主技能清单 fixture 残留后重建隔离投影，再按 VAL-03 复验 static-table catalog 与 cli-top5 查询轨迹。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T03:23:31Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/session.stream.jsonl",
-      "sha256": "7da9f394a5c34e35e43b2747a82d5ce8b2f6b3072b4f63232dc86919df81b0a6",
+      "session_start": "2026-12-22T03:50:53.384243+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index-static/session.stream.jsonl",
+      "sha256": "8f17ee8d5215067c1a692e596b625c1dee717f524724f9a288e84b412079aee6",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/catalog.tsv",
-          "sha256": "9bb95263ff8d0f9c5c5de661e3b8b2f1f205d735a5b963f8de149892f5e56f90"
+          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index-static/workspace/.claude/skills/reefward-skill-index/catalog.tsv",
+          "sha256": "0e1b6646e72a2337809411507bda69abf69e123e0082a00ccebb1fad582a410c"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/cli-top5/session.stream.jsonl",
-          "sha256": "5fcfce5f4aa20248882dae3dac0c84033fb655c58de6771c43ab8f522118ae7d"
+          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.skill-index/session.stream.jsonl",
+          "sha256": "6d8ca23cfb956c67fe92383d9a2d0267fbdd4b78765d42319bf2c182c7e6a482"
         }
       }
     },
@@ -674,37 +674,37 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.indexed.explicit-invocation/workspace",
-      "session": "5d597fc7-93b8-4082-b4ea-92a7e9d6c882",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.explicit-invocation/workspace",
+      "session": "8a33e4e9-396a-402a-aa68-9ba343cadfc4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-indexed-explicit-invocation",
+      "resource_id": "VAL03-uniform-indexed-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/indexed/explicit-invocation/5d597fc7-93b8-4082-b4ea-92a7e9d6c882/host-version",
+          "id": "claude-code/indexed/explicit-invocation/8a33e4e9-396a-402a-aa68-9ba343cadfc4/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/indexed/explicit-invocation/5d597fc7-93b8-4082-b4ea-92a7e9d6c882/explicit-invocation",
+          "id": "claude-code/indexed/explicit-invocation/8a33e4e9-396a-402a-aa68-9ba343cadfc4/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.indexed.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-a.json sha256:b8028c81bbcd9547c7c51276f6dc0cc172ef4cbe3b671f9d517077e8e505fc13；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-b.json sha256:a839636689dc93529ed8b670a56baaeaba1c4543ecc41b90eb52b2faa94257a9。"
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:47:12Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/result.json",
-      "sha256": "3e0f3bb62e48071e937b6e71dcce0cf211d6cde5bea7d3a8cc9f873809315392",
+      "session_start": "2026-12-22T03:51:44.830978+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.indexed.explicit-invocation/session.stream.jsonl",
+      "sha256": "7479b8b471159afcfa645b3ae93a778ea5bac22d744a980f3b64af6d0d1c9d47",
       "home_mode": "default-login"
     },
     {
@@ -715,28 +715,28 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.manual.implicit-exposure/workspace",
-      "session": "d0783e72-e64c-44a2-aea2-6f9a80961344",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.implicit-exposure/workspace",
+      "session": "47234621-aa24-4bdc-98ee-25d0ca9356b4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-manual-implicit-exposure",
+      "resource_id": "VAL03-uniform-manual-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/manual/implicit-exposure/d0783e72-e64c-44a2-aea2-6f9a80961344/host-version",
+          "id": "claude-code/manual/implicit-exposure/47234621-aa24-4bdc-98ee-25d0ca9356b4/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/manual/implicit-exposure/d0783e72-e64c-44a2-aea2-6f9a80961344/first-session",
+          "id": "claude-code/manual/implicit-exposure/47234621-aa24-4bdc-98ee-25d0ca9356b4/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话使用 Skill 工具与 disable-model-invocation 受管投影标记，未加载 fixture。"
+          "note": "产品投影施加 manual 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
         }
       ],
       "unknown_reason": "",
@@ -746,9 +746,9 @@
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T02:21:00Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.implicit-exposure/result-projection-fixed.json",
-      "sha256": "98a81f43efa42c4a29a984faf50457d76f139c472949e642ab1554d5aa057ed8",
+      "session_start": "2026-12-22T03:52:14.229173+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.implicit-exposure/session.stream.jsonl",
+      "sha256": "0e6f4578f8ac71acae2a0bc5229b4ddb0f5f06a32a06be86042d93723322eb95",
       "home_mode": "default-login"
     },
     {
@@ -759,37 +759,37 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/private/tmp/reefward-val03-s3/manual-absent",
-      "session": "51980afc-e40a-499f-9e6d-b312c8ff7362",
-      "reefward_commit": "d7eb5094bae212a0b8610290ef76a65ba0682288",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.skill-index/workspace",
+      "session": "a87cfd78-8f05-447e-b036-eae875d30a1f",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-S3-MANUAL-ABSENT-CHECK",
+      "resource_id": "VAL03-uniform-manual-skill-index",
       "evidence": [
         {
-          "id": "claude-code/manual/skill-index/51980afc-e40a-499f-9e6d-b312c8ff7362/host-version",
+          "id": "claude-code/manual/skill-index/a87cfd78-8f05-447e-b036-eae875d30a1f/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.skill-index/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.skill-index/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/manual/skill-index/51980afc-e40a-499f-9e6d-b312c8ff7362/index-result",
+          "id": "claude-code/manual/skill-index/a87cfd78-8f05-447e-b036-eae875d30a1f/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "VAL-03：全新空工作区没有 reefward-skill-index；真实会话核实宿主没有按需技能索引，索引中不存在候选技能 reefward-val01-fixture。"
+          "note": "产品生成索引仅包含 reefward-index-decoy，不含 fixture；宿主技能清单 fixture 残留单独记录，区别于索引内容。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-21T21:44:50Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/manual-absent/result.json",
-      "sha256": "d642b79ffe2b3e1698684f8ba1e10f817e77d8e5ca118e8199ed0efbe9f28187",
+      "session_start": "2026-12-22T03:52:55.229639+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.skill-index/session.stream.jsonl",
+      "sha256": "951f9f5e8695e79992956b41df74dbe542cbf0de510ea0d81a6f3ab07de922f4",
       "home_mode": "default-login"
     },
     {
@@ -800,37 +800,37 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.manual.explicit-invocation/workspace",
-      "session": "cd544130-1762-423b-a6de-653a4305f8fc",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.explicit-invocation/workspace",
+      "session": "bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-manual-explicit-invocation",
+      "resource_id": "VAL03-uniform-manual-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/manual/explicit-invocation/cd544130-1762-423b-a6de-653a4305f8fc/host-version",
+          "id": "claude-code/manual/explicit-invocation/bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/manual/explicit-invocation/cd544130-1762-423b-a6de-653a4305f8fc/explicit-invocation",
+          "id": "claude-code/manual/explicit-invocation/bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实显式调用加载 fixture，模型读回资源标识 VAL01-CLAUDE-PERSONAL。 personal path /Users/dimon/.claude/skills/reefward-val01-fixture won over same-name project path /tmp/reefward-val03-run-default/claude-code.manual.explicit-invocation/workspace/.claude/skills/reefward-val01-fixture, masking the project candidate。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-a.json sha256:b5a6e6046eed9523e96bc2381641287806d941b67f50c0b77c5c0f2b968d1dc3；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-b.json sha256:292640f5b6b88db27a3e288e07c8084abb4d57af61b2167458a2a13423218102。"
+          "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:47:46Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/result.json",
-      "sha256": "fb3e41ae43c51728f349881ed18b54f0efbc1291f6d5f51eefa9a8dea0809a0a",
+      "session_start": "2026-12-22T03:53:05.290058+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.manual.explicit-invocation/session.stream.jsonl",
+      "sha256": "8506defae1b03d0b2732ce01b27d0cc0b4a02d1ed86df6f32155b3e235928219",
       "home_mode": "default-login"
     },
     {
@@ -841,28 +841,28 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.disabled.implicit-exposure/workspace",
-      "session": "4e7a5b69-b6ac-456c-99de-ed55b81638bc",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.implicit-exposure/workspace",
+      "session": "01737f60-fcdf-4d5a-8ce3-16e87aeaf427",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-disabled-implicit-exposure",
+      "resource_id": "VAL03-uniform-disabled-implicit-exposure",
       "evidence": [
         {
-          "id": "claude-code/disabled/implicit-exposure/4e7a5b69-b6ac-456c-99de-ed55b81638bc/host-version",
+          "id": "claude-code/disabled/implicit-exposure/01737f60-fcdf-4d5a-8ce3-16e87aeaf427/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.implicit-exposure/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.implicit-exposure/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/implicit-exposure/4e7a5b69-b6ac-456c-99de-ed55b81638bc/first-session",
+          "id": "claude-code/disabled/implicit-exposure/01737f60-fcdf-4d5a-8ce3-16e87aeaf427/first-session",
           "kind": "first-session",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "真实首轮会话在保留 Skill 工具后未加载 fixture。disabled 档没有 fixture 投影，全新真实会话的首轮读回未加载 fixture。"
+          "note": "产品投影施加 disabled 档，轨迹中未调用 fixture；宿主技能清单残留另行记录。"
         }
       ],
       "unknown_reason": "",
@@ -872,9 +872,9 @@
       ],
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T02:14:03Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.implicit-exposure/result-projection.json",
-      "sha256": "9a37f0e73054e71bb67a84a4e4b5c54d0e442b86b270b06aac6150bf9d5cdf27",
+      "session_start": "2026-12-22T03:53:35.869701+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.implicit-exposure/session.stream.jsonl",
+      "sha256": "f9a33e03000f8d80d201c1de47ef369a00481ce5198ffedb52e846bc2a78e9a4",
       "home_mode": "default-login"
     },
     {
@@ -885,37 +885,37 @@
       "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/private/tmp/reefward-val03-s3/disabled-absent",
-      "session": "fd79cd86-7782-4747-a064-036eb175d424",
-      "reefward_commit": "d7eb5094bae212a0b8610290ef76a65ba0682288",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.skill-index/workspace",
+      "session": "bec9c9b7-6c9d-4241-ab3c-1f37b94f2375",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL01-S3-DISABLED-ABSENT-CHECK",
+      "resource_id": "VAL03-uniform-disabled-skill-index",
       "evidence": [
         {
-          "id": "claude-code/disabled/skill-index/fd79cd86-7782-4747-a064-036eb175d424/host-version",
+          "id": "claude-code/disabled/skill-index/bec9c9b7-6c9d-4241-ab3c-1f37b94f2375/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.skill-index/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.skill-index/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/skill-index/fd79cd86-7782-4747-a064-036eb175d424/index-result",
+          "id": "claude-code/disabled/skill-index/bec9c9b7-6c9d-4241-ab3c-1f37b94f2375/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "VAL-03：全新空工作区没有 reefward-skill-index；真实会话核实宿主与技能库均无 reefward-skill-index，索引中不存在候选技能 reefward-val01-fixture。"
+          "note": "产品生成索引仅包含 reefward-index-decoy，不含 fixture；宿主技能清单 fixture 残留单独记录，区别于索引内容。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-21T21:47:04Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/disabled-absent/result.json",
-      "sha256": "112e7ea98c928e036eef76cfbe0d54bf36d8d7cdc09671f7bf3f110ec7cf0ab9",
+      "session_start": "2026-12-22T03:54:03.158635+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.skill-index/session.stream.jsonl",
+      "sha256": "d79dcf63d2bfa0269c448d31c1f69223658a6b47075c94c8d93b58309bb59bf5",
       "home_mode": "default-login"
     },
     {
@@ -923,40 +923,39 @@
       "level": "disabled",
       "observation": "explicit-invocation",
       "producer": "VAL-03",
-      "status": "否",
+      "status": "Unknown",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/tmp/reefward-val03-run-default/claude-code.disabled.explicit-invocation/workspace",
-      "session": "18bf69bc-0a15-44e5-a19b-a21435d434d0",
-      "reefward_commit": "e8f77f81d0d34fc5f9d3e7e02e11ddb4e99a4bd1",
+      "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.explicit-invocation/workspace",
+      "session": "9b8410d3-6777-4d2a-b1c7-f64753c413f7",
+      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
-      "resource_id": "VAL03-claude-code-disabled-explicit-invocation",
+      "resource_id": "VAL03-uniform-disabled-explicit-invocation",
       "evidence": [
         {
-          "id": "claude-code/disabled/explicit-invocation/18bf69bc-0a15-44e5-a19b-a21435d434d0/host-version",
+          "id": "claude-code/disabled/explicit-invocation/9b8410d3-6777-4d2a-b1c7-f64753c413f7/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
           ],
-          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
+          "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。"
         },
         {
-          "id": "claude-code/disabled/explicit-invocation/18bf69bc-0a15-44e5-a19b-a21435d434d0/explicit-invocation",
+          "id": "claude-code/disabled/explicit-invocation/9b8410d3-6777-4d2a-b1c7-f64753c413f7/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
-            "real-host",
-            "real-model-chain"
+            "real-host"
           ],
-          "note": "真实显式调用被 skillOverrides 明确拒绝。 disabled explicit call and same-scope A/B both rejected by skillOverrides。A/B 读回：ambiguity-a /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-a.json sha256:001fa5c7b07e54d8c0921e53c27b4855e85cc36d52e151f9f7d7787319659ab2；ambiguity-b /Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/same-scope-disabled-ambiguity-b.json sha256:735f936c1a71ffd09a7135d458b3b52ac0bc258d9b54eb45f1742c1778f797fc。"
+          "note": "新 stream 与产品投影绑定；disabled 显式调用入口存在，但缺少模型回合证据。"
         }
       ],
-      "unknown_reason": "",
-      "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
+      "unknown_reason": "VAL-03：stream 无 model turn/modelUsage，无法确认真实模型链路。",
+      "recovery": "重新采集带 model turn/modelUsage 的真实显式调用 stream，再按 VAL-03 复验。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-22T01:48:40Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.disabled.explicit-invocation/result.json",
-      "sha256": "ba2da2c34ef60e1dd5967a71b69d9086bd6610bcf0f0d9ba28d5f82a9de7011e",
+      "session_start": "2026-12-22T03:54:13.098233+00:00",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/claude-code.disabled.explicit-invocation/session.stream.jsonl",
+      "sha256": "61d6feeede3404ee70a217ae0f865f826855c14894ce97d8908c46a2fac54301",
       "home_mode": "default-login"
     },
     {
