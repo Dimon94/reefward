@@ -290,10 +290,22 @@ extension UpdateBatchE2ETests {
         XCTAssertEqual(after, [repo.local.path])
     }
 
+    private func openSourceList(
+        _ fixture: UpdateBatchFixture, git: BatchGitAdapter
+    ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
+        try fixture.disk.install("claude")
+        let model = fixture.model(git: git)
+        await model.start()
+        let driver = SkillSurfaceWindowDriver(rootView: SkillSourceList(model: model))
+        _ = try await driver.waitFor("技能行") { driver.find { $0.hasSuffix("，常驻自动") } }
+        return (model, driver)
+    }
+}
+
+extension ControlPlaneE2ETests {
     @MainActor
     func testSourceListCachesPublicGitHubAvatarAndSkipsPrivateAndOffline() async throws {
-        let fixture = try makeFixture()
-        let disk = fixture.disk
+        let disk = try makeFixture()
         try disk.install("claude")
 
         func makeRepo(_ name: String, remote: String, skill: String) throws -> URL {
@@ -382,7 +394,9 @@ extension UpdateBatchE2ETests {
 
     @MainActor
     func testSourceListS1S4S14S15S16S17S18S19() async throws {
-        let fixture = try makeFixture()
+        let previousSchemes = SkillSourceKey.setAllowedSchemesForTesting(["https", "ssh", "file"])
+        defer { _ = SkillSourceKey.setAllowedSchemesForTesting(previousSchemes) }
+        let fixture = UpdateBatchFixture(disk: try makeFixture())
         let disk = fixture.disk
         try disk.install("claude")
         try disk.install("codex")
@@ -475,16 +489,5 @@ extension UpdateBatchE2ETests {
         let client = GitClient()
         XCTAssertEqual(client.timeoutSeconds, 3)
         XCTAssertEqual(client.networkTimeoutSeconds, 30)
-    }
-
-    private func openSourceList(
-        _ fixture: UpdateBatchFixture, git: BatchGitAdapter
-    ) async throws -> (AppModel, SkillSurfaceWindowDriver) {
-        try fixture.disk.install("claude")
-        let model = fixture.model(git: git)
-        await model.start()
-        let driver = SkillSurfaceWindowDriver(rootView: SkillSourceList(model: model))
-        _ = try await driver.waitFor("技能行") { driver.find { $0.hasSuffix("，常驻自动") } }
-        return (model, driver)
     }
 }
