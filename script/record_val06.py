@@ -119,6 +119,9 @@ def main():
     index = matches[0]
     target = copy.deepcopy(ledger["entries"][index])
 
+    if record["session"] != target.get("session"):
+        return fail("record session 与目标行 session 不一致")
+
     existing_evidence = target.get("evidence")
     if not isinstance(existing_evidence, list):
         return fail("目标行 evidence 必须是数组")
