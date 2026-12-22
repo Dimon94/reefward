@@ -216,7 +216,9 @@ struct ContentView: View {
             model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: scope)
             reader = nil
         } catch {
-            presentUpdateError(error, skill: skill, path: path, scope: scope)
+            model.presentUpdateError(error, action: .prepare, scope: scope) {
+                requestUpdate(skill, path)
+            }
             return
         }
         Task {
@@ -224,31 +226,11 @@ struct ContentView: View {
                 try await model.prepareUpdate(skillIdentity: skill.id, checkoutPath: path)
                 model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .mainWindow)
             } catch {
-                presentUpdateError(error, skill: skill, path: path, scope: .mainWindow)
-            }
-        }
-    }
-
-    private func presentUpdateError(
-        _ error: Error,
-        skill: SkillDirectoryEntry,
-        path: String,
-        scope: ActionFeedbackScope
-    ) {
-        let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
-            {
-                Task {
-                    if model.canStartCheckRun {
-                        await model.checkNow()
-                    } else {
-                        await model.rescan()
-                    }
+                model.presentUpdateError(error, action: .prepare, scope: .mainWindow) {
+                    requestUpdate(skill, path)
                 }
             }
-        } else {
-            { requestUpdate(skill, path) }
         }
-        model.feedback.presentUpdateError(error, action: .prepare, scope: scope, retry: retry)
     }
 }
 

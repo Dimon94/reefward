@@ -54,24 +54,11 @@ struct PreparedUpdateSheet: View {
                 try await model.confirmUpdate(batch.id)
                 model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .updateConfirmationSheet)
             } catch {
-                let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
-                    {
-                        Task {
-                            if model.canStartCheckRun {
-                                await model.checkNow()
-                            } else {
-                                await model.rescan()
-                            }
-                        }
-                    }
-                } else {
-                    { confirmBatch() }
-                }
-                model.feedback.presentUpdateError(
+                model.presentUpdateError(
                     error,
                     action: .confirm,
                     scope: .updateConfirmationSheet,
-                    retry: retry
+                    retry: { confirmBatch() }
                 )
             }
         }
