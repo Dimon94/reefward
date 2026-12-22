@@ -10,6 +10,7 @@ struct MagpiePreview: View {
     let openRoot: (URL) -> Void
     @State private var choosingRoot = false
     @State private var query = ""
+    @State private var showsGaps = false
     @State private var detail: DetailTarget?
     @State private var exportRecord: MagpieImport.RecordID?
 
@@ -60,6 +61,7 @@ struct MagpiePreview: View {
         .onChange(of: readingToken) { _, token in
             if token != nil {
                 query = ""
+                showsGaps = false
                 detail = nil
                 closeExport()
             }
@@ -154,14 +156,17 @@ struct MagpiePreview: View {
     }
 
     private func unreadable(_ gaps: [MagpieImport.Reason]) -> some View {
-        ContentUnavailableView {
-            Label("没有可预览的记录", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text((["清单里的记录都无法读取。这不是空库。"] + gaps.map(\.detail)).joined(separator: "\n"))
-        } actions: {
-            Button("另选目录") { choosingRoot = true }
+        VStack(spacing: 0) {
+            gapBanner(gaps)
+            ContentUnavailableView {
+                Label("没有可预览的记录", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text("清单里的记录都无法读取。这不是空库。")
+            } actions: {
+                Button("另选目录") { choosingRoot = true }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func content(_ preview: MigrationPreview) -> some View {
@@ -288,11 +293,24 @@ struct MagpiePreview: View {
     }
 
     private func gapBanner(_ gaps: [MagpieImport.Reason]) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-            ForEach(Array(gaps.enumerated()), id: \.offset) { _, gap in
-                Label(gap.detail, systemImage: "info.circle").font(DesignTokens.Fonts.caption)
+        VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
+            HStack {
+                Label("\(gaps.count) 条记录缺口", systemImage: "info.circle")
+                Spacer()
+                Button(showsGaps ? "收起缺口" : "展开缺口") { showsGaps.toggle() }
+            }
+            if showsGaps {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                        ForEach(gaps.indices, id: \.self) { Text(gaps[$0].detail) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: DesignTokens.Size.gapListMaxHeight)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .font(DesignTokens.Fonts.caption)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DesignTokens.Space.sheetPadding)
         .padding(.vertical, DesignTokens.Space.block)
