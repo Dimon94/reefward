@@ -11,6 +11,7 @@ evidence 追加到既有 evidence 列表（拒绝重复证据 ID），其余行�
 import argparse
 import copy
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,24 @@ REQUIRED_FIELDS = [
     "recovery",
 ]
 OPTIONAL_FIELDS = ["input", "index_evidence", "home_mode"]
+VAL06_KIND_RE = re.compile(r"^val06-[A-Za-z0-9._-]+$")
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+VAL06_EVIDENCE_FIELDS = {
+    "producer",
+    "session",
+    "host_version",
+    "workspace",
+    "home",
+    "reefward_commit",
+    "resource_id",
+    "path",
+    "note",
+    "id",
+    "kind",
+    "chain",
+    "home_mode",
+    "sha256",
+}
 
 VERIFY_SCRIPT = Path(__file__).resolve().parent / "verify_val01.py"
 
@@ -79,6 +98,22 @@ def validate_record_shape(record):
     for item in record["evidence"]:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not item["id"]:
             return "record evidence 项必须有非空 id"
+        if item.get("producer") == PRODUCER and isinstance(item.get("kind"), str) and VAL06_KIND_RE.fullmatch(item["kind"]):
+            missing_evidence = sorted(VAL06_EVIDENCE_FIELDS - set(item))
+            if missing_evidence:
+                return f"VAL-06 record evidence 缺字段：{'、'.join(missing_evidence)}"
+            unknown_evidence = sorted(set(item) - VAL06_EVIDENCE_FIELDS)
+            if unknown_evidence:
+                return f"VAL-06 record evidence 含未知字段：{'、'.join(unknown_evidence)}"
+            for field in VAL06_EVIDENCE_FIELDS - {"chain", "sha256"}:
+                if not isinstance(item[field], str) or not item[field].strip():
+                    return f"VAL-06 record evidence 字段 {field} 必须是非空字符串"
+            if item["home_mode"] != "default-login":
+                return "VAL-06 record evidence home_mode 必须为 default-login"
+            if not SHA256_RE.fullmatch(item["sha256"]):
+                return "VAL-06 record evidence sha256 必须是 64 位十六进制摘要"
+            if not isinstance(item["chain"], (str, list)) or not item["chain"]:
+                return "VAL-06 record evidence chain 必须是非空标签或标签数组"
     return None
 
 

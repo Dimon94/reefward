@@ -86,12 +86,46 @@ def assert_rejected(directory, document, name):
     assert result.returncode != 0, f"{name} 应被拒绝：{result.stdout}{result.stderr}"
 
 
+def val06_evidence(entry):
+    evidence_session = "val06.independent.session"
+    kind = "val06-observation-a"
+    return {
+        "producer": "VAL-06",
+        "session": evidence_session,
+        "host_version": "host 1.0",
+        "workspace": "/tmp/val06-workspace",
+        "home": "/tmp/val06-home",
+        "reefward_commit": "abc1234",
+        "resource_id": "VAL06-RESOURCE-A",
+        "path": "/tmp/val06-evidence.json",
+        "note": "真实宿主观察记录。",
+        "id": f"{entry['host']}/{entry['level']}/{entry['observation']}/{evidence_session}/{kind}",
+        "kind": kind,
+        "chain": ["real-host", "real-model-chain"],
+        "home_mode": "default-login",
+        "sha256": "a" * 64,
+    }
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="val01-contract-") as temporary:
         directory = Path(temporary)
 
         baseline = json.loads(LEDGER.read_text(encoding="utf-8"))
+        assert run(LEDGER).returncode == 0
         assert run(LEDGER, fixture=True).returncode == 0
+
+        val06_append = copy.deepcopy(baseline)
+        val06_append["entries"][0]["evidence"].append(val06_evidence(val06_append["entries"][0]))
+        assert run(write_ledger(directory, val06_append, "val06-append")).returncode == 0
+
+        val06_unredacted_path = copy.deepcopy(val06_append)
+        val06_unredacted_path["entries"][0]["evidence"][-1]["path"] = "/Users/example/val06-evidence.json"
+        assert_rejected(directory, val06_unredacted_path, "val06-unredacted-path")
+
+        val06_short_sha = copy.deepcopy(val06_append)
+        val06_short_sha["entries"][0]["evidence"][-1]["sha256"] = "a" * 63
+        assert_rejected(directory, val06_short_sha, "val06-short-sha256")
 
         valid = copy.deepcopy(baseline)
         positive_entry(valid)
