@@ -480,14 +480,188 @@ extension ControlPlaneE2ETests {
 
     @MainActor
     func testUnifiedAddSourceAcceptsAllFormatsAndPreservesInvalidInput() async throws {
-        XCTAssertEqual(try PublicGitAddress("https://github.com/octocat/hello-skills.git").sourceKey, .remoteURL("github.com/octocat/hello-skills"))
-        XCTAssertEqual(try PublicGitAddress("https://gitlab.com/team/skills.git").sourceKey, .remoteURL("gitlab.com/team/skills"))
-        XCTAssertEqual(try PublicGitAddress("octocat/hello-skills").sourceKey, .remoteURL("github.com/octocat/hello-skills"))
-        XCTAssertThrowsError(try PublicGitAddress("not a valid url"))
-        XCTAssertThrowsError(try PublicGitAddress("https://user:pass@github.com/octocat/hello-skills.git"))
+        let disk = try makeFixture()
+        try disk.install("claude")
+        let localFolder = disk.directory.appendingPathComponent("local-folder-source")
+        try disk.writeSkill("local-only-skill", at: localFolder.appendingPathComponent("SKILL.md"))
+
+        let templateRepo = disk.directory.appendingPathComponent("remote-template")
+        try FileManager.default.createDirectory(at: templateRepo, withIntermediateDirectories: true)
+        _ = try disk.git(["init", "-b", "main"], at: templateRepo)
+        try disk.writeSkill("remote-skill", at: templateRepo.appendingPathComponent("remote-skill/SKILL.md"))
+        try disk.commit("Add remote skill", at: templateRepo)
+
+        struct StubAddGitExecutor: GitExecuting {
+            let template: URL
+            func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {}
+            func fastForward(to targetSHA: String, at checkoutPath: String) async throws {}
+            func stagePublicRepository(_ address: PublicGitAddress, at directory: URL) async throws -> StagedCheckout {
+                if address.url.host == "example.invalid" {
+                    throw PublicCheckoutError.unreachable
+                }
+                let name = UUID().uuidString
+                let previews = directory.appendingPathComponent("SourcePreviews")
+                let sources = directory.appendingPathComponent("Sources")
+                let temp = previews.appendingPathComponent(name)
+                let staged = try StagedCheckout(temporary: temp, destination: sources.appendingPathComponent(name))
+                for item in try FileManager.default.contentsOfDirectory(atPath: template.path) {
+                    try FileManager.default.copyItem(
+                        at: template.appendingPathComponent(item),
+                        to: staged.temporary.appendingPathComponent(item)
+                    )
+                }
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+                process.currentDirectoryURL = staged.temporary
+                process.arguments = ["remote", "add", "origin", address.url.absoluteString]
+                try process.run()
+                process.waitUntilExit()
+                return staged
+            }
+        }
+
+        let supportDir = disk.directory.appendingPathComponent("support")
+        let model = AppModel(
+            personalRoots: [disk.home.appendingPathComponent(".claude/skills").path],
+            homeDirectory: disk.home,
+            persistence: Persistence(directoryURL: supportDir),
+            gitInspector: GitClient(),
+            gitExecutor: StubAddGitExecutor(template: templateRepo),
+            hostSearchPaths: [disk.home.appendingPathComponent("bin")],
+            hostApplications: [disk.home.appendingPathComponent("Applications")],
+            hasDeveloperTools: { true }
+        )
+        await model.start()
+
+        let driver = SkillSurfaceWindowDriver(rootView: ContentView(model: model))
+        defer { driver.close() }
+        try await driver.press("添加")
+        _ = try await driver.element("预览")
+
+        func findTextField(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            for sub in view.subviews {
+                if let found = findTextField(sub) { return found }
+            }
+            return nil
+        }
+
+        func setInput(_ value: String) async throws -> NSTextField {
+            let sheetView = try XCTUnwrap(driver.window.attachedSheet?.contentView)
+            let field = try XCTUnwrap(findTextField(sheetView))
+            field.window?.makeFirstResponder(field)
+            field.stringValue = value
+            let note = Notification(name: NSControl.textDidChangeNotification, object: field)
+            field.delegate?.controlTextDidChange?(note)
+            NotificationCenter.default.post(note)
+            try await Task.sleep(for: .milliseconds(80))
+            return field
+        }
+
+        for validInput in [
+            "https://github.com/octocat/hello-skills.git",
+            "https://gitlab.com/team/skills.git",
+            "octocat/hello-skills"
+        ] {
+            _ = try await setInput(validInput)
+            try await driver.press("预览")
+            _ = try await driver.element("选择 remote-skill")
+        }
+
+        _ = try await setInput(localFolder.path)
+        try await driver.press("预览")
+        _ = try await driver.element("选择 local-only-skill")
+
+        let sourcesDir = supportDir.appendingPathComponent("Sources")
+        let invalidInput = "not a valid url"
+        let invalidField = try await setInput(invalidInput)
+        try await driver.press("预览")
+        _ = try await driver.element("请输入不含凭据的公开 HTTPS Git 仓库地址", exact: false)
+        XCTAssertEqual(invalidField.stringValue, invalidInput)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sourcesDir.path))
+
+        let unreachableInput = "https://example.invalid/missing/repo.git"
+        let unreachableField = try await setInput(unreachableInput)
+        try await driver.press("预览")
+        _ = try await driver.element("无法匿名读取仓库", exact: false)
+        XCTAssertEqual(unreachableField.stringValue, unreachableInput)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sourcesDir.path))
 
         let client = GitClient()
         XCTAssertEqual(client.timeoutSeconds, 3)
         XCTAssertEqual(client.networkTimeoutSeconds, 30)
+    }
+
+    @MainActor
+    func testSourceListDisabledButtonsIgnoreReturnAndSpaceUntilEnabled() async throws {
+        let previousSchemes = SkillSourceKey.setAllowedSchemesForTesting(["https", "ssh", "file"])
+        defer { _ = SkillSourceKey.setAllowedSchemesForTesting(previousSchemes) }
+        let fixture = UpdateBatchFixture(disk: try makeFixture())
+        let disk = fixture.disk
+        try disk.install("claude")
+        let repo = try fixture.repository("kb-repo", skills: ["alpha"])
+        let git = BatchGitAdapter()
+        let model = fixture.model(git: git)
+        await model.start()
+        let alpha = try XCTUnwrap(model.readModel.sources.flatMap(\.skills).first { $0.displayName == "alpha" }?.id)
+        _ = await model.changeExposure([alpha: [.claude: .indexed]], sharedEntryApproved: true)
+        let sourceTitle = try XCTUnwrap(model.readModel.sourceItem(for: alpha.sourceKey)?.displayName)
+
+        let driver = SkillSurfaceWindowDriver(rootView: ContentView(model: model))
+        defer { driver.close() }
+        try await driver.press("展开 \(sourceTitle)")
+        _ = try await driver.element("移除 \(sourceTitle)")
+
+        func sendKey(_ characters: String, keyCode: UInt16) throws {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: type,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: driver.window.windowNumber,
+                    context: nil,
+                    characters: characters,
+                    charactersIgnoringModifiers: characters,
+                    isARepeat: false,
+                    keyCode: keyCode
+                ))
+                driver.window.sendEvent(event)
+            }
+        }
+
+        await git.pause(.fetch, at: repo.local.path)
+        let checkTask = Task { await model.checkNow() }
+        await git.waitForPause()
+        XCTAssertEqual(model.activeRun, .check)
+
+        let disabledRemove = try await driver.element("移除 \(sourceTitle)")
+        XCTAssertEqual((disabledRemove as AnyObject).isAccessibilityEnabled?(), false)
+        for (chars, code) in [("\r", UInt16(36)), (" ", UInt16(49))] {
+            try sendKey(chars, keyCode: code)
+            try await Task.sleep(for: .milliseconds(80))
+            XCTAssertNotNil(model.readModel.managedSkill(for: alpha))
+        }
+
+        await git.resume()
+        await checkTask.value
+        _ = try await driver.waitFor("检查结束移除重新启用") { () -> NSObject? in
+            guard model.activeRun == nil,
+                  let button = driver.find({ $0 == "移除 \(sourceTitle)" }),
+                  (button as AnyObject).isAccessibilityEnabled?() == true else { return nil }
+            return button
+        }
+
+        let hostToggle = try await driver.element("\(sourceTitle)，Claude Code")
+        XCTAssertEqual((hostToggle as AnyObject).isAccessibilityEnabled?(), true)
+        try await driver.press("\(sourceTitle)，Claude Code")
+        _ = try await driver.waitFor("宿主按钮停用生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .disabled ? () : nil
+        }
+
+        try await driver.press("移除 \(sourceTitle)")
+        _ = try await driver.waitFor("启用后移除生效") {
+            model.activeRun == nil && model.readModel.managedSkill(for: alpha) == nil ? () : nil
+        }
     }
 }
