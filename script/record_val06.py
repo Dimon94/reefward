@@ -2,10 +2,10 @@
 """VAL-06 账本证据回写：把一份真实宿主观察记录并入 48 格账本。
 
 仅使用 Python 标准库。读取 --ledger 账本与 --record 单条记录 JSON，
-按 host/level/observation 定位唯一账本行，用记录字段整行替换该行并把记录
-evidence 追加到既有 evidence 列表（拒绝重复证据 ID），其余行、dimensions
-与 minimum_fields 原样保留。写入 --output 前先调用 script/verify_val01.py
-校验；校验失败时退出非零且不写输出。输入账本永不修改。
+按 host/level/observation 定位唯一账本行。普通记录用记录字段整行替换该行，
+VAL-06 evidence 记录只追加 evidence 并保留目标行字段（拒绝重复证据 ID），
+其余行、dimensions 与 minimum_fields 原样保留。写入 --output 前先调用
+script/verify_val01.py 校验；校验失败时退出非零且不写输出。输入账本永不修改。
 """
 
 import argparse
@@ -117,6 +117,16 @@ def validate_record_shape(record):
     return None
 
 
+def is_val06_evidence_append(record):
+    return bool(record["evidence"]) and all(
+        isinstance(item, dict)
+        and item.get("producer") == PRODUCER
+        and isinstance(item.get("kind"), str)
+        and VAL06_KIND_RE.fullmatch(item["kind"])
+        for item in record["evidence"]
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="把一份真实宿主观察记录并入 VAL-01 48 格账本，写入前先运行 verify_val01.py 校验。"
@@ -153,18 +163,25 @@ def main():
 
     index = matches[0]
     target = copy.deepcopy(ledger["entries"][index])
+    val06_evidence_append = is_val06_evidence_append(record)
 
-    if record["session"] != target.get("session"):
+    if not val06_evidence_append and record["session"] != target.get("session"):
         return fail("record session 与目标行 session 不一致")
 
     record_has_home_mode = "home_mode" in record
     target_has_home_mode = "home_mode" in target
-    if record_has_home_mode != target_has_home_mode:
-        return fail("record 与目标行的 home_mode 字段存在性不一致")
-    if record_has_home_mode and record["home_mode"] != "default-login":
-        return fail("record 与目标行均有 home_mode 时必须为 default-login")
-    if target_has_home_mode and target["home_mode"] != "default-login":
-        return fail("record 与目标行均有 home_mode 时必须为 default-login")
+    if val06_evidence_append:
+        if not record_has_home_mode or not target_has_home_mode:
+            return fail("VAL-06 evidence 追加要求 record 与目标行均有 home_mode")
+        if record["home_mode"] != "default-login" or target["home_mode"] != "default-login":
+            return fail("VAL-06 evidence 追加要求 record 与目标行的 home_mode 均为 default-login")
+    else:
+        if record_has_home_mode != target_has_home_mode:
+            return fail("record 与目标行的 home_mode 字段存在性不一致")
+        if record_has_home_mode and record["home_mode"] != "default-login":
+            return fail("record 与目标行均有 home_mode 时必须为 default-login")
+        if target_has_home_mode and target["home_mode"] != "default-login":
+            return fail("record 与目标行均有 home_mode 时必须为 default-login")
 
     existing_evidence = target.get("evidence")
     if not isinstance(existing_evidence, list):
@@ -179,16 +196,19 @@ def main():
         return fail(f"证据 ID 重复：{duplicates[0]}")
 
     merged_evidence = existing_evidence + copy.deepcopy(record["evidence"])
-    for field in REQUIRED_FIELDS:
-        if field == "evidence":
-            target[field] = merged_evidence
-        else:
-            target[field] = copy.deepcopy(record[field])
-    for field in OPTIONAL_FIELDS:
-        if field in record:
-            target[field] = copy.deepcopy(record[field])
-        else:
-            target.pop(field, None)
+    if val06_evidence_append:
+        target["evidence"] = merged_evidence
+    else:
+        for field in REQUIRED_FIELDS:
+            if field == "evidence":
+                target[field] = merged_evidence
+            else:
+                target[field] = copy.deepcopy(record[field])
+        for field in OPTIONAL_FIELDS:
+            if field in record:
+                target[field] = copy.deepcopy(record[field])
+            else:
+                target.pop(field, None)
 
     output_doc = copy.deepcopy(ledger)
     output_doc["entries"][index] = target
