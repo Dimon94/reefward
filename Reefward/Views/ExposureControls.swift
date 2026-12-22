@@ -39,7 +39,10 @@ struct ExposureLevelMenu: View {
     private var title: String { level?.displayName ?? "各不相同" }
 
     var body: some View {
-        Button { isOpen = true } label: {
+        Button {
+            guard !isWaiting else { return }
+            isOpen = true
+        } label: {
             HStack(spacing: DesignTokens.Space.inline) {
                 if isWaiting {
                     ProgressView().controlSize(.mini)
@@ -90,6 +93,17 @@ struct ExposureLevelMenu: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .focusable(true, interactions: .automatic)
+                    .onKeyPress(.return) {
+                        isOpen = false
+                        choose(option)
+                        return .handled
+                    }
+                    .onKeyPress(.space) {
+                        isOpen = false
+                        choose(option)
+                        return .handled
+                    }
                     .accessibilityLabel(option.displayName)
                     .accessibilityHint(option.usageSummary)
                     .accessibilityAddTraits(option == level ? .isSelected : [])
@@ -100,6 +114,17 @@ struct ExposureLevelMenu: View {
                     openGuide()
                 }
                 .buttonStyle(.plain)
+                .focusable(true, interactions: .automatic)
+                .onKeyPress(.return) {
+                    isOpen = false
+                    openGuide()
+                    return .handled
+                }
+                .onKeyPress(.space) {
+                    isOpen = false
+                    openGuide()
+                    return .handled
+                }
                 .foregroundStyle(.secondary)
                 .padding(DesignTokens.Space.block)
             }
@@ -117,7 +142,10 @@ struct HostToggle: View {
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
+        Button {
+            guard !isWaiting else { return }
+            toggle()
+        } label: {
             HostLogo(host: host)
                 .grayscale(isOn == false ? 1 : 0)
                 .opacity(isOn == false ? 0.3 : isOn == nil ? 0.7 : 1)

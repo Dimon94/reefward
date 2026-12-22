@@ -631,7 +631,11 @@ extension ControlPlaneE2ETests {
         }
 
         func focusButton(_ label: String) async throws -> NSObject {
-            let control = try await driver.element(label)
+            let control = try await driver.waitFor("启用 \(label)") { () -> NSObject? in
+                guard let candidate = driver.find({ $0 == label }),
+                      (candidate as AnyObject).isAccessibilityEnabled?() == true else { return nil }
+                return candidate
+            }
             (control as AnyObject).setAccessibilityFocused?(true)
             _ = try await driver.waitFor("聚焦 \(label)") {
                 (control as AnyObject).isAccessibilityFocused?() == true ? () : nil
@@ -685,6 +689,40 @@ extension ControlPlaneE2ETests {
         try sendKey(" ", keyCode: 49)
         _ = try await driver.waitFor("宿主按钮 Space 启用恢复原档") {
             model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .indexed ? () : nil
+        }
+
+        func sendKeyToPopover(_ characters: String, keyCode: UInt16) throws {
+            let targetWindow = driver.window.childWindows?.first(where: \.isVisible) ?? driver.window
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                let event = try XCTUnwrap(NSEvent.keyEvent(
+                    with: type,
+                    location: .zero,
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: targetWindow.windowNumber,
+                    context: nil,
+                    characters: characters,
+                    charactersIgnoringModifiers: characters,
+                    isARepeat: false,
+                    keyCode: keyCode
+                ))
+                targetWindow.sendEvent(event)
+            }
+        }
+
+        for (chars, code) in [("\r", UInt16(36)), (" ", UInt16(49))] {
+            _ = try await focusButton("\(sourceTitle)，按需搜索")
+            try sendKey("\r", keyCode: 36)
+            _ = try await focusButton("停用")
+            try sendKeyToPopover(chars, keyCode: code)
+            _ = try await driver.waitFor("来源菜单停用按键生效") {
+                model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .disabled ? () : nil
+            }
+            _ = try await focusButton("\(sourceTitle)，Claude Code")
+            try sendKey(" ", keyCode: 49)
+            _ = try await driver.waitFor("恢复按需搜索") {
+                model.activeRun == nil && model.readModel.managedSkill(for: alpha)?.levelsByHost[.claude] == .indexed ? () : nil
+            }
         }
     }
 }
