@@ -61,6 +61,7 @@ enum DesignTokens {
         static let skillSearchWidth: CGFloat = 340
         static let readerWidth: CGFloat = 580
         static let readerHeight: CGFloat = 510
+        static let gapListMaxHeight: CGFloat = 120
         /// 欢迎页品牌 Logo
         static let welcomeLogo: CGFloat = 112
         /// 宿主 logo 占位圆点直径
