@@ -35,6 +35,9 @@ struct ExposureLevelMenu: View {
     let choose: (ExposureLevel) -> Void
     let openGuide: () -> Void
     @State private var isOpen = false
+    @State private var isHovered = false
+    @State private var hoveredOption: ExposureLevel?
+    @State private var isGuideHovered = false
 
     private var title: String { level?.displayName ?? "各不相同" }
 
@@ -51,15 +54,22 @@ struct ExposureLevelMenu: View {
                     Text(title)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(DesignTokens.Fonts.captionSmall).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
+            .font(.system(size: 13))
             .foregroundStyle(level == .disabled ? .secondary : .primary)
-            .padding(.horizontal, DesignTokens.Space.block)
+            .padding(.horizontal, 8)
             .frame(width: 96, height: 28)
-            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+            .background(
+                isHovered ? DesignTokens.Surface.hoverFill : DesignTokens.Surface.inset,
+                in: .rect(cornerRadius: DesignTokens.Radius.inset)
+            )
             .contentShape(.rect)
         }
         .buttonStyle(.pressFeedback)
+        .onHover { isHovered = $0 }
         .disabled(isWaiting)
         .focusable(true, interactions: .automatic)
         .onKeyPress(.return) {
@@ -74,25 +84,38 @@ struct ExposureLevelMenu: View {
         }
         .accessibilityLabel("\(subject)，\(isWaiting ? "等待中" : title)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(ExposureLevel.allCases, id: \.self) { option in
                     Button {
                         isOpen = false
                         choose(option)
                     } label: {
-                        HStack(alignment: .top, spacing: DesignTokens.Space.block) {
-                            Image(systemName: "checkmark").opacity(option == level ? 1 : 0)
-                            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                                Text(option.displayName).fontWeight(.semibold)
-                                Text(option.usageSummary).font(DesignTokens.Fonts.caption)
-                                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        HStack(alignment: .top, spacing: 6) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .frame(width: 14, alignment: .leading)
+                                .padding(.top, 2)
+                                .opacity(option == level ? 1 : 0)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.displayName)
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(option.usageSummary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(DesignTokens.Space.block)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 7)
+                        .background(
+                            hoveredOption == option ? DesignTokens.Surface.inset : .clear,
+                            in: .rect(cornerRadius: 6)
+                        )
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .onHover { hoveredOption = $0 ? option : (hoveredOption == option ? nil : hoveredOption) }
                     .focusable(true, interactions: .automatic)
                     .onKeyPress(.return) {
                         isOpen = false
@@ -108,12 +131,29 @@ struct ExposureLevelMenu: View {
                     .accessibilityHint(option.usageSummary)
                     .accessibilityAddTraits(option == level ? .isSelected : [])
                 }
-                Divider()
-                Button("四种用法怎么选？") {
+                PrototypeHairline()
+                    .padding(.vertical, 3)
+                Button {
                     isOpen = false
                     openGuide()
+                } label: {
+                    HStack {
+                        Text("四种用法怎么选？")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 20)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    .background(
+                        isGuideHovered ? DesignTokens.Surface.inset : .clear,
+                        in: .rect(cornerRadius: 6)
+                    )
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .onHover { isGuideHovered = $0 }
                 .focusable(true, interactions: .automatic)
                 .onKeyPress(.return) {
                     isOpen = false
@@ -125,11 +165,10 @@ struct ExposureLevelMenu: View {
                     openGuide()
                     return .handled
                 }
-                .foregroundStyle(.secondary)
-                .padding(DesignTokens.Space.block)
+                .accessibilityLabel("四种用法怎么选？")
             }
-            .padding(DesignTokens.Space.inline)
-            .frame(width: 280)
+            .padding(5)
+            .frame(width: 266)
         }
     }
 }
@@ -140,6 +179,20 @@ struct HostToggle: View {
     let isOn: Bool?
     let isWaiting: Bool
     let toggle: () -> Void
+    @State private var isHovered = false
+
+    private var fillColor: Color {
+        if isHovered { return DesignTokens.Surface.inset }
+        return isOn == false ? .clear : DesignTokens.Surface.pop
+    }
+
+    private var borderColor: Color {
+        switch isOn {
+        case true?: DesignTokens.Surface.hostBorder
+        case nil: Color.secondary
+        case false?: .clear
+        }
+    }
 
     var body: some View {
         Button {
@@ -150,14 +203,18 @@ struct HostToggle: View {
                 .grayscale(isOn == false ? 1 : 0)
                 .opacity(isOn == false ? 0.3 : isOn == nil ? 0.7 : 1)
                 .frame(width: 30, height: 30)
+                .background(fillColor, in: .rect(cornerRadius: DesignTokens.Radius.host))
                 .overlay {
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                        .strokeBorder(.secondary.opacity(isOn == false ? 0 : 0.5),
-                                      style: StrokeStyle(lineWidth: 1, dash: isOn == nil ? [3] : []))
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.host)
+                        .strokeBorder(
+                            borderColor,
+                            style: StrokeStyle(lineWidth: 1, dash: isOn == nil ? [3, 2] : [])
+                        )
                 }
                 .contentShape(.rect)
         }
         .buttonStyle(.pressFeedback)
+        .onHover { isHovered = $0 }
         .disabled(isWaiting)
         .focusable(true, interactions: .automatic)
         .onKeyPress(.return) {
@@ -188,30 +245,53 @@ struct ExposureGuide: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            HStack {
-                Text("四种用法").font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            ForEach(ExposureLevel.allCases, id: \.self) { level in
-                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text(level.displayName).font(DesignTokens.Fonts.heading)
-                    Text(level.usageSummary)
-                    Text(example(level)).foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("四种用法")
+                .font(.system(size: 14, weight: .semibold))
+            Text("技能全都一直开着，AI 每次启动都要先看一遍，费 token，也容易用错。按用途给每个技能选一种用法就好。拿不准，选「按需搜索」。")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(ExposureLevel.allCases.enumerated()), id: \.element) { index, level in
+                    if index > 0 { PrototypeHairline() }
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(level.displayName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 76, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(level.usageSummary)
+                                .font(.system(size: 13))
+                            Text(example(level))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                }
             }
+            .prototypeCardSurface()
+            HStack {
+                Spacer()
+                Button("知道了") { dismiss() }
+                    .buttonStyle(.prototypeSecondary)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 2)
         }
-        .padding(DesignTokens.Space.sheetPadding)
-        .frame(width: 480)
+        .padding(18)
+        .frame(width: 540)
+        .background(DesignTokens.Surface.window)
     }
 
     private func example(_ level: ExposureLevel) -> String {
         switch level {
         case .direct: "例：提交代码的规矩"
-        case .indexed: "例：处理 PDF、画画布"
-        case .manualOnly: "例：发布到线上"
+        case .indexed: "例：处理 PDF、写周报"
+        case .manualOnly: "例：发布上线、追问方案"
         case .disabled: "例：暂时用不到的技能"
         }
     }
