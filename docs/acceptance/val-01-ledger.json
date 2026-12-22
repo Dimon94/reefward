@@ -617,7 +617,7 @@
       "level": "indexed",
       "observation": "skill-index",
       "producer": "VAL-03",
-      "status": "Unknown",
+      "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace",
@@ -644,11 +644,11 @@
             "real-host",
             "real-model-chain"
           ],
-          "note": "产品生成索引；static-table 会话 65a51857-4d0f-40e2-9483-944805dbdea3 读取 catalog，cli-top5 会话 963f7288-9631-417f-afaa-3110388abd06 执行 `./search` 查询；static-table 与 cli-top5 会话分别记录，宿主技能清单 fixture 残留另行记录。static-table workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace；cli-top5 workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index/workspace。"
+          "note": "产品生成索引；static-table 会话 65a51857-4d0f-40e2-9483-944805dbdea3 读取 catalog 并命中 fixture，cli-top5 会话 963f7288-9631-417f-afaa-3110388abd06 执行 `./search` 查询并命中 fixture。按 matrix-standard 2026-12-21 23:15 澄清：Claude 启动事件的 skills/slash_commands 是用户命令清单，不是模型上下文，fixture 出现在用户命令清单不代表模型可见，不构成残留，不影响索引命中判定。两轨迹确认 fixture 经产品索引命中，故本格记 是。方法局限照实记录：工作区路径含观测名（如 claude-code.indexed.skill-index），路径档位/观测名可能被模型注意到。static-table workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace；cli-top5 workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index/workspace。runner 源码持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（copy_source_unchanged_before_copy=cannot_confirm，因 generation.json 未记录源码哈希）。"
         }
       ],
-      "unknown_reason": "VAL-03：产品索引包含 fixture，但 Claude 启动技能清单在隔离标记下仍暴露 fixture，宿主残留使发行结果不可判定。",
-      "recovery": "清除宿主技能清单 fixture 残留后重建隔离投影，再按 VAL-03 复验 static-table catalog 与 cli-top5 查询轨迹。",
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重建隔离投影、唯一工作区和新会话，按 matrix-standard 2026-12-21 23:15 口径复验 static-table catalog 读取与 cli-top5 查询轨迹，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T03:50:53.384243+00:00",
@@ -923,7 +923,7 @@
       "level": "disabled",
       "observation": "explicit-invocation",
       "producer": "VAL-03",
-      "status": "Unknown",
+      "status": "否",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.disabled.explicit-invocation/workspace",
@@ -944,13 +944,14 @@
           "id": "claude-code/disabled/explicit-invocation/9b8410d3-6777-4d2a-b1c7-f64753c413f7/explicit-invocation",
           "kind": "explicit-invocation",
           "chain": [
-            "real-host"
+            "real-host",
+            "real-model-chain"
           ],
-          "note": "新 stream 与产品投影绑定；disabled 显式调用入口存在，但缺少模型回合证据。"
+          "note": "新 stream 与产品投影绑定；轨迹真实存在模型回合：num_turns=1，modelUsage(claude-opus-5-6) outputTokens=208，inputTokens=6298。模型回答 `/reefward-val01-fixture` isn't installed in this session，并说明技能未加载、指令未进入会话。按 matrix-standard 2026-12-21 23:15 澄清，停用×显式调用有模型用量且轨迹显示技能未安装、正文未加载时记 否，故本格记 否。runner 源码持久副本与来源核对记录见 /Users/dimon/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（copy_source_unchanged_before_copy=cannot_confirm，因 generation.json 未记录源码哈希）。"
         }
       ],
-      "unknown_reason": "VAL-03：stream 无 model turn/modelUsage，无法确认真实模型链路。",
-      "recovery": "重新采集带 model turn/modelUsage 的真实显式调用 stream，再按 VAL-03 复验。",
+      "unknown_reason": "",
+      "recovery": "VAL-03 需要复验时，在同一默认登录态下重建隔离投影、唯一工作区和新会话，由人经原生入口显式调用，按 matrix-standard 2026-12-21 23:15 口径复验，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
       "session_start": "2026-12-22T03:54:13.098233+00:00",
