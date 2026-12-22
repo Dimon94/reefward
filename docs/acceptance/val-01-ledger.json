@@ -620,8 +620,8 @@
       "status": "是",
       "skill_name": "reefward-val01-fixture",
       "host_version": "2.1.354 (Claude Code)",
-      "workspace": "/private/tmp/reefward-val03-s3/indexed-static-table",
-      "session": "5c683560-7f6f-4839-ac28-7152e68a6902",
+      "workspace": "/tmp/reefward-val03-product-s3/static-table",
+      "session": "12698fc5-0035-4cb5-9e0b-c59107bb3836",
       "reefward_commit": "d7eb5094bae212a0b8610290ef76a65ba0682288",
       "index_modes": [
         "static-table",
@@ -630,7 +630,7 @@
       "resource_id": "VAL01-S3-INDEXED-READBACK-CATALOG",
       "evidence": [
         {
-          "id": "claude-code/indexed/skill-index/5c683560-7f6f-4839-ac28-7152e68a6902/host-version",
+          "id": "claude-code/indexed/skill-index/12698fc5-0035-4cb5-9e0b-c59107bb3836/host-version",
           "kind": "host-version",
           "chain": [
             "real-host"
@@ -638,31 +638,31 @@
           "note": "Claude Code 公开版本入口读回 2.1.354 (Claude Code)。Home 技能根串行快照已恢复，before=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.skill-index/home-skill-root-before.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a，after=/Users/dimon/.reefward-val01-evidence/val03/raw/claude-code.indexed.skill-index/home-skill-root-after.sha256 sha256:285a4f332d0f7e504a321b1630b9e3b22547b8ef6464fb3d78331988027c870a。"
         },
         {
-          "id": "claude-code/indexed/skill-index/5c683560-7f6f-4839-ac28-7152e68a6902/index-result",
+          "id": "claude-code/indexed/skill-index/12698fc5-0035-4cb5-9e0b-c59107bb3836/index-result",
           "kind": "index-result",
           "chain": [
             "real-host",
             "real-model-chain"
           ],
-          "note": "VAL-03：两个全新真实会话分别从 static-table（catalog.tsv）与 cli-top5（index.json）索引读回候选技能 reefward-val01-fixture，并从生成的 Reefward SkillIndex 形状输出对应技能正文中读回资源标识 VAL01-S3-INDEX-RESOURCE-ALPHA。"
+          "note": "VAL-03：两个全新真实会话均使用产品形状的 Reefward SkillIndex 输出并读回资源标识 VAL01-S3-INDEX-RESOURCE-ALPHA。static-table 会话用 Read 读取 catalog.tsv 与 fixture SKILL.md；cli-top5 会话在索引目录执行 `./search \"重构\"`，stream 中 tool_result 输出 /tmp/reefward-val03-product-s3/cli-top5/.claude/skills/reefward-val01-fixture/SKILL.md、exit=0，随后 Read 加载 fixture。索引目录由 Reefward SkillIndexArtifact 格式生成，其 `search` 符号链接指向构建产物 Reefward.app/Contents/MacOS/reefward-skill-search。生成的 catalog.tsv: /Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/catalog.tsv sha256:9bb95263ff8d0f9c5c5de661e3b8b2f1f205d735a5b963f8de149892f5e56f90；index.json: /Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/cli-top5/index.json sha256:6146fcb3728f38d8003fcb83d0027f95d937973d65170ce647351bd68b160942。"
         }
       ],
       "unknown_reason": "",
       "recovery": "VAL-03 需要复验时，在同一默认登录态下重新建立唯一工作区和新会话，并再次记录 Home 技能根哈希。",
       "version_source": "claude --version",
       "home": "/Users/dimon",
-      "session_start": "2026-12-21T21:43:14Z",
-      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/indexed-static-table/result.json",
-      "sha256": "abb4344ec3a4be1f6af1a04131c5cb87e3fac7e40e4a4eb352e753cd2cc37967",
+      "session_start": "2026-12-22T03:23:31Z",
+      "evidence_path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/session.stream.jsonl",
+      "sha256": "7da9f394a5c34e35e43b2747a82d5ce8b2f6b3072b4f63232dc86919df81b0a6",
       "home_mode": "default-login",
       "index_evidence": {
         "static-table": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/indexed-static-table/.claude/skills/reefward-skill-index/catalog.tsv",
-          "sha256": "49efeadc96132998446318a3da9fa2497788227a80f0797821c0414226e13769"
+          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/static-table/catalog.tsv",
+          "sha256": "9bb95263ff8d0f9c5c5de661e3b8b2f1f205d735a5b963f8de149892f5e56f90"
         },
         "cli-top5": {
-          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3/indexed-cli-top5/.claude/skills/reefward-skill-index/index.json",
-          "sha256": "b4a5e42f7f98f2ce6558fd3ddffff4fac1bbd35ebc476dd15273ac002a10c476"
+          "path": "/Users/dimon/.reefward-val01-evidence/val03/raw/skill-index-s3-product/cli-top5/session.stream.jsonl",
+          "sha256": "5fcfce5f4aa20248882dae3dac0c84033fb655c58de6771c43ab8f522118ae7d"
         }
       }
     },
