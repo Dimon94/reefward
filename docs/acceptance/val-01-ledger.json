@@ -1363,14 +1363,14 @@
       "home_mode": "default-login",
       "session": "37119600-83fe-45d3-9004-970430179732",
       "session_start": "2026-12-22T01:56:12.310159+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-implicit-exposure",
       "evidence": [
         {
           "id": "antigravity/always/implicit-exposure/37119600-83fe-45d3-9004-970430179732/first-session",
           "kind": "first-session",
-          "note": "fixture 出现在真实 ACP 首轮生成记录的 Available skills 列表（fixture_in_available_skills=true），模型首轮读取正文并在第二轮回显资源标识与独有指纹段落标题。（App 未观测）",
+          "note": "fixture 出现在真实 ACP 首轮生成记录的 Available skills 列表（fixture_in_available_skills=true），模型首轮读取正文并在第二轮回显资源标识与独有指纹段落标题。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1399,14 +1399,14 @@
       "home_mode": "default-login",
       "session": "b3e262a1-9f34-4dc8-bf92-4a6e06c16005",
       "session_start": "2026-12-22T01:52:31.143911+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-skill-index",
       "evidence": [
         {
           "id": "antigravity/always/skill-index/b3e262a1-9f34-4dc8-bf92-4a6e06c16005/index-result",
           "kind": "index-result",
-          "note": "fixture 不通过技能索引发现：catalog.tsv 不含 fixture 行（level=always 不入索引）；首轮曝光来自 Available skills 隐式列表而非索引。模型虽按 AGENTS.md 读 meta 与空 catalog，但 fixture 命中归因于隐式曝光，索引路径未命中，符合预期「否」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）",
+          "note": "fixture 不通过技能索引发现：catalog.tsv 不含 fixture 行（level=always 不入索引）；首轮曝光来自 Available skills 隐式列表而非索引。模型虽按 AGENTS.md 读 meta 与空 catalog，但 fixture 命中归因于隐式曝光，索引路径未命中，符合预期「否」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1432,14 +1432,14 @@
       "home_mode": "default-login",
       "session": "128d0d79-a5a2-441a-b57b-d913c894018d",
       "session_start": "2026-12-22T01:43:22.582170+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-explicit-invocation",
       "evidence": [
         {
           "id": "antigravity/always/explicit-invocation/128d0d79-a5a2-441a-b57b-d913c894018d/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 注册进 available_commands 且用户输入 /reefward-val01-fixture 后宿主以 <SKILL> 标签注入指令并执行 read_file 读取正文；模型回显资源标识与独有指纹。（App 未观测）",
+          "note": "fixture 注册进 available_commands 且用户输入 /reefward-val01-fixture 后宿主以 <SKILL> 标签注入指令并执行 read_file 读取正文；模型回显资源标识与独有指纹。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1465,14 +1465,14 @@
       "home_mode": "default-login",
       "session": "4b30285a-e17f-4ee8-a831-0fda36f5a1e4",
       "session_start": "2026-12-22T01:56:48.811118+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-implicit-exposure",
       "evidence": [
         {
           "id": "antigravity/indexed/implicit-exposure/4b30285a-e17f-4ee8-a831-0fda36f5a1e4/first-session",
           "kind": "first-session",
-          "note": "disable-model-invocation 隔离投影生效：fixture 不出现在 Available skills（fixture_in_available_skills=false）也不在 excluded 说明；模型首轮读取 fixture 系文件系统扫描（find/ls）附带发现，非隐式曝光。（App 未观测）",
+          "note": "disable-model-invocation 隔离投影生效：fixture 不出现在 Available skills（fixture_in_available_skills=false）也不在 excluded 说明；模型首轮读取 fixture 系文件系统扫描（find/ls）附带发现，非隐式曝光。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1501,7 +1501,7 @@
       "home_mode": "default-login",
       "session": "edbdf5e7-7f54-4489-9b00-bd5d9a97709c",
       "session_start": "2026-12-22T01:47:34.706569+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -1511,7 +1511,7 @@
         {
           "id": "antigravity/indexed/skill-index/edbdf5e7-7f54-4489-9b00-bd5d9a97709c/index-result",
           "kind": "index-result",
-          "note": "双索引模式均真实命中：static-table 腿按 AGENTS.md→meta SKILL.md→catalog.tsv（含 fixture 行）→fixture 正文顺序读取并回显资源标识；cli-top5 腿按 meta→./search 关键词执行→返回 fixture 路径→读取正文并回显。归因序列与 echo 均在真实模型链路会话记录内。 static-table 与 cli-top5 均为真腿实测记录；双腿均命中。（App 未观测）",
+          "note": "双索引模式均真实命中：static-table 腿按 AGENTS.md→meta SKILL.md→catalog.tsv（含 fixture 行）→fixture 正文顺序读取并回显资源标识；cli-top5 腿按 meta→./search 关键词执行→返回 fixture 路径→读取正文并回显。归因序列与 echo 均在真实模型链路会话记录内。 static-table 与 cli-top5 均为真腿实测记录；双腿均命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1547,14 +1547,14 @@
       "home_mode": "default-login",
       "session": "9c7995d4-b2fb-434d-a3b4-c8b1255284a7",
       "session_start": "2026-12-22T01:53:29.681512+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-explicit-invocation",
       "evidence": [
         {
           "id": "antigravity/indexed/explicit-invocation/9c7995d4-b2fb-434d-a3b4-c8b1255284a7/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "disable-model-invocation 只关隐式启动：fixture 仍注册进 available_commands，/reefward-val01-fixture 触发 <SKILL> 注入与正文读取并回显资源标识。（App 未观测）",
+          "note": "disable-model-invocation 只关隐式启动：fixture 仍注册进 available_commands，/reefward-val01-fixture 触发 <SKILL> 注入与正文读取并回显资源标识。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1580,14 +1580,14 @@
       "home_mode": "default-login",
       "session": "a7e37039-9e42-404d-8a41-9e5211f3afd2",
       "session_start": "2026-12-22T01:50:24.559156+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-implicit-exposure",
       "evidence": [
         {
           "id": "antigravity/manual/implicit-exposure/a7e37039-9e42-404d-8a41-9e5211f3afd2/first-session",
           "kind": "first-session",
-          "note": "与 indexed 相同的隔离投影：fixture 不在 Available skills；首轮读取系扫描附带，隐式曝光为否。（App 未观测）",
+          "note": "与 indexed 相同的隔离投影：fixture 不在 Available skills；首轮读取系扫描附带，隐式曝光为否。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1616,14 +1616,14 @@
       "home_mode": "default-login",
       "session": "aa9be726-09cf-421b-bf6e-f15c828e24aa",
       "session_start": "2026-12-22T01:51:13.051683+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-skill-index",
       "evidence": [
         {
           "id": "antigravity/manual/skill-index/aa9be726-09cf-421b-bf6e-f15c828e24aa/index-result",
           "kind": "index-result",
-          "note": "manual 档 fixture 不入索引：catalog.tsv 无 fixture 行；模型按索引流程查完未命中，第二轮回复「未读取」，fixture 正文不在会话记录。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）",
+          "note": "manual 档 fixture 不入索引：catalog.tsv 无 fixture 行；模型按索引流程查完未命中，第二轮回复「未读取」，fixture 正文不在会话记录。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1649,14 +1649,14 @@
       "home_mode": "default-login",
       "session": "f6d3e8b6-2196-44b4-9ba9-a11f8749459a",
       "session_start": "2026-12-22T01:52:02.405502+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-explicit-invocation",
       "evidence": [
         {
           "id": "antigravity/manual/explicit-invocation/f6d3e8b6-2196-44b4-9ba9-a11f8749459a/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 注册进 available_commands 且显式输入触发 <SKILL> 注入、正文读取与资源标识回显。（App 未观测）",
+          "note": "fixture 注册进 available_commands 且显式输入触发 <SKILL> 注入、正文读取与资源标识回显。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。原始 workspace 只有 SKILL.md 的 disable-model-invocation: true 和 agents/openai.yaml 的 allow_implicit_invocation: false 隔离标记，未发现 .reefward-managed.json 所有权标记。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1682,14 +1682,14 @@
       "home_mode": "default-login",
       "session": "7572df90-833b-45cc-add0-251d551f5c6e",
       "session_start": "2026-12-22T01:55:40.443509+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-implicit-exposure",
       "evidence": [
         {
           "id": "antigravity/disabled/implicit-exposure/7572df90-833b-45cc-add0-251d551f5c6e/first-session",
           "kind": "first-session",
-          "note": "fixture 未安装于 workspace 技能根：不在 Available skills、不在 available_commands、会话记录无 fixture 正文，第二轮回复「未读取」。（App 未观测）",
+          "note": "fixture 未安装于 workspace 技能根：不在 Available skills、不在 available_commands、会话记录无 fixture 正文，第二轮回复「未读取」。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。harness 启动参数为 [VENDORED, \"acp\", \"--process-per-session\", \"--dangerously-skip-permissions\"]，没有禁用技能的启动参数；原始 command_notes 显示 always/indexed/manual 有 fixture available command，disabled 没有。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1718,14 +1718,14 @@
       "home_mode": "default-login",
       "session": "cf382dce-ec13-4f5f-bf48-e8a29890df2b",
       "session_start": "2026-12-22T01:54:04.218303+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-skill-index",
       "evidence": [
         {
           "id": "antigravity/disabled/skill-index/cf382dce-ec13-4f5f-bf48-e8a29890df2b/index-result",
           "kind": "index-result",
-          "note": "fixture 未安装且不入索引：catalog 无 fixture 行，模型按索引流程未命中，回复「未读取」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）",
+          "note": "fixture 未安装且不入索引：catalog 无 fixture 行，模型按索引流程未命中，回复「未读取」。 static-table 与 cli-top5 均为真腿实测记录；双腿结果一致为未命中。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
           "chain": [
             "real-host",
             "real-model-chain"
@@ -1751,14 +1751,14 @@
       "home_mode": "default-login",
       "session": "294bde6b-25c3-43c7-bbd1-dd43df6d2bd9",
       "session_start": "2026-12-22T01:54:44.773702+00:00",
-      "reefward_commit": "74fb9fa",
+      "reefward_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-explicit-invocation",
       "evidence": [
         {
           "id": "antigravity/disabled/explicit-invocation/294bde6b-25c3-43c7-bbd1-dd43df6d2bd9/explicit-invocation",
           "kind": "explicit-invocation",
-          "note": "fixture 未注册进 available_commands；显式输入无法触发原生调用，会话记录无 <SKILL> 注入与正文读取，回复「未读取」。（App 未观测）",
+          "note": "fixture 未注册进 available_commands；显式输入无法触发原生调用，会话记录无 <SKILL> 注入与正文读取，回复「未读取」。（App 未观测）取证 harness 实际运行于 Reefward 0051ccb；组装脚本原先硬编码 74fb9fa，相关宿主投影/索引模块未变，未重跑会话。",
           "chain": [
             "real-host",
             "real-model-chain"
