@@ -1,6 +1,6 @@
 # Current System Map
 
-Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调控、安全更新、技能索引诊断与只读文件阅读。
+Status: 主窗口采用按来源分组的极简单一列表，支持首次改档即接管、四宿主发现与只显已安装宿主、开窗 24 小时自动检查、行内与全部安全更新、公开 GitHub 头像缓存、单输入框添加来源、极简设置页、技能索引异常提示与只读文件阅读。
 
 本文件描述当前可验证的系统边界。产品动机、目标用户与目标体验见 repo://docs/product/vision.md。规划中的 Skill 扫描和更新能力不冒充现状。
 
@@ -12,7 +12,7 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
 - 运行入口：`Reefward/App/ReefwardApp.swift`；稳定本地入口为 `script/build_and_run.sh`。
 - 分发：本地构建；App Sandbox 关闭。签名、公证和 GitHub Releases 尚未实现。
 - 持久状态：Persistence actor 读写 `~/Library/Application Support/com.dimon.reefward/registry.json` 与独立的 `audit-history.json`。Registry v3 持有扫描根、所选本地原件的物理锚点、来源映射、逐检出观察、接管记录及可选的 Magpie 交接事实、四档主张与逐宿主索引偏好。v1/v2 校验后保留一次迁移前原字节并原子写入 v3，迁移时接管记录为空。运行、确认计划和当次检出选择为瞬态。
-- 外部系统：通过唯一 Git seam 调用本机 `git`，全部命令非交互、屏蔽仓库 hooks，且带单调时钟秒级 timeout；Check Run 只顺序 fetch，Update Run 只 fetch 单 upstream 并对被选工作树执行 `merge --ff-only <精确 SHA>`。App 退出时通过同一 seam 尽力终止在途 Git 子进程；重启不恢复 run。公开 GitHub 仓库只用于 Issues；本地代码尚未推送。
+- 外部系统：通过唯一 Git seam 调用本机 `git`，全部命令非交互、屏蔽仓库 hooks，本地命令默认 3 秒超时、联网命令（`fetch`、`stagePublicRepository`）使用独立 30 秒超时；Check Run 只顺序 fetch，Update Run 只 fetch 单 upstream 并对被选工作树执行 `merge --ff-only <精确 SHA>`。App 退出时通过同一 seam 尽力终止在途 Git 子进程；重启不恢复 run。公开 GitHub 来源头像匿名拉取并本地缓存 7 天，私有与非 GitHub 来源零请求。公开 GitHub 仓库只用于 Issues；本地代码尚未推送。
 
 ## 当前链路
 
@@ -58,7 +58,7 @@ Status: 主窗口支持公开 Git 来源首装、四宿主发现、逐宿主调�
 
 LIB-01 使用 AppModel 保存一次性来源确认。Git 通过同一非交互 runner 在 Application Support 暂存匿名 HTTPS 检出，确认后无覆盖地移入 `Sources`。Registry 只登记所选目录。安装限定实际来源、物理检出、宿主和入口，索引根据完整主张保留可核实的旧行。索引损失风险阻断整表替换。确认区可选 Magpie 库，AppModel 用 MagpieImport 的范围内事实补充已见入口的分发披露。普通启动、重扫和限定安装共用正文生成摘要判定。回读分开记录投影、索引和个人规则。隔离验收入口是 `python3 script/verify_lib01.py S1 --output .build/lib01-s1`，原生宿主新会话另行取证。
 
-LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因、版本候选与同名诊断，ManagedProjection 核实磁盘产物与个人规则段，并为未见或未核实的登记路径保留预期宿主，LegacyResidue 提供宿主级历史线索和配置检查缺口。SkillReadModel 提供完整清单、交集筛选和按宿主及工作区判定的三项独立观测。筛选和详情共用安装判定。筛选、收录和索引观测共用当前工作区发现路径与宿主索引行的关联。同时保留同一 Claude Code 组的同范围歧义与跨范围遮蔽。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillCards` 以交集筛选呈现匹配行，按实际调和报告开放行内同步恢复。`SkillSurfaceSheet` 按所选范围展示本轮标题和详情。来源条目按本轮身份、登记或选中时入口已成的无身份缺口定位，来源不明条目按原见路径定位。选中时原见路径已成无身份缺口时，读模型按当前宿主、工作区和完整正文路径独立核实索引原行。详情沿原行关联同宿主的个人规则段及其消费者依据。有效节点保留自身安装、索引和观测证据。原选择无法定位时提示重新选择，见 repo://Reefward/Views/AGENTS.md。
+LIB-03 从 `AppModel.inspectInvocationSurface()` 发布本轮只读盘点。Discovery 提供原见路径，HostProfile 提供逐宿主归因、版本候选与同名诊断，ManagedProjection 核实磁盘产物与个人规则段，并为未见或未核实的登记路径保留预期宿主，LegacyResidue 提供宿主级历史线索和配置检查缺口。SkillReadModel 提供完整清单、交集筛选和按宿主及工作区判定的三项独立观测。筛选和详情共用安装判定。筛选、收录和索引观测共用当前工作区发现路径与宿主索引行的关联。同时保留同一 Claude Code 组的同范围歧义与跨范围遮蔽。界面接入和参数合同见 repo://Reefward/AppModel/AGENTS.md「调用面盘点合同」。主窗 `SkillSourceList` 在行内次级菜单（`⋯`）开放「使用位置」，打开 `SkillSurfaceSheet` 并在关闭后恢复原行焦点。`SkillSurfaceSheet` 按所选范围展示本轮标题和详情。来源条目按本轮身份、登记或选中时入口已成的无身份缺口定位，来源不明条目按原见路径定位。选中时原见路径已成无身份缺口时，读模型按当前宿主、工作区和完整正文路径独立核实索引原行。详情沿原行关联同宿主的个人规则段及其消费者依据。有效节点保留自身安装、索引和观测证据。原选择无法定位时提示重新选择，见 repo://Reefward/Views/AGENTS.md。
 
 Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的个人扫描根派生，随宿主选择单独显示。来源不明安装的详情由 SkillReadModel 用原见路径定位本轮节点，标题和点名命令沿用该节点。
 
@@ -71,7 +71,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |
-| ContentView | 搜索与来源分组卡片、「添加来源」菜单与 Magpie 迁移预览 sheet、接管披露、分宿主切档、旧版维护、只读文件阅读、更新、映射、扫描范围、审计历史与受限恢复 | 状态裁决与 IO | SwiftUI `View`。Magpie 预览由 `MagpiePreview.swift` 编排，`MagpiePreviewRows.swift` 呈现列表与选择，`MagpiePreviewDetail.swift` 呈现详情与证据 | SwiftUI、AppKit、AppModel、DesignTokens | `ControlPlaneE2ETests.swift`、`ReefwardTests.swift`、`MagpieProductionPreviewTests.swift` |
+| ContentView / SkillSourceList / SettingsView | 极简来源分组列表（含四档菜单、已安装宿主 logo、行内/全部更新、公开 GitHub 头像、行内次级菜单、技能索引与命令行工具顶部提示、本机个人技能、只读项目分组与底部「需要处理」折叠区）、单输入框添加来源、设置页、Magpie 迁移预览与交接、只读文件阅读、操作记录与受限恢复 | 状态裁决与 IO | SwiftUI `View`（`SkillSourceList.swift`、`ExposureControls.swift`、`ContentView.swift`、`MagpiePreview*.swift`、`MagpieHandoffSheet.swift`） | SwiftUI、AppKit、AppModel、DesignTokens | `SkillSourceListWindowE2ETests.swift`、`ControlPlaneE2ETests.swift`、`ReefwardTests.swift`、`MagpieProductionPreviewTests.swift` |
 | MenuBarView | 状态栏窗口内的打开主窗口与退出动作 | 更新状态和后台调度 | SwiftUI `View` | SwiftUI、AppKit、DesignTokens | App build + launch |
 | DesignTokens | app-owned 界面视觉令牌（品牌与系统明暗画布、间距、圆角、尺寸、字号、语义状态色、表面材质、按压反馈） | 业务状态裁决、ChunUI、IA 语义 | `DesignTokens` enum、`PressFeedbackButtonStyle` | SwiftUI | `ReefwardTests` 令牌不变量 |
 | AppIdentity | 产品展示名、Bundle ID、主窗口 ID | 用户配置 | 静态常量 | Swift 标准库 | `ReefwardTests.testProductIdentity` |
@@ -110,7 +110,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 ## 明确未实现
 
 - `SKILL.md` frontmatter 的完整 Agent Skills 规范校验（name/description 字段违规标注）。
-- 宿主真实 logo 资源（当前为占位圆点）；签名、公证与发布。
+- 签名、公证与发布。
 
 ## 验证
 

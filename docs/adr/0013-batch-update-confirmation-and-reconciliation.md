@@ -14,7 +14,7 @@ LIB-10 已合入 `8725f2ea11d03c4aef0b8db6d87fa103f98d0020`。用户可选一份
 
 AppModel 按 Skill Source Checkout 的 Canonical Path 去重。同一物理检出的多个成员和路径别名合为一项，同源的不同检出仍各自裁定。单项和批次走同一条路径。只有完整扫描、Registry 可用且通过既有 Eligible Update 裁定的检出才进入核对。
 
-核对先对每个检出的同一上游取数，再重读 Git 和入口事实。已最新、受阻或核对失败的项单列。没有可执行项时直接显示结果。确认冻结可执行的检出、身份、branch、upstream、当前 HEAD、精确目标 SHA、成员及宿主影响。版本与技术细节按需展开，展开不改变确认范围。AppModel 只消费一次当次确认。取消时不改写检出 HEAD、Registry 观察槽或宿主，确认前已完成的 fetch 可以移动对应跟踪引用。已核对的待执行项要重新检查才能再用。
+核对先对每个检出的同一上游取数，再重读 Git 和入口事实。已最新、受阻或核对失败的项单列。没有可执行项时直接显示结果。确认冻结可执行的检出、身份、branch、upstream、当前 HEAD、精确目标 SHA、成员及宿主影响。在极简主窗口中，点击行内「更新」或顶部「全部更新」即视为对当前披露目标的一次确认，不再另弹确认面板，仍严格冻结目标 SHA、逐项重查、只做安全快进且不自动重试。AppModel 只消费一次当次确认。取消时不改写检出 HEAD、Registry 观察槽或宿主，确认前已完成的 fetch 可以移动对应跟踪引用。已核对的待执行项要重新检查才能再用。
 
 证据：repo://Reefward/AppModel/AppModel.swift:1367、repo://Reefward/AppModel/AppModel.swift:1401、repo://Reefward/AppModel/AppModel.swift:1524，S1–S4。
 
