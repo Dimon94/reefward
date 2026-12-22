@@ -596,6 +596,25 @@
           ],
           "home_mode": "default-login",
           "sha256": "5b7a88c020ce6bc57c233082cc22d77a3faa0f6de428f538d4e20597f50fed82"
+        },
+        {
+          "producer": "VAL-06",
+          "session": "val06-codex-release",
+          "host_version": "0.179.0",
+          "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "resource_id": "VAL06-V2-RESOURCE-BRAVO",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-release-readback.json",
+          "note": "退出管理产品测试通过后，受管投影与索引保持移除；Codex 原生显式调用读回技能未加载。",
+          "id": "codex/disabled/explicit-invocation/val06-codex-release/val06-release-readback",
+          "kind": "val06-release-readback",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "5c9aa1322a5dadcbe333a04fce346c162385a8121506be836b61ae7664ae7efa"
         }
       ],
       "unknown_reason": "",
