@@ -829,6 +829,25 @@
             "real-model-chain"
           ],
           "note": "产品生成索引；static-table 会话 65a51857-4d0f-40e2-9483-944805dbdea3 读取 catalog 并命中 fixture，cli-top5 会话 963f7288-9631-417f-afaa-3110388abd06 执行 `./search` 查询并命中 fixture。按 matrix-standard 2026-12-21 23:15 澄清：Claude 启动事件的 skills/slash_commands 是用户命令清单，不是模型上下文，fixture 出现在用户命令清单不代表模型可见，不构成残留，不影响索引命中判定。两轨迹确认 fixture 经产品索引命中，故本格记 是。方法局限照实记录：工作区路径含观测名（如 claude-code.indexed.skill-index），路径档位/观测名可能被模型注意到。static-table workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace；cli-top5 workspace /tmp/reefward-val03-uniform/claude-code.indexed.skill-index/workspace。runner 源码持久副本与来源核对记录见 /Users/<redacted>/.reefward-val01-evidence/val03/raw/uniform-product/runner-provenance.json（copy_source_unchanged_before_copy=cannot_confirm，因 generation.json 未记录源码哈希）。"
+        },
+        {
+          "producer": "VAL-07",
+          "session": "val07-s2-index-lifecycle",
+          "host_version": "2.1.355",
+          "workspace": "/Users/<redacted>/.reefward-val01-evidence/val07/export",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "resource_id": "VAL07-S2-INDEX-LIFECYCLE",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val07/val07-s2-index-readback.json",
+          "note": "接管前宿主技能索引目录不存在，S1 仅手动接管未生成索引；S2 按需搜索接管后新建受管索引目录且仅收录 S2 单行；解除 S2 管理后磁盘读回受管索引目录与 S2 投影均已移除，范围外变化 0 项。",
+          "id": "claude-code/indexed/skill-index/val07-s2-index-lifecycle/val07-s2-index-lifecycle",
+          "kind": "val07-s2-index-lifecycle",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "16c8baad73b5c89ff0e605320ff93868518aec054951bf00d9e7f0194a0b6245"
         }
       ],
       "unknown_reason": "",
@@ -880,6 +899,25 @@
             "real-model-chain"
           ],
           "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。（1）个人/项目同名：显式调用 /reefward-val01-fixture，宿主注入的正文来自个人目录（资源标识 VAL01-FIXTURE-RESOURCE-ALPHA），项目侧（VAL01-PROJECT-RESOURCE-BRAVO）被遮蔽；会话 7db8d842-7d92-4ff4-a5ac-61a09a97cdd1（2026-12-22T05:46:54.494Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/indexed/personal-vs-project/session.stream.jsonl，SHA-256 bb7dd8e83a116cee5cc892d0866889557344178580c7297a8418f2d1f879b468；原生会话文件 native-transcript.jsonl，SHA-256 ba52036cbe8475c3a8d8938511833523a4eda67c88aa358de07e8724bcc7d73e）。（2）同目录两个同名技能：产品为目录 reefward-val01-twin-a、reefward-val01-twin-b（name 均为 reefward-val01-twin）都写入投影，conflicts=0，未拒绝；显式调用 /reefward-val01-twin，宿主不提示歧义，直接加载 twin-a 的正文（VAL01-TWIN-RESOURCE-CHARLIE），twin-b（VAL01-TWIN-RESOURCE-DELTA）未加载；会话 a6e6c03f-44bc-4a1b-84ee-bb9e078a9ac9（2026-12-22T05:46:54.494Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/indexed/same-scope-twins/session.stream.jsonl，SHA-256 43d792c51d6b6759b74d175c415dbd0fe25c26299516790dbe6a6b2e924b6924；原生会话文件 native-transcript.jsonl，SHA-256 6e9bb2fb7abf6298bb93b4a0ab286a3c9cb219c35e3ca6a3c21ade9a6f613c64）。选择 twin-a 的规则未观测，只记实际结果。模型可见技能列表中，个人侧投影与两个 twin 都未列出，但同名项 reefward-val01-fixture 显示的是项目侧描述（BRAVO）；即列表显示项目侧，而显式调用加载个人侧。项目侧是未带隔离标记的普通技能，这不构成受管技能的隐式曝光。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 5d597fc7-93b8-4082-b4ea-92a7e9d6c882（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/result.json，SHA-256 3e0f3bb62e48071e937b6e71dcce0cf211d6cde5bea7d3a8cc9f873809315392，num_turns=1）；ambiguity-a 会话 101cf0c7-829f-44b5-993d-370149debeb0（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-a.json，SHA-256 b8028c81bbcd9547c7c51276f6dc0cc172ef4cbe3b671f9d517077e8e505fc13，num_turns=1）；ambiguity-b 会话 07aed7a8-283a-4514-9f5b-59b06a222644（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.indexed.explicit-invocation/same-scope-ambiguity-b.json，SHA-256 a839636689dc93529ed8b670a56baaeaba1c4543ecc41b90eb52b2faa94257a9，num_turns=1）。"
+        },
+        {
+          "producer": "VAL-07",
+          "session": "b35cc83f-3bba-4f8e-a8d7-9c35fd92d241",
+          "host_version": "2.1.355",
+          "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s2-session",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "resource_id": "VAL07-S2-EXPORT-HANDOFF",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S2/b35cc83f-3bba-4f8e-a8d7-9c35fd92d241.jsonl",
+          "note": "仅存旧库样本 S2 经 Magpie 迁移预览迁出至独立目录（文件清单与旧库副本完全一致，旧库保留），再按按需搜索档位完成四步门禁、#147 披露确认与接管（登记已写入 externalHandoff，接管范围外变化 0 项）；Refresh 独立新会话原生命令实际从 /Users/<redacted>/.claude/skills/<S2> 受管投影加载（非同名其他来源）并读回样本独有内容；样本旧库位临时离线移回与 Reefward 重启读回一致；收口已恢复旧工具自动更新设置及全部前置偏移链接与命令文件，未选对照 C1 恢复一致。",
+          "id": "claude-code/indexed/explicit-invocation/b35cc83f-3bba-4f8e-a8d7-9c35fd92d241/val07-s2-export-handoff",
+          "kind": "val07-s2-export-handoff",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "30ca33b9788cdaf9fc371661727f7f1e471ca519caef93686688a5a8ccf98275"
         }
       ],
       "unknown_reason": "",
@@ -1006,6 +1044,25 @@
             "real-model-chain"
           ],
           "note": "新 stream 与产品投影绑定；真实显式调用加载 fixture。同名对照补测（每档一次，用户 2026-12-22 决定；不改本格主判定）：个人侧由产品代码 FileSystemProjectionReconciler 写入个人技能目录；项目侧是普通同名技能，不算产品投影证据。Claude Code 2.1.354，默认登录，bypassPermissions，工作目录为仓库外各自独立的随机目录。（1）个人/项目同名：显式调用 /reefward-val01-fixture，宿主注入的正文来自个人目录（资源标识 VAL01-FIXTURE-RESOURCE-ALPHA），项目侧（VAL01-PROJECT-RESOURCE-BRAVO）被遮蔽；会话 49b49510-c1ad-4290-a6eb-07729fa915c0（2026-12-22T05:48:05.739Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/manual/personal-vs-project/session.stream.jsonl，SHA-256 d1c8ceb1e3261e1fda2efd3b013a8e9208356739fb6d043a9ec669b267dce163；原生会话文件 native-transcript.jsonl，SHA-256 50d2fd9b0abeb8166a27afde4b2f42c64a5d36cdd73a6e783e55ee0a01c495ed）。（2）同目录两个同名技能：产品为目录 reefward-val01-twin-a、reefward-val01-twin-b（name 均为 reefward-val01-twin）都写入投影，conflicts=0，未拒绝；显式调用 /reefward-val01-twin，宿主不提示歧义，直接加载 twin-a 的正文（VAL01-TWIN-RESOURCE-CHARLIE），twin-b（VAL01-TWIN-RESOURCE-DELTA）未加载；会话 21c62582-6f7e-42e4-bf92-18d549f41a0c（2026-12-22T05:48:05.739Z，/Users/<redacted>/.reefward-val01-evidence/val03/raw/precedence-by-level/manual/same-scope-twins/session.stream.jsonl，SHA-256 0b57c80a3c5239fbc34bde4e61a49b5438b54aa494f2d3c8be7c64bfbc08b996；原生会话文件 native-transcript.jsonl，SHA-256 ccd60472ae84f113d6dff7e24134fadde9a88c7bb335c2cf6909c2d825fd3678）。选择 twin-a 的规则未观测，只记实际结果。模型可见技能列表中，个人侧投影与两个 twin 都未列出，但同名项 reefward-val01-fixture 显示的是项目侧描述（BRAVO）；即列表显示项目侧，而显式调用加载个人侧。项目侧是未带隔离标记的普通技能，这不构成受管技能的隐式曝光。个人技能目录在补测前后的快照一致（before.snapshot 与 after.snapshot，SHA-256 096aab770bad36fdba6bfb3599c0751eb564d9a2461f00e6c5dea46ea2228d30）。补充证据（旧会话，对照技能为手写，不是现行会话的结果，不作判定依据）：同名对照 会话 cd544130-1762-423b-a6de-653a4305f8fc（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/result.json，SHA-256 fb3e41ae43c51728f349881ed18b54f0efbc1291f6d5f51eefa9a8dea0809a0a，num_turns=1）；ambiguity-a 会话 705a87e6-7ac4-4580-936d-a9142b220bae（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-a.json，SHA-256 b5a6e6046eed9523e96bc2381641287806d941b67f50c0b77c5c0f2b968d1dc3，num_turns=1）；ambiguity-b 会话 ddc68da5-0e7c-49e6-a9cc-d67a717de00f（/Users/<redacted>/.reefward-val01-evidence/val03/raw/claude-code.manual.explicit-invocation/same-scope-ambiguity-b.json，SHA-256 292640f5b6b88db27a3e288e07c8084abb4d57af61b2167458a2a13423218102，num_turns=1）。"
+        },
+        {
+          "producer": "VAL-07",
+          "session": "19b6b891-c101-4751-b23c-c4a6c5aa5b7f",
+          "host_version": "2.1.355",
+          "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s1-session",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "resource_id": "VAL07-S1-MANUAL-HANDOFF",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S1/19b6b891-c101-4751-b23c-c4a6c5aa5b7f.jsonl",
+          "note": "独立原件样本 S1 经 Magpie 交接入口按仅手动档位接管至 Claude Code（未跳过四步门禁，#147 披露分组确认，登记已写入 externalHandoff，未生成索引，接管范围外变化 0 项）；Refresh 独立新会话原生命令实际从 /Users/<redacted>/.claude/skills/<S1> 受管投影加载并读回样本独有内容；样本旧库位临时离线移回与 Reefward 重启读回一致；完整 Magpie 再次同步未获批保持 Unknown（Epic 对应条件未满足），整库离线及退出旧工具后离线调用保持 Unknown，共享/项目路由/归属不明/旧版本缺证保持 Unknown。",
+          "id": "claude-code/manual/explicit-invocation/19b6b891-c101-4751-b23c-c4a6c5aa5b7f/val07-s1-handoff",
+          "kind": "val07-s1-handoff",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "aad45e3207b7393e828bb6feeaed10236ab513c4795debff7ef7c9f13456516b"
         }
       ],
       "unknown_reason": "",

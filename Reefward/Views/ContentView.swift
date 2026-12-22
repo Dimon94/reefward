@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum MainWindowPanel {
-    case publicGit, localFolder, magpie, magpieHandoff, scanRoots, skillIndex, activity
+    case publicGit, localFolder, magpie, magpieHandoff, scanRoots, skillIndex, activity, guide
 }
 
 extension FocusedValues {
@@ -30,6 +30,7 @@ struct MainWindowCommands: Commands {
             Button("技能索引…") { show?(.skillIndex) }.disabled(show == nil)
         }
         CommandGroup(replacing: .help) {
+            Button("四种用法") { show?(.guide) }.disabled(show == nil)
             Button("操作记录…") { show?(.activity) }.disabled(show == nil)
         }
     }
@@ -41,6 +42,7 @@ struct ContentView: View {
     @State private var showsProjectScanRoots = false
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
+    @State private var showsGuide = false
     @State private var showsMagpieImporter = false
     @State private var magpieHandoff: MagpieHandoffRequest?
     @State private var magpieAccess: MagpieLibraryAccess?
@@ -96,6 +98,9 @@ struct ContentView: View {
         }
         .sheet(item: $magpieHandoff) {
             MagpieHandoffSheet(model: model, requested: $0.skill)
+        }
+        .sheet(isPresented: $showsGuide) {
+            ExposureGuide()
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
@@ -196,6 +201,7 @@ struct ContentView: View {
         case .scanRoots: showsProjectScanRoots = true
         case .skillIndex: showsSkillIndex = true
         case .activity: showsRecentActivity = true
+        case .guide: showsGuide = true
         }
     }
 
@@ -488,83 +494,72 @@ private struct ProjectScanRootManagementView: View {
     let remove: (String) async -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text("项目里的技能")
-                        .font(DesignTokens.Fonts.panelTitle)
-                    Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
-                        .font(DesignTokens.Fonts.caption)
-                        .foregroundStyle(.secondary)
-                }
+                Text("项目里的技能")
+                    .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if showsCloseButton {
-                    Button("关闭") {
-                        dismiss()
-                    }
-                    .keyboardShortcut(.cancelAction)
+                    Button("关闭") { dismiss() }
+                        .buttonStyle(.prototypeSecondary)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
+            Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
-            if roots.isEmpty {
-                ContentUnavailableView(
-                    "还没有添加项目文件夹",
-                    systemImage: "folder.badge.plus",
-                    description: Text("个人目录里的技能会自动列出；需要查看项目技能时再在这里添加项目文件夹。")
-                )
-            } else {
+            if !roots.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(roots.enumerated()), id: \.element.id) { index, root in
-                            if index > 0 { Divider() }
-                            HStack(spacing: DesignTokens.Space.block) {
-                                Image(systemName: root.isAvailable ? "folder" : "folder.badge.questionmark")
-                                    .foregroundStyle(root.isAvailable ? DesignTokens.Status.neutral : DesignTokens.Status.warning)
-                                    .accessibilityHidden(true)
-
+                            if index > 0 { PrototypeHairline() }
+                            HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                                    Text(URL(fileURLWithPath: root.asFoundPath).lastPathComponent)
-                                        .fontWeight(.semibold)
                                     Text(root.asFoundPath)
-                                        .font(DesignTokens.Fonts.caption)
-                                        .foregroundStyle(.secondary)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
                                         .textSelection(.enabled)
                                     if let reason = root.unavailableReason {
                                         Text("暂时无法访问：\(reason)。恢复后会自动重新列出。")
-                                            .font(DesignTokens.Fonts.caption)
+                                            .font(.system(size: 12))
                                             .foregroundStyle(DesignTokens.Status.warning)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
 
-                                Spacer()
-
-                                Button("移除", role: .destructive) {
+                                Button("移除") {
                                     Task { await remove(root.canonicalPath) }
                                 }
+                                .buttonStyle(.prototypeSecondary)
                                 .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
                             }
-                            .padding(DesignTokens.Space.cardPadding)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .frame(minHeight: 46)
                         }
                     }
-                    .background(DesignTokens.Surface.card, in: .rect(cornerRadius: DesignTokens.Radius.card))
+                    .prototypeCardSurface()
                 }
+                .frame(maxHeight: 240)
             }
 
             HStack {
-                Text("移除只从列表去掉，不会改动项目里的任何文件。")
-                    .font(DesignTokens.Fonts.caption)
-                    .foregroundStyle(DesignTokens.Status.neutral)
                 Spacer()
-                Button("添加项目文件夹…", systemImage: "plus") {
+                Button("添加文件夹") {
                     add()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.prototypeSecondary)
+                .accessibilityLabel("添加项目文件夹…")
             }
+            .padding(.top, 4)
         }
-        .padding(DesignTokens.Space.sheetPadding)
-        .frame(minWidth: 560, minHeight: 380)
-        .background(DesignTokens.Brand.themeBackground)
+        .padding(18)
+        .frame(width: 540)
+        .background(DesignTokens.Surface.window)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
 }
@@ -1327,9 +1322,13 @@ private struct PublicSourcePanel: View {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
             if retainedIdentity == nil && result == nil {
-                HStack {
-                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("https://…、owner/repo 或本机文件夹路径"))
-                        .textFieldStyle(.roundedBorder)
+                HStack(spacing: 8) {
+                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("粘贴链接，或输入本机文件夹路径"))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 28, maxHeight: 28)
+                        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
                         .onSubmit { fetch() }
                         .onChange(of: address) { _, _ in
                             activity?.cancel()
@@ -1339,6 +1338,7 @@ private struct PublicSourcePanel: View {
                             issue = nil
                         }
                     Button("选择文件夹…") { choosingLocalFolder = true }
+                        .buttonStyle(.prototypeSecondary)
                         .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
                             switch result {
                             case .success(let url):
@@ -1349,6 +1349,7 @@ private struct PublicSourcePanel: View {
                             }
                         }
                     Button("预览") { fetch() }
+                        .buttonStyle(.prototypePrimary)
                         .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

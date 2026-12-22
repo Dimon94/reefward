@@ -36,7 +36,8 @@ struct ReefwardApp: App {
                 .tint(DesignTokens.Brand.accent)
                 .onAppear { appDelegate.model = model }
         }
-        .defaultSize(width: 980, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 860, height: 640)
         .commands { MainWindowCommands(model: model) }
 
         MenuBarExtra(AppIdentity.displayName, image: "MenuBarIcon") {
