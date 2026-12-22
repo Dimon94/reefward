@@ -703,6 +703,84 @@ final class GitEligibilityTests: XCTestCase {
         }
     }
 
+    func testConsolidatedConfigParserMatchesPrecedenceEmptyValuesSpecialBranchesAndBlockedKeys() throws {
+        let specialBranch = "feat/a.b+c(1)$2"
+        let validPayload = [
+            "global", "remote.origin.url\nhttps://example.com/global/origin.git",
+            "global", "remote.cleared.url\nhttps://example.com/global/cleared.git",
+            "global", "core.sshCommand\n/usr/bin/ssh",
+            "local", "remote.origin.url\nhttps://example.com/local/origin.git",
+            "local", "remote.cleared.url\n   ",
+            "local", "branch.\(specialBranch).remote\nup.stream+1",
+            "local", "remote.up.stream+1.url\nhttps://example.com/team/special.git",
+            "local", "core.fsmonitor\nfalse",
+            "local", "core.fsmonitor\n0",
+            "local", "core.fsmonitor\nno",
+            "local", "core.fsmonitor\n",
+            "local", "branch.valueless.remote",
+            "worktree", "remote.origin.url\nhttps://example.com/worktree/origin.git",
+        ].joined(separator: "\0") + "\0"
+
+        let parsed = try GitClient.parseAndValidateConfig(validPayload)
+        XCTAssertEqual(parsed["remote.origin.url"], "https://example.com/worktree/origin.git")
+        XCTAssertNil(parsed["remote.cleared.url"])
+        XCTAssertEqual(parsed["branch.\(specialBranch).remote"], "up.stream+1")
+        XCTAssertEqual(parsed["remote.up.stream+1.url"], "https://example.com/team/special.git")
+        XCTAssertNil(parsed["branch.valueless.remote"])
+
+        let blockedEntries: [String] = [
+            "core.fsmonitor\n/tmp/evil.sh",
+            "core.fsmonitor",
+            "core.sshCommand\n/tmp/evil.sh",
+            "core.askPass\n/tmp/evil.sh",
+            "diff.external\n/tmp/evil.sh",
+            "credential.helper\n!/tmp/evil.sh",
+            "credential.https://example.invalid.helper\n!/tmp/evil.sh",
+            "protocol.allow\nalways",
+            "protocol.ext.allow\nalways",
+            "filter.evil.clean\n/tmp/evil.sh",
+            "filter.evil.smudge\n/tmp/evil.sh",
+            "filter.evil.process\n/tmp/evil.sh",
+            "remote.origin.uploadpack\n/tmp/evil.sh",
+            "remote.origin.receivepack\n/tmp/evil.sh",
+            "remote.origin.proxy\nhttp://127.0.0.1:1",
+            "diff.evil.textconv\n/tmp/evil.sh",
+            "diff.evil.command\n/tmp/evil.sh",
+        ]
+
+        for scope in ["local", "worktree"] {
+            for entry in blockedEntries {
+                let payload = "\(scope)\0\(entry)\0"
+                XCTAssertThrowsError(try GitClient.parseAndValidateConfig(payload), "\(scope): \(entry)") { error in
+                    guard case GitCommandError.commandFailed(exitCode: -1, _) = error else {
+                        return XCTFail("拒绝 \(scope) 配置项应返回 commandFailed(-1)，实际为 \(error)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testInspectHandlesWorktreeConfigOverrideAndSpecialBranchName() async throws {
+        let repository = try makeRepository(named: "special-branch-worktree-config")
+        let specialBranch = "feat/a.b+c(1)$2"
+        try git(["checkout", "-b", specialBranch], at: repository.repo)
+        try git(["push", "-u", "origin", specialBranch], at: repository.repo)
+        try git(["config", "extensions.worktreeConfig", "true"], at: repository.repo)
+        let overrideURL = "https://example.com/worktree-override/skills.git"
+        try git(["config", "--worktree", "remote.origin.url", overrideURL], at: repository.repo)
+
+        let facts = await GitClient().inspectCheckout(at: repository.repo.path, scope: .afterSuccessfulCheck)
+
+        XCTAssertNil(facts.inspectionFailure)
+        XCTAssertEqual(facts.head?.branchName, specialBranch)
+        XCTAssertEqual(facts.originRemoteURL, overrideURL)
+        XCTAssertEqual(facts.upstream?.remoteName, "origin")
+        XCTAssertEqual(facts.upstream?.remoteURL, overrideURL)
+        XCTAssertEqual(facts.upstream?.ref, "origin/\(specialBranch)")
+        XCTAssertNotNil(facts.upstream?.sha)
+        XCTAssertEqual(facts.relativePosition, .upToDate)
+    }
+
     private func enableFileSchemeForTesting() {
         let previous = SkillSourceKey.setAllowedSchemesForTesting(
             SkillSourceKey.defaultAllowedSchemes.union(["file"])

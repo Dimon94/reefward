@@ -501,9 +501,96 @@ final class AppModel: ObservableObject {
         case batch([InstallationImpact])
     }
 
+    private static let maxConcurrentDiscoveryInspections = 6
+    private var discoveryInspectionTasks: [UInt64: Task<[String: CheckoutGitFacts]?, Never>] = [:]
+
+    private struct CheckoutInspectionRequest: Sendable {
+        let path: String
+        let scope: GitInspectionScope
+    }
+
     private func nextDiscoveryRefreshToken() -> UInt64 {
         discoveryRefreshToken &+= 1
+        for (token, task) in discoveryInspectionTasks where token != discoveryRefreshToken {
+            task.cancel()
+        }
         return discoveryRefreshToken
+    }
+
+    private func inspectCheckouts(
+        _ paths: [String],
+        scope: (String) -> GitInspectionScope,
+        refreshToken: UInt64,
+        respectsTaskCancellation: Bool
+    ) async -> [String: CheckoutGitFacts]? {
+        let isCancelled: @MainActor () -> Bool = {
+            self.isTerminating ||
+                self.discoveryRefreshToken != refreshToken ||
+                (respectsTaskCancellation && Task.isCancelled)
+        }
+        guard !paths.isEmpty else { return isCancelled() ? nil : [:] }
+        if isCancelled() { return nil }
+        let items = paths.map { CheckoutInspectionRequest(path: $0, scope: scope($0)) }
+        let limit = min(Self.maxConcurrentDiscoveryInspections, items.count)
+        let inspector = gitInspector
+        let inspectionTask = Task<[String: CheckoutGitFacts]?, Never> {
+            await withTaskGroup(of: (String, CheckoutGitFacts).self) { group in
+                var nextIndex = 0
+                var results: [String: CheckoutGitFacts] = [:]
+                results.reserveCapacity(items.count)
+
+                while nextIndex < limit {
+                    if Task.isCancelled || isCancelled() {
+                        group.cancelAll()
+                        return nil
+                    }
+                    let item = items[nextIndex]
+                    nextIndex += 1
+                    group.addTask {
+                        let facts = await inspector.inspectCheckout(at: item.path, scope: item.scope)
+                        return (item.path, facts)
+                    }
+                }
+
+                for await (path, facts) in group {
+                    if Task.isCancelled || isCancelled() {
+                        group.cancelAll()
+                        return nil
+                    }
+                    results[path] = facts
+                    if nextIndex < items.count {
+                        let item = items[nextIndex]
+                        nextIndex += 1
+                        group.addTask {
+                            let facts = await inspector.inspectCheckout(at: item.path, scope: item.scope)
+                            return (item.path, facts)
+                        }
+                    }
+                }
+
+                if Task.isCancelled || isCancelled() {
+                    return nil
+                }
+                return results
+            }
+        }
+        discoveryInspectionTasks[refreshToken] = inspectionTask
+        defer {
+            if discoveryInspectionTasks[refreshToken] == inspectionTask {
+                discoveryInspectionTasks[refreshToken] = nil
+            }
+        }
+        return await withTaskCancellationHandler {
+            await inspectionTask.value
+        } onCancel: {
+            if respectsTaskCancellation {
+                inspectionTask.cancel()
+            }
+        }
+    }
+
+    func runDiscoveryRefreshForTesting() async -> Bool {
+        await publishDiscovery() != nil
     }
 
     private func nextIndexHealthRefreshToken() -> UInt64 {
@@ -555,11 +642,16 @@ final class AppModel: ObservableObject {
                 ? .afterSuccessfulCheck
                 : .localOnly
         }
-        var factsByCheckoutPath: [String: CheckoutGitFacts] = [:]
-        for path in Set(managedRecords.map(\.upstreamCheckoutCanonicalPath)).sorted() where localDirectories[path] == nil {
-            if cancelled { return nil }
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
-        }
+        let respectsTaskCancellation = !finishingExit && (isInvocationInspection || activeRun == .updateExecuting)
+        let managedPaths = Set(managedRecords.map(\.upstreamCheckoutCanonicalPath))
+            .filter { localDirectories[$0] == nil }
+            .sorted()
+        guard var factsByCheckoutPath = await inspectCheckouts(
+            managedPaths,
+            scope: inspectionScope(for:),
+            refreshToken: refreshToken,
+            respectsTaskCancellation: respectsTaskCancellation
+        ) else { return nil }
         if cancelled { return nil }
         let desired = DesiredManagedSkill.fromRegistry(
             records: managedRecords, claims: claims, gitFactsByCheckoutPath: factsByCheckoutPath,
@@ -609,10 +701,16 @@ final class AppModel: ObservableObject {
         if cancelled { return nil }
         let checkoutPaths = scanResult.candidateSourceRoots
             .union(scanResult.skills.compactMap(\.repositoryRootPath))
+            .filter { factsByCheckoutPath[$0] == nil && localDirectories[$0] == nil }
             .sorted()
-        for path in checkoutPaths where factsByCheckoutPath[path] == nil && localDirectories[path] == nil {
-            if cancelled { return nil }
-            factsByCheckoutPath[path] = await gitInspector.inspectCheckout(at: path, scope: inspectionScope(for: path))
+        guard let discoveredFacts = await inspectCheckouts(
+            checkoutPaths,
+            scope: inspectionScope(for:),
+            refreshToken: refreshToken,
+            respectsTaskCancellation: respectsTaskCancellation
+        ) else { return nil }
+        for (path, facts) in discoveredFacts {
+            factsByCheckoutPath[path] = facts
         }
         let mappings = await registry.sourceMappings()
         let contents = SkillDirectory.contents(
@@ -2369,6 +2467,9 @@ final class AppModel: ObservableObject {
     /// 已写 start 而未写 terminal 的 Update 审计在重启后按 interrupted-unknown 呈现。
     func terminateInFlightGitProcesses() {
         isTerminating = true
+        for task in discoveryInspectionTasks.values {
+            task.cancel()
+        }
         gitExecutor.terminateInFlight()
     }
 

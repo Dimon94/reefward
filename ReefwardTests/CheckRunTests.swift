@@ -1026,6 +1026,148 @@ final class CheckRunTests: XCTestCase {
         XCTAssertEqual(audit.records[0].updateRunPlan?.affectedSkills.count, 2)
     }
 
+    func testStartCheckRunsDistinctRepositoriesConcurrentlyWithinBoundedLimit() async throws {
+        let sourceKey = SkillSourceKey.remoteURL("example.com/team/skills")
+        var scope: [CheckRunTarget] = []
+        var factsAfterFetch: [String: CheckoutGitFacts] = [:]
+        for index in 0..<8 {
+            let path = "/parallel-repo-\(index)"
+            scope.append(CheckRunTarget(sourceKey: sourceKey, facts: facts(path: path)))
+            factsAfterFetch[path] = facts(
+                path: path,
+                remoteTipSHA: "remote-tip-\(index)",
+                relativePosition: .behindOnly(1)
+            )
+        }
+        let client = LatencyTrackingGitClient(
+            factsAfterFetch: factsAfterFetch,
+            commonDirectoryByPath: Dictionary(uniqueKeysWithValues: scope.map {
+                ($0.facts.checkoutPath, $0.facts.gitCommonDirectory ?? $0.facts.checkoutPath)
+            }),
+            fetchDelay: .milliseconds(120),
+            inspectDelay: .zero
+        )
+        let persistence = Persistence(directoryURL: temporaryDirectory)
+        let registry = AppRegistry(persistence: persistence, personalRoots: [])
+        _ = await registry.load()
+        let runner = CheckRunner(
+            gitInspector: client,
+            gitExecutor: client,
+            registry: registry,
+            audit: AuditEvidence(persistence: persistence)
+        )
+
+        let started = ContinuousClock.now
+        let events = await collect(runner.startCheck(scope: scope))
+        let elapsed = started.duration(to: .now)
+
+        XCTAssertLessThan(elapsed, .milliseconds(600))
+        let maxConcurrent = await client.maxConcurrentOperations
+        XCTAssertGreaterThanOrEqual(maxConcurrent, 2)
+        XCTAssertLessThanOrEqual(maxConcurrent, CheckRunner.defaultMaxConcurrentFetches)
+
+        let itemProgresses = events.compactMap { event -> CheckRunProgress? in
+            if case .item(let item, let progress) = event {
+                XCTAssertEqual(item.outcome, .success)
+                return progress
+            }
+            return nil
+        }
+        XCTAssertEqual(itemProgresses, (1...8).map { CheckRunProgress(completed: $0, total: 8) })
+        XCTAssertEqual(events.last, .finished(CheckRunSummary(outcome: .complete, succeeded: 8, failed: 0, skipped: 0)))
+    }
+
+    func testStartCheckSerializesSiblingWorktreesWhileRunningOtherRepositoriesConcurrently() async throws {
+        let sharedSource = SkillSourceKey.remoteURL("example.com/team/shared")
+        let otherSource = SkillSourceKey.remoteURL("example.com/team/other")
+        let sharedCommonDir = "/shared/.git"
+
+        let sharedA = CheckoutGitFacts(
+            checkoutPath: "/shared-a",
+            gitCommonDirectory: sharedCommonDir,
+            head: .branch(name: "main", sha: "head-a"),
+            originRemoteURL: "https://example.com/team/shared.git",
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: "https://example.com/team/shared.git", sha: "tip-a"),
+            dirty: .clean,
+            relativePosition: .upToDate,
+            worktrees: [
+                GitWorktree(path: "/shared-a", branch: "main"),
+                GitWorktree(path: "/shared-b", branch: "feature"),
+            ],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        )
+        let sharedB = CheckoutGitFacts(
+            checkoutPath: "/shared-b",
+            gitCommonDirectory: sharedCommonDir,
+            head: .branch(name: "feature", sha: "head-b"),
+            originRemoteURL: "https://example.com/team/shared.git",
+            upstream: GitUpstream(ref: "origin/feature", remoteName: "origin", remoteURL: "https://example.com/team/shared.git", sha: "tip-b"),
+            dirty: .clean,
+            relativePosition: .upToDate,
+            worktrees: [
+                GitWorktree(path: "/shared-a", branch: "main"),
+                GitWorktree(path: "/shared-b", branch: "feature"),
+            ],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        )
+        let other1 = facts(
+            path: "/other-1",
+            remoteURL: "https://example.com/team/other.git",
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: "https://example.com/team/other.git"),
+            remoteTipSHA: "tip-1",
+            relativePosition: .upToDate
+        )
+        let other2 = facts(
+            path: "/other-2",
+            remoteURL: "https://example.com/team/other.git",
+            upstream: GitUpstream(ref: "origin/main", remoteName: "origin", remoteURL: "https://example.com/team/other.git"),
+            remoteTipSHA: "tip-2",
+            relativePosition: .upToDate
+        )
+
+        let scope = [
+            CheckRunTarget(sourceKey: sharedSource, facts: sharedA.withRelativePosition(.unknown)),
+            CheckRunTarget(sourceKey: sharedSource, facts: sharedB.withRelativePosition(.unknown)),
+            CheckRunTarget(sourceKey: otherSource, facts: other1.withRelativePosition(.unknown)),
+            CheckRunTarget(sourceKey: otherSource, facts: other2.withRelativePosition(.unknown)),
+        ]
+        let client = LatencyTrackingGitClient(
+            factsAfterFetch: [
+                sharedA.checkoutPath: sharedA,
+                sharedB.checkoutPath: sharedB,
+                other1.checkoutPath: other1,
+                other2.checkoutPath: other2,
+            ],
+            commonDirectoryByPath: [
+                sharedA.checkoutPath: sharedCommonDir,
+                sharedB.checkoutPath: sharedCommonDir,
+                other1.checkoutPath: "/other-1/.git",
+                other2.checkoutPath: "/other-2/.git",
+            ],
+            fetchDelay: .milliseconds(80),
+            inspectDelay: .milliseconds(40)
+        )
+        let persistence = Persistence(directoryURL: temporaryDirectory)
+        let registry = AppRegistry(persistence: persistence, personalRoots: [])
+        _ = await registry.load()
+        let runner = CheckRunner(
+            gitInspector: client,
+            gitExecutor: client,
+            registry: registry,
+            audit: AuditEvidence(persistence: persistence)
+        )
+
+        let events = await collect(runner.startCheck(scope: scope))
+
+        let sameBucketOverlap = await client.sameBucketOverlapDetected
+        let maxDistinctBuckets = await client.maxConcurrentDistinctBuckets
+        XCTAssertFalse(sameBucketOverlap)
+        XCTAssertGreaterThanOrEqual(maxDistinctBuckets, 2)
+        XCTAssertEqual(events.last, .finished(CheckRunSummary(outcome: .complete, succeeded: 4, failed: 0, skipped: 0)))
+    }
+
     private func collect(_ stream: AsyncStream<CheckRunEvent>) async -> [CheckRunEvent] {
         var events: [CheckRunEvent] = []
         for await event in stream { events.append(event) }
@@ -1283,6 +1425,77 @@ final class CheckRunTests: XCTestCase {
 
         func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
             factsAfterFetch[checkoutPath]!
+        }
+    }
+
+    private actor LatencyTrackingGitClient: GitInspecting, GitExecuting {
+        private enum FetchFailure: Error { case expected }
+
+        let factsAfterFetch: [String: CheckoutGitFacts]
+        let commonDirectoryByPath: [String: String]
+        let fetchDelay: Duration
+        let inspectDelay: Duration
+
+        private var activeCountByBucket: [String: Int] = [:]
+        private var currentConcurrentOperations = 0
+        private(set) var maxConcurrentOperations = 0
+        private(set) var maxConcurrentDistinctBuckets = 0
+        private(set) var sameBucketOverlapDetected = false
+
+        init(
+            factsAfterFetch: [String: CheckoutGitFacts],
+            commonDirectoryByPath: [String: String],
+            fetchDelay: Duration,
+            inspectDelay: Duration
+        ) {
+            self.factsAfterFetch = factsAfterFetch
+            self.commonDirectoryByPath = commonDirectoryByPath
+            self.fetchDelay = fetchDelay
+            self.inspectDelay = inspectDelay
+        }
+
+        private func enter(path: String) -> String {
+            let bucket = commonDirectoryByPath[path] ?? path
+            let bucketCount = activeCountByBucket[bucket, default: 0] + 1
+            activeCountByBucket[bucket] = bucketCount
+            if bucketCount > 1 {
+                sameBucketOverlapDetected = true
+            }
+            currentConcurrentOperations += 1
+            maxConcurrentOperations = max(maxConcurrentOperations, currentConcurrentOperations)
+            maxConcurrentDistinctBuckets = max(maxConcurrentDistinctBuckets, activeCountByBucket.count)
+            return bucket
+        }
+
+        private func leave(bucket: String) {
+            currentConcurrentOperations -= 1
+            let remaining = activeCountByBucket[bucket, default: 1] - 1
+            if remaining <= 0 {
+                activeCountByBucket[bucket] = nil
+            } else {
+                activeCountByBucket[bucket] = remaining
+            }
+        }
+
+        func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {
+            let bucket = enter(path: checkoutPath)
+            defer { leave(bucket: bucket) }
+            if fetchDelay > .zero {
+                try await Task.sleep(for: fetchDelay)
+            }
+        }
+
+        func fastForward(to targetSHA: String, at checkoutPath: String) async throws {
+            throw FetchFailure.expected
+        }
+
+        func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+            let bucket = enter(path: checkoutPath)
+            defer { leave(bucket: bucket) }
+            if inspectDelay > .zero {
+                try? await Task.sleep(for: inspectDelay)
+            }
+            return factsAfterFetch[checkoutPath]!
         }
     }
 }
