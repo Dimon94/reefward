@@ -306,6 +306,25 @@
             "real-host",
             "real-model-chain"
           ]
+        },
+        {
+          "producer": "VAL-06",
+          "session": "val06-codex-explicit-after",
+          "host_version": "0.179.0",
+          "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "resource_id": "VAL06-V2-RESOURCE-BRAVO",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-update-readback.json",
+          "note": "受控 Git 来源由 V1 快进到 V2；Codex 原生显式调用读回 V2 独有资源标识。",
+          "id": "codex/indexed/explicit-invocation/val06-codex-explicit-after/val06-update-readback",
+          "kind": "val06-update-readback",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "3c385197db7e62eff72d651b396b92ec11af8b34d9f9bf1d7d1d09f1ac95303e"
         }
       ],
       "unknown_reason": "",
@@ -558,6 +577,25 @@
             "real-host",
             "real-model-chain"
           ]
+        },
+        {
+          "producer": "VAL-06",
+          "session": "val06-codex-disabled-explicit",
+          "host_version": "0.179.0",
+          "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
+          "home": "/Users/<redacted>",
+          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "resource_id": "VAL06-V2-RESOURCE-BRAVO",
+          "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-disabled-readback.json",
+          "note": "产品先投影 V2 再应用停用，受管投影与索引移除；Codex 原生显式调用读回技能未加载。",
+          "id": "codex/disabled/explicit-invocation/val06-codex-disabled-explicit/val06-disable-readback",
+          "kind": "val06-disable-readback",
+          "chain": [
+            "real-host",
+            "real-model-chain"
+          ],
+          "home_mode": "default-login",
+          "sha256": "5b7a88c020ce6bc57c233082cc22d77a3faa0f6de428f538d4e20597f50fed82"
         }
       ],
       "unknown_reason": "",
