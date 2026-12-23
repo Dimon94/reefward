@@ -14,3 +14,7 @@
 ## 公开 Git 首装
 
 - `stagePublicRepository` 只接收不含凭据的公开 HTTPS 地址。匿名 clone 沿用进程 runner，以临时 HOME、无系统或用户 Git 配置、无凭据助手、无 hook 模板运行。`StagedCheckout` 保留同卷临时路径和无覆盖的最终路径。失败和取消只释放临时材料。
+
+## 工作树归并
+
+- `GitInspecting.commonGitDir(at:)` 只读返回公共 Git 目录的绝对路径，查询失败返回 nil。归并规则归 Discovery。

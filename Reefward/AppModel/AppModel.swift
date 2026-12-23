@@ -373,7 +373,9 @@ final class AppModel: ObservableObject {
 
     private let personalRoots: [String]
     private let homeDirectory: URL
+    private let autoDiscoverHostProjects: Bool
     private let projectionReconciler: any ProjectionReconciling
+    private let projectExposureReconciler: any ProjectExposureReconciling
     private let ioCoordinator: DiscoveryIOCoordinator
     private let registry: AppRegistry
     private let registryResetter: any RegistryResetting
@@ -419,6 +421,7 @@ final class AppModel: ObservableObject {
         gitExecutor: any GitExecuting = GitClient(),
         registryResetter: (any RegistryResetting)? = nil,
         projectionReconciler: any ProjectionReconciling = FileSystemProjectionReconciler(),
+        projectExposureReconciler: any ProjectExposureReconciling = FileSystemProjectExposureReconciler(),
         legacyResidue: any LegacyResidueHandling = FileSystemLegacyResidueHandler(),
         terminateApplication: @escaping () -> Void = {},
         magpieReader: any MagpieReading = MagpieImportReader(),
@@ -444,15 +447,18 @@ final class AppModel: ObservableObject {
         )
         self.fetchAvatar = fetchAvatar
         self.publicGitHubSourceOverride = isPublicGitHubSource
-        let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
-        let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
-        self.personalRoots = personalRoots
+        let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
+        self.autoDiscoverHostProjects = (personalRoots == nil) || !liveHome
+        let resolvedPersonalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
+        let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: resolvedPersonalRoots)
+        self.personalRoots = resolvedPersonalRoots
         self.homeDirectory = homeDirectory
         self.projectionReconciler = projectionReconciler
+        self.projectExposureReconciler = projectExposureReconciler
         self.ioCoordinator = DiscoveryIOCoordinator(
             projectionReconciler: projectionReconciler,
             legacyResidue: legacyResidue,
-            personalRoots: personalRoots,
+            personalRoots: resolvedPersonalRoots,
             homeDirectory: homeDirectory,
             contentFingerprint: contentFingerprint
         )
@@ -462,7 +468,6 @@ final class AppModel: ObservableObject {
         self.gitInspector = gitInspector
         self.gitExecutor = gitExecutor
         sourceStorage = URL(fileURLWithPath: Discovery.resolveCanonical(persistence.directoryURL.path))
-        let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
         let shellPaths = liveHome ? (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
             .filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: String($0)) } : []
         self.hostSearchPaths = hostSearchPaths ?? ([homeDirectory.appendingPathComponent(".local/bin")] + shellPaths +
@@ -724,9 +729,33 @@ final class AppModel: ObservableObject {
         } else {
             reconciliation = nil
         }
-        let projectPaths = projectScanRoots.filter {
-            $0.passesGuardrails && ($0.localSkillDirectory == nil || $0.isAvailable)
+        let manualProjectRoots = projectScanRoots.filter {
+            $0.passesGuardrails && $0.localSkillDirectory == nil
         }.map(\.canonicalPath)
+        let localOnlyPaths = projectScanRoots.filter {
+            $0.passesGuardrails && $0.localSkillDirectory != nil && $0.isAvailable
+        }.map(\.canonicalPath)
+        let recordScan = autoDiscoverHostProjects
+            ? HostProjectRecordReader.read(homeDirectory: homeDirectory, personalRoots: personalRoots)
+            : .empty
+        let inspector = gitInspector
+        let deduplicatedAutoProjects = await HostProjectRecordReader.deduplicateWorktrees(
+            recordScan.projectPaths,
+            commonGitDir: { await inspector.commonGitDir(at: $0) }
+        )
+        var projectPaths: [String] = []
+        var seenProjectPaths = Set<String>()
+        for manual in manualProjectRoots where seenProjectPaths.insert(manual).inserted {
+            projectPaths.append(manual)
+        }
+        for autoProject in deduplicatedAutoProjects {
+            for skillRoot in HostProjectRecordReader.existingSkillRoots(in: autoProject) {
+                if seenProjectPaths.insert(skillRoot).inserted { projectPaths.append(skillRoot) }
+            }
+        }
+        for localPath in localOnlyPaths where seenProjectPaths.insert(localPath).inserted {
+            projectPaths.append(localPath)
+        }
         let selectedSkillRoots = Dictionary(uniqueKeysWithValues: projectPaths.compactMap { path in
             availableLocalPaths.contains(path) ? (path, path) : retainedCheckout(containing: path).map { (path, $0) }
         })
@@ -883,7 +912,10 @@ final class AppModel: ObservableObject {
             entryInventory: inventory,
             verifiedNamesByPath: Dictionary(scanResult.skills.compactMap { skill in
                 skill.verifiedName.map { (skill.canonicalPath, $0) }
-            }, uniquingKeysWith: { first, _ in first })
+            }, uniquingKeysWith: { first, _ in first }),
+            projectRecordWarnings: recordScan.warnings,
+            projectVisibilityClaims: await registry.projectVisibilityClaims(),
+            automaticProjectRoots: Set(recordScan.projectPaths)
         )
         checkScope = contents.sources.flatMap { source in
             source.checkouts.compactMap { checkout in
@@ -3983,6 +4015,67 @@ final class AppModel: ObservableObject {
                 confirmedSharedLinks: record.confirmedSharedLinks ?? [],
                 localDirectory: localDirs[record.upstreamCheckoutCanonicalPath]
             )
+        }
+    }
+
+    @discardableResult
+    func setProjectExposure(
+        skillCanonicalPaths: [String],
+        hosts: [AgentHost],
+        level: ExposureLevel
+    ) async -> String? {
+        guard registryReady else { return "App Registry 尚未载入，请稍后重试。" }
+        let canonicalPaths = Set(skillCanonicalPaths.map(Discovery.resolveCanonical))
+        let uniqueHosts = Array(Set(hosts)).sorted()
+        guard !uniqueHosts.isEmpty else { return "没有可操作的宿主。" }
+
+        for host in uniqueHosts {
+            let support = HostProfiles.profile(for: host).projectExposureSupport
+            if !support.supports(level) {
+                return support.unsupportedReason(for: level) ?? "\(host.displayName) 不支持该项目技能档位。"
+            }
+        }
+
+        let allProjectSkills: [ProjectSkillTarget] = readModel.projectSkillGroups.flatMap { group in
+            group.skills.map { item in
+                ProjectSkillTarget(
+                    projectRoot: item.projectRoot,
+                    canonicalSkillPath: item.canonicalPath,
+                    skillMarkdownPath: item.skillMarkdownPath,
+                    name: item.displayName,
+                    description: item.summary,
+                    hosts: item.hosts
+                )
+            }
+        }
+
+        let existingClaims = await registry.projectVisibilityClaims()
+        let keysToReplace = Set(allProjectSkills.flatMap { target -> [ProjectVisibilityClaimKey] in
+            let canonical = Discovery.resolveCanonical(target.canonicalSkillPath)
+            guard canonicalPaths.contains(canonical) else { return [] }
+            return uniqueHosts.filter(target.hosts.contains).map {
+                ProjectVisibilityClaimKey(canonicalSkillPath: canonical, host: $0)
+            }
+        })
+        guard !keysToReplace.isEmpty else { return "没有可操作的宿主。" }
+        let requested = keysToReplace.map {
+            ProjectVisibilityClaim(canonicalSkillPath: $0.canonicalSkillPath, host: $0.host, exposureLevel: level)
+        }
+        let newUpdates = level == .direct ? [] : requested
+        let nextClaims = existingClaims.filter { !keysToReplace.contains(ProjectVisibilityClaimKey($0)) } + requested
+
+        do {
+            _ = try await projectExposureReconciler.reconcile(
+                claims: nextClaims,
+                projectSkills: allProjectSkills,
+                homeDirectory: homeDirectory,
+                supportDirectory: sourceStorage
+            )
+            _ = try await registry.setProjectVisibilityClaims(newUpdates, removing: keysToReplace)
+            await rescan()
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 }

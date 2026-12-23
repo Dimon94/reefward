@@ -151,7 +151,8 @@ struct FileSystemLegacyResidueHandler: LegacyResidueHandling {
         }
         check(.codex, codexConfig, "打开 config.toml。检查 [[skills.config]]，只移除由旧版 Reefward 添加的条目。") {
             let contents = try String(contentsOf: codexConfig, encoding: .utf8)
-            return contents.range(of: #"(?m)^[ \t]*\[\[skills\.config\]\][ \t]*(?:#.*)?\r?$"#, options: .regularExpression) != nil
+            return contents.replacingOccurrences(of: CodexProjectConfigAdapter.ownedHeader, with: "")
+                .range(of: #"(?m)^[ \t]*\[\[skills\.config\]\][ \t]*(?:#.*)?\r?$"#, options: .regularExpression) != nil
         }
         if exists(codexPolicy) {
             hints.append(hint(.codex, codexPolicy, "打开全局 openai.yaml。检查 policy.allow_implicit_invocation，只移除由旧版 Reefward 添加的设置。"))

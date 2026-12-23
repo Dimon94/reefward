@@ -75,6 +75,23 @@ enum HostVerificationStatus: Hashable, Sendable {
     }
 }
 
+struct ProjectExposureSupport: Equatable, Sendable {
+    let supportedLevels: Set<ExposureLevel>
+    let hostUnsupportedReason: String?
+    let unsupportedLevelReasons: [ExposureLevel: String]
+
+    var isAnySupported: Bool { !supportedLevels.isEmpty }
+
+    func supports(_ level: ExposureLevel) -> Bool {
+        supportedLevels.contains(level)
+    }
+
+    func unsupportedReason(for level: ExposureLevel) -> String? {
+        if let hostUnsupportedReason { return hostUnsupportedReason }
+        return unsupportedLevelReasons[level]
+    }
+}
+
 /// 单个 Agent Host 的只读规则档案。
 struct HostProfile: Hashable, Sendable {
     typealias RouteProbe = (runtime: String, version: String, roots: [String])
@@ -91,6 +108,42 @@ struct HostProfile: Hashable, Sendable {
     let nameCollisionRule: NameCollisionRule
     let verificationStatus: HostVerificationStatus
     let discoveryRuleRelativePath: String?
+
+    var projectExposureSupport: ProjectExposureSupport {
+        switch host {
+        case .pi:
+            ProjectExposureSupport(
+                supportedLevels: Set(ExposureLevel.allCases),
+                hostUnsupportedReason: nil,
+                unsupportedLevelReasons: [:]
+            )
+        case .codex:
+            ProjectExposureSupport(
+                supportedLevels: [.direct, .disabled],
+                hostUnsupportedReason: nil,
+                unsupportedLevelReasons: [
+                    .indexed: "Codex 仅支持常驻自动与停用，不支持在不改项目文件时启用按需搜索。",
+                    .manualOnly: "Codex 仅支持常驻自动与停用，不支持在不改项目文件时启用仅手动。",
+                ]
+            )
+        case .claude:
+            ProjectExposureSupport(
+                supportedLevels: [],
+                hostUnsupportedReason: "Claude Code 的全局覆盖会串扰其他项目和个人技能，不改项目文件无法单独控制。",
+                unsupportedLevelReasons: [:]
+            )
+        case .antigravity:
+            ProjectExposureSupport(
+                supportedLevels: [],
+                hostUnsupportedReason: "Antigravity 不提供不改项目文件的项目技能控制通道。",
+                unsupportedLevelReasons: [:]
+            )
+        }
+    }
+
+    func supportsProjectExposure(_ level: ExposureLevel) -> Bool {
+        projectExposureSupport.supports(level)
+    }
 
     func nativeCommand(name: String) -> String {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -282,6 +335,15 @@ enum HostProfiles {
     )
 
     static let all: [HostProfile] = [claudeCode, codex, pi, antigravity]
+
+    static func profile(for host: AgentHost) -> HostProfile {
+        switch host {
+        case .claude: claudeCode
+        case .codex: codex
+        case .pi: pi
+        case .antigravity: antigravity
+        }
+    }
 
     /// Discovery 默认扫描的 Personal Skill Root。共享根只返回一次。
     static func personalSkillRoots(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String] {
