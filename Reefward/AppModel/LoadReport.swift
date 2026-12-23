@@ -33,15 +33,20 @@ struct LoadSnapshot: Codable, Equatable, Sendable {
 }
 
 enum LoadHistory {
-    static func load(from url: URL) -> [LoadSnapshot] {
-        guard let data = FileManager.default.contents(atPath: url.path) else { return [] }
+    static func load(from url: URL) throws -> [LoadSnapshot] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([LoadSnapshot].self, from: data)) ?? []
+        return try decoder.decode([LoadSnapshot].self, from: data)
     }
 
     static func append(_ snapshots: [LoadSnapshot], to url: URL) throws {
-        let existing = load(from: url)
+        let existing = try load(from: url)
         var result = existing
         for snapshot in snapshots {
             let last = result.last { $0.host == snapshot.host }
@@ -227,7 +232,9 @@ struct LoadReport: Equatable, Sendable {
         var countedByHost: [AgentHost: Int] = [:]
         for startup in startups {
             guard startup.host != .antigravity, startup.at >= since else { continue }
-            let candidates = history.filter { $0.host == startup.host && $0.at <= startup.at }
+            let candidates = history.filter {
+                $0.host == startup.host && $0.at >= since && $0.at <= startup.at
+            }
             guard let snapshot = candidates.max(by: { $0.at < $1.at }) else { continue }
             countedByHost[startup.host, default: 0] += 1
             baselineTotal += snapshot.baselineTokens
@@ -237,7 +244,7 @@ struct LoadReport: Equatable, Sendable {
             savedByDay[day, default: 0] += saved
             actualByDay[day, default: 0] += snapshot.actualTokens
         }
-        let currentHistory = history.filter { $0.host != .antigravity || $0.at >= since }
+        let currentHistory = history.filter { $0.at >= since }
         let latestByHost = Dictionary(
             grouping: currentHistory, by: { $0.host }
         ).compactMapValues { $0.max(by: { $0.at < $1.at }) }

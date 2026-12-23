@@ -1256,6 +1256,15 @@ final class AppModel: ObservableObject {
     }
 
     func refreshLoadReport() async {
+        let historyURL = persistence.directoryURL.appendingPathComponent("load-history.json")
+        let existing: [LoadSnapshot]
+        do {
+            existing = try LoadHistory.load(from: historyURL)
+        } catch {
+            loadReport = nil
+            return
+        }
+        let existingHosts = Set(existing.map(\.host))
         var snapshots: [LoadSnapshot] = []
         for host in AgentHost.allCases {
             let skills = readModel.managedSkills
@@ -1267,7 +1276,11 @@ final class AppModel: ObservableObject {
                     )
                 }
                 .sorted { $0.name < $1.name }
-            guard !skills.isEmpty else { continue }
+            if skills.isEmpty {
+                guard registryRecovery == nil, existingHosts.contains(host) else { continue }
+                snapshots.append(LoadSnapshot(at: now(), host: host, indexTokens: 0, skills: []))
+                continue
+            }
             snapshots.append(LoadSnapshot(
                 at: now(),
                 host: host,
@@ -1275,15 +1288,23 @@ final class AppModel: ObservableObject {
                 skills: skills
             ))
         }
-        let historyURL = persistence.directoryURL.appendingPathComponent("load-history.json")
-        try? LoadHistory.append(snapshots, to: historyURL)
+        do {
+            try LoadHistory.append(snapshots, to: historyURL)
+        } catch {
+            loadReport = nil
+            return
+        }
         let home = homeDirectory
         let referenceDate = now()
-        let task = Task.detached { () -> LoadReport in
-            let history = LoadHistory.load(from: historyURL)
-            let since = referenceDate.addingTimeInterval(-30 * 86400)
-            let startups = StartupScanner.startups(home: home, since: since)
-            return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
+        let task = Task.detached { () -> LoadReport? in
+            do {
+                let history = try LoadHistory.load(from: historyURL)
+                let since = referenceDate.addingTimeInterval(-30 * 86400)
+                let startups = StartupScanner.startups(home: home, since: since)
+                return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
+            } catch {
+                return nil
+            }
         }
         loadReport = await task.value
     }

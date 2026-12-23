@@ -375,7 +375,7 @@ final class LoadReportTests: XCTestCase {
         )
         try LoadHistory.append([snap], to: historyURL)
         let since = now.addingTimeInterval(-30 * 86400)
-        let history = LoadHistory.load(from: historyURL)
+        let history = try LoadHistory.load(from: historyURL)
         let startups = StartupScanner.startups(home: home, since: since)
         let report = LoadReport.make(
             startups: startups, history: history, now: now, calendar: Calendar(identifier: .gregorian)
@@ -393,10 +393,11 @@ final class LoadReportTests: XCTestCase {
             indexTokens: 10,
             skills: [("alpha", .direct, 100)]
         )
+        XCTAssertEqual(try LoadHistory.load(from: historyURL), [])
         try LoadHistory.append([snap], to: historyURL)
-        XCTAssertEqual(LoadHistory.load(from: historyURL).count, 1)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
         try LoadHistory.append([snap], to: historyURL)
-        XCTAssertEqual(LoadHistory.load(from: historyURL).count, 1)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
         let changed = snapshot(
             host: .claude,
             at: now,
@@ -404,6 +405,122 @@ final class LoadReportTests: XCTestCase {
             skills: [("alpha", .direct, 100)]
         )
         try LoadHistory.append([changed], to: historyURL)
-        XCTAssertEqual(LoadHistory.load(from: historyURL).count, 2)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 2)
+    }
+
+    func testSnapshotsOutsideWindowAreNotReusedOrShownAsRows() throws {
+        let old = secondsAgo(31 * 86400)
+        let startups = [AgentHost.claude, .codex, .pi].map { StartupRecord(host: $0, at: now) }
+        let history = [AgentHost.claude, .codex, .pi].map { host in
+            snapshot(
+                host: host,
+                at: old,
+                indexTokens: 100,
+                skills: [("alpha", .indexed, 1000)]
+            )
+        }
+        let report = LoadReport.make(
+            startups: startups,
+            history: history,
+            now: now,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        XCTAssertEqual(report.baselineTokens, 0)
+        XCTAssertEqual(report.savedTokens, 0)
+        XCTAssertTrue(report.hosts.isEmpty)
+        XCTAssertFalse(report.hasData)
+    }
+
+    func testLoadHistoryRejectsCorruptOrUnreadableFileWithoutOverwriting() throws {
+        let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        try FileManager.default.createDirectory(
+            at: historyURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        let corrupt = Data("{not valid json".utf8)
+        try corrupt.write(to: historyURL)
+        XCTAssertThrowsError(try LoadHistory.load(from: historyURL))
+        let snap = snapshot(
+            host: .claude,
+            at: secondsAgo(86400),
+            indexTokens: 0,
+            skills: [("alpha", .direct, 100)]
+        )
+        XCTAssertThrowsError(try LoadHistory.append([snap], to: historyURL))
+        XCTAssertEqual(try Data(contentsOf: historyURL), corrupt)
+
+        let unreadableURL = home.appendingPathComponent("unreadable/load-history.json")
+        try FileManager.default.createDirectory(at: unreadableURL, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try LoadHistory.load(from: unreadableURL))
+        XCTAssertThrowsError(try LoadHistory.append([snap], to: unreadableURL))
+        var isDirectory: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unreadableURL.path, isDirectory: &isDirectory))
+        XCTAssertTrue(isDirectory.boolValue)
+    }
+
+    @MainActor
+    func testRefreshLoadReportWritesEmptySnapshotForHostThatStoppedManagingAllSkills() async throws {
+        let data = home.appendingPathComponent("data")
+        let historyURL = data.appendingPathComponent("load-history.json")
+        let managed = snapshot(
+            host: .claude,
+            at: secondsAgo(2 * 86400),
+            indexTokens: 10,
+            skills: [("alpha", .indexed, 1000)]
+        )
+        try LoadHistory.append([managed], to: historyURL)
+        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
+        await model.refreshLoadReport()
+
+        let history = try LoadHistory.load(from: historyURL)
+        XCTAssertEqual(history.count, 2)
+        XCTAssertEqual(history.last?.host, .claude)
+        XCTAssertEqual(history.last?.skills, [])
+        XCTAssertEqual(history.last?.indexTokens, 0)
+        XCTAssertEqual(Set(history.map(\.host)), [.claude])
+        XCTAssertEqual(model.loadReport?.hosts.map(\.host), [.claude])
+        XCTAssertEqual(model.loadReport?.hosts.first?.baselinePerStartup, 0)
+        XCTAssertEqual(model.loadReport?.hosts.first?.actualPerStartup, 0)
+
+        let emptyAt = try XCTUnwrap(history.last?.at)
+        let nextStartup = LoadReport.make(
+            startups: [StartupRecord(host: .claude, at: emptyAt.addingTimeInterval(60))],
+            history: history,
+            now: emptyAt.addingTimeInterval(120),
+            calendar: Calendar(identifier: .gregorian)
+        )
+        XCTAssertEqual(nextStartup.baselineTokens, 0)
+        XCTAssertEqual(nextStartup.savedTokens, 0)
+    }
+
+    @MainActor
+    func testRefreshLoadReportWithoutManagedHistoryCreatesNoRows() async throws {
+        let data = home.appendingPathComponent("data")
+        let historyURL = data.appendingPathComponent("load-history.json")
+        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
+        await model.refreshLoadReport()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: historyURL.path))
+        XCTAssertEqual(model.loadReport?.hosts, [])
+    }
+
+    @MainActor
+    func testRefreshLoadReportPublishesNilWhenHistoryIsCorrupt() async throws {
+        let data = home.appendingPathComponent("data")
+        let historyURL = data.appendingPathComponent("load-history.json")
+        let valid = snapshot(
+            host: .claude,
+            at: secondsAgo(3 * 86400),
+            indexTokens: 0,
+            skills: [("alpha", .direct, 100)]
+        )
+        try LoadHistory.append([valid], to: historyURL)
+        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
+        await model.refreshLoadReport()
+        XCTAssertNotNil(model.loadReport)
+
+        let corrupt = Data("{corrupt".utf8)
+        try corrupt.write(to: historyURL)
+        await model.refreshLoadReport()
+        XCTAssertNil(model.loadReport)
+        XCTAssertEqual(try Data(contentsOf: historyURL), corrupt)
     }
 }
