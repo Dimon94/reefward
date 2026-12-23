@@ -387,7 +387,7 @@ extension ControlPlaneE2ETests {
         }
         XCTAssertFalse(occupied.entryInventory.unidentifiedGaps.contains { $0.asFoundPath == a.path })
         XCTAssertEqual(selection.resolvedNode(in: occupied), node)
-        XCTAssertNil(driver.find { $0.hasPrefix(pathFact) || $0 == "复制路径 \(body)" })
+        try await driver.waitUntilGone("原路径收录") { $0.hasPrefix(pathFact) || $0 == "复制路径 \(body)" }
         XCTAssertEqual(occupied.surface(for: .skill(fixture.localIdentity("gamma")), in: scope, observations: []).indexMembership,
                        .included(mode, paths: [body]))
 

@@ -33,3 +33,9 @@
 - `scanPublicCheckout` 在临时检出内找原件，外部链接受检出边界限制。受保留的所选根只读本目录的 Skill，保持原件的物理检出身份。扫描和正文指纹都报告读取失败。投影标记的可选生成摘要不参与归属。
 
 - 本地文件夹预览沿用有界扫描。候选只提供所选范围内的目录事实。应用只为已登记且目录锚点仍一致的本地原件启用单技能扫描。
+
+## `HostProjectRecords.swift` 文件合同（L3）
+
+- `HostProjectRecordReader.read` 只读解析 `~/.claude.json` 的 `projects` 与 `~/.codex/config.toml` 的 `[projects.*]`，返回仍存在、通过护栏且含项目技能根的目录。记录损坏、不可读或全部缺失时返回可直接展示的说明，不阻断手动目录。
+- `deduplicateWorktrees` 按公共 Git 目录与仓内相对路径归并工作树，优先保留主工作树。同一仓库的不同子目录各列一项。Git 查询由调用方经 Git seam 注入。
+- 验收见 repo://ReefwardTests/ProjectSkillsE2ETests.swift。

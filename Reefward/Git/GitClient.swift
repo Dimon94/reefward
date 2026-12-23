@@ -153,6 +153,7 @@ protocol GitInspecting: Sendable {
         targetSHA: String,
         maxCommits: Int
     ) async throws -> GitChangeSummary
+    func commonGitDir(at path: String) async -> String?
 }
 
 extension GitInspecting {
@@ -164,6 +165,8 @@ extension GitInspecting {
     ) async throws -> GitChangeSummary {
         GitChangeSummary(commits: [], changedFiles: [])
     }
+
+    func commonGitDir(at path: String) async -> String? { nil }
 }
 
 // L4 IN: fetch 接收同一 upstream 的 remote/ref；fastForward 接收 Git 返回的完整精确 SHA。
@@ -446,6 +449,23 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
                 timeoutSeconds: timeoutSeconds,
                 allowedProtocols: allowedProtocols
             )
+        }.value
+    }
+
+    func commonGitDir(at path: String) async -> String? {
+        await Task.detached {
+            guard let output = try? Self.runGit(
+                ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                at: path,
+                timeoutSeconds: timeoutSeconds,
+                allowedProtocols: allowedProtocols
+            ) else { return nil }
+            let trimmed = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            if trimmed.hasPrefix("/") {
+                return URL(fileURLWithPath: trimmed).standardizedFileURL.path
+            }
+            return URL(fileURLWithPath: path).appendingPathComponent(trimmed).standardizedFileURL.path
         }.value
     }
 

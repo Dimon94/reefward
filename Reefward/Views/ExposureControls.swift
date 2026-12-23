@@ -32,6 +32,7 @@ struct ExposureLevelMenu: View {
     let subject: String
     let level: ExposureLevel?
     let isWaiting: Bool
+    var disabledReasons: [ExposureLevel: String] = [:]
     let choose: (ExposureLevel) -> Void
     let openGuide: () -> Void
     @State private var isOpen = false
@@ -87,7 +88,9 @@ struct ExposureLevelMenu: View {
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(ExposureLevel.allCases, id: \.self) { option in
+                    let disabledReason = disabledReasons[option]
                     Button {
+                        guard disabledReason == nil else { return }
                         isOpen = false
                         choose(option)
                     } label: {
@@ -100,22 +103,24 @@ struct ExposureLevelMenu: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.displayName)
                                     .font(.system(size: 13, weight: .semibold))
-                                Text(option.usageSummary)
+                                Text(disabledReason ?? option.usageSummary)
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
                         }
+                        .opacity(disabledReason == nil ? 1 : 0.55)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 7)
                         .background(
-                            hoveredOption == option ? DesignTokens.Surface.inset : .clear,
+                            hoveredOption == option && disabledReason == nil ? DesignTokens.Surface.inset : .clear,
                             in: .rect(cornerRadius: 6)
                         )
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .disabled(disabledReason != nil)
                     .onHover { hoveredOption = $0 ? option : (hoveredOption == option ? nil : hoveredOption) }
                     .focusable(true, interactions: .automatic)
                     .onKeyPress(.return) {

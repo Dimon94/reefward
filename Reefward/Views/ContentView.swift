@@ -538,7 +538,7 @@ private struct ProjectScanRootManagementView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("项目里的技能")
                     .font(.system(size: 13, weight: .semibold))
-            Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+            Text("用这些 AI 打开过的项目会自动列出。没看到的，可以自己添加。")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
