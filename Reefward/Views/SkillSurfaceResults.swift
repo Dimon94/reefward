@@ -10,7 +10,17 @@ func distinctPathLabel(_ path: String, among paths: Set<String>, minimumComponen
     return count < parts.count - 1 ? "…/" + parts.suffix(count).joined(separator: "/") : path
 }
 
+func scopeMenuTitle(_ path: String, among paths: [String]) -> String {
+    let name = (path as NSString).lastPathComponent
+    let isShared = paths.contains { $0 != path && ($0 as NSString).lastPathComponent == name }
+    return "项目 · " + (isShared ? distinctPathLabel(path, among: Set(paths), minimumComponents: 2) : name)
+}
+
 extension SkillSurfaceSheet {
+    private var antigravityGap: HostProfile.RouteProbe? {
+        host == .antigravity ? model.unscannedAntigravityPersonalRoutes : nil
+    }
+
     private struct Problem: Identifiable {
         enum ID: Hashable {
             case message(title: String, recovery: String)
@@ -168,6 +178,10 @@ extension SkillSurfaceSheet {
                 ("检测到重复安装或冲突，可能读错版本",
                  "\(host.displayName) 在\(scopeName)发现 \(found.count) 项需要留意的问题，建议核对实际读取位置",
                  "exclamationmark.triangle.fill", DesignTokens.Status.warning, true)
+            } else if antigravityGap != nil {
+                ("在 \(host.displayName) 中找到入口，暂时无法确认是否可用",
+                 "还有个人旧路径没有检查，可能读到别的版本，请按下方提醒核对",
+                 "questionmark.circle.fill", DesignTokens.Status.warning, true)
             } else if !found.isEmpty {
                 ("在 \(host.displayName) 中可用，但有 \(found.count) 项提醒",
                  "请查看下方提醒并按建议处理后点击「重查」",
@@ -197,8 +211,8 @@ extension SkillSurfaceSheet {
              "questionmark.circle.fill", DesignTokens.Status.warning, true)
         }
 
-        let isReadyNow = report.installation == .present && verified && found.isEmpty
-        let commandHint: String = if report.installation == .present && found.isEmpty {
+        let isReadyNow = report.installation == .present && verified && found.isEmpty && antigravityGap == nil
+        let commandHint: String = if isReadyNow {
             "在 \(host.displayName) 新对话里输入即可调用"
         } else if report.installation == .present {
             "处理后点「重查」；如需核实实际读取，可输入 \(report.nativeCommand)"
@@ -280,7 +294,6 @@ extension SkillSurfaceSheet {
     @ViewBuilder
     func alerts(_ report: SurfaceReport) -> some View {
         let found = problems(report)
-        let antigravityGap = host == .antigravity ? model.unscannedAntigravityPersonalRoutes : nil
         if !found.isEmpty || antigravityGap != nil {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                 if let gap = antigravityGap {
@@ -392,6 +405,9 @@ extension SkillSurfaceSheet {
     private func naturalStatusSummary(_ report: SurfaceReport, problemCount: Int) -> (String, Color) {
         switch report.installation {
         case .present:
+            if antigravityGap != nil {
+                return ("待核对（有旧路径未检查）", DesignTokens.Status.warning)
+            }
             if problemCount > 0 {
                 return ("有 \(problemCount) 项提醒待处理", DesignTokens.Status.warning)
             }

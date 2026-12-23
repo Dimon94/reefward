@@ -120,7 +120,7 @@ struct SkillSurfaceSheet: View {
                         Text("范围已消失 · \(URL(fileURLWithPath: workspace).lastPathComponent)").tag(workspace)
                     }
                     ForEach(data.invocationWorkspaces, id: \.self) { path in
-                        Text(path).tag(path)
+                        Text(scopeMenuTitle(path, among: data.invocationWorkspaces)).tag(path)
                     }
                 }
                 .help(workspace.isEmpty ? "仅个人范围" : workspace)

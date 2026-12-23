@@ -601,6 +601,10 @@ final class SkillSurfaceWindowDriver {
     }
 
     func choose(_ title: String, in popupWith: String) async throws {
+        func menuTitle(_ text: String) -> String {
+            text.hasPrefix("/") ? "项目 · \((text as NSString).lastPathComponent)" : text
+        }
+        let title = menuTitle(title), popupWith = menuTitle(popupWith)
         if window.attachedSheet == nil, popup(containing: popupWith) == nil {
             if popupWith == "全部宿主" {
                 pendingHostTitle = title == "全部宿主" ? nil : title
