@@ -53,6 +53,12 @@
 - `librarySources` 按来源键合并已发现来源与已接管条目，供主窗来源筛选及分组共用标题。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 
+## `LoadReport.swift` 文件合同（L3）
+
+- 职责：少加载计算、启动扫描、用法快照。`StartupScanner` 只读扫描 Claude/Codex/Pi 会话启动；`LoadHistory` 把每个 AI 的用法快照存入 Application Support 的 `load-history.json`；`LoadReport` 按 repo://GLOSSARY.md「少加载」口径计算近 30 天合计、比例、每天柱图与逐次启动加载。
+- 不变量：会话正文不落盘不打印；Antigravity 不扫描；只存快照；TokenEstimate 与技能索引共用。
+- 验收：repo://ReefwardTests/LoadReportTests.swift。
+
 ## 调用面盘点合同（L3–L6）
 
 - `InvocationSurface.swift` 的 `installationEntryPaths(for:)` 返回带身份节点本轮实际安装入口的原见路径，供详情在入口断链成无身份缺口后继续定位。

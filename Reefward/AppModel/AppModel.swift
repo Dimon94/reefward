@@ -318,6 +318,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var activeRun: AppRun?
     @Published private(set) var updateBatchResult: UpdateBatchResult?
     @Published var searchQuery = ""
+    @Published private(set) var loadReport: LoadReport?
     @Published private(set) var magpieHandoff: MagpieHandoff?
     private var handoffAccess: MagpieLibraryAccess?
     @Published private(set) var pendingTakeoverPreview: TakeoverSelectionPreview?
@@ -375,6 +376,7 @@ final class AppModel: ObservableObject {
 
     private let personalRoots: [String]
     private let homeDirectory: URL
+    private let persistence: Persistence
     private let autoDiscoverHostProjects: Bool
     private let projectionReconciler: any ProjectionReconciling
     private let projectExposureReconciler: any ProjectExposureReconciling
@@ -455,6 +457,7 @@ final class AppModel: ObservableObject {
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: resolvedPersonalRoots)
         self.personalRoots = resolvedPersonalRoots
         self.homeDirectory = homeDirectory
+        self.persistence = persistence
         self.projectionReconciler = projectionReconciler
         self.projectExposureReconciler = projectExposureReconciler
         self.ioCoordinator = DiscoveryIOCoordinator(
@@ -536,6 +539,7 @@ final class AppModel: ObservableObject {
         }
         auditHistory = await audit.history()
         refreshMagpieTakeoverState()
+        await refreshLoadReport()
     }
 
     enum ProjectionRefresh: Sendable {
@@ -1240,7 +1244,69 @@ final class AppModel: ObservableObject {
     func changeExposure(
         _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
     ) async -> ExposureChangeOutcome {
-        await enqueue { await self.applyExposure(changes, sharedEntryApproved: sharedEntryApproved) }
+        let outcome = await enqueue { await self.applyExposure(changes, sharedEntryApproved: sharedEntryApproved) }
+        await refreshLoadReport()
+        return outcome
+    }
+
+    func startupTokens(for identity: SkillIdentity) -> Int? {
+        guard let skill = readModel.managedSkills.first(where: { $0.id == identity }) else { return nil }
+        let description = readModel.descriptionsByPath[skill.upstreamSkillCanonicalPath] ?? ""
+        return TokenEstimate.tokens(characters: skill.displayName.count + 1 + description.count)
+    }
+
+    func refreshLoadReport() async {
+        let historyURL = persistence.directoryURL.appendingPathComponent("load-history.json")
+        let existing: [LoadSnapshot]
+        do {
+            existing = try LoadHistory.load(from: historyURL)
+        } catch {
+            loadReport = nil
+            return
+        }
+        let existingHosts = Set(existing.map(\.host))
+        var snapshots: [LoadSnapshot] = []
+        for host in AgentHost.allCases {
+            let skills = readModel.managedSkills
+                .filter { $0.levelsByHost[host] != nil }
+                .compactMap { skill -> LoadSnapshot.Skill? in
+                    guard let tokens = startupTokens(for: skill.id) else { return nil }
+                    return LoadSnapshot.Skill(
+                        name: skill.displayName, level: skill.levelsByHost[host] ?? .direct, tokens: tokens
+                    )
+                }
+                .sorted { $0.name < $1.name }
+            if skills.isEmpty {
+                guard registryRecovery == nil, existingHosts.contains(host) else { continue }
+                snapshots.append(LoadSnapshot(at: now(), host: host, indexTokens: 0, skills: []))
+                continue
+            }
+            snapshots.append(LoadSnapshot(
+                at: now(),
+                host: host,
+                indexTokens: readModel.indexHealthByHost[host]?.l1EstimatedTokens ?? 0,
+                skills: skills
+            ))
+        }
+        do {
+            try LoadHistory.append(snapshots, to: historyURL)
+        } catch {
+            loadReport = nil
+            return
+        }
+        let home = homeDirectory
+        let referenceDate = now()
+        let task = Task.detached { () -> LoadReport? in
+            do {
+                let history = try LoadHistory.load(from: historyURL)
+                let since = referenceDate.addingTimeInterval(-30 * 86400)
+                let startups = StartupScanner.startups(home: home, since: since)
+                return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
+            } catch {
+                return nil
+            }
+        }
+        loadReport = await task.value
     }
 
     private func enqueue<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value {
