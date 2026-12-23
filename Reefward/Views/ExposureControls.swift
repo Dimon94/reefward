@@ -39,12 +39,14 @@ struct ExposureLevelMenu: View {
     @State private var isHovered = false
     @State private var hoveredOption: ExposureLevel?
     @State private var isGuideHovered = false
+    @State private var showsKeyboardFocus = false
 
     private var title: String { level?.displayName ?? "各不相同" }
 
     var body: some View {
         Button {
             guard !isWaiting else { return }
+            showsKeyboardFocus = false
             isOpen = true
         } label: {
             HStack(spacing: DesignTokens.Space.inline) {
@@ -76,11 +78,13 @@ struct ExposureLevelMenu: View {
         .focusable(true, interactions: .automatic)
         .onKeyPress(.return) {
             guard !isWaiting else { return .ignored }
+            showsKeyboardFocus = true
             isOpen = true
             return .handled
         }
         .onKeyPress(.space) {
             guard !isWaiting else { return .ignored }
+            showsKeyboardFocus = true
             isOpen = true
             return .handled
         }
@@ -113,16 +117,15 @@ struct ExposureLevelMenu: View {
                         .opacity(disabledReason == nil ? 1 : 0.55)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 7)
-                        .background(
-                            hoveredOption == option && disabledReason == nil ? DesignTokens.Surface.inset : .clear,
-                            in: .rect(cornerRadius: 6)
-                        )
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .disabled(disabledReason != nil)
                     .onHover { hoveredOption = $0 ? option : (hoveredOption == option ? nil : hoveredOption) }
-                    .focusable(true, interactions: .automatic)
+                    .popoverItemFocus(
+                        isHovered: hoveredOption == option && disabledReason == nil,
+                        showsKeyboardFocus: $showsKeyboardFocus
+                    )
                     .onKeyPress(.return) {
                         isOpen = false
                         choose(option)
@@ -152,15 +155,11 @@ struct ExposureLevelMenu: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 7)
-                    .background(
-                        isGuideHovered ? DesignTokens.Surface.inset : .clear,
-                        in: .rect(cornerRadius: 6)
-                    )
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .onHover { isGuideHovered = $0 }
-                .focusable(true, interactions: .automatic)
+                .popoverItemFocus(isHovered: isGuideHovered, showsKeyboardFocus: $showsKeyboardFocus)
                 .onKeyPress(.return) {
                     isOpen = false
                     openGuide()
@@ -178,6 +177,33 @@ struct ExposureLevelMenu: View {
             .reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
         }
+    }
+}
+
+private struct PopoverItemFocus: ViewModifier {
+    let isHovered: Bool
+    @Binding var showsKeyboardFocus: Bool
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                isHovered || (showsKeyboardFocus && isFocused) ? DesignTokens.Surface.inset : .clear,
+                in: .rect(cornerRadius: 6)
+            )
+            .focusable(true, interactions: .automatic)
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down) { _ in
+                showsKeyboardFocus = true
+                return .ignored
+            }
+    }
+}
+
+extension View {
+    func popoverItemFocus(isHovered: Bool = false, showsKeyboardFocus: Binding<Bool>) -> some View {
+        modifier(PopoverItemFocus(isHovered: isHovered, showsKeyboardFocus: showsKeyboardFocus))
     }
 }
 

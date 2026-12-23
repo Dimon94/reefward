@@ -458,7 +458,7 @@ extension ControlPlaneE2ETests {
             let before = try invocationTree(fixture.directory)
             try await driver.choose(host.displayName, in: "全部宿主")
             try await driver.press("调用面 alpha")
-            let hint = "Antigravity 技能索引仍收录仅手动技能"
+            let hint = "仅手动技能仍留在 Antigravity 自动搜索索引里"
             _ = try await driver.element(hint, exact: false)
             let result = model.readModel
             let scope = SurfaceScope(host: host, version: "fixture", workspace: "", mode: mode)
@@ -478,7 +478,7 @@ extension ControlPlaneE2ETests {
             XCTAssertEqual(try invocationTree(fixture.directory), before)
             XCTAssertTrue(report.impacts.contains(rule))
             if report.impacts.contains(rule) {
-                _ = try await driver.element("Antigravity 分发方冲突", exact: false)
+                _ = try await driver.element("Antigravity 同一位置存在管理冲突", exact: false)
                 try await driver.press("完整路径、归属与依据")
                 _ = try await driver.element("依据 \(betaTarget) · 当前索引行的目标。", exact: false)
                 print("LIB03 rule · \(mode) 窗口可见分发方冲突与 beta 的索引路径")

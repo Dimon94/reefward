@@ -1396,13 +1396,17 @@ struct RowMoreMenu<Target: Hashable>: View {
     let remove: () -> Void
     @State private var isOpen = false
     @State private var isHovered = false
+    @State private var showsKeyboardFocus = false
 
     private var isVisible: Bool {
         isHovered || isOpen || focusedRow.wrappedValue == focusTarget
     }
 
     var body: some View {
-        Button { isOpen = true } label: {
+        Button {
+            showsKeyboardFocus = false
+            isOpen = true
+        } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12))
                 .frame(width: 24, height: 26)
@@ -1415,8 +1419,16 @@ struct RowMoreMenu<Target: Hashable>: View {
         .onHover { isHovered = $0 }
         .focusable(true, interactions: .automatic)
         .focused(focusedRow, equals: focusTarget)
-        .onKeyPress(.return) { isOpen = true; return .handled }
-        .onKeyPress(.space) { isOpen = true; return .handled }
+        .onKeyPress(.return) {
+            showsKeyboardFocus = true
+            isOpen = true
+            return .handled
+        }
+        .onKeyPress(.space) {
+            showsKeyboardFocus = true
+            isOpen = true
+            return .handled
+        }
         .help("更多操作")
         .accessibilityLabel("更多操作 \(name)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
@@ -1461,7 +1473,8 @@ struct RowMoreMenu<Target: Hashable>: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(DesignTokens.Status.warning)
                     .disabled(removeDisabled)
-                    .focusable(true, interactions: .automatic)
+                    .padding(DesignTokens.Space.row)
+                    .popoverItemFocus(showsKeyboardFocus: $showsKeyboardFocus)
                     .onKeyPress(.return) {
                         guard !removeDisabled else { return .ignored }
                         isOpen = false
@@ -1474,7 +1487,6 @@ struct RowMoreMenu<Target: Hashable>: View {
                         remove()
                         return .handled
                     }
-                    .padding(DesignTokens.Space.row)
                     .accessibilityLabel("移除 \(name)")
                 }
             }
