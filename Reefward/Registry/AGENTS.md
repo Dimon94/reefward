@@ -24,3 +24,7 @@
 ## 本地 Skill
 
 显式选择的本地原件使用单技能扫描根登记，带卷号、inode 与创建时间。复用同一物理目录，不接受原位置替换成另一目录。仅入库和单宿主安装共用同一次保存边界。
+
+## 项目技能档位
+
+- `projectVisibilityClaims()` 与 `setProjectVisibilityClaims(_:removing:)` 读写项目技能档位。写入一次保存移除项与更新项，保存成功后才发布内存状态。常驻自动不存主张。个人技能的 `visibilityClaims` 不受影响。

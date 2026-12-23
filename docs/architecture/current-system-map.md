@@ -1,6 +1,6 @@
 # Current System Map
 
-Status: 主窗口采用按来源分组的极简单一列表，支持首次改档即接管、四宿主发现与只显已安装宿主、开窗 24 小时自动检查、行内与全部安全更新、公开 GitHub 头像缓存、单输入框添加来源、极简设置页、技能索引异常提示与只读文件阅读。
+Status: 主窗口采用按来源分组的极简单一列表，支持顶部「个人 / 项目」切换与双层分组搜索、自动列出 Claude Code/Codex 项目记录并归并工作树、项目技能本机档位控制（Pi 4 档、Codex 2 档、Claude Code/Antigravity 显式说明不支持）、首次改档即接管、四宿主发现与只显已安装宿主、开窗 24 小时自动检查、行内与全部安全更新、公开 GitHub 头像缓存、单输入框添加来源、极简设置页、技能索引异常提示与只读文件阅读。
 
 本文件描述当前可验证的系统边界。产品动机、目标用户与目标体验见 repo://docs/product/vision.md。规划中的 Skill 扫描和更新能力不冒充现状。
 
@@ -76,7 +76,7 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 | DesignTokens | app-owned 界面视觉令牌（品牌与系统明暗画布、间距、圆角、尺寸、字号、语义状态色、表面材质、按压反馈） | 业务状态裁决、ChunUI、IA 语义 | `DesignTokens` enum、`PressFeedbackButtonStyle` | SwiftUI | `ReefwardTests` 令牌不变量 |
 | AppIdentity | 产品展示名、Bundle ID、主窗口 ID | 用户配置 | 静态常量 | Swift 标准库 | `ReefwardTests.testProductIdentity` |
 | HostProfile | 四宿主标识、发现根、同名诊断、四档与受管写入资格 | 扫描、身份和 UI | `HostProfiles.personalSkillRoots()`、`hosts(for:scope:homeDirectory:)`、`HostVerificationStatus`、`NameCollisionEngine.groups(from:)` | Foundation | `DiscoveryPiRootsTests.swift`、`NameCollisionTests.swift` |
-| ManagedProjection | 接管预览、受管投影与两种索引调和、磁盘健康检查及逐宿主冲突报告 | 上游写入、接管主张持久化 | `ProjectionReconciling`、`FileSystemProjectionReconciler` | HostProfile、Identity、Persistence 值类型 | `ManagedProjectionTests.swift`、`ControlPlaneE2ETests.swift` |
+| ManagedProjection | 接管预览、受管投影与两种索引调和、项目技能本机调和（Pi 独占扩展+按项目索引、Codex `config.toml` 结构化合并写与单槽备份/漂移检测）、磁盘健康检查及逐宿主冲突报告 | 上游写入、项目目录写入、接管主张持久化 | `ProjectionReconciling`、`FileSystemProjectionReconciler`、`ProjectExposureReconciling`、`FileSystemProjectExposureReconciler` | HostProfile、Identity、Persistence 值类型 | `ManagedProjectionTests.swift`、`ControlPlaneE2ETests.swift`、`ProjectSkillsE2ETests.swift` |
 | 技能索引 CLI | App 内置工具，只读打开当前目录内的常规文件 `index.json`，按关键词返回最多五条技能路径 | 宿主筛选、索引调和 | `Contents/MacOS/reefward-skill-search` | Darwin、Foundation、ManagedProjection 的 `SkillIndexRow` | `SkillSearchE2ETests.swift` |
 | LegacyResidue | 旧残留报告、只读检查与 Pi 独占文件卸载 | 共享配置写入 | `LegacyResidueHandling`、`FileSystemLegacyResidueHandler` | HostProfile 值类型、Foundation | `LegacyResidueTests.swift` |
 | MagpieImport | 所选旧库的盘点、范围内读取、原件证据与逐宿主入口事实，以及显式确认的单原件独立复制 | 原件裁决、预览状态、登记写入、旧库和宿主写入 | `MagpieImportReader.swift` 实现 `MagpieReading.read(root:scope:)`。范围读取归 `MagpieScopedDisk.swift`，入口取证归 `MagpieImportEntries.swift`，未支持宿主的默认目录证据归 `MagpieHostDirectories.swift`，原件证据归 `MagpieImportOriginals.swift` | HostProfile、Identity、Registry 与 Discovery 值类型、`SkillMarkdown` 根字段解析 | repo://Reefward/MagpieImport/AGENTS.md |

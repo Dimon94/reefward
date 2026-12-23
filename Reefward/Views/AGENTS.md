@@ -62,3 +62,7 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 ## 一键接管
 
 `ContentView.swift` 的设置页（「接管其他工具的技能」）与 `SkillSourceList.swift` 顶部提示条复用 `AppModel` 的一键接管状态机，执行后通过底部 toast 报告结果并支持整批撤销，备份位置可在「操作记录」中查看。
+
+## `ProjectSkillCard.swift` 文件合同（L3）
+
+按项目列出技能，在项目行或技能行改本机档位，只有一个技能的项目合成一行。`SkillSourceList.swift` 顶部提供「个人 / 项目」切换，搜索时两层分组显示，同名技能不合并。没有个人技能而有项目技能时自动停在「项目」，页签高亮同步。宿主项目记录的读取说明显示在「项目」顶部。不支持的宿主与档位显示原因，不提供控制。验收见 repo://ReefwardTests/ProjectSkillsE2ETests.swift 与 repo://ReefwardTests/SkillSourceListWindowE2ETests.swift。
