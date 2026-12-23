@@ -329,6 +329,7 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0 == "调用面 alpha" })
         try FileManager.default.removeItem(at: shared)
         try fixture.link(original, at: shared)
+        try await driver.press("个人")
         try await driver.openSurface("调用面 beta", model: model)
         try await driver.waitFor("修复后重查清除缺口") {
             model.canInspectInvocationSurface && model.readModel.entryInventory.unidentifiedGaps.isEmpty ? () : nil
@@ -469,7 +470,9 @@ extension ControlPlaneE2ETests {
             model.canInspectInvocationSurface && model.readModel.entryInventory.conflicts.isEmpty ? () : nil
         }
         _ = try await driver.element("Codex 在个人范围有已确认入口", exact: false)
-        XCTAssertNil(driver.find { $0.contains(review) || $0.hasPrefix("依据 \(body.path)") || $0.hasPrefix("依据 \(policy.path)") })
+        try await driver.waitUntilGone("档位差异与依据") {
+            $0.contains(review) || $0.hasPrefix("依据 \(body.path)") || $0.hasPrefix("依据 \(policy.path)")
+        }
         try driver.scrollDetail(to: 0)
         try await attachSkillSurfaceWindow(driver, named: "s8-projection-rechecked")
         XCTAssertEqual(try invocationTree(fixture.directory), restored)
