@@ -12,6 +12,7 @@
 		D14300000000000000000007 /* ProjectSkillsE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000008 /* ProjectSkillsE2ETests.swift */; };
 		D13900000000000000000011 /* SkillSourceList.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000012 /* SkillSourceList.swift */; };
 		D13900000000000000000031 /* ExposureControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000032 /* ExposureControls.swift */; };
+		D14600000000000000000003 /* LoadReportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14600000000000000000004 /* LoadReportViews.swift */; };
 		D14300000000000000000001 /* HostProjectRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000002 /* HostProjectRecords.swift */; };
 		D14300000000000000000003 /* ProjectExposureReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000004 /* ProjectExposureReconciler.swift */; };
 		D14300000000000000000005 /* ProjectSkillCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000006 /* ProjectSkillCard.swift */; };
@@ -165,6 +166,7 @@
 		D14300000000000000000008 /* ProjectSkillsE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProjectSkillsE2ETests.swift; path = ProjectSkillsE2ETests.swift; sourceTree = "<group>"; };
 		D13900000000000000000012 /* SkillSourceList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SkillSourceList.swift; path = Views/SkillSourceList.swift; sourceTree = "<group>"; };
 		D13900000000000000000032 /* ExposureControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExposureControls.swift; path = Views/ExposureControls.swift; sourceTree = "<group>"; };
+		D14600000000000000000004 /* LoadReportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LoadReportViews.swift; path = Views/LoadReportViews.swift; sourceTree = "<group>"; };
 		D14300000000000000000002 /* HostProjectRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HostProjectRecords.swift; path = Discovery/HostProjectRecords.swift; sourceTree = "<group>"; };
 		D14300000000000000000004 /* ProjectExposureReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProjectExposureReconciler.swift; path = ManagedProjection/ProjectExposureReconciler.swift; sourceTree = "<group>"; };
 		D14300000000000000000006 /* ProjectSkillCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProjectSkillCard.swift; path = Views/ProjectSkillCard.swift; sourceTree = "<group>"; };
@@ -360,6 +362,7 @@
 				A71000000000000000000002 /* UpdateDisclosure.swift */,
 				D13900000000000000000012 /* SkillSourceList.swift */,
 				D13900000000000000000032 /* ExposureControls.swift */,
+				D14600000000000000000004 /* LoadReportViews.swift */,
 				D14300000000000000000006 /* ProjectSkillCard.swift */,
 				D13900000000000000000052 /* MagpieOneClickTakeover.swift */,
 				D10300000000000000000002 /* ExitDisclosure.swift */,
@@ -603,6 +606,7 @@
 				A71000000000000000000001 /* UpdateDisclosure.swift in Sources */,
 				D13900000000000000000011 /* SkillSourceList.swift in Sources */,
 				D13900000000000000000031 /* ExposureControls.swift in Sources */,
+				D14600000000000000000003 /* LoadReportViews.swift in Sources */,
 				D14300000000000000000001 /* HostProjectRecords.swift in Sources */,
 				D14300000000000000000003 /* ProjectExposureReconciler.swift in Sources */,
 				D14300000000000000000005 /* ProjectSkillCard.swift in Sources */,
