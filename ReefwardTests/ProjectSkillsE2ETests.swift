@@ -1,5 +1,7 @@
+import AppKit
 import CryptoKit
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Reefward
 
@@ -399,6 +401,51 @@ final class ProjectSkillsE2ETests: XCTestCase {
         _ = await model.addProjectScanRoot(manualProj)
         XCTAssertEqual(model.readModel.projectSkillGroups.map(\.title), ["manual-proj"])
         XCTAssertFalse(model.readModel.projectRecordWarnings.isEmpty)
+    }
+
+    @MainActor
+    func testUnifiedTitleBarSharesSingleRowWithToolbarControls() async throws {
+        let home = try makeIsolatedHome("titlebar-home")
+        let proj = try makeProjectDir("my-shop", skills: [
+            (".agents/skills/publish", "publish", "把网站发布到线上"),
+            (".agents/skills/product-copy", "product-copy", "按店铺口吻写商品文案"),
+        ])
+        try writeClaudeProjects(home: home, paths: [proj.path])
+
+        let model = makeAppModel(home: home)
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        let window = driver.window
+
+        let personalFrame: NSRect = try await driver.waitFor("顶栏个人按钮就绪") {
+            guard window.styleMask.contains(.fullSizeContentView),
+                  let button = driver.find({ $0 == "个人" }),
+                  let frame = (button as AnyObject).accessibilityFrame?(),
+                  frame.width > 0, frame.height > 0 else { return nil }
+            return window.convertFromScreen(frame)
+        }
+
+        XCTAssertTrue(window.styleMask.contains(.fullSizeContentView))
+        XCTAssertTrue(window.titlebarAppearsTransparent)
+        XCTAssertEqual(window.titleVisibility, .hidden)
+        XCTAssertNotNil(window.toolbar)
+        XCTAssertEqual(window.toolbarStyle, .unified)
+
+        let closeButton = try XCTUnwrap(window.standardWindowButton(.closeButton))
+        let zoomButton = try XCTUnwrap(window.standardWindowButton(.zoomButton))
+        let closeFrame = try XCTUnwrap(closeButton.superview).convert(closeButton.frame, to: nil)
+        let zoomFrame = try XCTUnwrap(zoomButton.superview).convert(zoomButton.frame, to: nil)
+
+        XCTAssertLessThanOrEqual(
+            abs(closeFrame.midY - personalFrame.midY),
+            12,
+            "Traffic lights (midY=\(closeFrame.midY)) and toolbar controls (midY=\(personalFrame.midY)) must share one header row"
+        )
+        XCTAssertGreaterThanOrEqual(
+            personalFrame.minX,
+            zoomFrame.maxX,
+            "Toolbar controls (minX=\(personalFrame.minX)) must not overlap traffic lights (maxX=\(zoomFrame.maxX))"
+        )
     }
 
     private func makeIsolatedHome(_ name: String) throws -> URL {

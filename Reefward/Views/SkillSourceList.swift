@@ -1,10 +1,45 @@
 import SwiftUI
 
-struct SkillSourceList: View {
+struct SkillSourceList<ResultBanner: View>: View {
     @ObservedObject var model: AppModel
+    var titleBarLeadingInset: CGFloat = 0
     var open: (SkillDirectoryNode, String) -> Void = { _, _ in }
     var addSource: () -> Void = {}
     var openSkillIndex: () -> Void = {}
+    @ViewBuilder var resultBanner: () -> ResultBanner
+
+    init(
+        model: AppModel,
+        titleBarLeadingInset: CGFloat = 0,
+        open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
+        addSource: @escaping () -> Void = {},
+        openSkillIndex: @escaping () -> Void = {},
+        @ViewBuilder resultBanner: @escaping () -> ResultBanner
+    ) {
+        self.model = model
+        self.titleBarLeadingInset = titleBarLeadingInset
+        self.open = open
+        self.addSource = addSource
+        self.openSkillIndex = openSkillIndex
+        self.resultBanner = resultBanner
+    }
+
+    init(
+        model: AppModel,
+        titleBarLeadingInset: CGFloat = 0,
+        open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
+        addSource: @escaping () -> Void = {},
+        openSkillIndex: @escaping () -> Void = {}
+    ) where ResultBanner == EmptyView {
+        self.init(
+            model: model,
+            titleBarLeadingInset: titleBarLeadingInset,
+            open: open,
+            addSource: addSource,
+            openSkillIndex: openSkillIndex,
+            resultBanner: { EmptyView() }
+        )
+    }
     @State private var query = ""
     @State private var statusChoice: StatusChoice = .all
     @State private var scopeLayer: ScopeLayer = .personal
@@ -130,8 +165,10 @@ struct SkillSourceList: View {
                 Button("添加", action: addSource)
                     .buttonStyle(.prototypeSecondary)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
+            .padding(.leading, max(14, titleBarLeadingInset))
+            .padding(.trailing, 14)
+            .frame(height: 52)
+            resultBanner()
             if model.canStartUpdateRun, !eligibleUpdates.isEmpty {
                 updateSelectionBar(eligibleUpdates)
                     .padding(.horizontal, 14)
