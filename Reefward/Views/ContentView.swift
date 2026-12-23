@@ -1079,38 +1079,6 @@ struct InvalidSourceMappingPanel: View {
     }
 }
 
-// MARK: - 欢迎引导
-
-struct WelcomePanel: View {
-    let addProjectScanRoot: () -> Void
-    let addSource: () -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            VStack(spacing: DesignTokens.Space.block) {
-                Image("ReefwardLogoRounded")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: DesignTokens.Size.welcomeLogo, height: DesignTokens.Size.welcomeLogo)
-                    .accessibilityHidden(true)
-                Text("欢迎使用 Reefward")
-                    .font(DesignTokens.Fonts.heading)
-            }
-        } description: {
-            Text("粘贴公开 Git 仓库地址，选择要加入我的 Skill 的条目。")
-        } actions: {
-            HStack {
-                Button("添加来源", systemImage: "plus", action: addSource)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("添加公开 Git 来源")
-                Button("添加扫描范围", systemImage: "folder.badge.plus", action: addProjectScanRoot)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DesignTokens.Brand.themeBackground)
-    }
-}
-
 // MARK: - 最近活动（ADR-0007 §7 三语义面：摘要列表、单条详情、清空动作）
 // 历史快照标注「当时记录」，与当前实时状态明确区分；历史永不覆盖或参与当前状态呈现。
 // 失败详情不提供原始 stderr、不生成/复制终端命令、不提供一键重试，只导航到相关 Skill。
