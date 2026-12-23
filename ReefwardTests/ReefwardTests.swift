@@ -754,7 +754,7 @@ final class ReefwardTests: XCTestCase {
                 _ = model.avatarSlot(for: key)?.image
             }
         }
-        let postFixElapsed = clock.now - postFixStart
+        let postFixElapsed = postFixStart.duration(to: clock.now)
 
         print(
             "AVATAR_BENCHMARK baseline_elapsed=\(baselineElapsed) baseline_symlinks=\(baselineSymlinkChecks) " +
