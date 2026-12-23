@@ -309,11 +309,18 @@ private struct UnifiedTitleBarAccessor: NSViewRepresentable {
     @Binding var leadingInset: CGFloat
 
     final class TrackingView: NSView {
+        weak var configuredWindow: NSWindow?
         var onWindow: ((NSWindow) -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window { onWindow?(window) }
+            guard let window, configuredWindow !== window else { return }
+            configuredWindow = window
+            let callback = onWindow
+            DispatchQueue.main.async { [weak window] in
+                guard let window else { return }
+                callback?(window)
+            }
         }
     }
 
@@ -325,16 +332,12 @@ private struct UnifiedTitleBarAccessor: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ nsView: TrackingView, context: Context) {
-        if let window = nsView.window {
-            configure(window)
-        }
-    }
+    func updateNSView(_ nsView: TrackingView, context: Context) {}
 
     private func configure(_ window: NSWindow) {
         guard window.styleMask.contains(.titled) else {
             if leadingInset != 0 {
-                DispatchQueue.main.async { leadingInset = 0 }
+                leadingInset = 0
             }
             return
         }
@@ -361,7 +364,7 @@ private struct UnifiedTitleBarAccessor: NSViewRepresentable {
         }.max() ?? 0
         let computed = maxRight > 0 ? ceil(maxRight) + 14 : 78
         if abs(leadingInset - computed) > 0.5 {
-            DispatchQueue.main.async { leadingInset = computed }
+            leadingInset = computed
         }
     }
 }
