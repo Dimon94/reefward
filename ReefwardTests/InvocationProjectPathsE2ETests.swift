@@ -245,13 +245,13 @@ extension ControlPlaneE2ETests {
                     try await driver.choose("Pi", in: "全部宿主")
                     try await driver.openSurface("调用面 alpha", model: model)
                     try await driver.choose(project.path, in: "仅个人范围")
-                    _ = try await driver.element("Pi 在项目 project 未发现安装 · 版本候选待核实", exact: false)
+                    _ = try await driver.conclusion("尚未安装到 Pi（检测到版本候选待核实）", project: "project")
                     _ = try await driver.element("磁盘收录 已收录 静态 catalog.tsv")
                     for host in ["Pi", "Codex"] {
-                        let row = try await driver.element("索引行 · \(host) · …/loose/alpha/SKILL.md", exact: false)
+                        let row = try await driver.element("索引记录异常 · \(host) · …/loose/alpha/SKILL.md", exact: false)
                         print("LIB03 P3 同目标索引行 · \(driver.label(of: row))")
                     }
-                    XCTAssertNil(driver.find { $0.hasPrefix("索引行 · …/loose/alpha/SKILL.md") })
+                    XCTAssertNil(driver.find { $0.hasPrefix("索引记录异常 · …/loose/alpha/SKILL.md") })
                     try await driver.press("完整路径、归属与依据")
                     _ = try await driver.element("复制路径 \(a)")
                     _ = try await driver.element("复制路径 \(link.path)")

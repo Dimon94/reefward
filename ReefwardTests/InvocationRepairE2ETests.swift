@@ -78,7 +78,7 @@ extension ControlPlaneE2ETests {
         defer { driver.close() }
         try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
         try await driver.openSurface("调用面 alpha", model: model)
-        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("alpha 使用检查")
         _ = try await driver.element("$alpha")
 
         try fixture.writeSkill("delta", at: body)
@@ -88,9 +88,9 @@ extension ControlPlaneE2ETests {
             model.canInspectInvocationSurface && model.readModel.skillEntry(for: identity)?.displayName == "delta" ? () : nil
         }
         let command = try await driver.element("$delta")
-        let title = try XCTUnwrap(driver.find { $0.hasPrefix("调用面 · ") })
+        let title = try XCTUnwrap(driver.find { $0.hasSuffix(" 使用检查") })
         print("LIB03 sourced rename · \(driver.label(of: title)) · \(driver.label(of: command)) · Git 路径仍为 alpha")
-        XCTAssertEqual(driver.label(of: title), "调用面 · delta")
+        XCTAssertEqual(driver.label(of: title), "delta 使用检查")
         XCTAssertNil(driver.find { $0 == "$alpha" })
         _ = try await driver.element("复制路径 \(link.path)")
         try await driver.press("复制命令 $delta")

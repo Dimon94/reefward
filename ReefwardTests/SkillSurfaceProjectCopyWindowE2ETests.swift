@@ -23,7 +23,9 @@ extension ControlPlaneE2ETests {
         try await driver.openSurface("调用面 beta", model: model)
         try await driver.choose("Antigravity", in: "Codex")
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Antigravity 在项目 project 有已确认入口", exact: false)
+        _ = try await driver.conclusion("在 Antigravity 中找到入口，暂时无法确认是否可用", project: "project")
+        XCTAssertNotNil(driver.find { $0 == "当前状态 待核对（有旧路径未检查）" })
+        XCTAssertNil(driver.find { $0.contains("在 Antigravity 中可用") || $0.hasPrefix("当前状态 正常") })
         _ = try await driver.element("候选 Antigravity ACP 1.5.25", exact: false)
         _ = try await driver.element("复制路径 \(path.path)")
         XCTAssertNotNil(driver.find { $0 == gap })
@@ -32,7 +34,7 @@ extension ControlPlaneE2ETests {
         try await attachSkillSurfaceWindow(driver, named: "05-project-path-evidence")
 
         try await driver.choose("仅个人范围", in: project.path)
-        _ = try await driver.element("Antigravity 在个人范围未发现安装", exact: false)
+        _ = try await driver.conclusion("尚未安装到 Antigravity", project: nil)
         try driver.scrollDetail(to: 0)
         let showsGap = driver.find { $0 == gap } != nil
         print("LIB03 scope · Antigravity 个人旧路径未检查 \(showsGap) · 项目影响退出")
@@ -51,7 +53,7 @@ extension ControlPlaneE2ETests {
         try await attachSkillSurfaceWindow(driver, named: "06-personal-scope")
 
         try await driver.choose("Codex", in: "Antigravity")
-        _ = try await driver.element("Codex 在个人范围有已确认入口", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: nil)
         XCTAssertNil(driver.find { $0 == gap || legacyPaths.contains($0) })
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
@@ -74,16 +76,16 @@ extension ControlPlaneE2ETests {
         try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
         let before = try invocationTree(fixture.directory)
         let id = try XCTUnwrap(model.readModel.unattributedInstallations.first?.id)
-        let installed = "Codex 在项目 loose-workspace 有已确认入口"
+        let installed = "在 Codex 中可用"
         let pathLabel = "复制路径 \(copy.path)"
         try await driver.choose("来源不明", in: "全部来源")
         _ = try await driver.element("匹配 1 个，共 4 个")
         try await driver.press("项目")
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element(installed, exact: false)
+        _ = try await driver.conclusion(installed, project: "loose-workspace")
         _ = try await driver.element(pathLabel)
-        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("alpha 使用检查")
         _ = try await driver.element("$alpha")
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
@@ -95,7 +97,7 @@ extension ControlPlaneE2ETests {
                   let current = model.readModel.unattributedInstallations.first, current.id != id else { return nil }
             return current.id
         }
-        let headline = try await driver.element("Codex 在项目 loose-workspace", exact: false)
+        let headline = try await driver.conclusion("在 Codex 中可用", project: "loose-workspace")
         print("LIB03 recheck · \(id) → \(newID) · \(driver.label(of: headline)) · 原路径按钮 \(driver.find { $0 == pathLabel } != nil)")
         XCTAssertTrue(driver.label(of: headline).contains(installed))
         XCTAssertNotNil(driver.find { $0 == pathLabel })
@@ -108,10 +110,10 @@ extension ControlPlaneE2ETests {
             model.canInspectInvocationSurface && model.readModel.unattributedInstallations.first?.displayName == "delta" ? () : nil
         }
         let command = try await driver.element("$delta")
-        let title = try XCTUnwrap(driver.find { $0.hasPrefix("调用面 · ") })
+        let title = try XCTUnwrap(driver.find { $0.hasSuffix(" 使用检查") })
         print("LIB03 rename · 原路径 \(copy.path) · 标题 \(driver.label(of: title)) · 命令 \(driver.label(of: command))")
-        XCTAssertNotNil(driver.find { $0 == "调用面 · delta" })
-        XCTAssertNil(driver.find { $0 == "调用面 · alpha" || $0 == "$alpha" })
+        XCTAssertNotNil(driver.find { $0 == "delta 使用检查" })
+        XCTAssertNil(driver.find { $0 == "alpha 使用检查" || $0 == "$alpha" })
         XCTAssertNotNil(driver.find { $0 == pathLabel })
         try await driver.press("复制命令 $delta")
         XCTAssertEqual(driver.pasteboard.string(forType: .string), "$delta")
@@ -156,8 +158,8 @@ extension ControlPlaneE2ETests {
         try await driver.choose("Pi", in: "全部宿主")
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("调用面 · alpha")
-        _ = try await driver.element("Pi 在项目 loose-workspace 未发现安装 · 版本候选待核实", exact: false)
+        _ = try await driver.element("alpha 使用检查")
+        _ = try await driver.conclusion("尚未安装到 Pi（检测到版本候选待核实）", project: "loose-workspace")
         _ = try await driver.element("Pi（所选） · 候选 Pi 1.9.1", exact: false)
         try await driver.press("复制路径 \(copy.path)")
         XCTAssertEqual(driver.pasteboard.string(forType: .string), copy.path)
@@ -172,7 +174,7 @@ extension ControlPlaneE2ETests {
             return model.canInspectInvocationSurface && candidates.map(\.canonicalPath) == [sameName.path] ? () : nil
         }
         _ = try await driver.element("请关闭详情并从列表重新选择技能。")
-        let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
+        let staleTitle = driver.find { $0 == "alpha 使用检查" } != nil
         let showsOther = driver.find { $0 == "复制路径 \(sameName.path)" } != nil
         print("LIB03 candidate recheck · 原路径已移除 · 同名候选仍在 · 已提示重选 · 旧标题 \(staleTitle) · 替代路径 \(showsOther)")
         XCTAssertFalse(staleTitle)
@@ -212,7 +214,7 @@ extension ControlPlaneE2ETests {
         try await driver.openSurface("调用面 alpha", model: model)
 
         try await driver.choose(project.path, in: "仅个人范围")
-        let headline = try await driver.element("Pi 在项目 loose-workspace", exact: false)
+        let headline = try await driver.conclusion("尚未安装到 Pi（检测到版本候选待核实）", project: "loose-workspace")
         let candidate = try await driver.element("Pi（所选） · 候选 Pi 1.9.1", exact: false)
         let candidateLabel = driver.label(of: candidate)
         for host in ["Codex", "Antigravity"] {
@@ -220,7 +222,7 @@ extension ControlPlaneE2ETests {
         }
         _ = try await driver.element("有待核实的同名入口", exact: false)
         _ = try await driver.element("范围内未发现安装", exact: false)
-        XCTAssertTrue(driver.label(of: headline).contains("未发现安装 · 版本候选待核实"))
+        XCTAssertTrue(driver.label(of: headline).contains("版本候选待核实"))
         XCTAssertTrue(candidateLabel.contains("不计安装、不授予写权 · 分发方 Unknown"), candidateLabel)
         try await driver.press(copyPath)
         XCTAssertEqual(driver.pasteboard.string(forType: .string), copy.path)
@@ -234,11 +236,11 @@ extension ControlPlaneE2ETests {
         print("LIB03 R6 项目 · \(hint.map(driver.label(of:)) ?? "缺少逐入口复核提示")")
         try await attachSkillSurfaceWindow(driver, named: "pi-copy-project-candidate-summary")
         XCTAssertNotNil(hint, "项目复制入口须提示保留副本，并回该项目核对来源和原件")
-        XCTAssertNil(driver.find { $0.hasPrefix("恢复 · ") && $0.contains(review) })
+        XCTAssertNil(driver.find { $0.contains("下一步 · ") && $0.contains(review) })
 
         try await driver.choose("仅个人范围", in: project.path)
-        let personal = try await driver.element("Pi 在个人范围", exact: false)
-        XCTAssertTrue(driver.label(of: personal).contains("未发现安装"))
+        let personal = try await driver.conclusion("尚未安装到 Pi", project: nil)
+        XCTAssertTrue(driver.label(of: personal).contains("尚未安装到 Pi"))
         XCTAssertFalse(driver.label(of: personal).contains("候选"))
         XCTAssertNil(driver.find { $0 == copyPath || $0.contains(review) })
         try await attachSkillSurfaceWindow(driver, named: "pi-copy-personal-summary")
@@ -274,7 +276,7 @@ extension ControlPlaneE2ETests {
         try await attachSkillSurfaceWindow(driver, named: "13-name-conflict-project-pi")
 
         try await driver.choose("仅个人范围", in: project.path)
-        _ = try await driver.element("Pi 在个人范围", exact: false)
+        _ = try await driver.conclusion("在 Pi 中可用", project: nil)
         XCTAssertNil(driver.find { $0 == copyPath || $0.contains(review) || $0.contains("候选 Pi 1.9.1") })
         _ = try await driver.element("复制路径 \(old.path)")
         _ = try await driver.element("请核对共享路径的实际目标和全部消费者。", exact: false)
@@ -319,8 +321,8 @@ extension ControlPlaneE2ETests {
             }
             try await driver.openSurface("调用面 alpha", model: model)
             try await driver.choose(project.path, in: "仅个人范围")
-            _ = try await driver.element("调用面 · alpha")
-            _ = try await driver.element("Codex 在项目 project 未发现安装", exact: false)
+            _ = try await driver.element("alpha 使用检查")
+            _ = try await driver.conclusion("尚未安装到 Codex", project: "project")
             _ = try await driver.element("已安装 范围内未发现安装")
             let shot = isGit ? "ordinary-git" : "ordinary-loose"
             _ = try await driver.element("磁盘收录 已收录 静态 catalog.tsv")
@@ -339,7 +341,7 @@ extension ControlPlaneE2ETests {
             }
             XCTAssertEqual(model.readModel.matches(.init(query: "另一项目同名技能")).count, 1)
             _ = try await driver.element("请关闭详情并从列表重新选择技能。")
-            let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
+            let staleTitle = driver.find { $0 == "alpha 使用检查" } != nil
             let staleDetails = driver.find { $0.hasPrefix("磁盘收录") || $0 == "复制路径 \(body.path)" } != nil
             print("LIB03 F2 \(shot) · 列表移除 · 已提示重选 · 旧标题 \(staleTitle) · 旧详情 \(staleDetails)")
             XCTAssertFalse(staleTitle)
@@ -356,7 +358,7 @@ extension ControlPlaneE2ETests {
                 let missingOriginal = try invocationTree(fixture.directory)
                 try await driver.press("重查")
                 _ = try await driver.element("原件不可读", exact: false)
-                _ = try await driver.element("调用面 · beta")
+                _ = try await driver.element("beta 使用检查")
                 XCTAssertNil(driver.find { $0 == "请关闭详情并从列表重新选择技能。" })
                 XCTAssertEqual(try invocationTree(fixture.directory), missingOriginal)
                 print("LIB03 F2 登记原件失联 · 保留标题、登记和原件诊断 · 重查零写")

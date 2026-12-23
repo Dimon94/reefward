@@ -34,7 +34,7 @@ extension ControlPlaneE2ETests {
         }
         func check(host: AgentHost, hints: [AgentHost], failure: (URL, String, String)? = nil) async throws {
             try await driver.choose(host.displayName, in: "Antigravity")
-            _ = try await driver.element("\(host.displayName) 在个人范围", exact: false)
+            _ = try await driver.conclusion("在 \(host.displayName) 中可用", project: nil)
             let notice = "旧配置检查失败 · \(host.displayName)"
             XCTAssertEqual(Set(model.legacyResidueReport.sharedConfigHints.map(\.host)), Set(hints))
             XCTAssertFalse(model.legacyResidueReport.hasRemovablePiArtifacts)
@@ -43,7 +43,7 @@ extension ControlPlaneE2ETests {
             if let (file, reason, recovery) = failure {
                 XCTAssertNotNil(driver.find { $0.hasPrefix(notice) && $0.contains(reason) }, "\(notice) · \(reason)")
                 XCTAssertNotNil(driver.find { $0 == "复制路径 \(file.path)" }, file.lastPathComponent)
-                XCTAssertNotNil(driver.find { $0 == "恢复 · \(recovery)" }, recovery)
+                XCTAssertNotNil(driver.find { $0 == "下一步 · \(recovery)" }, recovery)
                 XCTAssertFalse(model.readModel.entryInventory.entries.contains { $0.asFoundPath == file.path })
                 XCTAssertNil(driver.find { $0.contains("reefward-fixture-secret") })
             } else {
