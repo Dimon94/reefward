@@ -523,6 +523,40 @@ actor AppRegistry {
         document = updated
     }
 
+    func projectVisibilityClaims() -> [ProjectVisibilityClaim] {
+        document?.projectVisibilityClaims ?? []
+    }
+
+    @discardableResult
+    func setProjectVisibilityClaims(
+        _ updates: [ProjectVisibilityClaim],
+        removing keys: Set<ProjectVisibilityClaimKey> = []
+    ) async throws -> [ProjectVisibilityClaim] {
+        await beginMutation()
+        defer { endMutation() }
+        guard let current = document else {
+            throw PersistenceError.notLoaded
+        }
+        guard updates.allSatisfy(\.isSupportedByHost) else {
+            throw PersistenceError.invalidDocument
+        }
+        let replaced = Set(updates.map(ProjectVisibilityClaimKey.init)).union(keys)
+        var retained = current.projectVisibilityClaims.filter { !replaced.contains(ProjectVisibilityClaimKey($0)) }
+        retained.append(contentsOf: updates)
+        retained.sort {
+            if $0.canonicalSkillPath != $1.canonicalSkillPath {
+                return $0.canonicalSkillPath < $1.canonicalSkillPath
+            }
+            return $0.host < $1.host
+        }
+        var updated = current
+        updated.projectVisibilityClaims = retained
+        guard updated != current else { return retained }
+        try await persistence.saveRegistry(updated)
+        document = updated
+        return retained
+    }
+
     private func save(documentWithRoots roots: [ProjectScanRootRecord]) async throws {
         guard let document else {
             throw ProjectScanRootError.notLoaded

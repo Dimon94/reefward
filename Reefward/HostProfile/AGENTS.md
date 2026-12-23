@@ -16,3 +16,7 @@
 ## 公开 Git 首装
 
 - `HostProfiles.availability` 用可执行命令或受支持 App 的可执行文件核实已安装宿主，并要求已有专属根写资格。目录、版本候选和档案本身不作为安装证据。
+
+## 项目技能档位
+
+- `HostProfile.projectExposureSupport` 是项目技能档位能力的唯一来源：Pi 四档，Codex 仅常驻自动与停用，Claude Code 与 Antigravity 不支持。不支持的宿主或档位附带面向用户的原因。实测依据见 repo://docs/adr/0014-project-skills-discovery-and-local-exposure.md。

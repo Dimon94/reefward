@@ -1,14 +1,55 @@
 import SwiftUI
 
-struct SkillSourceList: View {
+struct SkillSourceList<ResultBanner: View>: View {
     @ObservedObject var model: AppModel
+    var titleBarLeadingInset: CGFloat = 0
     var open: (SkillDirectoryNode, String) -> Void = { _, _ in }
     var addSource: () -> Void = {}
     var openSkillIndex: () -> Void = {}
+    @ViewBuilder var resultBanner: () -> ResultBanner
+
+    init(
+        model: AppModel,
+        titleBarLeadingInset: CGFloat = 0,
+        open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
+        addSource: @escaping () -> Void = {},
+        openSkillIndex: @escaping () -> Void = {},
+        @ViewBuilder resultBanner: @escaping () -> ResultBanner
+    ) {
+        self.model = model
+        self.titleBarLeadingInset = titleBarLeadingInset
+        self.open = open
+        self.addSource = addSource
+        self.openSkillIndex = openSkillIndex
+        self.resultBanner = resultBanner
+    }
+
+    init(
+        model: AppModel,
+        titleBarLeadingInset: CGFloat = 0,
+        open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
+        addSource: @escaping () -> Void = {},
+        openSkillIndex: @escaping () -> Void = {}
+    ) where ResultBanner == EmptyView {
+        self.init(
+            model: model,
+            titleBarLeadingInset: titleBarLeadingInset,
+            open: open,
+            addSource: addSource,
+            openSkillIndex: openSkillIndex,
+            resultBanner: { EmptyView() }
+        )
+    }
     @State private var query = ""
     @State private var statusChoice: StatusChoice = .all
+    @State private var scopeLayer: ScopeLayer = .personal
+    @State private var userSelectedScope = false
     @State private var openSources: Set<SkillSourceKey> = []
     @State private var openSkills: Set<SkillIdentity> = []
+    @State private var collapsedProjects: Set<String> = []
+    @State private var openProjectSkills: Set<String> = []
+    @State private var pendingProjectPaths: Set<String> = []
+    @State private var projectIssues: [String: String] = [:]
     @State private var pending: ExposureChanges = [:]
     @State private var issues: [SkillIdentity: [String]] = [:]
     @State private var distributed: Set<SkillIdentity> = []
@@ -36,6 +77,11 @@ struct SkillSourceList: View {
             case .updateAvailable: "可更新"
             }
         }
+    }
+
+    private enum ScopeLayer: Hashable {
+        case personal
+        case project
     }
 
     private enum RowFocusTarget: Hashable {
@@ -72,6 +118,7 @@ struct SkillSourceList: View {
         let abnormalHosts = abnormalIndexHosts(hosts: hosts)
         VStack(spacing: 0) {
             HStack(spacing: DesignTokens.Space.block) {
+                scopeSegmentControl
                 TextField("搜索技能", text: $query, prompt: Text("搜索 \(model.readModel.totalSkillNodeCount) 个技能"))
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
@@ -118,8 +165,10 @@ struct SkillSourceList: View {
                 Button("添加", action: addSource)
                     .buttonStyle(.prototypeSecondary)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
+            .padding(.leading, max(14, titleBarLeadingInset))
+            .padding(.trailing, 14)
+            .frame(height: 52)
+            resultBanner()
             if model.canStartUpdateRun, !eligibleUpdates.isEmpty {
                 updateSelectionBar(eligibleUpdates)
                     .padding(.horizontal, 14)
@@ -139,10 +188,43 @@ struct SkillSourceList: View {
                         magpieTakeoverNotice
                             .padding(.bottom, DesignTokens.Space.block)
                     }
-                    if sources.isEmpty, lostManaged.isEmpty, unattributed.isEmpty, projectGroups.isEmpty {
-                        if query.isEmpty, statusChoice == .all {
-                            welcomeView
+                    if query.isEmpty, statusChoice == .all {
+                        let hasPersonalContent = !sources.isEmpty || !lostManaged.isEmpty || !unattributed.isEmpty
+                        if activeLayer == .personal {
+                            if !hasPersonalContent {
+                                welcomeView
+                            } else {
+                                ForEach(sources, id: \.source.id) { entry in
+                                    sourceCardRows(entry.source, skills: entry.skills, hosts: hosts)
+                                }
+                                if !lostManaged.isEmpty {
+                                    lostManagedCardRows(lostManaged)
+                                }
+                                if !unattributed.isEmpty {
+                                    unattributedCardRows(unattributed, hosts: hosts)
+                                }
+                            }
                         } else {
+                            if !model.readModel.projectRecordWarnings.isEmpty {
+                                projectRecordWarningsNotice
+                                    .padding(.bottom, DesignTokens.Space.block)
+                            }
+                            if projectGroups.isEmpty {
+                                projectEmptyView
+                            } else {
+                                Text("项目技能，只在各自的项目里用")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.bottom, DesignTokens.Space.row)
+                                ForEach(projectGroups) { group in
+                                    projectCard(group, hosts: hosts)
+                                }
+                            }
+                        }
+                    } else {
+                        let hasPersonal = !sources.isEmpty || !lostManaged.isEmpty || !unattributed.isEmpty
+                        let hasProject = !projectGroups.isEmpty
+                        if !hasPersonal && !hasProject {
                             HStack(spacing: DesignTokens.Space.block) {
                                 Text(statusChoice == .updateAvailable && query.isEmpty
                                      ? "当前没有可更新的技能。"
@@ -156,19 +238,33 @@ struct SkillSourceList: View {
                                 .buttonStyle(.prototypeSecondary)
                             }
                             .padding(.top, 4)
+                        } else {
+                            if hasPersonal {
+                                Text("个人技能，所有项目都能用")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.bottom, DesignTokens.Space.row)
+                                ForEach(sources, id: \.source.id) { entry in
+                                    sourceCardRows(entry.source, skills: entry.skills, hosts: hosts)
+                                }
+                                if !lostManaged.isEmpty {
+                                    lostManagedCardRows(lostManaged)
+                                }
+                                if !unattributed.isEmpty {
+                                    unattributedCardRows(unattributed, hosts: hosts)
+                                }
+                            }
+                            if hasProject {
+                                Text("项目技能，只在各自的项目里用")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, hasPersonal ? DesignTokens.Space.block : 0)
+                                    .padding(.bottom, DesignTokens.Space.row)
+                                ForEach(projectGroups) { group in
+                                    projectCard(group, hosts: hosts)
+                                }
+                            }
                         }
-                    }
-                    ForEach(sources, id: \.source.id) { entry in
-                        sourceCardRows(entry.source, skills: entry.skills, hosts: hosts)
-                    }
-                    if !lostManaged.isEmpty {
-                        lostManagedCardRows(lostManaged)
-                    }
-                    if !unattributed.isEmpty {
-                        unattributedCardRows(unattributed, hosts: hosts)
-                    }
-                    ForEach(projectGroups) { group in
-                        projectCardRows(group, hosts: hosts)
                     }
                     if hasAttentionItems {
                         attentionSection
@@ -358,6 +454,13 @@ struct SkillSourceList: View {
         model.feedback.presentUpdateError(error, action: .prepare, scope: .mainWindow, retry: retry)
     }
 
+    private var activeLayer: ScopeLayer {
+        let data = model.readModel
+        let hasPersonalContent = !data.personalSources.isEmpty || !data.lostManagedSkills.isEmpty
+            || !data.personalUnattributedInstallations.isEmpty
+        return !userSelectedScope && !hasPersonalContent && !data.projectSkillGroups.isEmpty ? .project : scopeLayer
+    }
+
     private var visibleSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])] {
         let base = statusChoice == .updateAvailable
             ? model.readModel.personalSources.filter { !updatePaths($0.source.id).isEmpty }
@@ -400,7 +503,13 @@ struct SkillSourceList: View {
                 skill.displayName.localizedCaseInsensitiveContains(query)
                     || skill.summary.localizedCaseInsensitiveContains(query)
             }
-            return skills.isEmpty ? nil : ProjectSkillGroup(id: group.id, title: group.title, skills: skills)
+            return skills.isEmpty ? nil : ProjectSkillGroup(
+                id: group.id,
+                title: group.title,
+                rootPath: group.rootPath,
+                isAutomatic: group.isAutomatic,
+                skills: skills
+            )
         }
     }
 
@@ -620,91 +729,105 @@ struct SkillSourceList: View {
         }
     }
 
-    @ViewBuilder
-    private func projectCardRows(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "folder")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                Text(group.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                Text("\(group.skills.count) 个技能 · 项目只读")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(minHeight: 52)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("项目 \(group.title)，\(group.skills.count) 个技能，只读")
-        .cardSegmentSurface(.top)
-
-        ForEach(group.skills) { item in
-            VStack(alignment: .leading, spacing: 0) {
-                PrototypeHairline()
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                        Text(item.displayName).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                        if !item.summary.isEmpty {
-                            Text(item.summary).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(.rect)
-                    .onTapGesture { open(item.node, item.displayName) }
-                    RowMoreMenu(
-                        name: item.displayName,
-                        focusTarget: .project(item.id),
-                        focusedRow: $focusedRow,
-                        canRemove: false,
-                        removeDisabled: true,
-                        openContent: { open(item.node, item.displayName) },
-                        openSurface: { openSurface(item.node, item.displayName, focus: .project(item.id)) },
-                        remove: {}
-                    )
-                    HStack(spacing: DesignTokens.Space.inline) {
-                        ForEach(hosts, id: \.self) { host in
-                            let present = item.hosts.contains(host)
-                            HostLogo(host: host)
-                                .grayscale(present ? 0 : 1)
-                                .opacity(present ? 1 : 0.3)
-                                .frame(width: 30, height: 30)
-                                .background(present ? DesignTokens.Surface.pop : .clear, in: .rect(cornerRadius: DesignTokens.Radius.host))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: DesignTokens.Radius.host)
-                                        .strokeBorder(present ? DesignTokens.Surface.hostBorder : .clear, lineWidth: 1)
-                                }
-                                .accessibilityLabel("\(group.title) · \(item.displayName)，\(host.displayName)")
-                                .accessibilityValue(present ? "已启用" : "已停用")
-                        }
-                    }
+    private var scopeSegmentControl: some View {
+        HStack(spacing: 2) {
+            ForEach([(ScopeLayer.personal, "个人"), (ScopeLayer.project, "项目")], id: \.0) { layer, title in
+                let selected = activeLayer == layer
+                Button(title) {
+                    userSelectedScope = true
+                    scopeLayer = layer
+                    if layer == .project { statusChoice = .all }
                 }
-                .padding(.leading, 48)
-                .padding(.trailing, 10)
-                .padding(.vertical, 6)
-                .frame(minHeight: 46)
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? .primary : .secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(
+                    selected ? DesignTokens.Surface.pop : .clear,
+                    in: .rect(cornerRadius: 5)
+                )
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
-            .cardSegmentSurface(.middle)
         }
+        .padding(2)
+        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("技能范围")
+    }
 
-        VStack(alignment: .leading, spacing: 0) {
-            PrototypeHairline()
-            HStack {
-                Text("文件留在项目里，用法只在你的电脑上生效")
+    private var projectRecordWarningsNotice: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+            ForEach(model.readModel.projectRecordWarnings, id: \.self) { warning in
+                Text(warning)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, 48)
-            .padding(.trailing, 10)
-            .padding(.vertical, 8)
         }
-        .cardSegmentSurface(.bottom)
-        .padding(.bottom, DesignTokens.Space.block)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.cardPadding)
+        .prototypeCardSurface()
+    }
+
+    private var projectEmptyView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("还没有找到项目技能")
+                .font(.system(size: 15, weight: .semibold))
+            Text("用 Claude Code 或 Codex 打开过且包含技能的项目会自动列出；其余项目可在设置页手动添加。")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignTokens.Space.cardPadding)
+        .prototypeCardSurface()
+    }
+
+    private func projectCard(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {
+        ProjectSkillCard(
+            group: group,
+            hosts: hosts,
+            isExpanded: !query.isEmpty || !collapsedProjects.contains(group.id),
+            expandedSkills: openProjectSkills,
+            pendingPaths: pendingProjectPaths,
+            issues: projectIssues,
+            focusTarget: { RowFocusTarget.project($0) },
+            focusedRow: $focusedRow,
+            toggleGroup: {
+                if collapsedProjects.contains(group.id) {
+                    collapsedProjects.remove(group.id)
+                } else {
+                    collapsedProjects.insert(group.id)
+                }
+            },
+            toggleSkill: { skillID in
+                if openProjectSkills.contains(skillID) {
+                    openProjectSkills.remove(skillID)
+                } else {
+                    openProjectSkills.insert(skillID)
+                }
+            },
+            openSkill: { node, name in open(node, name) },
+            openSurface: { node, name, skillID in openSurface(node, name, focus: .project(skillID)) },
+            openGuide: { showsGuide = true },
+            setExposure: { issueID, items, targetHosts, level in
+                let paths = items.map(\.canonicalPath)
+                pendingProjectPaths.formUnion(paths)
+                projectIssues[issueID] = nil
+                Task { @MainActor in
+                    let error = await model.setProjectExposure(
+                        skillCanonicalPaths: paths,
+                        hosts: targetHosts,
+                        level: level
+                    )
+                    pendingProjectPaths.subtract(paths)
+                    if let error {
+                        projectIssues[issueID] = error
+                    }
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -1262,7 +1385,7 @@ private struct SourceAvatarBadge: View {
     }
 }
 
-private struct RowMoreMenu<Target: Hashable>: View {
+struct RowMoreMenu<Target: Hashable>: View {
     let name: String
     let focusTarget: Target
     var focusedRow: FocusState<Target?>.Binding

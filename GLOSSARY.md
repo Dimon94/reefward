@@ -54,7 +54,7 @@ _Avoid_: 用 frontmatter `name`、安装目录名或安装位置作去重主键�
 : Reefward 自动发现个人 Skill Installation 的受支持根目录。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills`，Pi 使用 `~/.pi/agent/skills`，Antigravity 使用 `~/.gemini/config/skills`。Codex、Pi 与 Antigravity 共读 `~/.agents/skills`。
 
 **Project Scan Root**
-: 用户明确选择并保存的项目父目录。Reefward 只在这些目录内递归发现任意含 SKILL.md 的目录，不遍历整个 Home。保存时校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
+: 由 Claude Code（`~/.claude.json`）与 Codex（`~/.codex/config.toml`）项目记录自动发现、或由用户在设置页手动添加的项目目录。Reefward 只在这些目录内发现含 SKILL.md 的项目技能并按 Git 仓库归并多个工作树，不遍历整个 Home。保存与自动采纳时均校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
 
 **Scan Root**
 : Personal Skill Root 与 Project Scan Root 的统称。Reefward 的全部发现动作只发生在 Scan Root 内。

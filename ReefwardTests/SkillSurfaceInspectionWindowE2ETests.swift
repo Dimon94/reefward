@@ -460,6 +460,9 @@ final class SkillSurfaceWindowDriver {
         throw NSError(domain: "ReefwardWindow", code: 1,
                       userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
     }
+    func waitUntilGone(_ description: String, _ matches: (String) -> Bool) async throws {
+        try await waitFor("\(description) 消失") { find(matches) == nil ? () : nil }
+    }
     private func surfaceMoreLabel(for surfaceText: String) -> String? {
         guard surfaceText.hasPrefix("调用面 "), !surfaceText.hasPrefix("调用面 · ") else { return nil }
         let name = String(surfaceText.dropFirst("调用面 ".count))
@@ -470,6 +473,11 @@ final class SkillSurfaceWindowDriver {
         if let expand = find({ $0.hasPrefix("展开 ") }),
            (expand as AnyObject).isAccessibilityEnabled?() == true {
             _ = (expand as AnyObject).accessibilityPerformPress?()
+            return
+        }
+        if let projectTab = find({ $0 == "项目" }),
+           (projectTab as AnyObject).isAccessibilityEnabled?() == true {
+            _ = (projectTab as AnyObject).accessibilityPerformPress?()
         }
     }
 
