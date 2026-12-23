@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -386,11 +387,9 @@ final class AppModel: ObservableObject {
     private let now: () -> Date
     private let hasDeveloperTools: @Sendable () async -> Bool
     @Published private(set) var needsDeveloperTools = false
-    private let avatarStore: SourceAvatarStore
-    private let fetchAvatar: @Sendable (String) async -> Data?
+    private let avatarController: SourceAvatarController
     private let publicGitHubSourceOverride: (@Sendable (SkillSourceKey) -> Bool)?
-    @Published private(set) var sourceAvatars: [String: Data] = [:]
-    private var inFlightAvatars: Set<String> = []
+    private(set) var confirmedPublicGitHubSources: Set<SkillSourceKey> = []
     private let hostSearchPaths: [URL]
     private let hostApplications: [URL]
     private(set) var cachedInstalledHosts: [AgentHost] = []
@@ -437,14 +436,20 @@ final class AppModel: ObservableObject {
         isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil,
         contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
             Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
-        }
+        },
+        decodeAvatarImage: @escaping @MainActor (Data) -> NSImage? = { NSImage(data: $0) }
     ) {
         self.now = now
         self.hasDeveloperTools = hasDeveloperTools
-        self.avatarStore = SourceAvatarStore(
+        let avatarStore = SourceAvatarStore(
             directory: persistence.directoryURL.appendingPathComponent("avatar-cache", isDirectory: true)
         )
-        self.fetchAvatar = fetchAvatar
+        self.avatarController = SourceAvatarController(
+            store: avatarStore,
+            now: now,
+            fetchAvatar: fetchAvatar,
+            decodeImage: decodeAvatarImage
+        )
         self.publicGitHubSourceOverride = isPublicGitHubSource
         let personalRoots = personalRoots ?? HostProfiles.personalSkillRoots(homeDirectory: homeDirectory)
         let registry = AppRegistry(persistence: persistence, homeDirectory: homeDirectory, personalRoots: personalRoots)
@@ -522,7 +527,7 @@ final class AppModel: ObservableObject {
         case .restricted(let recovery):
             registryRecovery = recovery
             registryReady = false
-            readModel = .empty()
+            setReadModel(.empty())
             checkScope = []
             cancelTakeover()
             pendingExposureChange = nil
@@ -841,7 +846,7 @@ final class AppModel: ObservableObject {
             grouping: isInvocationInspection ? inventory.conflicts : projectionConflicts,
             by: \.skillIdentity
         )
-        readModel = SkillReadModel(
+        setReadModel(SkillReadModel(
             sources: contents.sources,
             unattributedInstallations: contents.unattributedInstallations,
             mappingTargets: contents.mappingTargets,
@@ -886,7 +891,7 @@ final class AppModel: ObservableObject {
             verifiedNamesByPath: Dictionary(scanResult.skills.compactMap { skill in
                 skill.verifiedName.map { (skill.canonicalPath, $0) }
             }, uniquingKeysWith: { first, _ in first })
-        )
+        ))
         checkScope = contents.sources.flatMap { source in
             source.checkouts.compactMap { checkout in
                 factsByCheckoutPath[checkout.canonicalPath].map {
@@ -2029,7 +2034,7 @@ final class AppModel: ObservableObject {
         case .externallyModified(let recovery), .recoveryRequired(let recovery):
             registryRecovery = recovery
             registryReady = false
-            readModel = .empty()
+            setReadModel(.empty())
         default:
             break
         }
@@ -2071,37 +2076,52 @@ final class AppModel: ObservableObject {
         needsDeveloperTools = await !hasDeveloperTools()
     }
 
-    func avatarData(for source: SkillSourceKey) -> Data? {
-        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return nil }
-        return sourceAvatars[owner]
+    func isConfirmedPublicGitHubSource(_ source: SkillSourceKey) -> Bool {
+        confirmedPublicGitHubSources.contains(source)
+    }
+
+    func avatarSlot(for source: SkillSourceKey) -> SourceAvatarSlot? {
+        guard confirmedPublicGitHubSources.contains(source),
+              let owner = source.githubOwner?.lowercased() else { return nil }
+        return avatarController.slot(for: owner)
     }
 
     func loadAvatarIfNeeded(for source: SkillSourceKey) async {
-        guard let owner = source.githubOwner?.lowercased(), isConfirmedPublicGitHubSource(source) else { return }
-        if sourceAvatars[owner] != nil { return }
-        let current = now()
-        if let cached = avatarStore.cachedData(for: owner, now: current) {
-            sourceAvatars[owner] = cached
-            return
-        }
-        guard inFlightAvatars.insert(owner).inserted else { return }
-        defer { inFlightAvatars.remove(owner) }
-        if let fetched = await fetchAvatar(owner) {
-            avatarStore.store(fetched, for: owner, now: now())
-            sourceAvatars[owner] = fetched
-        }
+        guard confirmedPublicGitHubSources.contains(source),
+              let owner = source.githubOwner?.lowercased() else { return }
+        await avatarController.loadIfNeeded(owner: owner)
     }
 
-    private func isConfirmedPublicGitHubSource(_ source: SkillSourceKey) -> Bool {
-        guard source.githubOwner != nil else { return false }
-        if let override = publicGitHubSourceOverride { return override(source) }
+    private func setReadModel(_ newValue: SkillReadModel) {
+        readModel = newValue
+        confirmedPublicGitHubSources = computeConfirmedPublicGitHubSources(in: newValue)
+    }
+
+    private func computeConfirmedPublicGitHubSources(in readModel: SkillReadModel) -> Set<SkillSourceKey> {
+        let sources = readModel.sources
+        guard !sources.isEmpty else { return [] }
+        if let override = publicGitHubSourceOverride {
+            var eligible = Set<SkillSourceKey>()
+            for source in sources where source.id.githubOwner != nil {
+                if override(source.id) {
+                    eligible.insert(source.id)
+                }
+            }
+            return eligible
+        }
         let storageRoot = sourceStorage.resolvingSymlinksInPath().path
         let prefix = storageRoot.hasSuffix("/") ? storageRoot : storageRoot + "/"
-        let checkouts = Set(readModel.checkoutCards(for: source).map(\.id))
-        return checkouts.contains { path in
-            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-            return resolved == storageRoot || resolved.hasPrefix(prefix)
+        var eligible = Set<SkillSourceKey>()
+        for source in sources where source.id.githubOwner != nil {
+            let checkouts = Set(readModel.checkoutCards(for: source.id).map(\.id))
+            if checkouts.contains(where: { path in
+                let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                return resolved == storageRoot || resolved.hasPrefix(prefix)
+            }) {
+                eligible.insert(source.id)
+            }
         }
+        return eligible
     }
 
     func checkIfDue() async {
@@ -3448,7 +3468,7 @@ final class AppModel: ObservableObject {
                 projectScanRootError = error
                 registryRecovery = recovery
                 registryReady = false
-                readModel = .empty()
+                setReadModel(.empty())
                 return
             }
             handleProjectScanRootError(error)
@@ -3480,7 +3500,7 @@ final class AppModel: ObservableObject {
              .persistence(.recoveryRequired(let recovery)):
             registryRecovery = recovery
             registryReady = false
-            readModel = .empty()
+            setReadModel(.empty())
         case .fileSystemRoot, .homeDirectory, .personalSkillRoot,
              .personalSkillRootAncestor, .unavailable, .duplicate, .notLoaded,
              .persistence(.writeFailed), .persistence(.invalidDocument),
@@ -3496,7 +3516,7 @@ final class AppModel: ObservableObject {
              .persistence(.recoveryRequired(let recovery)):
             registryRecovery = recovery
             registryReady = false
-            readModel = .empty()
+            setReadModel(.empty())
         case .notLoaded, .alreadyMapped, .installationUnavailable, .targetUnavailable,
              .persistence(.writeFailed), .persistence(.invalidDocument),
              .persistence(.notLoaded), .persistence(.resetConfirmationRequired):

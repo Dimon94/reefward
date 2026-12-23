@@ -32,7 +32,7 @@
 - AppModel 同时持有 Project Scan Root、审计历史和受限恢复入口。`RegistryResetting` 由生产 `AppRegistry` 实现。重置成功发布保留的原文件路径。
 - `changeExposure(_:sharedEntryApproved:)` 是列表改档入口。请求按先后排队，等 `activeRun` 空闲后执行。未接管技能首次改档即登记并接管所选宿主。任一共用入口未获同意时，整批零写并返回 `needsSharedEntryApproval`。未接管技能有入口直接链到默认位置的 Magpie 库时，该技能零写并列入 `distributedByMagpie`，由用户走交接。停用现有入口时先按现状接管，再走停用撤回。重新启用取停用主张的 `previousLevel`，没有原档则用默认档。
 - `checkNow()` 是唯一检查入口，调用时冻结范围，运行瞬态不持久。`checkIfDue()` 在开窗时调用它：有可检查的检出，且从未检查或距上次检查超过 24 小时，才检查一次。`needsDeveloperTools` 为真时停用检查与更新，改档不受影响。
-- `SourceAvatarStore.swift` 与 `loadAvatarIfNeeded(for:)` 仅对已确认为公开的 GitHub 来源匿名读取所有者头像，并在 `avatar-cache` 按所有者本地缓存 7 天；私有、无法确认公开或非 GitHub 来源零请求。
+- `SourceAvatarStore.swift`、`SourceAvatarController` 与 `loadAvatarIfNeeded(for:)` 仅对在 `readModel` 刷新时预计算确认的公开 GitHub 来源匿名读取所有者头像，在 `avatar-cache` 按所有者本地缓存 7 天，并按所有者隔离 `@Observable` 槽位与单次 `NSImage` 解码；私有、无法确认公开或非 GitHub 来源零请求。
 - `inspectInvocationSurface()` 与详情共用 `canInspectInvocationSurface`，在 Registry 就绪且 `activeRun` 空闲时占用互斥，以本地 Git 事实、发现路径、完整逐宿主期望集及本轮旧残留替换盘点。扫描范围外只读取已登记原件。停用项仍进入磁盘检查，单宿主读错保留具体问题。取消时放弃发布。盘点差异保留在当前读模型和完整清单。`projectionConflicts` 记录实际调和失败，供行内同步恢复使用。写入和调和意图继续走各自入口。
 - `unscannedAntigravityPersonalRoutes` 将盘点使用的 Home 和个人扫描根传给 HostProfile。详情单列该覆盖缺口。
 - `previewExit`、`cancelExit`、`confirmExit`、`recheckExit` 共用 `exitPhase`。预览保留完整 `EntryInventory`、关联入口、全部旧主张、计划及精确交接差异。阻断附路径和恢复方向。取消使当前确认失效。

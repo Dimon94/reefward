@@ -447,7 +447,9 @@ struct SkillSourceList: View {
                 menuSkill: single ? source.skills[0] : nil,
                 showAvatar: true
             ) { openSources.formSymmetricDifference([source.id]) }
-            .task(id: source.id) { await model.loadAvatarIfNeeded(for: source.id) }
+            .task(id: "\(source.id.registryValue)|\(model.isConfirmedPublicGitHubSource(source.id))") {
+                await model.loadAvatarIfNeeded(for: source.id)
+            }
             if let asking, asking.source == source.id { question(asking) }
             let selectablePaths = updatePaths(source.id).sorted()
             if model.canStartUpdateRun, !selectablePaths.isEmpty {
@@ -506,7 +508,7 @@ struct SkillSourceList: View {
         return HStack(spacing: 12) {
             HStack(spacing: 10) {
                 if showAvatar {
-                    SourceAvatarBadge(title: title, data: model.avatarData(for: source))
+                    SourceAvatarBadge(title: title, slot: model.avatarSlot(for: source))
                 }
                 VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
                     Text(title)
@@ -575,7 +577,7 @@ struct SkillSourceList: View {
     @ViewBuilder
     private func lostManagedCardRows(_ items: [ManagedSkillReadModel]) -> some View {
         HStack(spacing: 10) {
-            SourceAvatarBadge(title: "!", data: nil)
+            SourceAvatarBadge(title: "!", slot: nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text("来源已失联").font(.system(size: 13, weight: .semibold))
                 Text("\(items.count) 个技能").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -710,7 +712,7 @@ struct SkillSourceList: View {
     @ViewBuilder
     private func unattributedCardRows(_ items: [UnattributedInstallationItem], hosts: [AgentHost]) -> some View {
         HStack(spacing: 10) {
-            SourceAvatarBadge(title: "我", data: nil)
+            SourceAvatarBadge(title: "我", slot: nil)
             VStack(alignment: .leading, spacing: 2) {
                 Text("本机个人技能").font(.system(size: 13, weight: .semibold))
                 Text("\(items.count) 个技能").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -1235,7 +1237,7 @@ struct SkillSourceList: View {
 
 private struct SourceAvatarBadge: View {
     let title: String
-    let data: Data?
+    let slot: SourceAvatarSlot?
 
     private var initial: String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1244,7 +1246,7 @@ private struct SourceAvatarBadge: View {
     }
 
     var body: some View {
-        if let data, let image = NSImage(data: data) {
+        if let image = slot?.image {
             Image(nsImage: image)
                 .resizable()
                 .scaledToFill()
