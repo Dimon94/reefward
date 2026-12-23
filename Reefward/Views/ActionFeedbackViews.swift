@@ -61,14 +61,7 @@ struct ResultBanner: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .background(
-            DesignTokens.Surface.bannerTint(color),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(DesignTokens.Surface.bannerStroke(color), lineWidth: 1)
-        }
+        .reefwardTintedSurface(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -102,6 +95,20 @@ struct ActionFeedbackBannerStack: View {
 struct ActionFeedbackToastView: View {
     @ObservedObject var feedback: ActionFeedbackCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    nonisolated static func showsElevationShadow(
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> Bool {
+        !ReefwardGlassSurface<Capsule>.resolve(
+            role: .popover,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast,
+            supportsNativeLiquidGlass: false
+        ).usesSolidFallback
+    }
 
     var body: some View {
         if let toast = feedback.activeToast {
@@ -125,12 +132,16 @@ struct ActionFeedbackToastView: View {
             }
             .padding(.horizontal, DesignTokens.Space.toastHorizontal)
             .padding(.vertical, DesignTokens.Space.toastVertical)
-            .background(DesignTokens.Surface.toastBackground, in: Capsule())
-            .overlay {
-                Capsule()
-                    .strokeBorder(DesignTokens.Surface.toastStroke, lineWidth: 1)
-            }
-            .shadow(color: DesignTokens.Surface.toastShadow, radius: 12, x: 0, y: 4)
+            .reefwardGlassSurface(.popover, in: Capsule())
+            .shadow(
+                color: Self.showsElevationShadow(
+                    reduceTransparency: reduceTransparency,
+                    colorSchemeContrast: colorSchemeContrast
+                ) ? DesignTokens.Surface.toastShadow : .clear,
+                radius: 12,
+                x: 0,
+                y: 4
+            )
             .padding(DesignTokens.Space.toastMargin)
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)

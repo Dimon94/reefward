@@ -63,9 +63,10 @@ struct ExposureLevelMenu: View {
             .padding(.horizontal, 8)
             .frame(width: 96, height: 28)
             .background(
-                isHovered ? DesignTokens.Surface.hoverFill : DesignTokens.Surface.inset,
+                isHovered ? DesignTokens.Surface.hoverFill : .clear,
                 in: .rect(cornerRadius: DesignTokens.Radius.inset)
             )
+            .reefwardNestedSurface(.control, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
             .contentShape(.rect)
         }
         .buttonStyle(.pressFeedback)
@@ -284,7 +285,6 @@ struct ExposureGuide: View {
         }
         .padding(18)
         .frame(width: 540)
-        .background(DesignTokens.Surface.window)
     }
 
     private func example(_ level: ExposureLevel) -> String {

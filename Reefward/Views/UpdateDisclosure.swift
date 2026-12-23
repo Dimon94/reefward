@@ -43,7 +43,6 @@ struct PreparedUpdateSheet: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 680, height: 510)
-        .background(DesignTokens.Brand.themeBackground)
         .onAppear { titleFocused = true }
         .onDisappear { model.feedback.dismissAll(in: .updateConfirmationSheet) }
     }
@@ -95,7 +94,7 @@ struct PreparedUpdateSheet: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 }
 
@@ -256,7 +255,7 @@ private struct PreservedUpdateEntries: View {
             .font(DesignTokens.Fonts.caption)
             .padding(DesignTokens.Space.block)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+            .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 }

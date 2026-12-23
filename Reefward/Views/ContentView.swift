@@ -78,19 +78,25 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showsProjectScanRoots) {
             SettingsView(model: model, showsCloseButton: true)
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsGuide) {
             ExposureGuide()
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: $sourceSheet, onDismiss: { model.cancelPreview() }) { selection in
-            switch selection {
-            case .publicGit: PublicSourcePanel(model: model)
-            case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
-            case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
+            Group {
+                switch selection {
+                case .publicGit: PublicSourcePanel(model: model)
+                case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
+                case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
+                }
             }
+            .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsRecentActivity) {
             RecentActivitySheet(
@@ -106,6 +112,7 @@ struct ContentView: View {
                     return true
                 }
             )
+            .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: Binding(
             get: { model.pendingUpdateBatch },
@@ -116,6 +123,7 @@ struct ContentView: View {
             }
         )) { batch in
             PreparedUpdateSheet(model: model, batch: batch)
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .focusedSceneValue(\.showMainWindowPanel, panelAction)
     }
@@ -585,7 +593,7 @@ private struct ProjectScanRootManagementView: View {
         }
         .padding(18)
         .frame(width: 540)
-        .background(DesignTokens.Surface.window)
+        .background(showsCloseButton ? Color.clear : DesignTokens.Surface.window)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
 }
@@ -785,7 +793,7 @@ struct CheckoutCard: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     @ViewBuilder
@@ -1019,7 +1027,7 @@ struct SourceMappingEditor: View {
         }
         .font(DesignTokens.Fonts.caption)
         .padding(DesignTokens.Space.cardPadding)
-        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
     }
 
     private var filteredGroups: [MappingTargetGroup] {
@@ -1144,7 +1152,6 @@ private struct RecentActivitySheet: View {
                         .tag(item.id)
                 }
                 .scrollContentBackground(.hidden)
-                .background(DesignTokens.Brand.themeBackground)
 
                 if let item = history.items.first(where: { $0.id == selectedItemID }) {
                     AuditRecordDetailView(item: item, openSkill: openSkill)
@@ -1164,7 +1171,6 @@ private struct RecentActivitySheet: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 660, minHeight: 480)
-        .background(DesignTokens.Brand.themeBackground)
         .alert("确认清空审计历史？", isPresented: $showsClearConfirmation) {
             Button("取消", role: .cancel) {}
             Button("清空历史", role: .destructive) {
@@ -1302,7 +1308,7 @@ private struct AuditRecordDetailView: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .reefwardGlassSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func detailText(_ value: String) -> some View {

@@ -50,6 +50,7 @@ enum DesignTokens {
         static let inset: CGFloat = 7
         static let host: CGFloat = 8
         static let card: CGFloat = 9
+        static let popover: CGFloat = 12
     }
 
     // MARK: - 尺寸
@@ -483,28 +484,164 @@ struct ReefwardGlassSurface<S: InsettableShape>: ViewModifier {
     }
 }
 
+enum ReefwardNestedSurfaceRole: String, CaseIterable, Sendable, Hashable {
+    case card
+    case inset
+    case control
+    case bar
+}
+
+enum ReefwardNestedSurfaceFillKind: Equatable, Sendable {
+    case tonalCard
+    case tonalInset
+    case controlBackground
+}
+
+struct ReefwardNestedSurfaceResolution: Equatable, Sendable {
+    let fill: ReefwardNestedSurfaceFillKind
+    let stroke: ReefwardSurfaceStrokeKind
+    let strokeWidth: CGFloat
+    let usesBlur: Bool
+    let usesSolidFallback: Bool
+
+    static func resolve(
+        role: ReefwardNestedSurfaceRole,
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> ReefwardNestedSurfaceResolution {
+        if reduceTransparency || colorSchemeContrast == .increased {
+            return ReefwardNestedSurfaceResolution(
+                fill: .controlBackground,
+                stroke: .highContrast,
+                strokeWidth: 1.5,
+                usesBlur: false,
+                usesSolidFallback: true
+            )
+        }
+
+        switch role {
+        case .card, .bar:
+            return ReefwardNestedSurfaceResolution(
+                fill: .tonalCard,
+                stroke: .subtle,
+                strokeWidth: 1,
+                usesBlur: false,
+                usesSolidFallback: false
+            )
+        case .inset, .control:
+            return ReefwardNestedSurfaceResolution(
+                fill: .tonalInset,
+                stroke: .subtle,
+                strokeWidth: 1,
+                usesBlur: false,
+                usesSolidFallback: false
+            )
+        }
+    }
+}
+
+struct ReefwardNestedSurface<S: InsettableShape>: ViewModifier {
+    let role: ReefwardNestedSurfaceRole
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    nonisolated static func resolve(
+        role: ReefwardNestedSurfaceRole,
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> ReefwardNestedSurfaceResolution {
+        ReefwardNestedSurfaceResolution.resolve(
+            role: role,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast
+        )
+    }
+
+    func body(content: Content) -> some View {
+        let resolution = Self.resolve(
+            role: role,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast
+        )
+        surface(content, resolution: resolution)
+    }
+
+    @ViewBuilder
+    private func surface(_ content: Content, resolution: ReefwardNestedSurfaceResolution) -> some View {
+        switch resolution.fill {
+        case .tonalCard:
+            content
+                .background(DesignTokens.Surface.card, in: shape)
+                .overlay(shape.strokeBorder(strokeColor(for: resolution.stroke), lineWidth: resolution.strokeWidth))
+        case .tonalInset:
+            content
+                .background(DesignTokens.Surface.inset, in: shape)
+                .overlay(shape.strokeBorder(strokeColor(for: resolution.stroke), lineWidth: resolution.strokeWidth))
+        case .controlBackground:
+            content
+                .background(Color(nsColor: .controlBackgroundColor), in: shape)
+                .overlay(shape.strokeBorder(strokeColor(for: resolution.stroke), lineWidth: resolution.strokeWidth))
+        }
+    }
+
+    private func strokeColor(for stroke: ReefwardSurfaceStrokeKind) -> Color {
+        switch stroke {
+        case .subtle: Color(nsColor: .separatorColor).opacity(0.65)
+        case .elevated: Color(nsColor: .separatorColor)
+        case .highContrast: Color.primary.opacity(0.55)
+        }
+    }
+}
+
+struct ReefwardTintedSurfaceResolution: Equatable, Sendable {
+    let usesHighContrastSolid: Bool
+    let strokeWidth: CGFloat
+
+    static func resolve(
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> ReefwardTintedSurfaceResolution {
+        let usesSolid = reduceTransparency || colorSchemeContrast == .increased
+        return ReefwardTintedSurfaceResolution(
+            usesHighContrastSolid: usesSolid,
+            strokeWidth: usesSolid ? 1.5 : 1
+        )
+    }
+}
+
 struct ReefwardTintedSurface<S: InsettableShape>: ViewModifier {
     let tint: Color
     let shape: S
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
-    private var usesHighContrastSolid: Bool {
-        reduceTransparency || colorSchemeContrast == .increased
+    nonisolated static func resolve(
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> ReefwardTintedSurfaceResolution {
+        ReefwardTintedSurfaceResolution.resolve(
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast
+        )
     }
 
     func body(content: Content) -> some View {
-        if usesHighContrastSolid {
+        let resolution = Self.resolve(
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast
+        )
+        if resolution.usesHighContrastSolid {
             content
                 .background(Color(nsColor: .controlBackgroundColor), in: shape)
                 .overlay(
-                    shape.strokeBorder(tint.opacity(0.85), lineWidth: 1.5)
+                    shape.strokeBorder(tint.opacity(0.85), lineWidth: resolution.strokeWidth)
                 )
         } else {
             content
                 .background(DesignTokens.Surface.bannerTint(tint), in: shape)
                 .overlay(
-                    shape.strokeBorder(DesignTokens.Surface.bannerStroke(tint), lineWidth: 1)
+                    shape.strokeBorder(DesignTokens.Surface.bannerStroke(tint), lineWidth: resolution.strokeWidth)
                 )
         }
     }
@@ -554,6 +691,10 @@ extension View {
 
     func reefwardTintedSurface<S: InsettableShape>(_ tint: Color, in shape: S) -> some View {
         modifier(ReefwardTintedSurface(tint: tint, shape: shape))
+    }
+
+    func reefwardNestedSurface<S: InsettableShape>(_ role: ReefwardNestedSurfaceRole = .inset, in shape: S) -> some View {
+        modifier(ReefwardNestedSurface(role: role, shape: shape))
     }
 
     func prototypeCardSurface() -> some View {
