@@ -322,8 +322,8 @@ enum CodexProjectConfigAdapter {
         var i = 0
 
         while i < lines.count {
-            let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
-            if trimmed == "[[skills.config]]" || trimmed == ownedHeader {
+            let header = lines[i].prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+            if header == "[[skills.config]]" {
                 var blockEnd = i + 1
                 while blockEnd < lines.count {
                     let nextTrimmed = lines[blockEnd].trimmingCharacters(in: .whitespaces)
@@ -338,6 +338,14 @@ enum CodexProjectConfigAdapter {
                     handledPaths.insert(matchedPath)
                     if desired == .disabled {
                         output.append(contentsOf: updateEnabled(in: blockLines, enabled: false))
+                    } else if Array(blockLines.prefix(3)) == ownedEntry(for: matchedPath),
+                              !blockLines.dropFirst(3).contains(where: isTomlKeyLine) {
+                        if output.last?.trimmingCharacters(in: .whitespaces).isEmpty == true {
+                            output.removeLast()
+                        }
+                        output.append(contentsOf: blockLines.dropFirst(3))
+                    } else {
+                        output.append(contentsOf: updateEnabled(in: blockLines, enabled: true))
                     }
                 } else {
                     output.append(contentsOf: blockLines)
@@ -362,15 +370,22 @@ enum CodexProjectConfigAdapter {
                 if !output.isEmpty {
                     output.append("")
                 }
-                output.append(ownedHeader)
-                output.append("path = \"\(escapeTomlString(skillMd))\"")
-                output.append("enabled = false")
+                output.append(contentsOf: ownedEntry(for: skillMd))
             }
         }
 
         let joined = output.joined(separator: "\n")
         if joined.isEmpty { return "" }
         return joined.hasSuffix("\n") ? joined : joined + "\n"
+    }
+
+    private static func ownedEntry(for skillMd: String) -> [String] {
+        [ownedHeader, "path = \"\(escapeTomlString(skillMd))\"", "enabled = false"]
+    }
+
+    private static func isTomlKeyLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return !trimmed.isEmpty && !trimmed.hasPrefix("#")
     }
 
     private static func extractPath(from blockLines: [String]) -> String? {
@@ -399,14 +414,15 @@ enum CodexProjectConfigAdapter {
             if !replaced, trimmed.hasPrefix("enabled"),
                let eq = trimmed.firstIndex(of: "="),
                trimmed[..<eq].trimmingCharacters(in: .whitespaces) == "enabled" {
-                result.append("enabled = \(enabled ? "true" : "false")")
+                let comment = trimmed[eq...].firstIndex(of: "#").map { " " + trimmed[$0...] } ?? ""
+                result.append("enabled = \(enabled)" + comment)
                 replaced = true
             } else {
                 result.append(line)
             }
         }
-        if !replaced {
-            result.append("enabled = \(enabled ? "true" : "false")")
+        if !replaced, !enabled {
+            result.insert("enabled = false", at: 1)
         }
         return result
     }

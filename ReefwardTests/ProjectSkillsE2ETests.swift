@@ -220,6 +220,62 @@ final class ProjectSkillsE2ETests: XCTestCase {
     }
 
     @MainActor
+    func testS3_CodexRestoreKeepsUserWrittenEntriesAndComments() async throws {
+        let home = try makeIsolatedHome("codex-user-entries-home")
+        let project = try makeProjectDir("codex-user-entries", skills: [
+            (".agents/skills/marked", "marked", "MARKED_DESC"),
+            (".agents/skills/plain", "plain", "PLAIN_DESC"),
+            (".agents/skills/managed", "managed", "MANAGED_DESC"),
+        ])
+        let root = Discovery.resolveCanonical(project.path)
+        let userEntries = """
+
+        [[skills.config]] # reefward-project-skills
+        path = "\(root)/.agents/skills/marked/SKILL.md"
+        # 用户写在条目里的说明
+
+        [[skills.config]] # 用户自己的备注
+        path = "\(root)/.agents/skills/plain/SKILL.md"
+        enabled = true # 用户写在行尾的说明
+
+        # 用户写在下一节前的说明
+        [tui]
+        notifications = false
+
+        """
+        try writeCodexConfig(home: home, projectPaths: [project.path], extraTail: userEntries)
+        let configURL = home.appendingPathComponent(".codex/config.toml")
+        let original = try String(contentsOf: configURL, encoding: .utf8)
+
+        let model = makeAppModel(home: home)
+        await model.start()
+        let skills = try XCTUnwrap(model.readModel.projectSkillGroups.first).skills
+        let userPaths = skills.filter { $0.displayName != "managed" }.map(\.canonicalPath)
+        let managed = try XCTUnwrap(skills.first { $0.displayName == "managed" })
+        XCTAssertEqual(userPaths.count, 2)
+
+        let directError = await model.setProjectExposure(skillCanonicalPaths: userPaths, hosts: [.codex], level: .direct)
+        XCTAssertNil(directError)
+        XCTAssertEqual(try String(contentsOf: configURL, encoding: .utf8), original, "直接恢复不得删改用户条目")
+
+        let disableError = await model.setProjectExposure(skillCanonicalPaths: skills.map(\.canonicalPath), hosts: [.codex], level: .disabled)
+        XCTAssertNil(disableError)
+        let disabled = try String(contentsOf: configURL, encoding: .utf8)
+        XCTAssertEqual(disabled.components(separatedBy: "enabled = false").count - 1, 3)
+        try (disabled + "\n# 用户写在受管条目后的说明\n").write(to: configURL, atomically: true, encoding: .utf8)
+
+        let restoreError = await model.setProjectExposure(skillCanonicalPaths: skills.map(\.canonicalPath), hosts: [.codex], level: .direct)
+        XCTAssertNil(restoreError)
+        let restored = try String(contentsOf: configURL, encoding: .utf8)
+        XCTAssertFalse(restored.contains("enabled = false"))
+        XCTAssertFalse(restored.contains(managed.skillMarkdownPath), "Reefward 自己写的条目应移除")
+        XCTAssertTrue(restored.hasSuffix("# 用户写在受管条目后的说明\n"))
+        for line in original.components(separatedBy: "\n") where !line.isEmpty {
+            XCTAssertTrue(restored.contains(line), "用户内容丢失：\(line)")
+        }
+    }
+
+    @MainActor
     func testS3_ProjectRowSetsWholeGroupThroughTheWindow() async throws {
         let home = try makeIsolatedHome("group-home")
         let bin = home.appendingPathComponent("bin")

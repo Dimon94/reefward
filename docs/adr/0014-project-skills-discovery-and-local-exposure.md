@@ -37,7 +37,7 @@ Related: [Spec #143](https://github.com/Dimon94/reefward/issues/143)、repo://do
 - `AppRegistry` 新增 `projectVisibilityClaims`（以 `canonicalSkillPath × AgentHost` 为键，向后兼容既有 v3 缺字段文档），仅记录非默认或受控的项目技能主张，零时间戳。
 - `ProjectExposureReconciler` 封装双真实 Adapter，全部写入严格位于用户目录与 Application Support，项目目录零写入：
   - **Pi (`PiProjectExtensionAdapter`)**：维护用户级 Reefward 独占扩展（`~/.pi/agent/extensions/reefward-project-skills/index.ts`）、独占 JSON 配置（`~/.pi/agent/reefward-project-skills.json`）及位于 Application Support 的按项目静态索引（`project-indexes/pi/<hash>/`）。`before_agent_start` 按绝对路径过滤 `systemPromptOptions.skills` 并仅在 `cwd` 命中该项目时注入项目索引；`input` 按项目与名称拦截 `disabled` 项的 `/skill:<name>`。
-  - **Codex (`CodexProjectConfigAdapter`)**：对 `~/.codex/config.toml` 执行结构化 `[[skills.config]]` 合并（按绝对 `path` 写 `enabled = false` 停用，恢复 `direct` 时移除该条目），保留其余全部用户配置；新增条目的表头带 `# reefward-project-skills` 标记，旧版残留检查据此跳过；首次写入前落盘单槽备份（`.reefward-project-backup` / `.reefward-project-backup-missing`，与旧版备份区分），原子替换前校验原字节未漂移，漂移即 fail-close。
+  - **Codex (`CodexProjectConfigAdapter`)**：对 `~/.codex/config.toml` 执行结构化 `[[skills.config]]` 合并（按绝对 `path` 写 `enabled = false` 停用，恢复 `direct` 时只移除与 Reefward 写入内容一致的条目，其余条目只改 `enabled`），保留其余全部用户配置；新增条目的表头带 `# reefward-project-skills` 标记，旧版残留检查据此跳过；首次写入前落盘单槽备份（`.reefward-project-backup` / `.reefward-project-backup-missing`，与旧版备份区分），原子替换前校验原字节未漂移，漂移即 fail-close。
 
 ## Consequences
 
