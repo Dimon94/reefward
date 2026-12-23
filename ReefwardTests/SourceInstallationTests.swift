@@ -754,6 +754,259 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(model.readModel.managedSkills.map(\.id), [colliding[0].id])
     }
 
+    @MainActor
+    func testBatchInstallDeduplicatesCheckoutInspectionForSingleRepository() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        let inspector = CountingSourceInspector()
+        let model = fixture.sourceModel(inspector: inspector)
+        await model.start()
+
+        let choices = try await model.previewSource(fixtureAddress)
+        XCTAssertEqual(choices.count, 3)
+        inspector.reset()
+
+        let preview = try await model.preview(Selection(skills: choices, targets: [.codex: .enabled(.indexed)]))
+        XCTAssertTrue(preview.canConfirm)
+        let previewCalls = inspector.snapshot()
+        XCTAssertEqual(previewCalls.count, 1)
+        XCTAssertEqual(previewCalls.map(\.checkoutPath), [choices[0].checkoutPath])
+        XCTAssertEqual(previewCalls.map(\.scope), [.localOnly])
+
+        guard case .batchInstalled(let batch) = try await model.confirm(preview) else {
+            return XCTFail("批量安装应完成")
+        }
+        XCTAssertTrue(batch.allVerified)
+        let totalCalls = inspector.snapshot()
+        XCTAssertEqual(totalCalls.count, 3)
+        XCTAssertEqual(
+            totalCalls.map(\.checkoutPath),
+            [choices[0].checkoutPath, choices[0].checkoutPath, preview.destination]
+        )
+        XCTAssertEqual(totalCalls.map(\.scope), [.localOnly, .localOnly, .localOnly])
+    }
+
+    @MainActor
+    func testInspectCheckoutBasesDeduplicatesAcrossDistinctCheckoutsAndLocalSkills() async throws {
+        let fixture = try makeFixture()
+        let secondAddress = "https://git.example.invalid/group/SecondSkills.git"
+        try fixture.git(["remote", "add", "origin", fixtureAddress], at: fixture.checkout)
+        let secondCheckout = fixture.directory.appendingPathComponent("second-repo")
+        try fixture.git(["clone", "--no-local", "--", fixture.checkout.path, secondCheckout.path], at: fixture.directory)
+        try fixture.git(["remote", "set-url", "origin", secondAddress], at: secondCheckout)
+
+        let localDir = fixture.directory.appendingPathComponent("local-skill")
+        try fixture.writeSkill("local-only", at: localDir.appendingPathComponent("SKILL.md"))
+
+        let checkoutA = Discovery.resolveCanonical(fixture.checkout.path)
+        let checkoutB = Discovery.resolveCanonical(secondCheckout.path)
+        let localPath = Discovery.resolveCanonical(localDir.path)
+        let factsA = await GitClient().inspectCheckout(at: checkoutA, scope: .localOnly)
+        let factsB = await GitClient().inspectCheckout(at: checkoutB, scope: .localOnly)
+        let headA = try XCTUnwrap(factsA.head?.sha)
+        let headB = try XCTUnwrap(factsB.head?.sha)
+        let keyA = try PublicGitAddress(fixtureAddress).sourceKey
+        let keyB = try PublicGitAddress(secondAddress).sourceKey
+        let localIdentity = try XCTUnwrap(DiskDirectoryIdentity(localPath))
+
+        let skills = [
+            SelectedSkill(id: SkillIdentity(sourceKey: keyA, repositoryRelativePath: "alpha"),
+                          checkoutPath: checkoutA, revision: headA, name: "alpha", description: ""),
+            SelectedSkill(id: SkillIdentity(sourceKey: keyB, repositoryRelativePath: "alpha"),
+                          checkoutPath: checkoutB, revision: headB, name: "alpha", description: ""),
+            SelectedSkill(id: SkillIdentity(sourceKey: keyA, repositoryRelativePath: "beta"),
+                          checkoutPath: checkoutA, revision: headA, name: "beta", description: ""),
+            SelectedSkill(id: SkillIdentity(sourceKey: keyB, repositoryRelativePath: "gamma"),
+                          checkoutPath: checkoutB, revision: headB, name: "gamma", description: ""),
+            SelectedSkill(id: SkillIdentity(sourceKey: .localPath(localPath), repositoryRelativePath: ""),
+                          checkoutPath: localPath, revision: "", name: "local-only", description: "",
+                          localDirectory: localIdentity)
+        ]
+
+        let inspector = CountingSourceInspector()
+        let model = fixture.sourceModel(inspector: inspector)
+
+        let firstPass = try await model.inspectCheckoutBases(for: skills)
+        XCTAssertEqual(firstPass.count, 5)
+        let firstCalls = inspector.snapshot()
+        XCTAssertEqual(firstCalls.count, 2)
+        XCTAssertEqual(firstCalls.map(\.checkoutPath), [checkoutA, checkoutB])
+        XCTAssertEqual(firstCalls.map(\.scope), [.localOnly, .localOnly])
+
+        let secondPass = try await model.inspectCheckoutBases(for: skills)
+        XCTAssertEqual(secondPass, firstPass)
+        let secondCalls = inspector.snapshot()
+        XCTAssertEqual(secondCalls.count, 4)
+        XCTAssertEqual(secondCalls.map(\.checkoutPath), [checkoutA, checkoutB, checkoutA, checkoutB])
+    }
+
+    @MainActor
+    func testBatchInstallBasisInspectionAndFingerprintingRunOffMainThread() async throws {
+        struct FingerprintThreadRecord: Sendable {
+            var callCount = 0
+            var mainThreadPaths: [String] = []
+        }
+
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        let record = OSAllocatedUnfairLock(initialState: FingerprintThreadRecord())
+        let model = fixture.sourceModel(contentFingerprint: { path, boundary in
+            let isMain = Thread.isMainThread
+            record.withLock {
+                $0.callCount += 1
+                if isMain { $0.mainThreadPaths.append(path) }
+            }
+            return Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: boundary)
+        })
+        await model.start()
+
+        let choices = try await model.previewSource(fixtureAddress)
+        let preview = try await model.preview(Selection(skills: choices, targets: [.codex: .enabled(.indexed)]))
+        guard case .batchInstalled(let batch) = try await model.confirm(preview) else {
+            return XCTFail("批量安装应完成")
+        }
+        XCTAssertTrue(batch.allVerified)
+
+        let snapshot = record.withLock { $0 }
+        XCTAssertEqual(snapshot.callCount, choices.count * 2)
+        XCTAssertTrue(snapshot.mainThreadPaths.isEmpty, "contentFingerprint ran on main thread: \(snapshot.mainThreadPaths)")
+    }
+
+    @MainActor
+    func testBatchInstallDeterministicErrorOrderAndRegressionPaths() async throws {
+        let dirtyFixture = try makeFixture()
+        try dirtyFixture.installTestHost(.codex)
+        let dirtyModel = dirtyFixture.sourceModel()
+        await dirtyModel.start()
+        let dirtyChoices = try await dirtyModel.previewSource(fixtureAddress)
+        let dirtyPreview = try await dirtyModel.preview(Selection(skills: dirtyChoices, targets: [.codex: .enabled(.indexed)]))
+        try dirtyFixture.writeSkill("beta", body: "dirty-change",
+                                    at: URL(fileURLWithPath: dirtyChoices[1].originalPath).appendingPathComponent("SKILL.md"))
+        do {
+            _ = try await dirtyModel.confirm(dirtyPreview)
+            XCTFail("应拒绝脏检出")
+        } catch SourceInstallationError.dirty(let path) {
+            XCTAssertEqual(path, dirtyChoices[0].checkoutPath)
+        }
+
+        let changedFixture = try makeFixture()
+        try changedFixture.installTestHost(.codex)
+        let changedModel = changedFixture.sourceModel()
+        await changedModel.start()
+        let changedChoices = try await changedModel.previewSource(fixtureAddress)
+        let changedPreview = try await changedModel.preview(Selection(skills: changedChoices, targets: [.codex: .enabled(.indexed)]))
+        try changedFixture.git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                                "commit", "--allow-empty", "-m", "advance-head"],
+                               at: URL(fileURLWithPath: changedChoices[0].checkoutPath))
+        do {
+            _ = try await changedModel.confirm(changedPreview)
+            XCTFail("应拒绝 HEAD 变化")
+        } catch SourceInstallationError.sourceChanged(let path) {
+            XCTAssertEqual(path, changedChoices[0].originalPath)
+        }
+
+        let incompleteFixture = try makeFixture()
+        try incompleteFixture.installTestHost(.codex)
+        let failSkillPath = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let incompleteModel = incompleteFixture.sourceModel(contentFingerprint: { path, boundary in
+            if failSkillPath.withLock({ $0 }) == path { return nil }
+            return Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: boundary)
+        })
+        await incompleteModel.start()
+        let incompleteChoices = try await incompleteModel.previewSource(fixtureAddress)
+        let incompletePreview = try await incompleteModel.preview(Selection(skills: incompleteChoices, targets: [.codex: .enabled(.indexed)]))
+        failSkillPath.withLock { $0 = incompleteChoices[1].originalPath }
+        do {
+            _ = try await incompleteModel.confirm(incompletePreview)
+            XCTFail("应拒绝不完整指纹")
+        } catch SourceInstallationError.scanIncomplete(let path) {
+            XCTAssertEqual(path, incompleteChoices[1].originalPath)
+        }
+
+        let orderMismatch = SelectedSkill(
+            id: incompleteChoices[0].id,
+            checkoutPath: incompleteChoices[0].checkoutPath,
+            revision: "0000000000000000000000000000000000000000",
+            name: incompleteChoices[0].name,
+            description: incompleteChoices[0].description
+        )
+        do {
+            _ = try await incompleteModel.inspectCheckoutBases(for: [orderMismatch, incompleteChoices[1]])
+            XCTFail("应按选择顺序优先抛出首个失败技能的错误")
+        } catch SourceInstallationError.sourceChanged(let path) {
+            XCTAssertEqual(path, orderMismatch.originalPath)
+        }
+
+        let installChangedFixture = try makeFixture()
+        try installChangedFixture.installTestHost(.codex)
+        let installChangedModel = installChangedFixture.sourceModel()
+        await installChangedModel.start()
+        let installChangedChoices = try await installChangedModel.previewSource(fixtureAddress)
+        let installChangedPreview = try await installChangedModel.preview(Selection(skills: installChangedChoices, targets: [.codex: .enabled(.indexed)]))
+        try installChangedFixture.write("occupant", at: installChangedFixture.body("alpha"))
+        do {
+            _ = try await installChangedModel.confirm(installChangedPreview)
+            XCTFail("应拒绝安装影响变化")
+        } catch SourceInstallationError.installationChanged(let path) {
+            XCTAssertEqual(path, installChangedPreview.impacts.first?.target.entryPath)
+        }
+    }
+
+    @MainActor
+    func testBatchInstallTwentySkillSingleRepositoryBenchmark() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        for index in 0..<20 {
+            let slug = String(format: "bench-%02d", index)
+            let skillDir = fixture.checkout.appendingPathComponent(slug)
+            try fixture.writeSkill(slug, description: "Benchmark skill \(index)", body: "Benchmark body \(index)",
+                                   at: skillDir.appendingPathComponent("SKILL.md"))
+            for fileIndex in 0..<4 {
+                let payload = String(repeating: "\(slug)-payload-\(fileIndex)-", count: 512)
+                try fixture.write(payload, at: skillDir.appendingPathComponent("payload-\(fileIndex).txt"))
+            }
+        }
+        try fixture.commit("Add 20 benchmark skills", at: fixture.checkout)
+
+        let inspector = CountingSourceInspector()
+        let model = fixture.sourceModel(inspector: inspector)
+        await model.start()
+
+        let choices = try await model.previewSource(fixtureAddress)
+        let twentySkills = choices.filter { $0.id.repositoryRelativePath.hasPrefix("bench-") }
+        XCTAssertEqual(twentySkills.count, 20)
+        inspector.reset()
+
+        let monitor = InstallMainActorStallMonitor()
+        let clock = ContinuousClock()
+        monitor.start()
+        let startedAt = clock.now
+        let preview = try await model.preview(Selection(skills: twentySkills, targets: [.codex: .enabled(.indexed)]))
+        guard case .batchInstalled(let batch) = try await model.confirm(preview) else {
+            _ = monitor.stop()
+            return XCTFail("20-skill 批量安装应完成")
+        }
+        let elapsed = startedAt.duration(to: clock.now)
+        let metrics = monitor.stop()
+
+        let wallSeconds = Double(elapsed.components.seconds) +
+            Double(elapsed.components.attoseconds) / 1_000_000_000_000_000_000.0
+        let inspectCount = inspector.snapshot().count
+
+        XCTAssertTrue(batch.allVerified)
+        XCTAssertEqual(batch.items.count, 20)
+        XCTAssertEqual(inspectCount, 3)
+        XCTAssertGreaterThan(metrics.samples, 0)
+        XCTAssertLessThan(
+            metrics.maxStallSeconds,
+            0.1,
+            "MainActor stalled for \(metrics.maxStallSeconds)s during 20-skill batch install"
+        )
+        sourceEvidence(
+            "20-skill batch · inspectCheckout=\(inspectCount) · peakMainStall=\(String(format: "%.4fs", metrics.maxStallSeconds)) · wallClock=\(String(format: "%.4fs", wallSeconds))"
+        )
+    }
+
     private func sourceEvidence(_ text: String) {
         let attachment = XCTAttachment(string: text)
         attachment.name = "LIB01-readback"
@@ -788,10 +1041,21 @@ private extension SelectedSkill {
 
 private extension ControlPlaneE2ETests.Fixture {
     @MainActor
-    func sourceModel(persistence: Persistence? = nil, executor: (any GitExecuting)? = nil,
-                     inspector: any GitInspecting = GitClient()) -> AppModel {
-        AppModel(homeDirectory: home, persistence: persistence ?? Persistence(directoryURL: registry.deletingLastPathComponent()),
-                 gitInspector: inspector, gitExecutor: executor ?? SourceFixtureGit(self))
+    func sourceModel(
+        persistence: Persistence? = nil,
+        executor: (any GitExecuting)? = nil,
+        inspector: any GitInspecting = GitClient(),
+        contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
+            Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
+        }
+    ) -> AppModel {
+        AppModel(
+            homeDirectory: home,
+            persistence: persistence ?? Persistence(directoryURL: registry.deletingLastPathComponent()),
+            gitInspector: inspector,
+            gitExecutor: executor ?? SourceFixtureGit(self),
+            contentFingerprint: contentFingerprint
+        )
     }
 
     @MainActor
@@ -920,5 +1184,75 @@ private actor SourceGate {
     func release() {
         paused?.resume()
         paused = nil
+    }
+}
+
+private struct CountingSourceInspector: GitInspecting {
+    struct Invocation: Sendable {
+        let checkoutPath: String
+        let scope: GitInspectionScope
+    }
+
+    let invocations = OSAllocatedUnfairLock(initialState: [Invocation]())
+
+    func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+        invocations.withLock { $0.append(Invocation(checkoutPath: checkoutPath, scope: scope)) }
+        return await GitClient().inspectCheckout(at: checkoutPath, scope: scope)
+    }
+
+    func snapshot() -> [Invocation] {
+        invocations.withLock { $0 }
+    }
+
+    func reset() {
+        invocations.withLock { $0.removeAll() }
+    }
+}
+
+private final class InstallMainActorStallMonitor: Sendable {
+    private struct State: Sendable {
+        var running = false
+        var samples = 0
+        var maxStallSeconds: Double = 0
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func start() {
+        state.withLock {
+            $0.running = true
+            $0.samples = 0
+            $0.maxStallSeconds = 0
+        }
+        DispatchQueue.global(qos: .userInteractive).async { [state] in
+            let clock = ContinuousClock()
+            while state.withLock({ $0.running }) {
+                let semaphore = DispatchSemaphore(value: 0)
+                let enqueued = clock.now
+                DispatchQueue.main.async {
+                    let elapsed = enqueued.duration(to: clock.now)
+                    let seconds = Double(elapsed.components.seconds) +
+                        Double(elapsed.components.attoseconds) / 1_000_000_000_000_000_000.0
+                    state.withLock {
+                        if $0.running {
+                            $0.samples += 1
+                            if seconds > $0.maxStallSeconds {
+                                $0.maxStallSeconds = seconds
+                            }
+                        }
+                    }
+                    semaphore.signal()
+                }
+                _ = semaphore.wait(timeout: .now() + .seconds(2))
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
+    }
+
+    func stop() -> (samples: Int, maxStallSeconds: Double) {
+        state.withLock {
+            $0.running = false
+            return ($0.samples, $0.maxStallSeconds)
+        }
     }
 }

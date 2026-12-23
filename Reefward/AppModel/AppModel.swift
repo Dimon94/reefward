@@ -118,7 +118,7 @@ struct InstallPreview: Equatable, Sendable {
         return result
     }
 
-    fileprivate struct CheckoutBasis: Equatable, Sendable {
+    struct CheckoutBasis: Equatable, Sendable {
         let directory: DiskDirectoryIdentity
         let contents: String
     }
@@ -434,7 +434,10 @@ final class AppModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled,
         fetchAvatar: @escaping @Sendable (String) async -> Data? = SourceAvatarStore.fetchAnonymousGitHubAvatar,
-        isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil
+        isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil,
+        contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
+            Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
+        }
     ) {
         self.now = now
         self.hasDeveloperTools = hasDeveloperTools
@@ -452,7 +455,8 @@ final class AppModel: ObservableObject {
             projectionReconciler: projectionReconciler,
             legacyResidue: legacyResidue,
             personalRoots: personalRoots,
-            homeDirectory: homeDirectory
+            homeDirectory: homeDirectory,
+            contentFingerprint: contentFingerprint
         )
         self.registry = registry
         self.registryResetter = registryResetter ?? registry
@@ -3084,16 +3088,10 @@ final class AppModel: ObservableObject {
             hostLevels.append((host, level))
         }
 
-        var bases: [SkillIdentity: InstallPreview.CheckoutBasis] = [:]
-        var destinationsBySkill: [SkillIdentity: String] = [:]
-        for skill in skills {
-            let basis = try await checkoutBasis(for: skill)
-            if let staged, staged.identity != basis.directory {
-                throw SourceInstallationError.sourceChanged(skill.checkoutPath)
-            }
-            bases[skill.id] = basis
-            destinationsBySkill[skill.id] = staged?.destination.path ?? skill.checkoutPath
-        }
+        let bases = try await inspectCheckoutBases(for: skills, stagedIdentity: staged?.identity)
+        let destinationsBySkill = Dictionary(
+            uniqueKeysWithValues: skills.map { ($0.id, staged?.destination.path ?? $0.checkoutPath) }
+        )
         let destination = staged?.destination.path ?? skills[0].checkoutPath
         guard !hostLevels.isEmpty else {
             return InstallPreview(
@@ -3237,31 +3235,41 @@ final class AppModel: ObservableObject {
         )
     }
 
-    private func checkoutBasis(for skill: SelectedSkill) async throws -> InstallPreview.CheckoutBasis {
-        let path = skill.originalPath
-        guard Discovery.resolveCanonical(path) == path,
-              let directory = DiskDirectoryIdentity(skill.checkoutPath) else {
-            throw SourceInstallationError.sourceChanged(path)
-        }
-        if let local = skill.localDirectory {
-            let registered = localSourceRoot(for: skill.id)?.localSkillDirectory
-            guard directory == local, registered == nil || registered == local,
-                  Discovery.resolveCanonical(path + "/SKILL.md") == path + "/SKILL.md",
-                  Discovery.skillMarkdown(atCanonicalPath: path) != nil else {
-                throw SourceInstallationError.sourceChanged(path)
+    func inspectCheckoutBases(
+        for skills: [SelectedSkill],
+        stagedIdentity: DiskDirectoryIdentity? = nil
+    ) async throws -> [SkillIdentity: InstallPreview.CheckoutBasis] {
+        var seenCheckoutPaths: Set<String> = []
+        var uniqueCheckoutPaths: [String] = []
+        for skill in skills where skill.localDirectory == nil {
+            if seenCheckoutPaths.insert(skill.checkoutPath).inserted {
+                uniqueCheckoutPaths.append(skill.checkoutPath)
             }
-        } else {
-            let facts = await gitInspector.inspectCheckout(at: skill.checkoutPath, scope: .localOnly)
-            guard facts.checkoutPath == skill.checkoutPath, facts.inspectionFailure == nil, facts.head?.sha == skill.revision,
-                  facts.originRemoteURL.flatMap(SkillSourceKey.normalize(remoteURL:)) == skill.id.sourceKey else {
-                throw SourceInstallationError.sourceChanged(path)
-            }
-            guard !facts.dirty.isDirty else { throw SourceInstallationError.dirty(skill.checkoutPath) }
         }
-        guard let contents = Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: skill.checkoutPath) else {
-            throw SourceInstallationError.scanIncomplete(path)
+
+        var checkoutFactsByPath: [String: CheckoutGitFacts] = [:]
+        checkoutFactsByPath.reserveCapacity(uniqueCheckoutPaths.count)
+        for checkoutPath in uniqueCheckoutPaths {
+            guard !Task.isCancelled else { throw SourceInstallationError.expired }
+            checkoutFactsByPath[checkoutPath] = await gitInspector.inspectCheckout(at: checkoutPath, scope: .localOnly)
         }
-        return InstallPreview.CheckoutBasis(directory: directory, contents: contents)
+        guard !Task.isCancelled else { throw SourceInstallationError.expired }
+
+        let requests = skills.map { skill in
+            CheckoutBasisRequest(
+                skill: skill,
+                registeredLocalDirectory: skill.localDirectory != nil ? localSourceRoot(for: skill.id)?.localSkillDirectory : nil
+            )
+        }
+        do {
+            return try await ioCoordinator.inspectCheckoutBases(
+                requests: requests,
+                checkoutFactsByPath: checkoutFactsByPath,
+                stagedIdentity: stagedIdentity
+            )
+        } catch is CancellationError {
+            throw SourceInstallationError.expired
+        }
     }
 
     private func readInstallResult(_ choice: Selection, impact: InstallationImpact, inventory: EntryInventory) -> InstallReadback {
