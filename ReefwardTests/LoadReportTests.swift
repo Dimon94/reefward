@@ -232,10 +232,67 @@ final class LoadReportTests: XCTestCase {
         )
         XCTAssertEqual(report.savedTokens, 0)
         XCTAssertEqual(report.baselineTokens, 0)
+        XCTAssertTrue(report.hasData)
         let row = report.hosts.first { $0.host == .antigravity }
         XCTAssertNotNil(row)
         XCTAssertNil(row?.startups)
         XCTAssertEqual(row?.baselinePerStartup, 1000)
+        XCTAssertEqual(row?.actualPerStartup, 0)
+        XCTAssertEqual(row?.savedPerStartup, 1000)
+    }
+
+    func testAntigravityOnlySnapshotShowsEntryWithoutStartups() throws {
+        let snapshot = snapshot(
+            host: .antigravity,
+            at: secondsAgo(10 * 86400),
+            indexTokens: 0,
+            skills: [("alpha", .direct, 400), ("beta", .manualOnly, 600)]
+        )
+        let report = LoadReport.make(
+            startups: [],
+            history: [snapshot],
+            now: now,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        XCTAssertTrue(report.hasData)
+        XCTAssertEqual(report.savedTokens, 0)
+        XCTAssertEqual(report.baselineTokens, 0)
+        let row = report.hosts.first { $0.host == .antigravity }
+        XCTAssertEqual(row?.baselinePerStartup, 1000)
+        XCTAssertEqual(row?.actualPerStartup, 400)
+        XCTAssertEqual(row?.savedPerStartup, 600)
+    }
+
+    func testNegativeSavingsClampToZero() throws {
+        let startupAt = secondsAgo(2 * 86400)
+        let snapshot = snapshot(
+            host: .claude,
+            at: secondsAgo(10 * 86400),
+            indexTokens: 500,
+            skills: [("alpha", .indexed, 100)]
+        )
+        XCTAssertEqual(snapshot.savedTokens, -400)
+        let report = LoadReport.make(
+            startups: [StartupRecord(host: .claude, at: startupAt)],
+            history: [snapshot],
+            now: now,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        XCTAssertTrue(report.hasData)
+        XCTAssertEqual(report.baselineTokens, 100)
+        XCTAssertEqual(report.savedTokens, 0)
+        XCTAssertEqual(report.ratio, 0)
+        let day = report.days.first { $0.day == Calendar(identifier: .gregorian).startOfDay(for: startupAt) }
+        XCTAssertEqual(day?.savedTokens, 0)
+        XCTAssertEqual(day?.actualTokens, 500)
+        let row = report.hosts.first { $0.host == .claude }
+        XCTAssertEqual(row?.baselinePerStartup, 100)
+        XCTAssertEqual(row?.actualPerStartup, 500)
+        XCTAssertEqual(row?.savedPerStartup, 0)
+        let entryText = "近 30 天少加载约 \(LoadTokenText.amount(report.savedTokens)) token"
+        XCTAssertFalse(entryText.contains("-"))
+        let percent = Int((report.ratio * 100).rounded())
+        XCTAssertEqual(percent, 0)
     }
 
     func testNoSessionsHasNoData() throws {

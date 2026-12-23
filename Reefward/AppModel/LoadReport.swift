@@ -189,7 +189,7 @@ struct LoadReport: Equatable, Sendable {
         let baselinePerStartup: Int
         let actualPerStartup: Int
         var id: AgentHost { host }
-        var savedPerStartup: Int { baselinePerStartup - actualPerStartup }
+        var savedPerStartup: Int { max(0, baselinePerStartup - actualPerStartup) }
     }
 
     struct Day: Equatable, Sendable, Identifiable {
@@ -205,11 +205,12 @@ struct LoadReport: Equatable, Sendable {
     let hosts: [HostRow]
 
     var ratio: Double {
-        baselineTokens == 0 ? 0 : Double(savedTokens) / Double(baselineTokens)
+        guard baselineTokens > 0, savedTokens > 0 else { return 0 }
+        return Double(savedTokens) / Double(baselineTokens)
     }
 
     var hasData: Bool {
-        baselineTokens > 0
+        baselineTokens > 0 || hosts.contains { $0.host == .antigravity }
     }
 
     static func make(
@@ -230,9 +231,10 @@ struct LoadReport: Equatable, Sendable {
             guard let snapshot = candidates.max(by: { $0.at < $1.at }) else { continue }
             countedByHost[startup.host, default: 0] += 1
             baselineTotal += snapshot.baselineTokens
-            savedTotal += snapshot.savedTokens
+            let saved = max(0, snapshot.savedTokens)
+            savedTotal += saved
             let day = calendar.startOfDay(for: startup.at)
-            savedByDay[day, default: 0] += snapshot.savedTokens
+            savedByDay[day, default: 0] += saved
             actualByDay[day, default: 0] += snapshot.actualTokens
         }
         let latestByHost = Dictionary(
