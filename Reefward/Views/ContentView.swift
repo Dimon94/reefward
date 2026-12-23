@@ -432,11 +432,12 @@ private struct ProjectScanRootManagementView: View {
     let add: () -> Void
     let remove: (String) async -> Void
 
-    private var magpieSubtitle: String {
-        if model.isMagpieTakeoverRunning {
-            return "\(model.magpieTakeoverCompletedCount) / \(model.magpieTakeoverTotalCount)"
+    private func takeoverSubtitle(for provider: TakeoverProviderID) -> String {
+        let state = model.takeoverState(for: provider)
+        if state.isRunning {
+            return "\(state.completedCount) / \(state.totalCount)"
         }
-        if let journal = model.magpieTakeoverJournal {
+        if let journal = state.journal {
             switch journal.status {
             case .interrupted:
                 let details = journal.incompleteSkills
@@ -444,20 +445,91 @@ private struct ProjectScanRootManagementView: View {
                     .joined(separator: "、")
                 return details.isEmpty ? "上次接管中途退出，可继续或撤销" : "上次接管中断：\(details)"
             case .completed:
-                if model.magpieTakeoverInventory.isEmpty {
+                if state.inventory.isEmpty {
                     let failed = journal.failedSkills
-                    if failed.isEmpty {
+                    let skipped = journal.allSkippedSkills
+                    if failed.isEmpty && skipped.isEmpty {
                         return "已全部接管"
                     }
-                    let summary = failed.map { "\($0.skillName) \($0.failureReason ?? "未完成")" }.joined(separator: "、")
-                    return "已接管，剩 \(failed.count) 个：\(summary)"
+                    var parts: [String] = []
+                    if !failed.isEmpty {
+                        let summary = failed.map { "\($0.skillName) \($0.failureReason ?? "未完成")" }.joined(separator: "、")
+                        parts.append("剩 \(failed.count) 个：\(summary)")
+                    }
+                    if !skipped.isEmpty {
+                        let summary = skipped.map { "\($0.skillName)（\($0.reason)）" }.joined(separator: "、")
+                        parts.append("跳过 \(skipped.count) 项：\(summary)")
+                    }
+                    return "已接管，" + parts.joined(separator: "；")
                 }
             case .running, .undone:
                 break
             }
         }
-        let count = model.magpieTakeoverInventory.actionableCount
-        return count > 0 ? "管理着 \(count) 个技能" : "未检测到待接管的技能"
+        let count = state.inventory.actionableCount
+        if count > 0 {
+            let skipped = state.inventory.skippedSkills.count
+            return skipped > 0
+                ? "管理着 \(count) 个技能（另有 \(skipped) 项已跳过）"
+                : "管理着 \(count) 个技能"
+        }
+        return "未检测到待接管的技能"
+    }
+
+    @ViewBuilder
+    private func takeoverProviderRow(for provider: TakeoverProviderID) -> some View {
+        let state = model.takeoverState(for: provider)
+        HStack(spacing: 10) {
+            Text(provider.badgeText)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(provider.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(takeoverSubtitle(for: provider))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if state.isRunning {
+                Button("正在接管…") {}
+                    .buttonStyle(.prototypeSecondary)
+                    .disabled(true)
+            } else if state.journal?.status == .interrupted {
+                HStack(spacing: 6) {
+                    Button("撤销") {
+                        Task { await model.undoOneClickTakeover(for: provider) }
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .disabled(model.isAnyTakeoverRunning)
+                    Button("继续接管") {
+                        Task { await model.resumeOneClickTakeover(for: provider) }
+                    }
+                    .buttonStyle(.prototypePrimary)
+                    .disabled(model.isAnyTakeoverRunning)
+                }
+            } else if !state.inventory.isEmpty {
+                Button("一键接管") {
+                    Task { await model.startOneClickTakeover(for: provider) }
+                }
+                .buttonStyle(.prototypeSecondary)
+                .disabled(model.isAnyTakeoverRunning)
+                .accessibilityLabel("接管 \(provider.displayName) 的技能")
+            } else if state.journal?.canUndo == true {
+                Button("撤销") {
+                    Task { await model.undoOneClickTakeover(for: provider) }
+                }
+                .buttonStyle(.prototypeSecondary)
+                .disabled(model.isAnyTakeoverRunning)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(minHeight: 46)
     }
 
     var body: some View {
@@ -478,60 +550,21 @@ private struct ProjectScanRootManagementView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
-                        Text("M")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 24, height: 24)
-                            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: 6))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Magpie")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(magpieSubtitle)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(TakeoverProviderID.allCases.enumerated()), id: \.element.id) { index, provider in
+                        if index > 0 {
+                            PrototypeHairline()
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if model.isMagpieTakeoverRunning {
-                            Button("正在接管…") {}
-                                .buttonStyle(.prototypeSecondary)
-                                .disabled(true)
-                        } else if model.magpieTakeoverJournal?.status == .interrupted {
-                            HStack(spacing: 6) {
-                                Button("撤销") {
-                                    Task { await model.undoMagpieOneClickTakeover() }
-                                }
-                                .buttonStyle(.prototypeSecondary)
-                                Button("继续接管") {
-                                    Task { await model.resumeMagpieOneClickTakeover() }
-                                }
-                                .buttonStyle(.prototypePrimary)
-                            }
-                        } else if !model.magpieTakeoverInventory.isEmpty {
-                            Button("一键接管") {
-                                Task { await model.startMagpieOneClickTakeover() }
-                            }
-                            .buttonStyle(.prototypeSecondary)
-                            .accessibilityLabel("接管 Magpie 的技能")
-                        } else if model.magpieTakeoverJournal?.canUndo == true {
-                            Button("撤销") {
-                                Task { await model.undoMagpieOneClickTakeover() }
-                            }
-                            .buttonStyle(.prototypeSecondary)
-                        }
+                        takeoverProviderRow(for: provider)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 46)
                 }
                 .prototypeCardSurface()
 
-                if let error = model.magpieTakeoverError {
-                    Text(error)
-                        .font(.system(size: 12))
-                        .foregroundStyle(DesignTokens.Status.warning)
+                ForEach(TakeoverProviderID.allCases) { provider in
+                    if let error = model.takeoverState(for: provider).error {
+                        Text("\(provider.displayName)：\(error)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(DesignTokens.Status.warning)
+                    }
                 }
             }
 

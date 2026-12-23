@@ -28,7 +28,7 @@
 
 ## 一键接管（#142）
 
-- `MagpieOneClickTakeover.swift` 定义 `MagpieCLIExecuting`（生产实现 `LiveMagpieCLIExecutor` 仅调用 `magpie library skill agents` / `rm` / `take-over`，绝不直接改写 `~/.config/magpie/library.json`）、只读检测 `detect(homeDirectory:installedHosts:)`、确定性 SHA-256 树哈希 `contentHash(of:)`、原子持久化批次账本 `TakeoverBatchJournal` 及 `MagpieOneClickTakeoverEngine`（执行、中断恢复、整批撤销）。
+- `MagpieOneClickTakeover.swift` 定义 `MagpieCLIExecuting`（生产实现 `LiveMagpieCLIExecutor` 仅调用 `magpie library skill agents` / `rm` / `take-over`，绝不直接改写 `~/.config/magpie/library.json`）、`MagpieTakeoverProvider`（实现 `Reefward/Takeover/TakeoverEngine.swift` 的 `TakeoverProvider` 协议）及兼容包装 `MagpieOneClickTakeoverEngine`（委托给 `TakeoverBatchEngine` 执行、中断恢复与整批撤销，账本仍为 `magpie-takeover-journal.json`）。
 - 仅处理本机已安装的四个受支持宿主（Claude Code、Codex、Pi、Antigravity），未适配或未安装工具的技能目录与分发名单保持逐字节不变。
 - 端到端验收见 repo://ReefwardTests/MagpieOneClickTakeoverE2ETests.swift（隔离 HOME + 真实 Magpie CLI 覆盖 S1–S7，含全部 4 个写入检查点中断恢复）。
 

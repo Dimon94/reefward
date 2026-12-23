@@ -343,14 +343,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var magpieMigration: MigrationState = .library
     @Published private(set) var exportedMagpieOriginal: MagpieExportReceipt?
     private var pendingMagpieExport: MagpieExport?
-    @Published private(set) var magpieTakeoverInventory = MagpieDetectedInventory(
-        libraryRoot: URL(fileURLWithPath: "/"), skills: []
+    @Published private(set) var takeoverStates: [TakeoverProviderID: TakeoverProviderState] = Dictionary(
+        uniqueKeysWithValues: TakeoverProviderID.allCases.map {
+            ($0, TakeoverProviderState.empty(for: $0))
+        }
     )
-    @Published private(set) var magpieTakeoverJournal: TakeoverBatchJournal?
-    @Published private(set) var isMagpieTakeoverRunning = false
-    @Published private(set) var magpieTakeoverBannerDismissed = false
-    @Published private(set) var magpieTakeoverToast: String?
-    @Published private(set) var magpieTakeoverError: String?
+    @Published private(set) var takeoverToast: TakeoverToastState?
     @Published private var sourceSession: SourceSession?
     var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
     var sourcePreferredSubpath: String? { sourceSession?.preferredSubpath }
@@ -530,7 +528,7 @@ final class AppModel: ObservableObject {
             selectedUpdatePaths = []
         }
         auditHistory = await audit.history()
-        refreshMagpieTakeoverState()
+        refreshTakeoverStates()
     }
 
     enum ProjectionRefresh: Sendable {
@@ -3409,7 +3407,7 @@ final class AppModel: ObservableObject {
         guard confirmed else { return }
         await audit.clearHistory()
         auditHistory = await audit.history()
-        refreshMagpieTakeoverState()
+        refreshTakeoverStates()
     }
 
     /// 「最近活动」失败详情只提供导航：按身份快照解析当前已发现 Skill。
@@ -3504,143 +3502,277 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private var takeoverEngine: MagpieOneClickTakeoverEngine {
-        MagpieOneClickTakeoverEngine(
-            cli: magpieCLI,
+    private func takeoverProvider(for providerID: TakeoverProviderID) -> any TakeoverProvider {
+        switch providerID {
+        case .magpie:
+            return MagpieTakeoverProvider(cli: magpieCLI)
+        case .ccSwitch:
+            return CCSwitchTakeoverProvider()
+        }
+    }
+
+    private func takeoverEngine(for providerID: TakeoverProviderID) -> TakeoverBatchEngine {
+        TakeoverBatchEngine(
+            provider: takeoverProvider(for: providerID),
             homeDirectory: homeDirectory,
             appSupportDirectory: sourceStorage,
             faultInjector: takeoverFaultInjector
         )
     }
 
+    func takeoverState(for providerID: TakeoverProviderID) -> TakeoverProviderState {
+        takeoverStates[providerID] ?? .empty(for: providerID)
+    }
+
+    private func updateTakeoverState(
+        for providerID: TakeoverProviderID,
+        _ mutate: (inout TakeoverProviderState) -> Void
+    ) {
+        var state = takeoverState(for: providerID)
+        mutate(&state)
+        takeoverStates[providerID] = state
+    }
+
+    var isAnyTakeoverRunning: Bool {
+        TakeoverProviderID.allCases.contains { takeoverState(for: $0).isRunning }
+    }
+
+    var magpieTakeoverInventory: MagpieDetectedInventory {
+        takeoverState(for: .magpie).inventory
+    }
+
+    var magpieTakeoverJournal: TakeoverBatchJournal? {
+        takeoverState(for: .magpie).journal
+    }
+
+    var isMagpieTakeoverRunning: Bool {
+        takeoverState(for: .magpie).isRunning
+    }
+
+    var magpieTakeoverBannerDismissed: Bool {
+        takeoverState(for: .magpie).bannerDismissed
+    }
+
+    var magpieTakeoverToast: String? {
+        takeoverToast?.message
+    }
+
+    var magpieTakeoverError: String? {
+        takeoverState(for: .magpie).error
+    }
+
     var magpieTakeoverCompletedCount: Int {
-        magpieTakeoverJournal?.completedCount ?? 0
+        takeoverState(for: .magpie).completedCount
     }
 
     var magpieTakeoverTotalCount: Int {
-        magpieTakeoverJournal?.skills.count ?? magpieTakeoverInventory.actionableCount
+        takeoverState(for: .magpie).totalCount
     }
 
     var showsMagpieTakeoverBanner: Bool {
-        if isMagpieTakeoverRunning { return true }
-        if magpieTakeoverJournal?.status == .interrupted { return true }
-        return !magpieTakeoverBannerDismissed && !magpieTakeoverInventory.isEmpty
+        takeoverState(for: .magpie).showsBanner
+    }
+
+    func refreshTakeoverStates() {
+        for providerID in TakeoverProviderID.allCases {
+            let provider = takeoverProvider(for: providerID)
+            let engine = takeoverEngine(for: providerID)
+            let inventory = provider.detect(
+                homeDirectory: homeDirectory,
+                installedHosts: cachedInstalledHosts
+            )
+            let journal = engine.loadJournal()
+            updateTakeoverState(for: providerID) { state in
+                state.inventory = inventory
+                state.journal = journal
+            }
+        }
     }
 
     func refreshMagpieTakeoverState() {
-        magpieTakeoverInventory = MagpieOneClickTakeoverEngine.detect(
-            homeDirectory: homeDirectory,
-            installedHosts: cachedInstalledHosts
-        )
-        magpieTakeoverJournal = takeoverEngine.loadJournal()
+        refreshTakeoverStates()
+    }
+
+    func dismissTakeoverBanner(for providerID: TakeoverProviderID) {
+        updateTakeoverState(for: providerID) { state in
+            state.bannerDismissed = true
+        }
+        takeoverToast = TakeoverToastState(providerID: providerID, message: "需要时可在设置里接管")
     }
 
     func dismissMagpieTakeoverBanner() {
-        magpieTakeoverBannerDismissed = true
-        magpieTakeoverToast = "需要时可在设置里接管"
+        dismissTakeoverBanner(for: .magpie)
+    }
+
+    func clearTakeoverToast() {
+        takeoverToast = nil
     }
 
     func clearMagpieTakeoverToast() {
-        magpieTakeoverToast = nil
+        clearTakeoverToast()
     }
 
     @discardableResult
-    func startMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
-        guard registryReady, !isMagpieTakeoverRunning else { return nil }
-        refreshMagpieTakeoverState()
-        guard !magpieTakeoverInventory.isEmpty else { return nil }
-        isMagpieTakeoverRunning = true
-        magpieTakeoverError = nil
-        magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+    func startOneClickTakeover(for providerID: TakeoverProviderID) async -> TakeoverBatchJournal? {
+        guard registryReady, !isAnyTakeoverRunning else { return nil }
+        refreshTakeoverStates()
+        let inventory = takeoverState(for: providerID).inventory
+        guard !inventory.isEmpty else { return nil }
+        updateTakeoverState(for: providerID) { state in
+            state.isRunning = true
+            state.error = nil
+        }
+        takeoverToast = nil
+        defer {
+            updateTakeoverState(for: providerID) { state in
+                state.isRunning = false
+            }
+        }
+        let engine = takeoverEngine(for: providerID)
         do {
-            let result = try await takeoverEngine.execute(
-                inventory: magpieTakeoverInventory,
+            let result = try await engine.execute(
+                inventory: inventory,
                 installProjection: { [weak self] record in
-                    guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
+                    guard let self else { throw TakeoverError.originalMissing(record.skillName) }
                     return try await self.installTakeoverProjection(for: record)
                 },
                 saveRegistration: { [weak self] record, sourceKey, relativePath in
-                    guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
+                    guard let self else { throw TakeoverError.originalMissing(record.skillName) }
                     try await self.saveTakeoverRegistration(for: record, sourceKey: sourceKey, relativePath: relativePath)
                 },
                 onProgress: { [weak self] journal in
-                    await MainActor.run { self?.magpieTakeoverJournal = journal }
+                    await MainActor.run {
+                        self?.updateTakeoverState(for: providerID) { state in
+                            state.journal = journal
+                        }
+                    }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: false)
+            await finishTakeoverBatch(result, providerID: providerID, isUndo: false)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
-            magpieTakeoverError = error.localizedDescription
-            return magpieTakeoverJournal
+            let latest = engine.loadJournal()
+            updateTakeoverState(for: providerID) { state in
+                state.journal = latest
+                state.error = error.localizedDescription
+            }
+            return latest
         }
     }
 
     @discardableResult
-    func resumeMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
-        guard registryReady, !isMagpieTakeoverRunning,
-              let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
+    func resumeOneClickTakeover(for providerID: TakeoverProviderID) async -> TakeoverBatchJournal? {
+        let engine = takeoverEngine(for: providerID)
+        guard registryReady, !isAnyTakeoverRunning,
+              let existing = takeoverState(for: providerID).journal ?? engine.loadJournal(),
               existing.status == .interrupted else { return nil }
-        isMagpieTakeoverRunning = true
-        magpieTakeoverError = nil
-        magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+        updateTakeoverState(for: providerID) { state in
+            state.isRunning = true
+            state.error = nil
+        }
+        takeoverToast = nil
+        defer {
+            updateTakeoverState(for: providerID) { state in
+                state.isRunning = false
+            }
+        }
         do {
-            let result = try await takeoverEngine.resume(
+            let result = try await engine.resume(
                 journal: existing,
                 installProjection: { [weak self] record in
-                    guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
+                    guard let self else { throw TakeoverError.originalMissing(record.skillName) }
                     return try await self.installTakeoverProjection(for: record)
                 },
                 saveRegistration: { [weak self] record, sourceKey, relativePath in
-                    guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
+                    guard let self else { throw TakeoverError.originalMissing(record.skillName) }
                     try await self.saveTakeoverRegistration(for: record, sourceKey: sourceKey, relativePath: relativePath)
                 },
                 onProgress: { [weak self] journal in
-                    await MainActor.run { self?.magpieTakeoverJournal = journal }
+                    await MainActor.run {
+                        self?.updateTakeoverState(for: providerID) { state in
+                            state.journal = journal
+                        }
+                    }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: false)
+            await finishTakeoverBatch(result, providerID: providerID, isUndo: false)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
-            magpieTakeoverError = error.localizedDescription
-            return magpieTakeoverJournal
+            let latest = engine.loadJournal()
+            updateTakeoverState(for: providerID) { state in
+                state.journal = latest
+                state.error = error.localizedDescription
+            }
+            return latest
         }
     }
 
     @discardableResult
-    func undoMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
-        guard registryReady, !isMagpieTakeoverRunning,
-              let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
+    func undoOneClickTakeover(for providerID: TakeoverProviderID) async -> TakeoverBatchJournal? {
+        let engine = takeoverEngine(for: providerID)
+        guard registryReady, !isAnyTakeoverRunning,
+              let existing = takeoverState(for: providerID).journal ?? engine.loadJournal(),
               existing.canUndo else { return nil }
-        isMagpieTakeoverRunning = true
-        magpieTakeoverError = nil
-        magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+        updateTakeoverState(for: providerID) { state in
+            state.isRunning = true
+            state.error = nil
+        }
+        takeoverToast = nil
+        defer {
+            updateTakeoverState(for: providerID) { state in
+                state.isRunning = false
+            }
+        }
         do {
-            let result = try await takeoverEngine.undo(
+            let result = try await engine.undo(
                 journal: existing,
                 withdrawSkill: { [weak self] record in
                     guard let self else { return }
                     try await self.withdrawTakeoverSkill(record)
                 },
                 onProgress: { [weak self] journal in
-                    await MainActor.run { self?.magpieTakeoverJournal = journal }
+                    await MainActor.run {
+                        self?.updateTakeoverState(for: providerID) { state in
+                            state.journal = journal
+                        }
+                    }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: true)
+            await finishTakeoverBatch(result, providerID: providerID, isUndo: true)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
-            magpieTakeoverError = error.localizedDescription
-            return magpieTakeoverJournal
+            let latest = engine.loadJournal()
+            updateTakeoverState(for: providerID) { state in
+                state.journal = latest
+                state.error = error.localizedDescription
+            }
+            return latest
         }
     }
 
-    private func finishTakeoverBatch(_ result: TakeoverBatchJournal, isUndo: Bool) async {
-        magpieTakeoverJournal = result
+    @discardableResult
+    func startMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+        await startOneClickTakeover(for: .magpie)
+    }
+
+    @discardableResult
+    func resumeMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+        await resumeOneClickTakeover(for: .magpie)
+    }
+
+    @discardableResult
+    func undoMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+        await undoOneClickTakeover(for: .magpie)
+    }
+
+    private func finishTakeoverBatch(
+        _ result: TakeoverBatchJournal,
+        providerID: TakeoverProviderID,
+        isUndo: Bool
+    ) async {
+        updateTakeoverState(for: providerID) { state in
+            state.journal = result
+        }
         let succeeded = isUndo ? result.skills.filter { $0.phase == .undone }.count : result.completedCount
         let failed = result.failedSkills.count
         let outcome: AuditRecord.Outcome
@@ -3663,19 +3795,24 @@ final class AppModel: ObservableObject {
         )
         auditHistory = await audit.history()
         await publishDiscovery(projectionRefresh: nil)
-        refreshMagpieTakeoverState()
+        refreshTakeoverStates()
+        let message: String
         if isUndo {
-            magpieTakeoverToast = "已撤销接管，恢复 \(succeeded) 个技能"
+            message = "已撤销接管，恢复 \(succeeded) 个技能"
         } else if failed == 0 {
-            magpieTakeoverToast = "已接管 \(succeeded) 个技能"
+            let skipped = result.allSkippedSkills.count
+            message = skipped > 0
+                ? "已接管 \(succeeded) 个技能，跳过 \(skipped) 项"
+                : "已接管 \(succeeded) 个技能"
         } else {
             let missingCount = result.failedSkills.filter { $0.failureReason == "找不到原文件" }.count
             if missingCount == failed {
-                magpieTakeoverToast = "已接管 \(succeeded) 个技能，\(failed) 个找不到原文件"
+                message = "已接管 \(succeeded) 个技能，\(failed) 个找不到原文件"
             } else {
-                magpieTakeoverToast = "已接管 \(succeeded) 个技能，\(failed) 个未完成"
+                message = "已接管 \(succeeded) 个技能，\(failed) 个未完成"
             }
         }
+        takeoverToast = TakeoverToastState(providerID: providerID, message: message)
     }
 
     private func resolveTakeoverIdentity(for record: TakeoverSkillRecord) async throws -> (

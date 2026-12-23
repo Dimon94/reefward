@@ -135,9 +135,11 @@ struct SkillSourceList: View {
                         skillIndexNotice(abnormalHosts: abnormalHosts)
                             .padding(.bottom, DesignTokens.Space.block)
                     }
-                    if model.showsMagpieTakeoverBanner {
-                        magpieTakeoverNotice
-                            .padding(.bottom, DesignTokens.Space.block)
+                    ForEach(TakeoverProviderID.allCases) { provider in
+                        if model.takeoverState(for: provider).showsBanner {
+                            takeoverNotice(for: provider)
+                                .padding(.bottom, DesignTokens.Space.block)
+                        }
                     }
                     if sources.isEmpty, lostManaged.isEmpty, unattributed.isEmpty, projectGroups.isEmpty {
                         if query.isEmpty, statusChoice == .all {
@@ -919,10 +921,10 @@ struct SkillSourceList: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("一键接管") {
-                        Task { await model.startMagpieOneClickTakeover() }
+                        Task { await model.startOneClickTakeover(for: .magpie) }
                     }
                     .buttonStyle(.prototypePrimary)
-                    .disabled(model.isMagpieTakeoverRunning)
+                    .disabled(model.isAnyTakeoverRunning)
                     .accessibilityLabel("一键接管 \(skill.displayName)")
                 }
                 .padding(10)
@@ -1055,24 +1057,25 @@ struct SkillSourceList: View {
     }
 
     @ViewBuilder
-    private var magpieTakeoverNotice: some View {
-        if model.magpieTakeoverJournal?.status == .interrupted, let journal = model.magpieTakeoverJournal {
+    private func takeoverNotice(for provider: TakeoverProviderID) -> some View {
+        let state = model.takeoverState(for: provider)
+        if state.journal?.status == .interrupted, let journal = state.journal {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: DesignTokens.Space.block) {
-                    Text("上次 Magpie 接管中途退出，以下技能尚未完成：")
+                    Text("上次 \(provider.displayName) 接管中途退出，以下技能尚未完成：")
                         .font(.system(size: 13, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("撤销") {
-                        Task { await model.undoMagpieOneClickTakeover() }
+                        Task { await model.undoOneClickTakeover(for: provider) }
                     }
                     .buttonStyle(.prototypeSecondary)
-                    .disabled(model.isMagpieTakeoverRunning)
+                    .disabled(model.isAnyTakeoverRunning)
                     Button("继续接管") {
-                        Task { await model.resumeMagpieOneClickTakeover() }
+                        Task { await model.resumeOneClickTakeover(for: provider) }
                     }
                     .buttonStyle(.prototypePrimary)
-                    .disabled(model.isMagpieTakeoverRunning)
+                    .disabled(model.isAnyTakeoverRunning)
                 }
                 ForEach(journal.incompleteSkills) { skill in
                     Text("• \(skill.skillName)：\(skill.phase.displayLabel)")
@@ -1086,23 +1089,23 @@ struct SkillSourceList: View {
         } else {
             HStack(spacing: DesignTokens.Space.block) {
                 Text(
-                    model.isMagpieTakeoverRunning
-                        ? "正在接管 \(model.magpieTakeoverCompletedCount) / \(model.magpieTakeoverTotalCount)"
-                        : "\(model.magpieTakeoverInventory.actionableCount) 个技能还由 Magpie 管理。接管后旧的会清理掉，并留备份。"
+                    state.isRunning
+                        ? "正在接管 \(provider.displayName) \(state.completedCount) / \(state.totalCount)"
+                        : "\(state.inventory.actionableCount) 个技能还由 \(provider.displayName) 管理。接管后旧的会清理掉，并留备份。"
                 )
                 .font(.system(size: 13))
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                if !model.isMagpieTakeoverRunning {
-                    Button("以后再说") { model.dismissMagpieTakeoverBanner() }
+                if !state.isRunning {
+                    Button("以后再说") { model.dismissTakeoverBanner(for: provider) }
                         .buttonStyle(.prototypeSecondary)
                 }
-                Button(model.isMagpieTakeoverRunning ? "正在接管…" : "一键接管") {
-                    Task { await model.startMagpieOneClickTakeover() }
+                Button(state.isRunning ? "正在接管…" : "一键接管") {
+                    Task { await model.startOneClickTakeover(for: provider) }
                 }
                 .buttonStyle(.prototypePrimary)
-                .disabled(model.isMagpieTakeoverRunning)
-                .accessibilityLabel("接管 Magpie 的技能")
+                .disabled(model.isAnyTakeoverRunning)
+                .accessibilityLabel("接管 \(provider.displayName) 的技能")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -1112,14 +1115,15 @@ struct SkillSourceList: View {
 
     @ViewBuilder
     private var toastView: some View {
-        if let message = model.magpieTakeoverToast {
+        if let takeoverToast = model.takeoverToast {
+            let state = model.takeoverState(for: takeoverToast.providerID)
             HStack(spacing: 14) {
-                Text(message)
+                Text(takeoverToast.message)
                     .font(.system(size: 13))
-                if model.magpieTakeoverJournal?.canUndo == true, !message.hasPrefix("已撤销") {
+                if state.journal?.canUndo == true, !takeoverToast.message.hasPrefix("已撤销") {
                     Button {
-                        model.clearMagpieTakeoverToast()
-                        Task { await model.undoMagpieOneClickTakeover() }
+                        model.clearTakeoverToast()
+                        Task { await model.undoOneClickTakeover(for: takeoverToast.providerID) }
                     } label: {
                         Text("撤销")
                             .font(.system(size: 13, weight: .bold))

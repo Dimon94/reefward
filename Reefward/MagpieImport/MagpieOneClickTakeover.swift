@@ -1,37 +1,9 @@
-import CryptoKit
+import Darwin
 import Foundation
 
-enum MagpieTakeoverError: LocalizedError, Equatable, Sendable {
-    case cliNotFound
-    case cliFailed(command: String, exitCode: Int32, stderr: String)
-    case originalMissing(String)
-    case hashMismatch(String)
-    case legacyEntryRemains(host: AgentHost, path: String)
-    case backupMissing(String)
-    case interrupted(String, TakeoverCheckpoint)
-
-    var errorDescription: String? {
-        switch self {
-        case .cliNotFound:
-            return "未找到 Magpie 命令行工具。"
-        case .cliFailed(let command, let exitCode, let stderr):
-            let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            return detail.isEmpty
-                ? "Magpie 命令执行失败（\(command)，退出码 \(exitCode)）。"
-                : "Magpie 命令执行失败（\(command)，退出码 \(exitCode)）：\(detail)"
-        case .originalMissing(let name):
-            return "\(name) 找不到原文件。"
-        case .hashMismatch(let name):
-            return "\(name) 复制后的内容校验不一致。"
-        case .legacyEntryRemains(let host, let path):
-            return "\(host.displayName) 旧入口仍存在：\(path)"
-        case .backupMissing(let name):
-            return "找不到 \(name) 的备份文件，无法撤销。"
-        case .interrupted(let name, let checkpoint):
-            return "接管 \(name) 在 \(checkpoint.rawValue) 前中断。"
-        }
-    }
-}
+typealias MagpieTakeoverError = TakeoverError
+typealias MagpieDetectedSkill = TakeoverDetectedSkill
+typealias MagpieDetectedInventory = TakeoverDetectedInventory
 
 protocol MagpieCLIExecuting: Sendable {
     func setSkillAgents(name: String, agents: [String], homeDirectory: URL) async throws
@@ -84,7 +56,7 @@ struct LiveMagpieCLIExecutor: MagpieCLIExecuting {
                 return (URL(fileURLWithPath: candidate), [])
             }
         }
-        throw MagpieTakeoverError.cliNotFound
+        throw TakeoverError.cliNotFound
     }
 
     private func run(arguments: [String], homeDirectory: URL) async throws {
@@ -124,7 +96,7 @@ struct LiveMagpieCLIExecutor: MagpieCLIExecuting {
                 if sem.wait(timeout: deadline) == .timedOut {
                     process.terminate()
                     _ = sem.wait(timeout: .now() + 2)
-                    continuation.resume(throwing: MagpieTakeoverError.cliFailed(
+                    continuation.resume(throwing: TakeoverError.cliFailed(
                         command: fullArgs.joined(separator: " "),
                         exitCode: -1,
                         stderr: "timeout"
@@ -138,7 +110,7 @@ struct LiveMagpieCLIExecutor: MagpieCLIExecuting {
                 } else {
                     let message = String(data: errData, encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 }
                         ?? String(data: outData, encoding: .utf8) ?? ""
-                    continuation.resume(throwing: MagpieTakeoverError.cliFailed(
+                    continuation.resume(throwing: TakeoverError.cliFailed(
                         command: fullArgs.joined(separator: " "),
                         exitCode: process.terminationStatus,
                         stderr: message
@@ -149,141 +121,12 @@ struct LiveMagpieCLIExecutor: MagpieCLIExecuting {
     }
 }
 
-enum TakeoverSkillPhase: String, Codable, Equatable, Sendable {
-    case planned
-    case originalSecured
-    case legacyRevoked
-    case projectionInstalled
-    case completed
-    case failed
-    case undone
-
-    var displayLabel: String {
-        switch self {
-        case .planned: return "等待开始"
-        case .originalSecured: return "已备份原文件，尚未撤销旧分发"
-        case .legacyRevoked: return "已撤销旧分发，尚未安装新投影与登记"
-        case .projectionInstalled: return "已安装新投影，尚未保存登记"
-        case .completed: return "已完成"
-        case .failed: return "未接管"
-        case .undone: return "已撤销"
-        }
-    }
-
-    var isInFlightIncomplete: Bool {
-        switch self {
-        case .originalSecured, .legacyRevoked, .projectionInstalled: return true
-        default: return false
-        }
-    }
-}
-
-enum TakeoverBatchStatus: String, Codable, Equatable, Sendable {
-    case running
-    case completed
-    case interrupted
-    case undone
-}
-
-enum TakeoverCheckpoint: String, Codable, Equatable, Sendable, CaseIterable {
-    case beforeOriginalCopy
-    case beforeLegacyRevoke
-    case beforeProjectionInstall
-    case beforeRegistrySave
-}
-
-struct TakeoverSkillRecord: Identifiable, Codable, Equatable, Sendable {
-    var id: String { skillName }
-    let skillName: String
-    var phase: TakeoverSkillPhase
-    var originalSourcePath: String?
-    var relocatedSourcePath: String?
-    var backupSourcePath: String?
-    var originalContentSHA256: String?
-    let originalAgents: [String]
-    let revokedAgentNames: [String]
-    let revokedHosts: [AgentHost]
-    let remainingAgents: [String]
-    var wasRemovedFromMagpie: Bool
-    let defaultLevel: ExposureLevel
-    var managedSourceKey: String?
-    var managedRelativePath: String?
-    var failureReason: String?
-
-    var effectiveSourcePath: String? {
-        relocatedSourcePath ?? originalSourcePath
-    }
-}
-
-struct TakeoverBatchJournal: Codable, Equatable, Sendable {
-    let batchID: String
-    let toolName: String
-    let createdAt: Date
-    var updatedAt: Date
-    let backupDirectory: String
-    var status: TakeoverBatchStatus
-    var skills: [TakeoverSkillRecord]
-
-    var completedCount: Int {
-        skills.filter { $0.phase == .completed }.count
-    }
-
-    var failedSkills: [TakeoverSkillRecord] {
-        skills.filter { $0.phase == .failed }
-    }
-
-    var incompleteSkills: [TakeoverSkillRecord] {
-        skills.filter { $0.phase == .planned || $0.phase.isInFlightIncomplete }
-    }
-
-    var canUndo: Bool {
-        guard status == .completed || status == .interrupted else { return false }
-        return skills.contains {
-            $0.phase == .completed || $0.phase == .projectionInstalled || $0.phase == .legacyRevoked || $0.phase == .originalSecured
-        }
-    }
-}
-
-struct MagpieDetectedSkill: Identifiable, Equatable, Sendable {
-    var id: String { name }
-    let name: String
-    let originalSourcePath: String?
-    let isInsideMagpieLibrary: Bool
-    let originalAgents: [String]
-    let revokedAgentNames: [String]
-    let revokedHosts: [AgentHost]
-    let remainingAgents: [String]
-    let defaultLevel: ExposureLevel
-}
-
-struct MagpieDetectedInventory: Equatable, Sendable {
-    let libraryRoot: URL
-    let skills: [MagpieDetectedSkill]
-
-    var actionableCount: Int { skills.count }
-    var isEmpty: Bool { skills.isEmpty }
-}
-
-struct MagpieOneClickTakeoverEngine: Sendable {
+struct MagpieTakeoverProvider: TakeoverProvider {
+    let id: TakeoverProviderID = .magpie
     let cli: any MagpieCLIExecuting
-    let homeDirectory: URL
-    let appSupportDirectory: URL
-    let faultInjector: (@Sendable (String, TakeoverCheckpoint) throws -> Void)?
 
-    init(
-        cli: any MagpieCLIExecuting = LiveMagpieCLIExecutor(),
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        appSupportDirectory: URL,
-        faultInjector: (@Sendable (String, TakeoverCheckpoint) throws -> Void)? = nil
-    ) {
+    init(cli: any MagpieCLIExecuting = LiveMagpieCLIExecutor()) {
         self.cli = cli
-        self.homeDirectory = homeDirectory
-        self.appSupportDirectory = appSupportDirectory
-        self.faultInjector = faultInjector
-    }
-
-    var journalURL: URL {
-        appSupportDirectory.appendingPathComponent("magpie-takeover-journal.json")
     }
 
     static func magpieRoot(homeDirectory: URL) -> URL {
@@ -325,17 +168,17 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         }
     }
 
-    static func detect(homeDirectory: URL, installedHosts: [AgentHost]) -> MagpieDetectedInventory {
-        let root = magpieRoot(homeDirectory: homeDirectory)
+    func detect(homeDirectory: URL, installedHosts: [AgentHost]) -> TakeoverDetectedInventory {
+        let root = Self.magpieRoot(homeDirectory: homeDirectory)
         let manifestURL = root.appendingPathComponent("library.json")
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(MagpieImportReader.Library.self, from: data) else {
-            return MagpieDetectedInventory(libraryRoot: root, skills: [])
+            return TakeoverDetectedInventory(providerID: .magpie, libraryRoot: root, skills: [])
         }
         let installedSet = Set(installedHosts)
         let librarySkillsRoot = root.appendingPathComponent("library/skills", isDirectory: true)
         let fm = FileManager.default
-        var detected: [MagpieDetectedSkill] = []
+        var detected: [TakeoverDetectedSkill] = []
         for row in manifest.skills ?? [] {
             guard let skill = row.value else { continue }
             let agents = skill.agents ?? []
@@ -343,7 +186,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
             var revokedHostSet: Set<AgentHost> = []
             var remainingAgents: [String] = []
             for agent in agents {
-                if let mapped = host(forMagpieAgent: agent), installedSet.contains(mapped) {
+                if let mapped = Self.host(forMagpieAgent: agent), installedSet.contains(mapped) {
                     revokedAgentNames.append(agent)
                     revokedHostSet.insert(mapped)
                 } else {
@@ -351,16 +194,16 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                 }
             }
             guard !revokedHostSet.isEmpty else { continue }
-            let resolved = resolveOriginal(
+            let resolved = Self.resolveOriginal(
                 skill: skill,
                 librarySkillsRoot: librarySkillsRoot,
                 fileManager: fm
             )
-            let defaultLevel = resolved.path.map { inferDefaultLevel(skillDirectory: URL(fileURLWithPath: $0)) } ?? .indexed
-            detected.append(MagpieDetectedSkill(
+            let defaultLevel = resolved.path.map { TakeoverContentHash.inferDefaultLevel(skillDirectory: URL(fileURLWithPath: $0)) } ?? .indexed
+            detected.append(TakeoverDetectedSkill(
                 name: skill.name,
                 originalSourcePath: resolved.path,
-                isInsideMagpieLibrary: resolved.isInsideLibrary,
+                isInsideProviderLibrary: resolved.isInsideLibrary,
                 originalAgents: agents,
                 revokedAgentNames: revokedAgentNames,
                 revokedHosts: AgentHost.allCases.filter { revokedHostSet.contains($0) },
@@ -368,7 +211,72 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                 defaultLevel: defaultLevel
             ))
         }
-        return MagpieDetectedInventory(libraryRoot: root, skills: detected)
+        return TakeoverDetectedInventory(providerID: .magpie, libraryRoot: root, skills: detected)
+    }
+
+    func needsRelocation(originalPath: String, homeDirectory: URL) -> Bool {
+        let canonicalLibSkills = Discovery.resolveCanonical(
+            Self.magpieRoot(homeDirectory: homeDirectory).appendingPathComponent("library/skills").path
+        )
+        return TakeoverContentHash.isInsidePath(originalPath, root: canonicalLibSkills)
+            || TakeoverContentHash.isInsideAnyPersonalHostRoot(originalPath, homeDirectory: homeDirectory)
+    }
+
+    func revokeLegacy(record: inout TakeoverSkillRecord, homeDirectory: URL) async throws {
+        if record.remainingAgents.isEmpty {
+            try await cli.removeSkill(name: record.skillName, homeDirectory: homeDirectory)
+            record.wasRemovedFromMagpie = true
+        } else {
+            try await cli.setSkillAgents(name: record.skillName, agents: record.remainingAgents, homeDirectory: homeDirectory)
+            record.wasRemovedFromMagpie = false
+        }
+        try verifyAndCleanRevokedHostEntries(record: record, homeDirectory: homeDirectory)
+    }
+
+    func restoreLegacy(record: TakeoverSkillRecord, homeDirectory: URL) async throws {
+        let fm = FileManager.default
+        if record.wasRemovedFromMagpie {
+            guard let backupPath = record.backupSourcePath,
+                  fm.fileExists(atPath: backupPath) else {
+                throw TakeoverError.backupMissing(record.skillName)
+            }
+            guard let anchorHost = record.revokedHosts.first else {
+                throw TakeoverError.backupMissing(record.skillName)
+            }
+            let hostDir = Self.primaryHostSkillDirectory(for: anchorHost, homeDirectory: homeDirectory)
+            try fm.createDirectory(at: hostDir, withIntermediateDirectories: true)
+            let restorePath = hostDir.appendingPathComponent(record.skillName, isDirectory: true)
+            if fm.fileExists(atPath: restorePath.path) || (try? fm.attributesOfItem(atPath: restorePath.path)) != nil {
+                try fm.removeItem(at: restorePath)
+            }
+            try fm.copyItem(at: URL(fileURLWithPath: backupPath, isDirectory: true), to: restorePath)
+            try await cli.takeOverSkill(name: record.skillName, homeDirectory: homeDirectory)
+            try await cli.setSkillAgents(name: record.skillName, agents: record.originalAgents, homeDirectory: homeDirectory)
+        } else {
+            try await cli.setSkillAgents(name: record.skillName, agents: record.originalAgents, homeDirectory: homeDirectory)
+        }
+    }
+
+    private func verifyAndCleanRevokedHostEntries(record: TakeoverSkillRecord, homeDirectory: URL) throws {
+        let fm = FileManager.default
+        for host in record.revokedHosts {
+            for entry in Self.personalSkillPaths(for: host, skillName: record.skillName, homeDirectory: homeDirectory) {
+                var info = stat()
+                guard lstat(entry.path, &info) == 0 else { continue }
+                let isSymlink = (info.st_mode & S_IFMT) == S_IFLNK
+                if isSymlink {
+                    throw TakeoverError.legacyEntryRemains(host: host, path: entry.path)
+                }
+                if record.wasRemovedFromMagpie,
+                   let expectedHash = record.originalContentSHA256,
+                   let currentHash = try? TakeoverContentHash.contentHash(of: entry),
+                   currentHash == expectedHash {
+                    try fm.removeItem(at: entry)
+                    continue
+                }
+                throw TakeoverError.legacyEntryRemains(host: host, path: entry.path)
+            }
+        }
     }
 
     private static func resolveOriginal(
@@ -400,100 +308,63 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         }
         return (nil, false)
     }
+}
+
+struct MagpieOneClickTakeoverEngine: Sendable {
+    private let engine: TakeoverBatchEngine
+
+    init(
+        cli: any MagpieCLIExecuting = LiveMagpieCLIExecutor(),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        appSupportDirectory: URL,
+        faultInjector: (@Sendable (String, TakeoverCheckpoint) throws -> Void)? = nil
+    ) {
+        self.engine = TakeoverBatchEngine(
+            provider: MagpieTakeoverProvider(cli: cli),
+            homeDirectory: homeDirectory,
+            appSupportDirectory: appSupportDirectory,
+            faultInjector: faultInjector
+        )
+    }
+
+    var journalURL: URL {
+        engine.journalURL
+    }
+
+    static func magpieRoot(homeDirectory: URL) -> URL {
+        MagpieTakeoverProvider.magpieRoot(homeDirectory: homeDirectory)
+    }
+
+    static func host(forMagpieAgent name: String) -> AgentHost? {
+        MagpieTakeoverProvider.host(forMagpieAgent: name)
+    }
+
+    static func personalSkillPaths(for host: AgentHost, skillName: String, homeDirectory: URL) -> [URL] {
+        MagpieTakeoverProvider.personalSkillPaths(for: host, skillName: skillName, homeDirectory: homeDirectory)
+    }
+
+    static func primaryHostSkillDirectory(for host: AgentHost, homeDirectory: URL) -> URL {
+        MagpieTakeoverProvider.primaryHostSkillDirectory(for: host, homeDirectory: homeDirectory)
+    }
+
+    static func detect(homeDirectory: URL, installedHosts: [AgentHost]) -> MagpieDetectedInventory {
+        MagpieTakeoverProvider().detect(homeDirectory: homeDirectory, installedHosts: installedHosts)
+    }
 
     static func inferDefaultLevel(skillDirectory: URL) -> ExposureLevel {
-        let skillMD = skillDirectory.appendingPathComponent("SKILL.md")
-        guard let text = try? String(contentsOf: skillMD, encoding: .utf8) else { return .indexed }
-        let lines = text.components(separatedBy: .newlines)
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return .indexed }
-        for line in lines.dropFirst() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed == "---" || trimmed == "..." { break }
-            if trimmed.lowercased().hasPrefix("disable-model-invocation:") {
-                let value = trimmed.dropFirst("disable-model-invocation:".count)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .lowercased()
-                if value == "true" || value == "yes" {
-                    return .manualOnly
-                }
-            }
-        }
-        return .indexed
+        TakeoverContentHash.inferDefaultLevel(skillDirectory: skillDirectory)
     }
 
     static func contentHash(of directory: URL) throws -> String {
-        let fm = FileManager.default
-        let root = URL(fileURLWithPath: Discovery.resolveCanonical(directory.path), isDirectory: true)
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else {
-            throw MagpieTakeoverError.originalMissing(directory.lastPathComponent)
-        }
-        var relativePaths: [String] = []
-        let enumerator = fm.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey],
-            options: []
-        )
-        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        while let item = enumerator?.nextObject() as? URL {
-            let name = item.lastPathComponent
-            if name == ".DS_Store" || name == ".magpie-library" { continue }
-            let itemPath = item.path
-            guard itemPath.hasPrefix(prefix) else { continue }
-            let rel = String(itemPath.dropFirst(prefix.count))
-            relativePaths.append(rel)
-        }
-        relativePaths.sort()
-        var hasher = SHA256()
-        for rel in relativePaths {
-            let url = root.appendingPathComponent(rel)
-            hasher.update(data: Data(rel.utf8))
-            hasher.update(data: Data([0]))
-            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey])
-            if values.isSymbolicLink == true {
-                hasher.update(data: Data("L".utf8))
-                let dest = try fm.destinationOfSymbolicLink(atPath: url.path)
-                hasher.update(data: Data(dest.utf8))
-            } else if values.isRegularFile == true {
-                hasher.update(data: Data("F".utf8))
-                let data = try Data(contentsOf: url)
-                hasher.update(data: data)
-            } else if values.isDirectory == true {
-                hasher.update(data: Data("D".utf8))
-            }
-            hasher.update(data: Data([0]))
-        }
-        let digest = hasher.finalize()
-        return digest.map { String(format: "%02x", $0) }.joined()
+        try TakeoverContentHash.contentHash(of: directory)
     }
 
     func loadJournal() -> TakeoverBatchJournal? {
-        guard let data = try? Data(contentsOf: journalURL) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard var journal = try? decoder.decode(TakeoverBatchJournal.self, from: data) else { return nil }
-        if journal.status == .running {
-            journal.status = .interrupted
-            journal.updatedAt = Date()
-            try? saveJournal(journal)
-        }
-        return journal
+        engine.loadJournal()
     }
 
     func saveJournal(_ journal: TakeoverBatchJournal) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        let data = try encoder.encode(journal)
-        let tempURL = appSupportDirectory.appendingPathComponent(".magpie-takeover-journal-\(UUID().uuidString).tmp")
-        try data.write(to: tempURL, options: .atomic)
-        if fm.fileExists(atPath: journalURL.path) {
-            _ = try fm.replaceItemAt(journalURL, withItemAt: tempURL)
-        } else {
-            try fm.moveItem(at: tempURL, to: journalURL)
-        }
+        try engine.saveJournal(journal)
     }
 
     func execute(
@@ -502,43 +373,8 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
-        let batchID = UUID().uuidString.lowercased()
-        let backupRoot = appSupportDirectory
-            .appendingPathComponent("TakeoverBackups", isDirectory: true)
-            .appendingPathComponent(batchID, isDirectory: true)
-        let now = Date()
-        let records = inventory.skills.map { skill in
-            TakeoverSkillRecord(
-                skillName: skill.name,
-                phase: .planned,
-                originalSourcePath: skill.originalSourcePath,
-                relocatedSourcePath: nil,
-                backupSourcePath: nil,
-                originalContentSHA256: nil,
-                originalAgents: skill.originalAgents,
-                revokedAgentNames: skill.revokedAgentNames,
-                revokedHosts: skill.revokedHosts,
-                remainingAgents: skill.remainingAgents,
-                wasRemovedFromMagpie: skill.remainingAgents.isEmpty,
-                defaultLevel: skill.defaultLevel,
-                managedSourceKey: nil,
-                managedRelativePath: nil,
-                failureReason: nil
-            )
-        }
-        let journal = TakeoverBatchJournal(
-            batchID: batchID,
-            toolName: "Magpie",
-            createdAt: now,
-            updatedAt: now,
-            backupDirectory: backupRoot.path,
-            status: .running,
-            skills: records
-        )
-        try saveJournal(journal)
-        await onProgress(journal)
-        return try await process(
-            journal: journal,
+        try await engine.execute(
+            inventory: inventory,
             installProjection: installProjection,
             saveRegistration: saveRegistration,
             onProgress: onProgress
@@ -551,155 +387,12 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
-        var journal = existing
-        journal.status = .running
-        journal.updatedAt = Date()
-        try saveJournal(journal)
-        await onProgress(journal)
-        return try await process(
-            journal: journal,
+        try await engine.resume(
+            journal: existing,
             installProjection: installProjection,
             saveRegistration: saveRegistration,
             onProgress: onProgress
         )
-    }
-
-    private func process(
-        journal initial: TakeoverBatchJournal,
-        installProjection: @Sendable (TakeoverSkillRecord) async throws -> (sourceKey: String, relativePath: String),
-        saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
-        onProgress: @Sendable (TakeoverBatchJournal) async -> Void
-    ) async throws -> TakeoverBatchJournal {
-        var journal = initial
-        let fm = FileManager.default
-        let backupRoot = URL(fileURLWithPath: journal.backupDirectory, isDirectory: true)
-        let managedSourcesRoot = appSupportDirectory.appendingPathComponent("TakeoverSources", isDirectory: true)
-        let canonicalLibSkills = Discovery.resolveCanonical(
-            Self.magpieRoot(homeDirectory: homeDirectory).appendingPathComponent("library/skills").path
-        )
-
-        for index in journal.skills.indices {
-            var record = journal.skills[index]
-            if record.phase == .completed || record.phase == .failed || record.phase == .undone {
-                continue
-            }
-            do {
-                if record.phase == .planned {
-                    guard let originalPath = record.originalSourcePath,
-                          fm.fileExists(atPath: URL(fileURLWithPath: originalPath).appendingPathComponent("SKILL.md").path) else {
-                        record.phase = .failed
-                        record.failureReason = "找不到原文件"
-                        journal.skills[index] = record
-                        journal.updatedAt = Date()
-                        try saveJournal(journal)
-                        await onProgress(journal)
-                        continue
-                    }
-                    try faultInjector?(record.skillName, .beforeOriginalCopy)
-                    let originalURL = URL(fileURLWithPath: originalPath, isDirectory: true)
-                    let originalHash = try Self.contentHash(of: originalURL)
-                    record.originalContentSHA256 = originalHash
-
-                    try fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
-                    let backupDest = backupRoot.appendingPathComponent(record.skillName, isDirectory: true)
-                    if fm.fileExists(atPath: backupDest.path) {
-                        try fm.removeItem(at: backupDest)
-                    }
-                    try fm.copyItem(at: originalURL, to: backupDest)
-                    guard try Self.contentHash(of: backupDest) == originalHash else {
-                        throw MagpieTakeoverError.hashMismatch(record.skillName)
-                    }
-                    record.backupSourcePath = backupDest.path
-
-                    let needsRelocation = isInsidePath(originalPath, root: canonicalLibSkills) || isInsideAnyPersonalHostRoot(originalPath)
-                    if needsRelocation {
-                        try fm.createDirectory(at: managedSourcesRoot, withIntermediateDirectories: true)
-                        let target = uniqueDirectoryURL(baseDirectory: managedSourcesRoot, preferredName: record.skillName)
-                        try fm.copyItem(at: originalURL, to: target)
-                        guard try Self.contentHash(of: target) == originalHash else {
-                            try? fm.removeItem(at: target)
-                            throw MagpieTakeoverError.hashMismatch(record.skillName)
-                        }
-                        record.relocatedSourcePath = Discovery.resolveCanonical(target.path)
-                    }
-
-                    record.phase = .originalSecured
-                    journal.skills[index] = record
-                    journal.updatedAt = Date()
-                    try saveJournal(journal)
-                    await onProgress(journal)
-                }
-
-                if record.phase == .originalSecured {
-                    try faultInjector?(record.skillName, .beforeLegacyRevoke)
-                    if record.remainingAgents.isEmpty {
-                        try await cli.removeSkill(name: record.skillName, homeDirectory: homeDirectory)
-                        record.wasRemovedFromMagpie = true
-                    } else {
-                        try await cli.setSkillAgents(name: record.skillName, agents: record.remainingAgents, homeDirectory: homeDirectory)
-                        record.wasRemovedFromMagpie = false
-                    }
-                    try verifyAndCleanRevokedHostEntries(record: record)
-                    record.phase = .legacyRevoked
-                    journal.skills[index] = record
-                    journal.updatedAt = Date()
-                    try saveJournal(journal)
-                    await onProgress(journal)
-                }
-
-                if record.phase == .legacyRevoked {
-                    try faultInjector?(record.skillName, .beforeProjectionInstall)
-                    let installed = try await installProjection(record)
-                    record.managedSourceKey = installed.sourceKey
-                    record.managedRelativePath = installed.relativePath
-                    record.phase = .projectionInstalled
-                    journal.skills[index] = record
-                    journal.updatedAt = Date()
-                    try saveJournal(journal)
-                    await onProgress(journal)
-                }
-
-                if record.phase == .projectionInstalled {
-                    try faultInjector?(record.skillName, .beforeRegistrySave)
-                    guard let sourceKey = record.managedSourceKey, let relativePath = record.managedRelativePath else {
-                        throw MagpieTakeoverError.originalMissing(record.skillName)
-                    }
-                    try await saveRegistration(record, sourceKey, relativePath)
-                    record.phase = .completed
-                    journal.skills[index] = record
-                    journal.updatedAt = Date()
-                    try saveJournal(journal)
-                    await onProgress(journal)
-                }
-            } catch let error as MagpieTakeoverError {
-                if case .interrupted = error {
-                    journal.status = .interrupted
-                    journal.updatedAt = Date()
-                    try? saveJournal(journal)
-                    await onProgress(journal)
-                    throw error
-                }
-                record.phase = .failed
-                record.failureReason = error.localizedDescription
-                journal.skills[index] = record
-                journal.updatedAt = Date()
-                try? saveJournal(journal)
-                await onProgress(journal)
-            } catch {
-                record.phase = .failed
-                record.failureReason = error.localizedDescription
-                journal.skills[index] = record
-                journal.updatedAt = Date()
-                try? saveJournal(journal)
-                await onProgress(journal)
-            }
-        }
-
-        journal.status = journal.incompleteSkills.isEmpty ? .completed : .interrupted
-        journal.updatedAt = Date()
-        try saveJournal(journal)
-        await onProgress(journal)
-        return journal
     }
 
     func undo(
@@ -707,100 +400,10 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         withdrawSkill: @Sendable (TakeoverSkillRecord) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
-        var journal = existing
-        let fm = FileManager.default
-        for index in journal.skills.indices {
-            var record = journal.skills[index]
-            guard record.phase != .planned && record.phase != .failed && record.phase != .undone else {
-                continue
-            }
-            if record.phase == .completed || record.phase == .projectionInstalled {
-                try await withdrawSkill(record)
-            }
-            if record.phase == .completed || record.phase == .projectionInstalled || record.phase == .legacyRevoked {
-                if record.wasRemovedFromMagpie {
-                    guard let backupPath = record.backupSourcePath,
-                          fm.fileExists(atPath: backupPath) else {
-                        throw MagpieTakeoverError.backupMissing(record.skillName)
-                    }
-                    guard let anchorHost = record.revokedHosts.first else {
-                        throw MagpieTakeoverError.backupMissing(record.skillName)
-                    }
-                    let hostDir = Self.primaryHostSkillDirectory(for: anchorHost, homeDirectory: homeDirectory)
-                    try fm.createDirectory(at: hostDir, withIntermediateDirectories: true)
-                    let restorePath = hostDir.appendingPathComponent(record.skillName, isDirectory: true)
-                    if fm.fileExists(atPath: restorePath.path) || (try? fm.attributesOfItem(atPath: restorePath.path)) != nil {
-                        try fm.removeItem(at: restorePath)
-                    }
-                    try fm.copyItem(at: URL(fileURLWithPath: backupPath, isDirectory: true), to: restorePath)
-                    try await cli.takeOverSkill(name: record.skillName, homeDirectory: homeDirectory)
-                    try await cli.setSkillAgents(name: record.skillName, agents: record.originalAgents, homeDirectory: homeDirectory)
-                } else {
-                    try await cli.setSkillAgents(name: record.skillName, agents: record.originalAgents, homeDirectory: homeDirectory)
-                }
-            }
-            if let relocated = record.relocatedSourcePath, fm.fileExists(atPath: relocated) {
-                try? fm.removeItem(atPath: relocated)
-            }
-            record.phase = .undone
-            journal.skills[index] = record
-            journal.updatedAt = Date()
-            try saveJournal(journal)
-            await onProgress(journal)
-        }
-        journal.status = .undone
-        journal.updatedAt = Date()
-        try saveJournal(journal)
-        await onProgress(journal)
-        return journal
-    }
-
-    private func verifyAndCleanRevokedHostEntries(record: TakeoverSkillRecord) throws {
-        let fm = FileManager.default
-        for host in record.revokedHosts {
-            for entry in Self.personalSkillPaths(for: host, skillName: record.skillName, homeDirectory: homeDirectory) {
-                var info = stat()
-                guard lstat(entry.path, &info) == 0 else { continue }
-                let isSymlink = (info.st_mode & S_IFMT) == S_IFLNK
-                if isSymlink {
-                    throw MagpieTakeoverError.legacyEntryRemains(host: host, path: entry.path)
-                }
-                if record.wasRemovedFromMagpie,
-                   let expectedHash = record.originalContentSHA256,
-                   let currentHash = try? Self.contentHash(of: entry),
-                   currentHash == expectedHash {
-                    try fm.removeItem(at: entry)
-                    continue
-                }
-                throw MagpieTakeoverError.legacyEntryRemains(host: host, path: entry.path)
-            }
-        }
-    }
-
-    private func isInsidePath(_ path: String, root: String) -> Bool {
-        let canonical = Discovery.resolveCanonical(path)
-        return canonical == root || canonical.hasPrefix(root + "/")
-    }
-
-    private func isInsideAnyPersonalHostRoot(_ path: String) -> Bool {
-        let roots = HostProfiles.personalSkillRoots(homeDirectory: homeDirectory).map {
-            Discovery.resolveCanonical($0)
-        }
-        return roots.contains { isInsidePath(path, root: $0) }
-    }
-
-    private func uniqueDirectoryURL(baseDirectory: URL, preferredName: String) -> URL {
-        let fm = FileManager.default
-        let first = baseDirectory.appendingPathComponent(preferredName, isDirectory: true)
-        if !fm.fileExists(atPath: first.path) {
-            return first
-        }
-        for suffix in 2...999 {
-            let candidate = baseDirectory.appendingPathComponent("\(preferredName)-\(suffix)", isDirectory: true)
-            if !fm.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-        }
-        return baseDirectory.appendingPathComponent("\(preferredName)-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try await engine.undo(
+            journal: existing,
+            withdrawSkill: withdrawSkill,
+            onProgress: onProgress
+        )
     }
 }
