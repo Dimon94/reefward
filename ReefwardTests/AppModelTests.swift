@@ -2436,6 +2436,73 @@ final class AppModelTests: XCTestCase {
     }
 
     @MainActor
+    func testPublishDiscoveryRunsBoundedConcurrentInspectionsAndCancelsWhenSuperseded() async throws {
+        var personalRoots: [String] = []
+        var round1Facts: [String: CheckoutGitFacts] = [:]
+        var round2Facts: [String: CheckoutGitFacts] = [:]
+        for index in 0..<10 {
+            let repo = tmp.appendingPathComponent("bounded-\(index)")
+            try makeWorkTree(at: repo)
+            try writeSkill(at: repo.appendingPathComponent("skills/skill-\(index)"), name: "skill-\(index)")
+            personalRoots.append(repo.path)
+            let remoteURL = "https://example.com/team/bounded-\(index).git"
+            round1Facts[repo.path] = updateFacts(
+                path: repo.path,
+                remoteURL: remoteURL,
+                headSHA: String(repeating: "1", count: 40),
+                remoteTipSHA: String(repeating: "a", count: 40),
+                relativePosition: .unknown
+            )
+            round2Facts[repo.path] = updateFacts(
+                path: repo.path,
+                remoteURL: remoteURL,
+                headSHA: String(repeating: "2", count: 40),
+                remoteTipSHA: String(repeating: "b", count: 40),
+                relativePosition: .unknown
+            )
+        }
+
+        let git = ControllableDiscoveryGitClient(factsByPath: round1Facts, inspectDelay: .milliseconds(50))
+        let model = AppModel(
+            personalRoots: personalRoots,
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("bounded-data")),
+            gitInspector: git,
+            gitExecutor: git
+        )
+
+        await model.start()
+
+        let maxInFlight = await git.maxInFlight
+        XCTAssertGreaterThanOrEqual(maxInFlight, 2)
+        XCTAssertLessThanOrEqual(maxInFlight, 6)
+        XCTAssertEqual(model.readModel.sources.count, 10)
+
+        await git.configureForSupersedingTest(gatedPaths: Set(personalRoots), replacementFacts: round2Facts)
+        let firstRefresh = Task { @MainActor in
+            await model.runDiscoveryRefreshForTesting()
+        }
+        await git.waitUntilGatedCountReaches(6)
+
+        let secondRefresh = Task { @MainActor in
+            await model.runDiscoveryRefreshForTesting()
+        }
+        let firstPublished = await firstRefresh.value
+        let secondPublished = await secondRefresh.value
+
+        XCTAssertFalse(firstPublished)
+        XCTAssertTrue(secondPublished)
+        let gatedStartedCount = await git.gatedStartedCount
+        let cancelledCount = await git.cancelledCount
+        XCTAssertEqual(gatedStartedCount, 6)
+        XCTAssertGreaterThan(cancelledCount, 0)
+        for index in 0..<10 {
+            let sourceKey = SkillSourceKey.remoteURL("example.com/team/bounded-\(index)")
+            let card = try XCTUnwrap(model.readModel.checkoutCards(for: sourceKey).first)
+            XCTAssertEqual(card.facts.head?.sha, String(repeating: "2", count: 40))
+        }
+    }
+
+    @MainActor
     func testPresentUpdateErrorRoutesInvalidRequestAndRetry() async throws {
         let repo = tmp.appendingPathComponent("retry-routing-repo")
         try makeWorkTree(at: repo)
@@ -2530,6 +2597,96 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(rescanFetchCount, 0)
         XCTAssertEqual(rescanInspectionCount, 1)
         XCTAssertEqual(rescanRetryCount, 0)
+    }
+
+    private actor ControllableDiscoveryGitClient: GitInspecting, GitExecuting {
+        private var factsByPath: [String: CheckoutGitFacts]
+        private var inspectDelay: Duration
+        private var gatedPaths: Set<String> = []
+        private var replacementFacts: [String: CheckoutGitFacts] = [:]
+        private var currentInFlight = 0
+        private(set) var maxInFlight = 0
+        private(set) var gatedStartedCount = 0
+        private(set) var cancelledCount = 0
+        private var gateWaiter: CheckedContinuation<Void, Never>?
+        private var gateThreshold = 0
+        private var activeGateContinuations: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+        init(factsByPath: [String: CheckoutGitFacts], inspectDelay: Duration) {
+            self.factsByPath = factsByPath
+            self.inspectDelay = inspectDelay
+        }
+
+        func configureForSupersedingTest(
+            gatedPaths: Set<String>,
+            replacementFacts: [String: CheckoutGitFacts]
+        ) {
+            self.gatedPaths = gatedPaths
+            self.replacementFacts = replacementFacts
+            self.inspectDelay = .zero
+            self.gatedStartedCount = 0
+            self.cancelledCount = 0
+        }
+
+        func waitUntilGatedCountReaches(_ threshold: Int) async {
+            if gatedStartedCount >= threshold {
+                gatedPaths = []
+                factsByPath = replacementFacts
+                return
+            }
+            gateThreshold = threshold
+            await withCheckedContinuation { continuation in
+                gateWaiter = continuation
+            }
+            gatedPaths = []
+            factsByPath = replacementFacts
+        }
+
+        func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {}
+
+        func fastForward(to targetSHA: String, at checkoutPath: String) async throws {
+            XCTFail("Discovery fake 不应执行 fast-forward")
+        }
+
+        private func cancelGate(id: UUID) {
+            if let continuation = activeGateContinuations.removeValue(forKey: id) {
+                cancelledCount += 1
+                continuation.resume()
+            }
+        }
+
+        func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+            currentInFlight += 1
+            maxInFlight = max(maxInFlight, currentInFlight)
+            defer { currentInFlight -= 1 }
+
+            if gatedPaths.contains(checkoutPath) {
+                gatedStartedCount += 1
+                if gatedStartedCount >= gateThreshold, let waiter = gateWaiter {
+                    gateWaiter = nil
+                    waiter.resume()
+                }
+                let gateID = UUID()
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        if Task.isCancelled {
+                            cancelledCount += 1
+                            continuation.resume()
+                        } else {
+                            activeGateContinuations[gateID] = continuation
+                        }
+                    }
+                } onCancel: {
+                    Task { await self.cancelGate(id: gateID) }
+                }
+                return factsByPath[checkoutPath]!
+            }
+
+            if inspectDelay > .zero {
+                try? await Task.sleep(for: inspectDelay)
+            }
+            return factsByPath[checkoutPath]!
+        }
     }
 
     private actor CountingCheckGitClient: GitInspecting, GitExecuting {

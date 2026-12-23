@@ -93,21 +93,26 @@ enum CheckRunEvent: Equatable, Sendable {
 }
 
 final class CheckRunner: Sendable {
+    static let defaultMaxConcurrentFetches = 4
+
     private let gitInspector: any GitInspecting
     private let gitExecutor: any GitExecuting
     private let registry: AppRegistry
     private let audit: AuditEvidence
+    private let maxConcurrentFetches: Int
 
     init(
         gitInspector: any GitInspecting,
         gitExecutor: any GitExecuting,
         registry: AppRegistry,
-        audit: AuditEvidence
+        audit: AuditEvidence,
+        maxConcurrentFetches: Int = CheckRunner.defaultMaxConcurrentFetches
     ) {
         self.gitInspector = gitInspector
         self.gitExecutor = gitExecutor
         self.registry = registry
         self.audit = audit
+        self.maxConcurrentFetches = max(1, maxConcurrentFetches)
     }
 
     static func notApplicableState(for target: CheckRunTarget) -> CheckoutGitState? {
@@ -135,13 +140,44 @@ final class CheckRunner: Sendable {
                     ))
                 }
 
+                let buckets = Self.partitionByRepository(targets)
+                let concurrencyLimit = min(maxConcurrentFetches, buckets.count)
                 var succeeded = 0
                 var failed = 0
-                for target in targets {
-                    let result = await check(target)
-                    if result.outcome == .success { succeeded += 1 } else { failed += 1 }
-                    progress = CheckRunProgress(completed: progress.completed + 1, total: progress.total)
-                    continuation.yield(.item(result, progress))
+                await withTaskGroup(of: (Int, Int, CheckRunItemResult).self) { group in
+                    var nextBucketIndex = 0
+                    while nextBucketIndex < concurrencyLimit {
+                        let bucketIndex = nextBucketIndex
+                        nextBucketIndex += 1
+                        let target = buckets[bucketIndex][0]
+                        group.addTask {
+                            let result = await self.check(target)
+                            return (bucketIndex, 0, result)
+                        }
+                    }
+
+                    for await (bucketIndex, itemIndex, result) in group {
+                        if result.outcome == .success { succeeded += 1 } else { failed += 1 }
+                        progress = CheckRunProgress(completed: progress.completed + 1, total: progress.total)
+                        continuation.yield(.item(result, progress))
+
+                        let nextItemIndex = itemIndex + 1
+                        if nextItemIndex < buckets[bucketIndex].count {
+                            let nextTarget = buckets[bucketIndex][nextItemIndex]
+                            group.addTask {
+                                let nextResult = await self.check(nextTarget)
+                                return (bucketIndex, nextItemIndex, nextResult)
+                            }
+                        } else if nextBucketIndex < buckets.count {
+                            let nextBucket = nextBucketIndex
+                            nextBucketIndex += 1
+                            let nextTarget = buckets[nextBucket][0]
+                            group.addTask {
+                                let nextResult = await self.check(nextTarget)
+                                return (nextBucket, 0, nextResult)
+                            }
+                        }
+                    }
                 }
 
                 let outcome: CheckRunOutcome = failed == 0 ? .complete : (succeeded == 0 ? .failed : .partial)
@@ -162,6 +198,21 @@ final class CheckRunner: Sendable {
                 continuation.finish()
             }
         }
+    }
+
+    private static func partitionByRepository(_ targets: [CheckRunTarget]) -> [[CheckRunTarget]] {
+        var bucketIndices: [String: Int] = [:]
+        var buckets: [[CheckRunTarget]] = []
+        for target in targets {
+            let key = target.facts.gitCommonDirectory ?? target.facts.checkoutPath
+            if let index = bucketIndices[key] {
+                buckets[index].append(target)
+            } else {
+                bucketIndices[key] = buckets.count
+                buckets.append([target])
+            }
+        }
+        return buckets
     }
 
     private func check(_ target: CheckRunTarget) async -> CheckRunItemResult {
