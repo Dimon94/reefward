@@ -41,12 +41,19 @@ struct AuditActivityItem: Identifiable, Equatable, Sendable {
         return (snapshot.skillSourceKey, snapshot.repositoryRelativePath)
     }
 
+    var takeoverBackupPath: String? {
+        record.takeoverSummary?.backupPath
+    }
+
     var title: String {
         switch record.action {
         case .checkRun: return "全量检查"
         case .updateRun: return "更新"
         case .sourceMapping:
             return record.outcome == .deleted ? "删除来源映射" : "创建来源映射"
+        case .oneClickTakeover:
+            guard let summary = record.takeoverSummary else { return "一键接管" }
+            return summary.isUndo ? "撤销接管 · \(summary.toolName)" : "一键接管 · \(summary.toolName)"
         }
     }
 
@@ -96,7 +103,7 @@ enum AuditPresentation {
         var orderedItems: [AuditActivityItem] = []
         for record in document.records {
             switch record.action {
-            case .checkRun, .sourceMapping:
+            case .checkRun, .sourceMapping, .oneClickTakeover:
                 guard let outcome = record.outcome else { continue }
                 orderedItems.append(AuditActivityItem(record: record, outcome: .record(outcome)))
             case .updateRun:
@@ -272,6 +279,29 @@ struct AuditEvidence: Sendable {
             plan: plan?.persistenceValue,
             outcome: .failed,
             failureReason: reasonCode
+        )
+        try? await persistence.appendAuditEvidence(record)
+    }
+
+    func recordOneClickTakeover(
+        toolName: String,
+        succeededCount: Int,
+        failedCount: Int,
+        backupPath: String,
+        isUndo: Bool,
+        outcome: AuditRecord.Outcome
+    ) async {
+        let record = AuditRecord(
+            id: UUID().uuidString,
+            recordedAt: Date(),
+            outcome: outcome,
+            takeoverSummary: AuditRecord.TakeoverSummary(
+                toolName: toolName,
+                succeededCount: succeededCount,
+                failedCount: failedCount,
+                backupPath: backupPath,
+                isUndo: isUndo
+            )
         )
         try? await persistence.appendAuditEvidence(record)
     }

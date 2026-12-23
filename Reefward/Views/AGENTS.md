@@ -1,22 +1,10 @@
 # Views 模块合同（L2）
 
-主窗口通过 AppModel 浏览、接管和调控技能。Skill Read Model 提供身份、安装、检出与宿主事实。视图持有筛选、展开和阅读状态。磁盘、Git 和 Registry 的操作由 AppModel 编排。
-
-## `MagpiePreview.swift` 文件合同（L3）
-
-预览从顶部「添加来源 → 预览 Magpie 迁移…」打开主窗口 sheet。顶部显示标题、库名、只读状态与少量操作：读取中仅「取消读取」，预览中「重新核实」与「关闭」，失败态仅「关闭」并由主区提供「另选目录」（不能原库重核）。有效空库与全部记录不可读均提供「另选目录」恢复动作。主区采用「全部 / 待核实 / 有冲突」三入口标签、搜索框（匹配名称、来源、标签与原件提示，自动展开命中组）、宿主筛选与「选择」开关。未发现宿主配置时以横幅提示。记录缺口默认收成一行条数，展开后在限高区域内滚动，不挤占技能列表与「另选目录」。空库、全部记录不可读、读取错误、无冲突、全核实与宿主+状态组合无匹配各有真实说明与恢复入口，组合无匹配不下全库结论。全部交互经 `AppModel.previewMagpie(_:)`。
-
-## `MagpiePreviewRows.swift` 文件合同（L3）
-
-复用「我的 Skill」来源卡片层级：已核实来源按来源卡片折叠，「原件待核实」逐条展示且不能整组选择。行正文优先技能名、锁定标记、状态标签与一句原因；行尾与组头仅渲染相关宿主芯片，不渲染无关空列。芯片以圆点与边框区分列名启用、仅共读（虚线）与状态不一/仅有旧规则。组头点击宿主芯片弹出组级宿主依据；行内点击技能名或具体宿主芯片一次即打开右侧详情并聚焦。默认浏览隐藏复选框，歧义行可经行内菜单单独改档并选中该项；进入选择模式后行内建议改为只读。底栏仅在选中时展开批调，只列当前可见、已选且明确可调项所对应宿主，无可调项时给简短原因，另报被筛掉或折叠的已选数量。
-
-## `MagpiePreviewDetail.swift` 文件合同（L3）
-
-右侧详情支持全技能视图与单宿主焦点视图一键切换。点技能名或具体宿主芯片一次即见原件状态（含锚点、缺失路径、冲突候选、旧线索与范围外「扫描范围」登记指引）、名单、启用、分发归属、控制粒度、预览建议、已有主张、残留提示、本次影响与共享停发约束。版本候选（如 Pi 历史候选）不赋权，且在单宿主焦点下仅于对应宿主证据中展示，不混入其他宿主。物理入口明细、旧规则与三种实际调用证据（逐宿主、逐工作区的首轮曝光、索引发现、显式调用，缺证逐格写「未知」）收于「入口与调用证据」次级展开区。技能详情、宿主芯片与组头 popover 共用同一条预览建议裁决。
+主窗口通过 AppModel 浏览、接管和调控技能。Skill Read Model 提供身份、安装、检出与宿主事实。视图持有筛选、展开和阅读状态。磁盘、Git 和 Registry 的操作由 AppModel 编排。被取代的逐个 Magpie 迁移界面（`MagpiePreview*.swift`、`MagpieHandoffSheet.swift`、`MagpieExportPanel.swift`）已随 #142 一键接管移除。
 
 ## `ContentView.swift` 文件合同（L3）
 
-主窗口承载分组卡片、阅读器、「添加来源」菜单（预览 Magpie 迁移）、扫描范围（添加 Project Scan Root）、技能索引、来源绑定、更新和最近活动。「技能索引」位于扫描范围与最近活动之间，同窗展示逐宿主磁盘健康度与动作。Antigravity 单独展示所选请求的规则与裁剪观测，读取失败时显示原因。发起选择的面板拥有结果，关闭时释放。点击「完成」保留列表与搜索。更新 sheet 绑定 AppModel 当前确认。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
+主窗口承载分组卡片、阅读器、扫描范围/设置页（含「接管其他工具的技能」与「项目里的技能」）、技能索引、来源绑定、更新和操作记录（含一键接管备份位置）。CC Switch 完成前设置页不显示其接管按钮。更新 sheet 绑定 AppModel 当前确认。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
 
 ## `AntigravityRequestObserverView.swift` 文件合同（L3）
 
@@ -24,7 +12,7 @@
 
 ## `SkillSourceList.swift` 文件合同（L3）
 
-按来源分组列出技能，在行内改档。来源行显示公开 GitHub 所有者头像或首字母徽章。只渲染 AppModel 投影，不另存档位。未接管技能按发现到的入口显示，被宿主读取即「常驻自动」。启用的宿主档位不一致时显示「不一致」，停用的宿主不计入。共用入口先在行内问一次。由 Magpie 分发的技能不改档，行内给出「去交接」，打开只列该技能的交接面板。缺少 Apple 命令行工具或已安装宿主技能索引异常时在顶部提示并提供安装或修复。本机个人技能目录中的无来源技能自动列出，支持绑定来源；每行次级菜单（`⋯`）提供查看内容、使用位置（打开 `SkillSurfaceSheet`，关闭后恢复原行焦点）与移除。失效映射、无身份入口缺口、读取问题与旧版残留仅在非空时收于底部「需要处理」折叠区。`MagpieHandoffSheet.swift` 从应用菜单「Magpie 迁移 → 交接 Magpie 原件…」或行内「去交接」打开，逐个技能提供「核对 Magpie 分发…」和「复核停发」，未核对名单时不能确认。`CompatibleReadersDisclosure` 供本面板与迁出面板复用，分组列出会读取和待核实的不支持宿主及交接影响，勾选后才能确认本次交接；勾选状态归 AppModel。
+按来源分组列出技能，在行内改档。来源行显示公开 GitHub 所有者头像或首字母徽章。只渲染 AppModel 投影，不另存档位。未接管技能按发现到的入口显示，被宿主读取即「常驻自动」。启用的宿主档位不一致时显示「不一致」，停用的宿主不计入。共用入口先在行内问一次。由 Magpie 分发的技能在列表顶部和设置页提供「一键接管」（含进度、中断恢复「继续接管 / 撤销」与完成后的「撤销」toast）。缺少 Apple 命令行工具或已安装宿主技能索引异常时在顶部提示并提供安装或修复。本机个人技能目录中的无来源技能自动列出，支持绑定来源；每行次级菜单（`⋯`）提供查看内容、使用位置（打开 `SkillSurfaceSheet`，关闭后恢复原行焦点）与移除。失效映射、无身份入口缺口、读取问题与旧版残留仅在非空时收于底部「需要处理」折叠区。
 
 ## `ExitDisclosure.swift` 文件合同（L3）
 
@@ -56,7 +44,7 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。 Magpie 预览原生旅程见 repo://ReefwardTests/MagpieProductionPreviewTests.swift，筛选与批调交互见 repo://ReefwardTests/MagpiePreviewTests.swift。 主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。一键接管验收见 repo://ReefwardTests/MagpieOneClickTakeoverE2ETests.swift。主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。
 
 ## 公开 Git 首装
 
@@ -71,6 +59,6 @@ Antigravity 的项目与个人范围都含个人盘点。结论单列 Antigravit
 
 「添加来源」选择本地文件夹后沿用单技能预览。接管行同时披露原件、一个宿主及旧入口的读者和归属。批量选择只作用于可见的已接管行，隐藏项在选择栏提示。设置面板预览每个技能与宿主的最终档位、规则和撤回路径，再应用合格项。
 
-## LIB-08 迁出旧库原件
+## 一键接管
 
-`MagpieExportPanel.swift` 在仅存旧库的 Skill 行内选择新位置、列出新旧目录和复制清单。确认后展示实际迁出或登记结果。用户可打开新原件、重试登记，或核对一个宿主的 Magpie 停发与交接。接管写入成功而登记失败时，展示重试接管登记。界面不复制文件、不推断写权。
+`ContentView.swift` 的设置页（「接管其他工具的技能」）与 `SkillSourceList.swift` 顶部提示条复用 `AppModel` 的一键接管状态机，执行后通过底部 toast 报告结果并支持整批撤销，备份位置可在「操作记录」中查看。

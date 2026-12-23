@@ -17,7 +17,7 @@ extension ControlPlaneE2ETests {
         }
         try fixture.installTestHost(.codex)
         let model = fixture.sourceModel(executor: publicSample ? GitClient() : SourceFixtureGit(fixture))
-        let window = MagpiePreviewTests.NativePreviewWindow(model: model)
+        let window = MagpiePreviewFixtures.NativePreviewWindow(model: model)
         defer { window.window.orderOut(nil) }
         _ = try await window.element("检查更新", in: window.host)
         let add = try await window.element("添加", in: window.host)

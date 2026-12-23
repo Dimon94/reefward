@@ -357,33 +357,6 @@ extension ControlPlaneE2ETests {
     }
 
     @MainActor
-    func testVAL07MenuPicksMagpieLibrary() async throws {
-        let (f, library, _, _) = try exportFixture()
-        let menu = MainWindowMenu(directory: library)
-        let driver = try await openMainWindow(f.model(), menu)
-        defer { driver.close() }
-
-        menu.show?(.magpie)
-        try await choose(library, in: driver, message: "选择 Magpie 库目录。Reefward 只读预览，不改动旧库。", prompt: "预览迁移")
-        _ = try await driver.waitFor("原件待核实") { driver.find { $0.hasPrefix("原件待核实") } }
-    }
-
-    @MainActor
-    func testVAL07MagpiePreviewPicksExportFolder() async throws {
-        let (f, library, _, folder) = try exportFixture()
-        let model = f.model()
-        let menu = MainWindowMenu(directory: folder)
-        let driver = try await openMainWindow(model, menu)
-        defer { driver.close() }
-
-        await model.previewMagpie(.open(library))
-        try await driver.press("迁出原件…")
-        try await driver.press("选择文件夹…")
-        try await choose(folder, in: driver)
-        _ = try await driver.element("新位置")
-    }
-
-    @MainActor
     func testVAL07MenuPicksProjectScanRoot() async throws {
         let f = try makeFixture()
         let model = f.model()

@@ -50,7 +50,7 @@ Status: 主窗口采用按来源分组的极简单一列表，支持首次改档
       -> 技能索引 → 读取各宿主磁盘状态和已接管的按需主张 → 显式选择先保存，修复沿用偏好 → 调和目标专属根并读回
       -> 本地文件夹 → 扫描所选范围 → 单项登记原位置与目录锚点 → 重开后按相同锚点读取
       -> 行内接管预览 → 选定实际原件与单个宿主 → 普通接管复核目标并登记 → 限定调和，保留共享入口
-          -> Magpie 交接 → 只读核对 → 用户在 Magpie 停发 → 复核名单与空路径 → 确认重读 → 限定安装并读回 → 登记并读回
+          -> Magpie 一键接管 → 确认披露范围 → 库内原件复制并核对 → 官方 CLI 撤销已安装宿主分发 → 确认名单与空路径 → 限定安装并读回 → 登记并读回 → 逐技能进度持久化
       -> 批量设档 → 可见已接管技能、宿主默认档位与逐项覆盖 → 确认有效目标 → 限定调和或按退出合同撤回
       -> 技能名称 → 居中只读文件阅读器；MenuBarView 打开主窗口
 
@@ -64,14 +64,14 @@ Antigravity 的旧 CLI 路由覆盖缺口由 HostProfile 按 AppModel 提供的�
 
 个人清单和安装归因按 HostProfile 的 Home 相对根判定宿主。项目清单按逐路由工作区保留宿主影响，同一路径可以属于多个工作区。
 
-LIB-07 在同一接管面板核对个人专属链接。MagpieImport 提供范围内事实，AppModel 绑定本次原件、宿主、档位和路径。共享入口仅当名单上未支持宿主逐一有证据不读取该目录时才判独立；证据只覆盖宿主默认配置，只有一个受支持宿主读取、其余读者均为未支持宿主时，预览分开列出会读取和无法确定是否读取的宿主，说明它们可能看到 Reefward 写入的版本并受档位影响。用户停发后须对本次交接显式确认一次。确认只存内存，绑定本次停发读回；写入前复核，名单或读者变化即作废。原件迁出后的交接同此规则。多个受支持宿主共读、归属不明、名单为空或实际读者未知、旧库仍在分发时直接阻断。有证据不读取该目录的未支持宿主另列为不受影响。ManagedProjection 只向已停发的空路径安装。交接事实用于卡片展示和复扫冲突提示。隔离回归覆盖停发复核、再同步冲突与旧库离线对照，见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。真实 Magpie 再同步和宿主新会话调用仍为 Unknown。
+LIB-07 由一键接管处理 Magpie 管理的技能，取代被取代的逐个迁移预览与逐个交接界面。检测到 Magpie 管理的技能时列表顶部显示提示，设置页显示「接管其他工具的技能」；点击「一键接管」即授权本次披露的范围，替代逐个技能、逐个宿主的确认，用户全程不需要打开 Magpie 或 CC Switch。接管只处理本机已安装的 Claude Code、Codex、Pi、Antigravity。MagpieImport 提供范围内事实与原件证据；仅存在于 Magpie 库内的原件先复制到 Reefward 管理的位置并核对哈希，再撤销旧分发。Reefward 通过 Magpie 官方命令行执行撤销与恢复，不直接改写其数据文件；仍分发给未支持工具的技能保留在 Magpie 中且文件逐字节不变，不再分发给任何工具时才从 Magpie 移除。确认旧入口消失后，ManagedProjection 只向已撤销的空路径安装 Reefward 投影并保存登记，默认档位为「按需搜索」，原来只能手动调用的技能保持「仅手动」。失败以技能为单位隔离，找不到原件的不接管并在结果中列出名称和原因。逐技能进度持久化，应用中途退出后重开可看出每个技能停在哪里并可继续或撤销；接管后可整批撤销恢复 Magpie 分发和原入口，备份位置在「操作记录」可查。交接事实用于卡片展示和复扫冲突提示。隔离回归覆盖撤销复核、再同步冲突与旧库离线对照，见 repo://ReefwardTests/MagpieHandoffE2ETests.swift。真实 Magpie 命令行行为与宿主新会话调用仍为 Unknown。
 
 LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限定撤回和登记读回。ManagedProjection 持有每次撤回的计划及逐项结果。Registry 一次提交接管关系和旧主张差异。Persistence 在退出首写前核对已知登记字节，直接读盘核实本次落盘结果。AppModel 保留结果及实际差异重查。主窗 `ExitDisclosure` 在列表级呈现预览与结果，三个退出入口共用确认；真实窗口观察嵌入对应 S 场景，`testLIB09Window` 另验隔离宿主目录、焦点与零写。隔离验收见 repo://ReefwardTests/ExitScenarioTests.swift，`python3 script/verify_lib09.py S1` 至 `S13` 各选择一个 XCTest 并导出实际读回。
 
 | Module | Owns | Does not own | Public interface | Depends on | Verification |
 | --- | --- | --- | --- | --- | --- |
 | ReefwardApp | 应用生命周期、自适应明暗主窗口、正式 AppIcon 与可着色状态栏窗口场景 | Skill 扫描、Git 状态、持久化 | macOS App 入口 | SwiftUI、AppKit、Assets.xcassets | `script/build_and_run.sh --verify` |
-| ContentView / SkillSourceList / SettingsView | 极简来源分组列表（含四档菜单、已安装宿主 logo、行内/全部更新、公开 GitHub 头像、行内次级菜单、技能索引与命令行工具顶部提示、本机个人技能、只读项目分组与底部「需要处理」折叠区）、单输入框添加来源、设置页、Magpie 迁移预览与交接、只读文件阅读、操作记录与受限恢复 | 状态裁决与 IO | SwiftUI `View`（`SkillSourceList.swift`、`ExposureControls.swift`、`ContentView.swift`、`MagpiePreview*.swift`、`MagpieHandoffSheet.swift`） | SwiftUI、AppKit、AppModel、DesignTokens | `SkillSourceListWindowE2ETests.swift`、`ControlPlaneE2ETests.swift`、`ReefwardTests.swift`、`MagpieProductionPreviewTests.swift` |
+| ContentView / SkillSourceList / SettingsView | 极简来源分组列表（含四档菜单、已安装宿主 logo、行内/全部更新、公开 GitHub 头像、行内次级菜单、技能索引与命令行工具顶部提示、本机个人技能、只读项目分组与底部「需要处理」折叠区）、单输入框添加来源、设置页、一键接管入口与撤销、只读文件阅读、操作记录与受限恢复 | 状态裁决与 IO | SwiftUI `View`（`SkillSourceList.swift`、`ExposureControls.swift`、`ContentView.swift`） | SwiftUI、AppKit、AppModel、DesignTokens | `SkillSourceListWindowE2ETests.swift`、`ControlPlaneE2ETests.swift`、`ReefwardTests.swift` |
 | MenuBarView | 状态栏窗口内的打开主窗口与退出动作 | 更新状态和后台调度 | SwiftUI `View` | SwiftUI、AppKit、DesignTokens | App build + launch |
 | DesignTokens | app-owned 界面视觉令牌（品牌与系统明暗画布、间距、圆角、尺寸、字号、语义状态色、表面材质、按压反馈） | 业务状态裁决、ChunUI、IA 语义 | `DesignTokens` enum、`PressFeedbackButtonStyle` | SwiftUI | `ReefwardTests` 令牌不变量 |
 | AppIdentity | 产品展示名、Bundle ID、主窗口 ID | 用户配置 | 静态常量 | Swift 标准库 | `ReefwardTests.testProductIdentity` |
@@ -88,13 +88,13 @@ LIB-09 退出由 AppModel 串起同轮完整调用面盘点、确认复核、限
 | Persistence | Registry v3 与 Audit v1 物理 IO、主张校验、v1/v2 迁移与受限恢复、双 fsync 原子写、quarantine、外部修改检测 | 主张语义、宿主投影、Git 和扫描 | Registry load/save/reset、Audit load/append/clear | Foundation、Darwin、HostProfile | `PersistenceTests.swift` |
 | Audit | 来源映射、Check Run terminal 与 Update Run started/success/cancelled/failed terminal 的窄 append 语义入口；写入/读取失败 fail-open；呈现投影派生（两段折叠、孤儿 interrupted-unknown、「历史不可用」） | 文件 IO、当前主张、恢复、执行许可 | `recordSourceMapping(...)`、`recordCheckRun(...)`、`recordUpdateStarted(...)`、`recordUpdateSucceeded(...)`、`recordUpdateCancelled(...)`、`recordUpdateFailed(...)`、`history()`、`clearHistory()`、`AuditPresentation.project(_:)` | Persistence、Foundation | `ReefwardTests/RegistryTests.swift`、`CheckRunTests.swift`、`AppModelTests.swift` |
 | Runs | Check Run 编排；Update Run fetch 重查、精确计划、确认取消、漂移比对、ff-only、post-verify、九类失败归一化与 terminal 审计；run 瞬态 | Git/观察物理 IO、UI 投影、第二把互斥锁 | `CheckRunner.startCheck(scope:)`、`UpdateRunner.prepareUpdate(request:)`、`cancelPrepared(_:)`、`executeConfirmed(_:)` | Git、Eligibility、Registry、Audit | `ReefwardTests/CheckRunTests.swift` |
-| AppModel | @MainActor composition root，发布发现、接管、改档和退出预览、Magpie 迁移只读预览、显式迁出与本地登记编排（本轮内存态）、宿主档位、索引选择与磁盘健康度、投影冲突、旧残留和运行结果，编排互斥检查、更新与调和 | 业务裁决与物理 IO | 启动/重扫、接管、切档、退出、卸载、文件阅读、检查/更新、映射、扫描根和审计 intent | Discovery、Identity、HostProfile、ManagedProjection、LegacyResidue、Registry、Git、Eligibility、Runs、Audit | `AppModelTests.swift`、`AppModelCollisionTests.swift` |
+| AppModel | @MainActor composition root，发布发现、接管、改档和退出预览、一键接管编排（原件复制核对、官方 CLI 撤销、逐技能进度持久化与撤销）与本地登记编排（本轮内存态）、宿主档位、索引选择与磁盘健康度、投影冲突、旧残留和运行结果，编排互斥检查、更新与调和 | 业务裁决与物理 IO | 启动/重扫、接管、切档、退出、卸载、文件阅读、检查/更新、映射、扫描根和审计 intent | Discovery、Identity、HostProfile、ManagedProjection、LegacyResidue、Registry、Git、Eligibility、Runs、Audit | `AppModelTests.swift`、`AppModelCollisionTests.swift` |
 | build_and_run.sh | kill、build、launch、进程验证 | 签名、公证、发布 | `run|--debug|--logs|--telemetry|--verify` | `xcodebuild`、macOS CLI | `--verify` |
 
 ## 产品不变量
 
 - Skill Source 的原件由 Git 仓库或用户明确指定的本地非 Git 目录维护。Skill Installation 是宿主入口。
-- LIB-08 的迁出只发布一份经核对的独立目录；旧库保留。新目录身份由 AppRegistry 登记，逐宿主复用 LIB-07 的实物、归属与停发复核。
+- LIB-08 库内原件的复制在一键接管内完成：复制到 Reefward 管理的位置并核对哈希一致后才撤销旧分发；不再分发给任何工具时才经官方命令行从 Magpie 移除，其他情形旧库保留。新目录身份由 AppRegistry 登记，逐宿主复用 LIB-07 的实物、归属与撤销复核。
 - 只有 Checkout Git State 为 update-available 的 Skill Source Checkout 才允许更新：inspection 成功、upstream 身份与 Skill Source Key 一致、无兄弟 worktree 冲突、严格干净、存在成功检查结果且 behind-only。每次快进只作用于一份明确选定的物理检出。同来源的不同 clone 与 worktree 各自入选，在同一批次确认后独立执行。
 - 其余 11 个 Checkout Git State（inspection-failed、no-remote、detached、no-upstream、upstream-mismatch、sibling-conflict、check-unknown、dirty、diverged、ahead-only、up-to-date），以及 Unattributed Installation、失效映射与不完整 Scan Result，必须 fail closed，各配人工恢复方向；同一 Skill Source Key 下其他检出的状态本身不阻断更新。
 - 同名诊断以规范化 frontmatter 名称聚合，缺失时用安装目录名。诊断独立于 Skill Identity 与更新资格。Claude Code 的同名个人安装遮蔽项目安装，同范围的不同目标报告歧义共存。Codex、Pi、Antigravity 报告歧义共存。个人 `~/.agents/skills` 由 Codex、Pi、Antigravity 共读，项目 `.agents/skills` 由 Codex 与 Antigravity 共读。

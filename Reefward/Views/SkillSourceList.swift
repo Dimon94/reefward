@@ -4,7 +4,6 @@ struct SkillSourceList: View {
     @ObservedObject var model: AppModel
     var open: (SkillDirectoryNode, String) -> Void = { _, _ in }
     var addSource: () -> Void = {}
-    var handOff: (SkillIdentity) -> Void = { _ in }
     var openSkillIndex: () -> Void = {}
     @State private var query = ""
     @State private var openSources: Set<SkillSourceKey> = []
@@ -104,6 +103,10 @@ struct SkillSourceList: View {
                     }
                     if !abnormalHosts.isEmpty {
                         skillIndexNotice(abnormalHosts: abnormalHosts)
+                            .padding(.bottom, DesignTokens.Space.block)
+                    }
+                    if model.showsMagpieTakeoverBanner {
+                        magpieTakeoverNotice
                             .padding(.bottom, DesignTokens.Space.block)
                     }
                     if sources.isEmpty, lostManaged.isEmpty, unattributed.isEmpty, projectGroups.isEmpty {
@@ -794,13 +797,16 @@ struct SkillSourceList: View {
             VStack(alignment: .leading, spacing: 0) {
                 PrototypeHairline()
                 HStack(spacing: DesignTokens.Space.block) {
-                    Text((named ? "\(skill.displayName)：" : "") + "这个技能由 Magpie 分发。先交接给 Reefward，再改档位。")
+                    Text((named ? "\(skill.displayName)：" : "") + "这个技能由 Magpie 分发。点一键接管即可清理旧分发并交由 Reefward 管理。")
                         .font(.system(size: 13))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("去交接") { handOff(skill.id) }
-                        .buttonStyle(.prototypePrimary)
-                        .accessibilityLabel("去交接 \(skill.displayName)")
+                    Button("一键接管") {
+                        Task { await model.startMagpieOneClickTakeover() }
+                    }
+                    .buttonStyle(.prototypePrimary)
+                    .disabled(model.isMagpieTakeoverRunning)
+                    .accessibilityLabel("一键接管 \(skill.displayName)")
                 }
                 .padding(10)
             }
@@ -909,8 +915,86 @@ struct SkillSourceList: View {
     }
 
     @ViewBuilder
+    private var magpieTakeoverNotice: some View {
+        if model.magpieTakeoverJournal?.status == .interrupted, let journal = model.magpieTakeoverJournal {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: DesignTokens.Space.block) {
+                    Text("上次 Magpie 接管中途退出，以下技能尚未完成：")
+                        .font(.system(size: 13, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("撤销") {
+                        Task { await model.undoMagpieOneClickTakeover() }
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .disabled(model.isMagpieTakeoverRunning)
+                    Button("继续接管") {
+                        Task { await model.resumeMagpieOneClickTakeover() }
+                    }
+                    .buttonStyle(.prototypePrimary)
+                    .disabled(model.isMagpieTakeoverRunning)
+                }
+                ForEach(journal.incompleteSkills) { skill in
+                    Text("• \(skill.skillName)：\(skill.phase.displayLabel)")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .prototypeCardSurface()
+        } else {
+            HStack(spacing: DesignTokens.Space.block) {
+                Text(
+                    model.isMagpieTakeoverRunning
+                        ? "正在接管 \(model.magpieTakeoverCompletedCount) / \(model.magpieTakeoverTotalCount)"
+                        : "\(model.magpieTakeoverInventory.actionableCount) 个技能还由 Magpie 管理。接管后旧的会清理掉，并留备份。"
+                )
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if !model.isMagpieTakeoverRunning {
+                    Button("以后再说") { model.dismissMagpieTakeoverBanner() }
+                        .buttonStyle(.prototypeSecondary)
+                }
+                Button(model.isMagpieTakeoverRunning ? "正在接管…" : "一键接管") {
+                    Task { await model.startMagpieOneClickTakeover() }
+                }
+                .buttonStyle(.prototypePrimary)
+                .disabled(model.isMagpieTakeoverRunning)
+                .accessibilityLabel("接管 Magpie 的技能")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .prototypeCardSurface()
+        }
+    }
+
+    @ViewBuilder
     private var toastView: some View {
-        if let toast {
+        if let message = model.magpieTakeoverToast {
+            HStack(spacing: 14) {
+                Text(message)
+                    .font(.system(size: 13))
+                if model.magpieTakeoverJournal?.canUndo == true, !message.hasPrefix("已撤销") {
+                    Button {
+                        model.clearMagpieTakeoverToast()
+                        Task { await model.undoMagpieOneClickTakeover() }
+                    } label: {
+                        Text("撤销")
+                            .font(.system(size: 13, weight: .bold))
+                            .underline()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .foregroundStyle(DesignTokens.Surface.onSolid)
+            .padding(.horizontal, DesignTokens.Space.toastHorizontal)
+            .padding(.vertical, DesignTokens.Space.toastVertical)
+            .background(DesignTokens.Surface.solid, in: .rect(cornerRadius: DesignTokens.Radius.card))
+            .shadow(color: DesignTokens.Surface.toastShadow, radius: 12, y: 4)
+            .padding(.bottom, DesignTokens.Space.toastMargin)
+        } else if let toast {
             HStack(spacing: 14) {
                 Text(toast.message)
                     .font(.system(size: 13))

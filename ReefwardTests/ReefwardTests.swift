@@ -436,10 +436,6 @@ final class ReefwardTests: XCTestCase {
         XCTAssertTrue(readerSource.contains(".reefwardNestedSurface(.inset"))
 
         for fileName in [
-            "MagpiePreview.swift",
-            "MagpiePreviewRows.swift",
-            "MagpiePreviewDetail.swift",
-            "MagpieHandoffSheet.swift",
             "SkillSurfaceSheet.swift",
             "SkillSurfaceResults.swift",
         ] {

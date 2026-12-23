@@ -2435,6 +2435,103 @@ final class AppModelTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testPresentUpdateErrorRoutesInvalidRequestAndRetry() async throws {
+        let repo = tmp.appendingPathComponent("retry-routing-repo")
+        try makeWorkTree(at: repo)
+        try writeSkill(at: repo.appendingPathComponent("skills/demo"), name: "demo")
+        let remoteURL = "https://example.com/team/retry-routing.git"
+        let facts = updateFacts(
+            path: repo.path,
+            remoteURL: remoteURL,
+            headSHA: String(repeating: "a", count: 40),
+            remoteTipSHA: String(repeating: "b", count: 40),
+            relativePosition: .behindOnly(1)
+        )
+
+        let checkGit = CountingCheckGitClient(initialByPath: [repo.path: facts], checkedByPath: [repo.path: facts])
+        let checkModel = AppModel(
+            personalRoots: [repo.path],
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("retry-check-data")),
+            gitInspector: checkGit,
+            gitExecutor: checkGit,
+            feedback: ActionFeedbackCoordinator(announce: { _ in }),
+            hasDeveloperTools: { true }
+        )
+        await checkModel.start()
+        XCTAssertTrue(checkModel.canStartCheckRun)
+        await checkGit.resetInspectionCounts()
+
+        var checkRetryCount = 0
+        checkModel.presentUpdateError(
+            UpdateRunContractError.invalidRequest,
+            action: .prepare,
+            scope: .mainWindow,
+            retry: { checkRetryCount += 1 }
+        )
+        let checkBanner = try XCTUnwrap(checkModel.feedback.banners(in: .mainWindow).first)
+        XCTAssertEqual(checkBanner.retryAction?.title, "重新检查")
+        checkModel.feedback.performRetry(id: checkBanner.id)
+        for _ in 0..<200 {
+            if await checkGit.fetchCount == 1 && checkModel.activeRun == nil { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let checkFetchCount = await checkGit.fetchCount
+        XCTAssertEqual(checkFetchCount, 1)
+        XCTAssertEqual(checkRetryCount, 0)
+        XCTAssertNotNil(checkModel.checkRunSummary)
+
+        let inspectionsBeforeRetry = await checkGit.totalInspectionCount
+        checkModel.presentUpdateError(
+            UpdateRunContractError.runInProgress,
+            action: .prepare,
+            scope: .mainWindow,
+            retry: { checkRetryCount += 1 }
+        )
+        let retryBanner = try XCTUnwrap(checkModel.feedback.banners(in: .mainWindow).first)
+        XCTAssertEqual(retryBanner.retryAction?.title, "重试")
+        checkModel.feedback.performRetry(id: retryBanner.id)
+        XCTAssertEqual(checkRetryCount, 1)
+        let fetchCountAfterRetry = await checkGit.fetchCount
+        let inspectionsAfterRetry = await checkGit.totalInspectionCount
+        XCTAssertEqual(fetchCountAfterRetry, 1)
+        XCTAssertEqual(inspectionsAfterRetry, inspectionsBeforeRetry)
+
+        let rescanGit = CountingCheckGitClient(initialByPath: [repo.path: facts], checkedByPath: [repo.path: facts])
+        let rescanModel = AppModel(
+            personalRoots: [repo.path],
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("retry-rescan-data")),
+            gitInspector: rescanGit,
+            gitExecutor: rescanGit,
+            feedback: ActionFeedbackCoordinator(announce: { _ in }),
+            hasDeveloperTools: { false }
+        )
+        await rescanModel.start()
+        await rescanModel.refreshDeveloperTools()
+        XCTAssertFalse(rescanModel.canStartCheckRun)
+        await rescanGit.resetInspectionCounts()
+
+        var rescanRetryCount = 0
+        rescanModel.presentUpdateError(
+            UpdateRunContractError.invalidRequest,
+            action: .confirm,
+            scope: .updateConfirmationSheet,
+            retry: { rescanRetryCount += 1 }
+        )
+        let rescanBanner = try XCTUnwrap(rescanModel.feedback.banners(in: .updateConfirmationSheet).first)
+        XCTAssertEqual(rescanBanner.retryAction?.title, "重新检查")
+        rescanModel.feedback.performRetry(id: rescanBanner.id)
+        for _ in 0..<200 {
+            if await rescanGit.totalInspectionCount >= 1 && rescanModel.activeRun == nil { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let rescanFetchCount = await rescanGit.fetchCount
+        let rescanInspectionCount = await rescanGit.totalInspectionCount
+        XCTAssertEqual(rescanFetchCount, 0)
+        XCTAssertEqual(rescanInspectionCount, 1)
+        XCTAssertEqual(rescanRetryCount, 0)
+    }
+
     private actor CountingCheckGitClient: GitInspecting, GitExecuting {
         let initialByPath: [String: CheckoutGitFacts]
         let checkedByPath: [String: CheckoutGitFacts]

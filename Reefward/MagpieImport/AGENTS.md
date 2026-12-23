@@ -26,12 +26,15 @@
 - 已核实的目录原件命中接管记录的原件路径时，在本轮范围内复验 Git 来源键、仓内相对路径与具体检出。匹配的锚点存于 `Record.managedFolderOriginal`，供预览关联已有主张。该核对独立于宿主入口和分发别名，与受管投影归属复用同一原件匹配规则。
 - 所有返回值只描述观察和缺口。读取与归因不得写旧库、原件、Reefward 持久库或宿主，不触发同步或停发。
 
+## 一键接管（#142）
+
+- `MagpieOneClickTakeover.swift` 定义 `MagpieCLIExecuting`（生产实现 `LiveMagpieCLIExecutor` 仅调用 `magpie library skill agents` / `rm` / `take-over`，绝不直接改写 `~/.config/magpie/library.json`）、只读检测 `detect(homeDirectory:installedHosts:)`、确定性 SHA-256 树哈希 `contentHash(of:)`、原子持久化批次账本 `TakeoverBatchJournal` 及 `MagpieOneClickTakeoverEngine`（执行、中断恢复、整批撤销）。
+- 仅处理本机已安装的四个受支持宿主（Claude Code、Codex、Pi、Antigravity），未适配或未安装工具的技能目录与分发名单保持逐字节不变。
+- 端到端验收见 repo://ReefwardTests/MagpieOneClickTakeoverE2ETests.swift（隔离 HOME + 真实 Magpie CLI 覆盖 S1–S7，含全部 4 个写入检查点中断恢复）。
+
 ## LIB-05 测试入口
 
-- repo://ReefwardTests/MagpieImportReaderTests.swift 和 repo://ReefwardTests/OriginalEvidenceTests.swift 覆盖范围边界与原件裁决。
-- repo://ReefwardTests/MagpieProductionPreviewTests.swift 的 `testProductionMainWindowPreviewJourney` 从真实读取器走到原生预览，核对原件分组、逐宿主建议、关闭清空和受保护对象的文件事件。
-- 同文件的 `testProductionPreviewLocksManualClaimForTheSameManagedOriginal` 通过 `AppModel.previewMagpie(_:)` 对照目录和 Git 原件在 Magpie 别名下的锁定行为，并验证异源和其他物理检出的隔离。
-- repo://ReefwardTests/MagpiePreviewFixtures.swift 的 `Reader(response:)` 提供受控完成、延迟、失败和共享入口事实，供 repo://ReefwardTests/MagpiePreviewTests.swift 与 repo://ReefwardTests/MagpieImportContractTests.swift 使用。
+- repo://ReefwardTests/MagpieImportReaderTests.swift、repo://ReefwardTests/OriginalEvidenceTests.swift 与 repo://ReefwardTests/MagpieImportContractTests.swift 覆盖范围边界、原件裁决与只读契约。
 
 从工作树运行读取与共享合同的聚焦测试。测试宿主、构建结果和测试报告使用同一临时目录。
 

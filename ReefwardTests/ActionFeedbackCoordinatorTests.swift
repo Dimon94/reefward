@@ -145,6 +145,64 @@ final class ActionFeedbackCoordinatorTests: XCTestCase {
         XCTAssertTrue(coordinator.banners(in: .mainWindow).isEmpty)
     }
 
+    func testPresentUpdateErrorRoutesInvalidRequestToRecheckAndOthersToRetry() throws {
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 2.5, announce: { _ in })
+        var retryCount = 0
+        var recheckCount = 0
+
+        coordinator.presentUpdateError(
+            UpdateRunContractError.invalidRequest,
+            action: .prepare,
+            scope: .mainWindow,
+            retry: { retryCount += 1 },
+            recheck: { recheckCount += 1 }
+        )
+        let invalidBanner = try XCTUnwrap(coordinator.banners(in: .mainWindow).first)
+        XCTAssertEqual(invalidBanner.retryAction?.title, "重新检查")
+        coordinator.performRetry(id: invalidBanner.id)
+        XCTAssertEqual(recheckCount, 1)
+        XCTAssertEqual(retryCount, 0)
+        XCTAssertTrue(coordinator.banners(in: .mainWindow).isEmpty)
+
+        coordinator.presentUpdateError(
+            UpdateRunContractError.invalidRequest,
+            action: .prepareBatch,
+            scope: .mainWindow,
+            retry: { retryCount += 1 }
+        )
+        let fallbackBanner = try XCTUnwrap(coordinator.banners(in: .mainWindow).first)
+        XCTAssertEqual(fallbackBanner.retryAction?.title, "重新检查")
+        coordinator.performRetry(id: fallbackBanner.id)
+        XCTAssertEqual(recheckCount, 1)
+        XCTAssertEqual(retryCount, 1)
+
+        coordinator.presentUpdateError(
+            UpdateRunContractError.runInProgress,
+            action: .confirm,
+            scope: .updateConfirmationSheet,
+            retry: { retryCount += 1 },
+            recheck: { recheckCount += 1 }
+        )
+        let inProgressBanner = try XCTUnwrap(coordinator.banners(in: .updateConfirmationSheet).first)
+        XCTAssertEqual(inProgressBanner.retryAction?.title, "重试")
+        coordinator.performRetry(id: inProgressBanner.id)
+        XCTAssertEqual(recheckCount, 1)
+        XCTAssertEqual(retryCount, 2)
+
+        coordinator.presentUpdateError(
+            CancellationError(),
+            action: .prepare,
+            scope: .skillReader,
+            retry: { retryCount += 1 },
+            recheck: { recheckCount += 1 }
+        )
+        let cancelledBanner = try XCTUnwrap(coordinator.banners(in: .skillReader).first)
+        XCTAssertEqual(cancelledBanner.retryAction?.title, "重试")
+        coordinator.performRetry(id: cancelledBanner.id)
+        XCTAssertEqual(recheckCount, 1)
+        XCTAssertEqual(retryCount, 3)
+    }
+
     func testToastAutoDismissal() async throws {
         var announced: [String] = []
         let coordinator = ActionFeedbackCoordinator(toastDuration: 0.05, announce: { announced.append($0) })
