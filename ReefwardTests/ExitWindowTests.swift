@@ -258,7 +258,7 @@ extension ControlPlaneE2ETests {
 
         try await probe.press("更多操作 alpha")
         try await probe.press("调用面 alpha")
-        _ = try await probe.element("调用面 · alpha")
+        _ = try await probe.element("alpha 使用检查")
         try await probe.press("关闭")
         try await awaitSheetDismissed()
         let focusRestored = try await probe.isFocused("更多操作 alpha")
@@ -271,7 +271,7 @@ extension ControlPlaneE2ETests {
             try sendKey(characters, keyCode: keyCode)
             _ = try await probe.element("调用面 alpha")
             try await probe.press("调用面 alpha")
-            _ = try await probe.element("调用面 · alpha")
+            _ = try await probe.element("alpha 使用检查")
             try await probe.press("关闭")
             try await awaitSheetDismissed()
         }
