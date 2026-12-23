@@ -370,7 +370,7 @@ private struct UpdateChangeSummarySection: View {
         }
         .padding(DesignTokens.Space.block)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .reefwardGlassSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
+        .reefwardNestedSurface(.inset, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.inset))
     }
 
     private func shortDate(_ isoDate: String) -> String {
