@@ -184,7 +184,6 @@ struct SkillSourceList: View {
         .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showsGuide) {
             ExposureGuide()
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: $surface, onDismiss: {
             let target: RowFocusTarget?
@@ -200,7 +199,6 @@ struct SkillSourceList: View {
             }
         }) { selection in
             SkillSurfaceSheet(model: model, selection: selection)
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 
@@ -1357,7 +1355,9 @@ private struct RowMoreMenu<Target: Hashable>: View {
                     .accessibilityLabel("移除 \(name)")
                 }
             }
-            .padding(DesignTokens.Space.inline)
+            .padding(DesignTokens.Space.popoverPadding)
+            .reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
         }
     }
 }

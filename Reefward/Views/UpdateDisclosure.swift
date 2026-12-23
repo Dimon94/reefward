@@ -10,11 +10,11 @@ struct PreparedUpdateSheet: View {
     @AccessibilityFocusState private var titleFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+        ReefwardModalSheet(showsCloseButton: false, usesModalSurface: true) {
             Text("确认更新 \(batch.ready.count) 项")
-                .font(DesignTokens.Fonts.panelTitle)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($titleFocused)
+        } content: {
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .updateConfirmationSheet)
             Text("轮到每份检出时会重新获取上游。只有目标仍是已确认的提交，才会快进。")
                 .foregroundStyle(.secondary)
@@ -41,7 +41,6 @@ struct PreparedUpdateSheet: View {
                     .accessibilityIdentifier("update-batch-confirm")
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 680, height: 510)
         .onAppear { titleFocused = true }
         .onDisappear { model.feedback.dismissAll(in: .updateConfirmationSheet) }

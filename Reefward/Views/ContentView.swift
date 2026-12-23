@@ -78,25 +78,19 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showsProjectScanRoots) {
             SettingsView(model: model, showsCloseButton: true)
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsGuide) {
             ExposureGuide()
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: $sourceSheet, onDismiss: { model.cancelPreview() }) { selection in
-            Group {
-                switch selection {
-                case .publicGit: PublicSourcePanel(model: model)
-                case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
-                case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
-                }
+            switch selection {
+            case .publicGit: PublicSourcePanel(model: model)
+            case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
+            case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
             }
-            .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(isPresented: $showsRecentActivity) {
             RecentActivitySheet(
@@ -112,7 +106,6 @@ struct ContentView: View {
                     return true
                 }
             )
-            .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: Binding(
             get: { model.pendingUpdateBatch },
@@ -123,7 +116,6 @@ struct ContentView: View {
             }
         )) { batch in
             PreparedUpdateSheet(model: model, batch: batch)
-                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .focusedSceneValue(\.showMainWindowPanel, panelAction)
     }
@@ -197,15 +189,9 @@ struct ContentView: View {
 
 private struct SkillIndexSheet: View {
     @ObservedObject var model: AppModel
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            HStack {
-                Text("技能索引").font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
+        ReefwardModalSheet(title: "技能索引", closeTitle: "完成") {
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillIndexSheet)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
@@ -219,7 +205,6 @@ private struct SkillIndexSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 630, height: 495)
         .task { await model.refreshIndexHealth() }
         .onDisappear { model.feedback.dismissAll(in: .skillIndexSheet) }
@@ -423,8 +408,6 @@ struct SettingsView: View {
 }
 
 private struct ProjectScanRootManagementView: View {
-    @Environment(\.dismiss) private var dismiss
-
     @ObservedObject var model: AppModel
     @ObservedObject var feedback: ActionFeedbackCoordinator
     let roots: [ProjectScanRoot]
@@ -461,18 +444,10 @@ private struct ProjectScanRootManagementView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("接管其他工具的技能")
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    if showsCloseButton {
-                        Button("关闭") { dismiss() }
-                            .buttonStyle(.prototypeSecondary)
-                            .keyboardShortcut(.cancelAction)
-                    }
-                }
+        ReefwardModalSheet(title: "设置与项目技能", spacing: DesignTokens.Space.section, showsCloseButton: showsCloseButton) {
+            VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+                Text("接管其他工具的技能")
+                    .font(DesignTokens.Fonts.heading)
                 Text("只接管你电脑上、Reefward 支持的 AI。旧入口会清理掉，并留一份备份。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -526,7 +501,7 @@ private struct ProjectScanRootManagementView: View {
                     .padding(.vertical, 8)
                     .frame(minHeight: 46)
                 }
-                .prototypeCardSurface()
+                .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
 
                 if let error = model.magpieTakeoverError {
                     Text(error)
@@ -537,63 +512,61 @@ private struct ProjectScanRootManagementView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("项目里的技能")
-                    .font(.system(size: 13, weight: .semibold))
-            Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
+                    .font(DesignTokens.Fonts.heading)
+                Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
-            if !roots.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(roots.enumerated()), id: \.element.id) { index, root in
-                            if index > 0 { PrototypeHairline() }
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                                    Text(root.asFoundPath)
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                        .textSelection(.enabled)
-                                    if let reason = root.unavailableReason {
-                                        Text("暂时无法访问：\(reason)。恢复后会自动重新列出。")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(DesignTokens.Status.warning)
+                if !roots.isEmpty {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(roots.enumerated()), id: \.element.id) { index, root in
+                                if index > 0 { PrototypeHairline() }
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                                        Text(root.asFoundPath)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                            .textSelection(.enabled)
+                                        if let reason = root.unavailableReason {
+                                            Text("暂时无法访问：\(reason)。恢复后会自动重新列出。")
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(DesignTokens.Status.warning)
+                                        }
                                     }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                                Button("移除") {
-                                    Task { await remove(root.canonicalPath) }
+                                    Button("移除") {
+                                        Task { await remove(root.canonicalPath) }
+                                    }
+                                    .buttonStyle(.prototypeSecondary)
+                                    .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
                                 }
-                                .buttonStyle(.prototypeSecondary)
-                                .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(minHeight: 46)
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .frame(minHeight: 46)
                         }
+                        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                     }
-                    .prototypeCardSurface()
+                    .frame(maxHeight: 240)
                 }
-                .frame(maxHeight: 240)
-            }
 
-            HStack {
-                Spacer()
-                Button("添加文件夹") {
-                    add()
+                HStack {
+                    Spacer()
+                    Button("添加文件夹") {
+                        add()
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .accessibilityLabel("添加项目文件夹…")
                 }
-                .buttonStyle(.prototypeSecondary)
-                .accessibilityLabel("添加项目文件夹…")
-            }
-            .padding(.top, 4)
+                .padding(.top, 4)
             }
         }
-        .padding(18)
         .frame(width: 540)
-        .background(showsCloseButton ? Color.clear : DesignTokens.Surface.window)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
 }
@@ -1116,8 +1089,6 @@ struct WelcomePanel: View {
 // 失败详情不提供原始 stderr、不生成/复制终端命令、不提供一键重试，只导航到相关 Skill。
 
 private struct RecentActivitySheet: View {
-    @Environment(\.dismiss) private var dismiss
-
     let history: AuditHistoryProjection
     let clear: () async -> Void
     let openSkill: (String, String) -> Bool
@@ -1125,15 +1096,7 @@ private struct RecentActivitySheet: View {
     @State private var showsClearConfirmation = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-            HStack {
-                Text("操作记录")
-                    .font(DesignTokens.Fonts.panelTitle)
-                Spacer()
-                Button("关闭") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-
+        ReefwardModalSheet(title: "操作记录", spacing: DesignTokens.Space.block) {
             if history.isUnavailable {
                 ContentUnavailableView(
                     AuditHistoryProjection.unavailableMessage,
@@ -1169,7 +1132,6 @@ private struct RecentActivitySheet: View {
                 .disabled(history.items.isEmpty && !history.isUnavailable)
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 660, minHeight: 480)
         .alert("确认清空审计历史？", isPresented: $showsClearConfirmation) {
             Button("取消", role: .cancel) {}
@@ -1358,8 +1320,7 @@ private struct PublicSourcePanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
+        ReefwardModalSheet(title: retainedIdentity == nil ? "添加来源" : "安装到宿主", showsCloseButton: false, usesModalSurface: true) {
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
             if retainedIdentity == nil && result == nil {
                 HStack(spacing: 8) {
@@ -1498,6 +1459,7 @@ private struct PublicSourcePanel: View {
             HStack {
                 Spacer()
                 Button(result == nil ? "取消" : "返回我的 Skill") { dismiss() }
+                    .buttonStyle(.prototypeSecondary)
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.activeRun == .sourceInstall)
                 if result == nil, let preview = currentPreview, preview.canConfirm {
@@ -1512,13 +1474,12 @@ private struct PublicSourcePanel: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prototypePrimary)
                     .disabled(model.activeRun != nil)
                 }
                 if model.activeRun == .sourceInstall { ProgressView().controlSize(.small) }
             }
         }
-        .padding(DesignTokens.Space.cardPadding)
         .frame(width: 640, height: 540)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .task {

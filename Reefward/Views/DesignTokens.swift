@@ -39,6 +39,7 @@ enum DesignTokens {
         static let cardPadding: CGFloat = 10
         /// sheet 统一内边距
         static let sheetPadding: CGFloat = 20
+        static let popoverPadding: CGFloat = 6
         /// 目录行垂直内边距
         static let rowVertical: CGFloat = 2
         static let toastHorizontal: CGFloat = 14
@@ -644,6 +645,117 @@ struct ReefwardTintedSurface<S: InsettableShape>: ViewModifier {
                     shape.strokeBorder(DesignTokens.Surface.bannerStroke(tint), lineWidth: resolution.strokeWidth)
                 )
         }
+    }
+}
+
+struct ReefwardModalSheet<Title: View, HeaderTrailing: View, Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let spacing: CGFloat
+    let showsCloseButton: Bool
+    let usesModalSurface: Bool
+    let closeTitle: String
+    let onClose: (() -> Void)?
+    @ViewBuilder let title: () -> Title
+    @ViewBuilder let headerTrailing: () -> HeaderTrailing
+    @ViewBuilder let content: () -> Content
+
+    init(
+        spacing: CGFloat = DesignTokens.Space.section,
+        showsCloseButton: Bool = true,
+        usesModalSurface: Bool? = nil,
+        closeTitle: String = "关闭",
+        onClose: (() -> Void)? = nil,
+        @ViewBuilder title: @escaping () -> Title,
+        @ViewBuilder headerTrailing: @escaping () -> HeaderTrailing,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.spacing = spacing
+        self.showsCloseButton = showsCloseButton
+        self.usesModalSurface = usesModalSurface ?? showsCloseButton
+        self.closeTitle = closeTitle
+        self.onClose = onClose
+        self.title = title
+        self.headerTrailing = headerTrailing
+        self.content = content
+    }
+
+    var body: some View {
+        let layout = VStack(alignment: .leading, spacing: spacing) {
+            HStack(spacing: DesignTokens.Space.block) {
+                title()
+                    .font(DesignTokens.Fonts.panelTitle)
+                Spacer()
+                headerTrailing()
+                if showsCloseButton {
+                    Button(closeTitle) {
+                        if let onClose {
+                            onClose()
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .keyboardShortcut(.cancelAction)
+                }
+            }
+            content()
+        }
+        .padding(DesignTokens.Space.sheetPadding)
+
+        if usesModalSurface {
+            layout
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        } else {
+            layout
+                .background(DesignTokens.Surface.window)
+        }
+    }
+}
+
+extension ReefwardModalSheet where Title == Text, HeaderTrailing == EmptyView {
+    init(
+        title: String,
+        spacing: CGFloat = DesignTokens.Space.section,
+        showsCloseButton: Bool = true,
+        usesModalSurface: Bool? = nil,
+        closeTitle: String = "关闭",
+        onClose: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            spacing: spacing,
+            showsCloseButton: showsCloseButton,
+            usesModalSurface: usesModalSurface,
+            closeTitle: closeTitle,
+            onClose: onClose,
+            title: { Text(title) },
+            headerTrailing: { EmptyView() },
+            content: content
+        )
+    }
+}
+
+extension ReefwardModalSheet where HeaderTrailing == EmptyView {
+    init(
+        spacing: CGFloat = DesignTokens.Space.section,
+        showsCloseButton: Bool = true,
+        usesModalSurface: Bool? = nil,
+        closeTitle: String = "关闭",
+        onClose: (() -> Void)? = nil,
+        @ViewBuilder title: @escaping () -> Title,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            spacing: spacing,
+            showsCloseButton: showsCloseButton,
+            usesModalSurface: usesModalSurface,
+            closeTitle: closeTitle,
+            onClose: onClose,
+            title: title,
+            headerTrailing: { EmptyView() },
+            content: content
+        )
     }
 }
 

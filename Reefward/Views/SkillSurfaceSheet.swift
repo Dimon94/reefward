@@ -78,21 +78,22 @@ struct SkillSurfaceSheet: View {
             nil
         }
         let title = report == nil ? "调用面" : "调用面 · \(currentName ?? selection.name)"
-        VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-            HStack(spacing: DesignTokens.Space.block) {
-                Text(title).font(DesignTokens.Fonts.panelTitle)
-                    .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
-                Spacer()
-                if model.activeRun == .invocationInspection {
-                    ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
-                }
-                Button("重查", systemImage: "arrow.clockwise", action: inspect)
-                    .disabled(!model.canInspectInvocationSurface)
-                Button("关闭") {
-                    cancelInspection()
-                    dismiss()
-                }.keyboardShortcut(.cancelAction)
+        ReefwardModalSheet(
+            spacing: DesignTokens.Space.block,
+            onClose: {
+                cancelInspection()
+                dismiss()
             }
+        ) {
+            Text(title)
+                .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
+        } headerTrailing: {
+            if model.activeRun == .invocationInspection {
+                ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
+            }
+            Button("重查", systemImage: "arrow.clockwise", action: inspect)
+                .disabled(!model.canInspectInvocationSurface)
+        } content: {
             HStack(spacing: DesignTokens.Space.block) {
                 Picker("宿主", selection: $host) {
                     ForEach(AgentHost.allCases.sorted(), id: \.self) { Text($0.displayName).tag($0) }
@@ -148,7 +149,6 @@ struct SkillSurfaceSheet: View {
                 .textSelection(.enabled)
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 720, height: 600)
         .font(DesignTokens.Fonts.caption)
         .overlay(alignment: .bottomTrailing) {
