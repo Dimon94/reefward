@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum MainWindowPanel {
-    case publicGit, localFolder, scanRoots, skillIndex, activity, guide
+    case publicGit, localFolder, scanRoots, skillIndex, activity, guide, loadReport
 }
 
 extension FocusedValues {
@@ -26,6 +26,7 @@ struct MainWindowCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("四种用法") { show?(.guide) }.disabled(show == nil)
+            Button("少加载了多少") { show?(.loadReport) }.disabled(show == nil)
             Button("操作记录…") { show?(.activity) }.disabled(show == nil)
         }
     }
@@ -38,6 +39,7 @@ struct ContentView: View {
     @State private var showsSkillIndex = false
     @State private var showsRecentActivity = false
     @State private var showsGuide = false
+    @State private var showsLoadReport = false
     @State private var sourceSheet: SourceSheet?
     @State private var titleBarLeadingInset: CGFloat = 0
 
@@ -89,6 +91,10 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showsSkillIndex) {
             SkillIndexSheet(model: model)
+                .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        }
+        .sheet(isPresented: $showsLoadReport) {
+            LoadReportSheet(report: model.loadReport)
                 .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
         .sheet(item: $sourceSheet, onDismiss: { model.cancelPreview() }) { selection in
@@ -144,7 +150,14 @@ struct ContentView: View {
                 open: { reader = SkillReaderSelection(node: $0, name: $1) },
                 addSource: { sourceSheet = .publicGit },
                 openSkillIndex: { showsSkillIndex = true },
-                resultBanner: { ResultAreaView(model: model) }
+                resultBanner: {
+                    VStack(spacing: 0) {
+                        if let report = model.loadReport, report.hasData {
+                            LoadReportRow(report: report) { showsLoadReport = true }
+                        }
+                        ResultAreaView(model: model)
+                    }
+                }
             )
             .disabled(reader != nil)
             .accessibilityHidden(reader != nil)
@@ -168,6 +181,7 @@ struct ContentView: View {
         case .skillIndex: showsSkillIndex = true
         case .activity: showsRecentActivity = true
         case .guide: showsGuide = true
+        case .loadReport: showsLoadReport = true
         }
     }
 
