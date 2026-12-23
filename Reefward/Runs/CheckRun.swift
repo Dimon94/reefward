@@ -318,6 +318,84 @@ struct UpdateRunRequest: Sendable {
     let affectedSkills: [UpdateAffectedSkill]
 }
 
+struct UpdateCommitSummary: Equatable, Hashable, Sendable, Identifiable {
+    let shortHash: String
+    let subject: String
+    let authorDate: String
+
+    var id: String { "\(shortHash)-\(authorDate)-\(subject)" }
+}
+
+struct UpdateChangedFileSummary: Equatable, Hashable, Sendable, Identifiable {
+    let path: String
+    let insertions: Int?
+    let deletions: Int?
+    let status: String
+
+    var id: String { path }
+
+    var isSkillDocument: Bool {
+        (path as NSString).lastPathComponent == "SKILL.md"
+    }
+}
+
+struct UpdateChangeSummary: Equatable, Sendable {
+    static let maxCommits = 20
+
+    let commits: [UpdateCommitSummary]
+    let isTruncated: Bool
+    let changedFiles: [UpdateChangedFileSummary]
+    let compareURL: URL?
+
+    var hasSkillDocumentChanges: Bool {
+        changedFiles.contains(where: \.isSkillDocument)
+    }
+
+    var totalInsertions: Int {
+        changedFiles.compactMap(\.insertions).reduce(0, +)
+    }
+
+    var totalDeletions: Int {
+        changedFiles.compactMap(\.deletions).reduce(0, +)
+    }
+
+    static func gitHubCompareURL(remoteURL: String?, currentHeadSHA: String, targetSHA: String) -> URL? {
+        guard let remoteURL,
+              GitClient.isValidFullSHA(currentHeadSHA),
+              GitClient.isValidFullSHA(targetSHA) else {
+            return nil
+        }
+        let trimmed = remoteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = URLComponents(string: trimmed),
+              parsed.scheme?.lowercased() == "https",
+              parsed.host?.lowercased() == "github.com",
+              parsed.port == nil,
+              parsed.user == nil,
+              parsed.password == nil,
+              parsed.query == nil,
+              parsed.fragment == nil else {
+            return nil
+        }
+        let segments = parsed.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard segments.count == 2 else { return nil }
+        let owner = segments[0]
+        var repo = segments[1]
+        if repo.lowercased().hasSuffix(".git") {
+            repo.removeLast(4)
+        }
+        guard !owner.isEmpty, !repo.isEmpty,
+              owner != ".", owner != "..",
+              repo != ".", repo != ".." else {
+            return nil
+        }
+        var compare = URLComponents()
+        compare.scheme = "https"
+        compare.host = "github.com"
+        compare.path = "/\(owner)/\(repo)/compare/\(currentHeadSHA)...\(targetSHA)"
+        return compare.url
+    }
+}
+
 struct UpdatePlan: Equatable, Sendable {
     let runID: String
     let skillIdentity: SkillIdentity
@@ -328,6 +406,7 @@ struct UpdatePlan: Equatable, Sendable {
     let targetSHA: String
     let behindCount: Int
     var affectedSkills: [UpdateAffectedSkill]
+    let changeSummary: UpdateChangeSummary?
     fileprivate let sourceKey: SkillSourceKey
     fileprivate let identityDigest: CheckoutIdentityDigest
     fileprivate let upstreamRemote: String
@@ -600,6 +679,39 @@ final class UpdateRunner: Sendable {
             throw failure
         }
 
+        let changeSummary: UpdateChangeSummary?
+        do {
+            let inspected = try await gitInspector.inspectChanges(
+                at: facts.checkoutPath,
+                currentHeadSHA: head.sha,
+                targetSHA: targetSHA,
+                maxCommits: UpdateChangeSummary.maxCommits
+            )
+            let commits = inspected.commits.prefix(UpdateChangeSummary.maxCommits).map {
+                UpdateCommitSummary(shortHash: $0.shortHash, subject: $0.subject, authorDate: $0.authorDate)
+            }
+            let changedFiles = inspected.changedFiles.map {
+                UpdateChangedFileSummary(
+                    path: $0.path,
+                    insertions: $0.insertions,
+                    deletions: $0.deletions,
+                    status: $0.status
+                )
+            }
+            changeSummary = UpdateChangeSummary(
+                commits: commits,
+                isTruncated: behindCount > UpdateChangeSummary.maxCommits,
+                changedFiles: changedFiles,
+                compareURL: UpdateChangeSummary.gitHubCompareURL(
+                    remoteURL: currentUpstream.remoteURL,
+                    currentHeadSHA: head.sha,
+                    targetSHA: targetSHA
+                )
+            )
+        } catch {
+            changeSummary = nil
+        }
+
         return .ready(UpdatePlan(
             runID: runID,
             skillIdentity: request.skillIdentity,
@@ -610,6 +722,7 @@ final class UpdateRunner: Sendable {
             targetSHA: targetSHA,
             behindCount: behindCount,
             affectedSkills: request.affectedSkills,
+            changeSummary: changeSummary,
             sourceKey: request.target.sourceKey,
             identityDigest: entranceIdentity,
             upstreamRemote: currentUpstream.remoteName

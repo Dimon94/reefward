@@ -11,6 +11,7 @@ struct LibraryFilter: Sendable {
         case installed
         case unclaimed
         case exposure(ExposureLevel)
+        case updateAvailable
         case residueOrConflict
         case insufficientEvidence
     }
@@ -178,6 +179,10 @@ extension SkillReadModel {
             let hosts = Set(claims.map(\.host) + entries.flatMap(\.involvedHosts))
             if let host = filter.host, !hosts.contains(host) { return false }
             guard let status = filter.status else { return true }
+            if case .updateAvailable = status {
+                guard let sourceKey = identity?.sourceKey else { return false }
+                return checkoutCards(for: sourceKey).contains { $0.state == .updateAvailable }
+            }
             if case .sourceOnly = status {
                 return entryInventory.outcome == .complete && entryInventory.entryIssuesByHost.isEmpty &&
                     originals.contains(where: \.isAvailable) &&
@@ -197,7 +202,7 @@ extension SkillReadModel {
                 let claim = claims.first { $0.host == host }?.exposureLevel
                 let impacts = entries.flatMap(\.hostImpacts).filter { $0.host == host }
                 switch status {
-                case .sourceOnly: return false
+                case .sourceOnly, .updateAvailable: return false
                 case .installed: return isInstalled(for: host, in: entries, node: node)
                 case .unclaimed: return claim == nil
                 case .exposure(let level): return claim == level

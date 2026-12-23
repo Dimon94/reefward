@@ -416,6 +416,95 @@ final class InvocationSurfaceContractTests: XCTestCase {
         XCTAssertEqual(looseReport.impacts, [looseEntryFirst, looseEntrySecond, looseIndexRow, codexRule])
     }
 
+    func testMatchesUpdateAvailableStatusFilter() {
+        let updatableKey = SkillSourceKey.remoteURL("github.com/acme/updatable")
+        let currentKey = SkillSourceKey.remoteURL("github.com/acme/current")
+        let updatableSkillID = SkillIdentity(sourceKey: updatableKey, repositoryRelativePath: "skills/alpha")
+        let currentSkillID = SkillIdentity(sourceKey: currentKey, repositoryRelativePath: "skills/beta")
+
+        let updatableSource = SkillSourceItem(
+            id: updatableKey,
+            displayName: "updatable",
+            skills: [
+                SkillDirectoryEntry(
+                    id: updatableSkillID,
+                    displayName: "Alpha",
+                    canonicalPath: "/sources/updatable/skills/alpha",
+                    installations: []
+                ),
+            ],
+            checkouts: [SkillSourceCheckout(canonicalPath: "/sources/updatable")]
+        )
+        let currentSource = SkillSourceItem(
+            id: currentKey,
+            displayName: "current",
+            skills: [
+                SkillDirectoryEntry(
+                    id: currentSkillID,
+                    displayName: "Beta",
+                    canonicalPath: "/sources/current/skills/beta",
+                    installations: []
+                ),
+            ],
+            checkouts: [SkillSourceCheckout(canonicalPath: "/sources/current")]
+        )
+        let unattributed = UnattributedInstallationItem(
+            id: "sha256:unattributed",
+            displayName: "Loose",
+            canonicalPath: "/loose/skill",
+            installations: []
+        )
+
+        let updatableFacts = CheckoutGitFacts(
+            checkoutPath: "/sources/updatable",
+            gitCommonDirectory: "/sources/updatable/.git",
+            head: .branch(name: "main", sha: String(repeating: "a", count: 40)),
+            originRemoteURL: "https://github.com/acme/updatable.git",
+            upstream: GitUpstream(
+                ref: "origin/main",
+                remoteName: "origin",
+                remoteURL: "https://github.com/acme/updatable.git",
+                sha: String(repeating: "b", count: 40)
+            ),
+            dirty: .clean,
+            relativePosition: .behindOnly(2),
+            worktrees: [GitWorktree(path: "/sources/updatable", branch: "main")],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        )
+        let currentFacts = CheckoutGitFacts(
+            checkoutPath: "/sources/current",
+            gitCommonDirectory: "/sources/current/.git",
+            head: .branch(name: "main", sha: String(repeating: "c", count: 40)),
+            originRemoteURL: "https://github.com/acme/current.git",
+            upstream: GitUpstream(
+                ref: "origin/main",
+                remoteName: "origin",
+                remoteURL: "https://github.com/acme/current.git",
+                sha: String(repeating: "c", count: 40)
+            ),
+            dirty: .clean,
+            relativePosition: .upToDate,
+            worktrees: [GitWorktree(path: "/sources/current", branch: "main")],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        )
+
+        let readModel = SkillReadModel(
+            sources: [updatableSource, currentSource],
+            unattributedInstallations: [unattributed],
+            issues: [],
+            scanOutcome: .complete,
+            checkoutCardsBySource: [
+                updatableKey: [CheckoutCardReadModel(facts: updatableFacts, state: .updateAvailable)],
+                currentKey: [CheckoutCardReadModel(facts: currentFacts, state: .upToDate)],
+            ]
+        )
+
+        XCTAssertEqual(readModel.matches(LibraryFilter(status: .updateAvailable)), [.skill(updatableSkillID)])
+        XCTAssertEqual(readModel.matches(LibraryFilter()).count, 3)
+    }
+
     func testMatchesSyntheticBenchmarkAndLinearScaling() {
         let small = makeSyntheticReadModel(skillCount: 100, inventoryEntryCount: 200)
         let large = makeSyntheticReadModel(skillCount: 500, inventoryEntryCount: 1_000)

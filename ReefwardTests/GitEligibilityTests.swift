@@ -913,6 +913,112 @@ final class GitEligibilityTests: XCTestCase {
         return stdout
     }
 
+    func testInspectChangesValidatesSHAsAndUsesSafeFlags() async {
+        let validHead = String(repeating: "a", count: 40)
+        let validTarget = String(repeating: "b", count: 40)
+        let validSHA256 = String(repeating: "c", count: 64)
+
+        XCTAssertTrue(GitClient.isValidFullSHA(validHead))
+        XCTAssertTrue(GitClient.isValidFullSHA(validSHA256))
+        XCTAssertFalse(GitClient.isValidFullSHA("abc1234"))
+        XCTAssertFalse(GitClient.isValidFullSHA("--exec=evil"))
+        XCTAssertFalse(GitClient.isValidFullSHA("origin/main"))
+        XCTAssertFalse(GitClient.isValidFullSHA(String(repeating: "z", count: 40)))
+
+        let logArgs = GitClient.changeLogArguments(currentHeadSHA: validHead, targetSHA: validTarget, maxCommits: 20)
+        XCTAssertTrue(logArgs.contains("--no-ext-diff"))
+        XCTAssertTrue(logArgs.contains("--no-textconv"))
+        XCTAssertEqual(logArgs.last, "--")
+
+        let numstatArgs = GitClient.diffNumstatArguments(currentHeadSHA: validHead, targetSHA: validTarget)
+        XCTAssertTrue(numstatArgs.contains("--no-ext-diff"))
+        XCTAssertTrue(numstatArgs.contains("--no-textconv"))
+        XCTAssertEqual(numstatArgs.last, "--")
+
+        let nameStatusArgs = GitClient.diffNameStatusArguments(currentHeadSHA: validHead, targetSHA: validTarget)
+        XCTAssertTrue(nameStatusArgs.contains("--no-ext-diff"))
+        XCTAssertTrue(nameStatusArgs.contains("--no-textconv"))
+        XCTAssertEqual(nameStatusArgs.last, "--")
+
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
+        for (head, target) in [("HEAD", validTarget), (validHead, "--all"), ("short", "sha")] {
+            do {
+                _ = try await client.inspectChanges(at: scratch.path, currentHeadSHA: head, targetSHA: target)
+                XCTFail("Expected invalid SHA to be rejected")
+            } catch let error as GitCommandError {
+                if case .commandFailed(let exitCode, _) = error {
+                    XCTAssertEqual(exitCode, -1)
+                } else {
+                    XCTFail("Unexpected GitCommandError: \(error)")
+                }
+            } catch {
+                XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testInspectChangesReadsRealScratchLogAndDiffStatsAndBlocksUnsafeLocalConfig() async throws {
+        let repository = try makeRepository(named: "changes-repo", withRemote: false)
+        let headSHA = try git(["rev-parse", "HEAD"], at: repository.repo)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        try write("line1\nline2\n", to: repository.repo.appendingPathComponent("skills/alpha/SKILL.md"))
+        try git(["add", "skills/alpha/SKILL.md"], at: repository.repo)
+        try git(["commit", "-m", "Add alpha SKILL.md"], at: repository.repo)
+
+        try git(["mv", "tracked.txt", "renamed.txt"], at: repository.repo)
+        try Data([0x00, 0x01, 0x02, 0x03]).write(to: repository.repo.appendingPathComponent("asset.bin"))
+        try git(["add", "-A"], at: repository.repo)
+        try git(["commit", "-m", "Rename tracked file and add binary"], at: repository.repo)
+
+        let targetSHA = try git(["rev-parse", "HEAD"], at: repository.repo)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let client = GitClient(allowedProtocols: fileAllowedProtocols)
+        let summary = try await client.inspectChanges(
+            at: repository.repo.path,
+            currentHeadSHA: headSHA,
+            targetSHA: targetSHA,
+            maxCommits: 20
+        )
+
+        XCTAssertEqual(summary.commits.map(\.subject), [
+            "Rename tracked file and add binary",
+            "Add alpha SKILL.md",
+        ])
+        XCTAssertTrue(summary.commits.allSatisfy { !$0.shortHash.isEmpty && !$0.authorDate.isEmpty })
+
+        let skillFile = try XCTUnwrap(summary.changedFiles.first { $0.path == "skills/alpha/SKILL.md" })
+        XCTAssertEqual(skillFile.status, "A")
+        XCTAssertEqual(skillFile.insertions, 2)
+        XCTAssertEqual(skillFile.deletions, 0)
+
+        let renamedFile = try XCTUnwrap(summary.changedFiles.first { $0.path == "renamed.txt" })
+        XCTAssertEqual(renamedFile.status, "R")
+
+        let binaryFile = try XCTUnwrap(summary.changedFiles.first { $0.path == "asset.bin" })
+        XCTAssertEqual(binaryFile.status, "A")
+        XCTAssertNil(binaryFile.insertions)
+        XCTAssertNil(binaryFile.deletions)
+
+        try git(["config", "--local", "diff.external", "/usr/bin/false"], at: repository.repo)
+        do {
+            _ = try await client.inspectChanges(
+                at: repository.repo.path,
+                currentHeadSHA: headSHA,
+                targetSHA: targetSHA,
+                maxCommits: 20
+            )
+            XCTFail("Expected unsafe diff.external local config to be rejected")
+        } catch let error as GitCommandError {
+            if case .commandFailed(let exitCode, _) = error {
+                XCTAssertEqual(exitCode, -1)
+            } else {
+                XCTFail("Unexpected GitCommandError: \(error)")
+            }
+        }
+    }
+
     private func write(_ text: String, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url)

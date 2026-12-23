@@ -190,5 +190,19 @@ actor BatchGitAdapter: GitInspecting, GitExecuting {
         return await client.inspectCheckout(at: checkoutPath, scope: scope)
     }
 
+    func inspectChanges(
+        at checkoutPath: String,
+        currentHeadSHA: String,
+        targetSHA: String,
+        maxCommits: Int
+    ) async throws -> GitChangeSummary {
+        try await client.inspectChanges(
+            at: checkoutPath,
+            currentHeadSHA: currentHeadSHA,
+            targetSHA: targetSHA,
+            maxCommits: maxCommits
+        )
+    }
+
     nonisolated func terminateInFlight() { client.terminateInFlight() }
 }

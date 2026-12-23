@@ -890,6 +890,7 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+        selectedUpdatePaths.formIntersection(eligibleUpdateCheckoutPaths)
         return DiscoveryRound(records: managedRecords, claims: claims, desired: desired, modes: modes,
                               inventory: inventory, reconciliation: reconciliation)
     }
@@ -2245,6 +2246,15 @@ final class AppModel: ObservableObject {
             .sorted()
     }
 
+    var eligibleUpdateCheckoutPaths: Set<String> {
+        guard canStartUpdateRun else { return [] }
+        return Set(checkScope.compactMap { target in
+            CheckoutEligibility.evaluate(facts: target.facts, sourceKey: target.sourceKey) == .updateAvailable
+                ? target.facts.checkoutPath
+                : nil
+        })
+    }
+
     func setUpdateSelected(_ selected: Bool, checkoutPath: String) {
         guard canStartUpdateRun,
               let target = checkScope.first(where: { $0.facts.checkoutPath == checkoutPath }),
@@ -2254,6 +2264,11 @@ final class AppModel: ObservableObject {
         } else {
             selectedUpdatePaths.remove(checkoutPath)
         }
+    }
+
+    func selectAllEligibleUpdates() {
+        guard canStartUpdateRun else { return }
+        selectedUpdatePaths = eligibleUpdateCheckoutPaths
     }
 
     func clearUpdateSelection() {
@@ -2288,6 +2303,14 @@ final class AppModel: ObservableObject {
     func prepareSelectedUpdates() async throws {
         guard !selectedUpdatePaths.isEmpty else { return }
         try await prepareUpdates(paths: selectedUpdatePaths)
+    }
+
+    func prepareAllEligibleUpdates() async throws {
+        guard activeRun == nil else { throw UpdateRunContractError.runInProgress }
+        guard canStartUpdateRun else { throw UpdateRunContractError.invalidRequest }
+        let paths = eligibleUpdateCheckoutPaths
+        guard !paths.isEmpty else { return }
+        try await prepareUpdates(paths: paths)
     }
 
     func validatePrepareUpdate(skillIdentity: SkillIdentity, checkoutPath: String) throws {

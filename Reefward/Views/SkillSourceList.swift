@@ -6,6 +6,7 @@ struct SkillSourceList: View {
     var addSource: () -> Void = {}
     var openSkillIndex: () -> Void = {}
     @State private var query = ""
+    @State private var statusChoice: StatusChoice = .all
     @State private var openSources: Set<SkillSourceKey> = []
     @State private var openSkills: Set<SkillIdentity> = []
     @State private var pending: ExposureChanges = [:]
@@ -22,6 +23,20 @@ struct SkillSourceList: View {
     @State private var lastSurface: SkillSurfaceSelection?
     @State private var lastSurfaceFocus: RowFocusTarget?
     @FocusState private var focusedRow: RowFocusTarget?
+
+    private enum StatusChoice: String, CaseIterable, Identifiable {
+        case all
+        case updateAvailable
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .all: "全部"
+            case .updateAvailable: "可更新"
+            }
+        }
+    }
 
     private enum RowFocusTarget: Hashable {
         case personal(SkillDirectoryNode)
@@ -50,6 +65,7 @@ struct SkillSourceList: View {
     var body: some View {
         let hosts = hosts
         let sources = visibleSources
+        let eligibleUpdates = model.eligibleUpdateCheckoutPaths
         let lostManaged = visibleLostManaged
         let projectGroups = visibleProjectGroups
         let unattributed = visibleUnattributed
@@ -62,6 +78,15 @@ struct SkillSourceList: View {
                     .padding(.horizontal, 10)
                     .frame(maxWidth: 240, minHeight: 28, maxHeight: 28)
                     .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                Picker("状态", selection: $statusChoice) {
+                    ForEach(StatusChoice.allCases) { choice in
+                        Text(choice.title).tag(choice)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel("状态筛选")
                 if let progress = model.checkRunProgress {
                     ProgressView().controlSize(.small)
                     Text("检查中 \(progress.completed)/\(progress.total)")
@@ -95,6 +120,11 @@ struct SkillSourceList: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
+            if model.canStartUpdateRun, !eligibleUpdates.isEmpty {
+                updateSelectionBar(eligibleUpdates)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, DesignTokens.Space.block)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if model.needsDeveloperTools {
@@ -110,13 +140,22 @@ struct SkillSourceList: View {
                             .padding(.bottom, DesignTokens.Space.block)
                     }
                     if sources.isEmpty, lostManaged.isEmpty, unattributed.isEmpty, projectGroups.isEmpty {
-                        if query.isEmpty {
+                        if query.isEmpty, statusChoice == .all {
                             welcomeView
                         } else {
-                            Text("没有找到“\(query)”。")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 4)
+                            HStack(spacing: DesignTokens.Space.block) {
+                                Text(statusChoice == .updateAvailable && query.isEmpty
+                                     ? "当前没有可更新的技能。"
+                                     : "没有找到“\(query)”。")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.secondary)
+                                Button("清除筛选") {
+                                    query = ""
+                                    statusChoice = .all
+                                }
+                                .buttonStyle(.prototypeSecondary)
+                            }
+                            .padding(.top, 4)
                         }
                     }
                     ForEach(sources, id: \.source.id) { entry in
@@ -251,9 +290,80 @@ struct SkillSourceList: View {
         .prototypeCardSurface()
     }
 
+    private func updateSelectionBar(_ eligibleUpdates: Set<String>) -> some View {
+        let selectedCount = model.selectedUpdatePaths.count
+        return ReefwardGlassControlGroup(spacing: DesignTokens.Space.block) {
+            Label(
+                selectedCount > 0
+                    ? "可更新 \(eligibleUpdates.count) 份检出 · 已选 \(selectedCount) 项"
+                    : "可更新 \(eligibleUpdates.count) 份检出",
+                systemImage: "arrow.down.circle"
+            )
+            .font(DesignTokens.Fonts.caption)
+            .foregroundStyle(DesignTokens.Status.ok)
+            Spacer()
+            if selectedCount > 0 {
+                Button("清除选择") { model.clearUpdateSelection() }
+                    .buttonStyle(.bordered)
+                Button("审查已选 (\(selectedCount))") { prepareSelectedUpdates() }
+                    .buttonStyle(.bordered)
+            }
+            Button("全选可更新") { model.selectAllEligibleUpdates() }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("update-select-all-eligible")
+            Button("全部更新 (\(eligibleUpdates.count))") { prepareAllEligibleUpdates() }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("update-prepare-all-eligible")
+        }
+        .padding(DesignTokens.Space.cardPadding)
+        .reefwardGlassSurface(.control, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+    }
+
+    private func prepareSelectedUpdates() {
+        Task {
+            do {
+                try await model.prepareSelectedUpdates()
+                model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .mainWindow)
+            } catch {
+                presentPrepareError(error) { prepareSelectedUpdates() }
+            }
+        }
+    }
+
+    private func prepareAllEligibleUpdates() {
+        Task {
+            do {
+                try await model.prepareAllEligibleUpdates()
+                model.feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.updateErrorKey, in: .mainWindow)
+            } catch {
+                presentPrepareError(error) { prepareAllEligibleUpdates() }
+            }
+        }
+    }
+
+    private func presentPrepareError(_ error: Error, retryAction: @escaping @MainActor () -> Void) {
+        let retry: @MainActor () -> Void = if (error as? UpdateRunContractError) == .invalidRequest {
+            {
+                Task {
+                    if model.canStartCheckRun {
+                        await model.checkNow()
+                    } else {
+                        await model.rescan()
+                    }
+                }
+            }
+        } else {
+            retryAction
+        }
+        model.feedback.presentUpdateError(error, action: .prepare, scope: .mainWindow, retry: retry)
+    }
+
     private var visibleSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])] {
-        if query.isEmpty { return model.readModel.personalSources }
-        return model.readModel.personalSources.compactMap { entry in
+        let base = statusChoice == .updateAvailable
+            ? model.readModel.personalSources.filter { !updatePaths($0.source.id).isEmpty }
+            : model.readModel.personalSources
+        if query.isEmpty { return base }
+        return base.compactMap { entry in
             let sourceMatches = entry.source.displayName.localizedCaseInsensitiveContains(query)
             let skills = sourceMatches ? entry.skills : entry.skills.filter { skill in
                 skill.displayName.localizedCaseInsensitiveContains(query)
@@ -264,6 +374,7 @@ struct SkillSourceList: View {
     }
 
     private var visibleLostManaged: [ManagedSkillReadModel] {
+        guard statusChoice == .all else { return [] }
         if query.isEmpty { return model.readModel.lostManagedSkills }
         return model.readModel.lostManagedSkills.filter {
             $0.displayName.localizedCaseInsensitiveContains(query)
@@ -271,6 +382,7 @@ struct SkillSourceList: View {
     }
 
     private var visibleUnattributed: [UnattributedInstallationItem] {
+        guard statusChoice == .all else { return [] }
         if query.isEmpty { return model.readModel.personalUnattributedInstallations }
         return model.readModel.personalUnattributedInstallations.filter { item in
             let summary = model.readModel.descriptionsByPath[item.canonicalPath] ?? ""
@@ -280,6 +392,7 @@ struct SkillSourceList: View {
     }
 
     private var visibleProjectGroups: [ProjectSkillGroup] {
+        guard statusChoice == .all else { return [] }
         if query.isEmpty { return model.readModel.projectSkillGroups }
         return model.readModel.projectSkillGroups.compactMap { group in
             let titleMatches = group.title.localizedCaseInsensitiveContains(query)
@@ -336,6 +449,10 @@ struct SkillSourceList: View {
             ) { openSources.formSymmetricDifference([source.id]) }
             .task(id: source.id) { await model.loadAvatarIfNeeded(for: source.id) }
             if let asking, asking.source == source.id { question(asking) }
+            let selectablePaths = updatePaths(source.id).sorted()
+            if model.canStartUpdateRun, !selectablePaths.isEmpty {
+                checkoutSelectionControls(selectablePaths)
+            }
             if let note = updateNote(source.id) { issueLine(note) }
             if single { issueLines(source.skills[0]) }
         }
@@ -856,6 +973,29 @@ struct SkillSourceList: View {
             .padding(.trailing, 10)
             .padding(.vertical, 8)
         }
+    }
+
+    private func checkoutSelectionControls(_ paths: [String]) -> some View {
+        HStack(spacing: DesignTokens.Space.block) {
+            ForEach(paths, id: \.self) { path in
+                Toggle(
+                    isOn: Binding(
+                        get: { model.selectedUpdatePaths.contains(path) },
+                        set: { model.setUpdateSelected($0, checkoutPath: path) }
+                    )
+                ) {
+                    Text("勾选更新 · \(URL(fileURLWithPath: path).lastPathComponent)")
+                        .font(DesignTokens.Fonts.caption)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .toggleStyle(.checkbox)
+                .help(path)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, DesignTokens.Space.cardPadding)
+        .padding(.bottom, DesignTokens.Space.row)
     }
 
     private func updatePaths(_ source: SkillSourceKey) -> Set<String> {
