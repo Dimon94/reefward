@@ -49,6 +49,7 @@ struct SkillSurfaceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.skillSurfacePasteboard) private var pasteboard
     @State private var openEvidence: Set<String> = []
+    @State private var showsTechnicalDetails = false
     @State var host: AgentHost
     @State var workspace = ""
     @State private var inspection: Task<Void, Never>?
@@ -61,7 +62,7 @@ struct SkillSurfaceSheet: View {
     }
 
     var data: SkillReadModel { model.readModel }
-    private var vanishedWorkspace: Bool { !workspace.isEmpty && !data.invocationWorkspaces.contains(workspace) }
+    var vanishedWorkspace: Bool { !workspace.isEmpty && !data.invocationWorkspaces.contains(workspace) }
     private var scope: SurfaceScope {
         SurfaceScope(host: host, version: nil, workspace: workspace, mode: data.entryInventory.indexes[host]?.actualMode)
     }
@@ -77,34 +78,49 @@ struct SkillSurfaceSheet: View {
         default:
             nil
         }
-        let title = report == nil ? "调用面" : "调用面 · \(currentName ?? selection.name)"
-        VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
+        let skillTitle = currentName ?? selection.name
+        VStack(alignment: .leading, spacing: DesignTokens.Space.block + 4) {
             HStack(spacing: DesignTokens.Space.block) {
-                Text(title).font(DesignTokens.Fonts.panelTitle)
-                    .lineLimit(1).truncationMode(.middle).layoutPriority(-1)
+                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.block) {
+                    Text(report == nil ? "使用检查" : skillTitle)
+                        .font(DesignTokens.Fonts.panelTitle)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .layoutPriority(-1)
+                    if report != nil {
+                        Text("使用检查")
+                            .font(DesignTokens.Fonts.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(report == nil ? "使用检查" : "\(skillTitle) 使用检查")
                 Spacer()
                 if model.activeRun == .invocationInspection {
                     ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
                 }
                 Button("重查", systemImage: "arrow.clockwise", action: inspect)
+                    .buttonStyle(.prototypeSecondary)
                     .disabled(!model.canInspectInvocationSurface)
                 Button("关闭") {
                     cancelInspection()
                     dismiss()
-                }.keyboardShortcut(.cancelAction)
+                }
+                .buttonStyle(.prototypeSecondary)
+                .keyboardShortcut(.cancelAction)
             }
-            HStack(spacing: DesignTokens.Space.block) {
-                Picker("宿主", selection: $host) {
+            HStack(spacing: DesignTokens.Space.block + 2) {
+                Picker("AI 宿主", selection: $host) {
                     ForEach(AgentHost.allCases.sorted(), id: \.self) { Text($0.displayName).tag($0) }
                 }
                 .fixedSize()
-                Picker("范围", selection: $workspace) {
+                Picker("检查范围", selection: $workspace) {
                     Text("仅个人范围").tag("")
                     if vanishedWorkspace {
                         Text("范围已消失 · \(URL(fileURLWithPath: workspace).lastPathComponent)").tag(workspace)
                     }
                     ForEach(data.invocationWorkspaces, id: \.self) { path in
-                        Text(path).tag(path)
+                        Text(scopeMenuTitle(path, among: data.invocationWorkspaces)).tag(path)
                     }
                 }
                 .help(workspace.isEmpty ? "仅个人范围" : workspace)
@@ -112,32 +128,20 @@ struct SkillSurfaceSheet: View {
             .controlSize(.small)
             if vanishedWorkspace {
                 Text("所选范围 \(workspace) 本轮未见入口或扫描根。结果仍按该范围计算，改选后此项消失。")
-                    .foregroundStyle(DesignTokens.Status.warning).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(DesignTokens.Status.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(DesignTokens.Space.cardPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .reefwardTintedSurface(DesignTokens.Status.warning, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
             }
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillSurfaceSheet)
             ScrollView {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.block + 4) {
                     if let report {
                         summary(report)
-                        facts(report)
-                        entries(report)
-                        expectedPaths(report)
-                        blockedPaths(report)
-                        originals(report)
-                        nameConflicts(report)
-                        hostHints
-                        if host == .antigravity {
-                            section("Antigravity 选定记录 · 仅解释规则与裁剪") {
-                                AntigravityRequestObserverView(
-                                    model: model,
-                                    emptyText: "尚未选择记录",
-                                    loadingText: "正在读取所选记录…",
-                                    pathDisplay: .fileName,
-                                    footerNote: "此记录不填写三项观测。",
-                                    resetKey: [host.rawValue, workspace]
-                                )
-                            }
-                        }
+                        alerts(report)
+                        minimalSummary(report)
+                        technicalDetails(report)
                     } else {
                         section("无法定位原选择") {
                             Text("请关闭详情并从列表重新选择技能。")
@@ -149,8 +153,9 @@ struct SkillSurfaceSheet: View {
             }
         }
         .padding(DesignTokens.Space.sheetPadding)
-        .frame(width: 720, height: 600)
+        .frame(width: 620, height: 560)
         .font(DesignTokens.Fonts.caption)
+        .background(DesignTokens.Surface.window)
         .overlay(alignment: .bottomTrailing) {
             ActionFeedbackToastView(feedback: model.feedback)
         }
@@ -164,7 +169,6 @@ struct SkillSurfaceSheet: View {
             refreshAfterRun = false
             inspect()
         }
-
     }
 
     private func inspect() {
@@ -181,6 +185,60 @@ struct SkillSurfaceSheet: View {
     private func cancelInspection() {
         refreshAfterRun = false
         inspection?.cancel()
+    }
+
+    private func technicalDetails(_ report: SurfaceReport) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                showsTechnicalDetails.toggle()
+            } label: {
+                HStack(spacing: DesignTokens.Space.block) {
+                    Image(systemName: showsTechnicalDetails ? "chevron.down" : "chevron.right")
+                        .font(DesignTokens.Fonts.captionSmall)
+                        .foregroundStyle(.secondary)
+                    Text(showsTechnicalDetails ? "收起技术详情" : "查看技术详情")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text("路径、软链接、宿主观测与依据")
+                        .font(DesignTokens.Fonts.captionSmall)
+                        .foregroundStyle(.secondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showsTechnicalDetails ? "收起技术详情" : "查看技术详情")
+            if showsTechnicalDetails {
+                VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
+                    PrototypeHairline()
+                        .padding(.top, DesignTokens.Space.block)
+                    facts(report)
+                    entries(report)
+                    expectedPaths(report)
+                    blockedPaths(report)
+                    originals(report)
+                    nameConflicts(report)
+                    hostHints
+                    if host == .antigravity {
+                        section("Antigravity 选定记录 · 仅解释规则与裁剪") {
+                            AntigravityRequestObserverView(
+                                model: model,
+                                emptyText: "尚未选择记录",
+                                loadingText: "正在读取所选记录…",
+                                pathDisplay: .fileName,
+                                footerNote: "此记录不填写三项观测。",
+                                resetKey: [host.rawValue, workspace]
+                            )
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, DesignTokens.Space.tight)
+            }
+        }
+        .padding(DesignTokens.Space.cardPadding + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .prototypeCardSurface()
     }
 
     @ViewBuilder
@@ -238,7 +296,7 @@ struct SkillSurfaceSheet: View {
                 let guidance = if !gaps.isEmpty {
                     "以下无身份缺口未关联本技能，修复后重查。"
                 } else if !data.entryInventory.issues.isEmpty {
-                    "关闭详情，在主窗查看扫描问题和路径。处理后重新打开调用面。"
+                    "关闭详情，在主窗查看扫描问题和路径。处理后重新打开使用检查。"
                 } else {
                     "核对上方问题后重查。"
                 }
@@ -412,6 +470,15 @@ struct SkillSurfaceSheet: View {
         .labelStyle(.iconOnly).buttonStyle(.borderless)
         .help(title)
         .accessibilityLabel("\(title) \(value)")
+    }
+
+    func copyCommandButton(_ command: String, prominent: Bool) -> some View {
+        Button("复制命令") {
+            model.feedback.copyToPasteboard(command, label: "已复制命令", pasteboard: pasteboard)
+        }
+        .buttonStyle(PrototypePillButtonStyle(prominent: prominent))
+        .help("复制调用命令")
+        .accessibilityLabel("复制命令 \(command)")
     }
 
     func kindName(_ kind: EntryKind) -> String {

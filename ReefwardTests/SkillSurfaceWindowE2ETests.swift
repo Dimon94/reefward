@@ -196,7 +196,7 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0 == "清空筛选" || $0.hasPrefix("匹配 ") }, "未筛选时不显示清除与匹配数")
         try await driver.choose("Antigravity", in: "全部宿主")
         try await driver.openSurface("调用面 alpha", model: model)
-        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("alpha 使用检查")
         _ = try await driver.element("Antigravity（所选）", exact: false)
         try await driver.press("关闭")
         try await waitForSheetToClose()
@@ -226,7 +226,7 @@ extension ControlPlaneE2ETests {
 
         let before = try invocationTree(fixture.directory)
         try await driver.press("调用面 gamma")
-        _ = try await driver.element("调用面 · gamma")
+        _ = try await driver.element("gamma 使用检查")
         try await settle()
         for (cell, action) in [("首请求注入", "工具调用前"), ("索引发现", "业务任务"), ("原生点名", "点名命令")] {
             let text = driver.label(of: try await driver.element(cell, exact: false))
@@ -270,7 +270,7 @@ extension ControlPlaneE2ETests {
 
         try await driver.press("重查")
         try await settle()
-        _ = try await driver.element("调用面 · gamma")
+        _ = try await driver.element("gamma 使用检查")
         XCTAssertEqual(try invocationTree(fixture.directory), before, "打开、切换范围和重查不得写入")
         log.append("打开、切换、重查后夹具树逐字节、链接与修改时间不变")
 
@@ -312,7 +312,7 @@ extension ControlPlaneE2ETests {
                 try fixture.link(fixture.checkout.appendingPathComponent("gamma"), at: shared)
             }
             try await driver.press("调用面 gamma")
-            _ = try await driver.element("调用面 · gamma")
+            _ = try await driver.element("gamma 使用检查")
             try await driver.waitFor("初始盘点发现共享入口") {
                 model.activeRun == nil && model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path } ? () : nil
             }
@@ -330,7 +330,7 @@ extension ControlPlaneE2ETests {
                 try await waitForSheetToClose()
                 if timing != .afterRelease {
                     try await driver.press("调用面 gamma")
-                    _ = try await driver.element("调用面 · gamma")
+                    _ = try await driver.element("gamma 使用检查")
                     _ = try await driver.element("正在只读核实入口")
                     let isPaused = await inspector.isPaused
                     XCTAssertTrue(isPaused)
@@ -378,7 +378,7 @@ extension ControlPlaneE2ETests {
                 XCTAssertTrue(model.readModel.entryInventory.entries.contains { $0.asFoundPath == shared.path })
                 if timing == .afterRelease {
                     try await driver.press("调用面 gamma")
-                    _ = try await driver.element("调用面 · gamma")
+                    _ = try await driver.element("gamma 使用检查")
                     try await settle()
                 }
             }
@@ -411,6 +411,49 @@ extension ControlPlaneE2ETests {
                 .replacingOccurrences(of: fixture.directory.path, with: "<fixture>")
             try (redacted + "\n").write(toFile: output, atomically: true, encoding: .utf8)
         }
+    }
+
+    @MainActor
+    func testMinimalSkillSurfaceSheetS1ToS4() async throws {
+        let fixture = try makeFixture()
+        let alpha = fixture.localIdentity("alpha")
+        try await seedInvocationRegistry(fixture, levels: [alpha: [.codex: .indexed]], roots: [], checkout: fixture.checkout)
+        let model = fixture.model()
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        try await driver.waitFor("主窗启动结束") { model.canInspectInvocationSurface ? () : nil }
+        let before = try invocationTree(fixture.directory)
+
+        try await driver.choose("Codex", in: "全部宿主")
+        try await driver.openSurface("调用面 alpha", model: model, expandsDetails: false)
+        _ = try await driver.element("alpha 使用检查")
+        _ = try await driver.element("在 Codex 中可用", exact: false)
+        _ = try await driver.element("$alpha")
+        _ = try await driver.element("生效范围 个人（全部项目通用）")
+        _ = try await driver.element("当前用法 按需搜索（AI 需要时自动查找）")
+        _ = try await driver.element("当前状态 正常，共", exact: false)
+        for hiddenTerm in ["可见性主张", "磁盘收录", "首请求注入", "索引发现", "原生点名", "宿主程序"] {
+            XCTAssertNil(driver.find { $0.contains(hiddenTerm) }, "首屏默认折叠态不应暴露工程术语 \(hiddenTerm)")
+        }
+        try await driver.press("复制命令 $alpha")
+        XCTAssertEqual(driver.pasteboard.string(forType: .string), "$alpha")
+
+        try await driver.press("查看技术详情")
+        _ = try await driver.element("可见性主张", exact: false)
+        _ = try await driver.element("磁盘收录", exact: false)
+        _ = try await driver.element("首请求注入", exact: false)
+        _ = try await driver.element("原件", exact: false)
+
+        try await driver.choose("Claude Code", in: "Codex")
+        _ = try await driver.element("尚未安装到 Claude Code", exact: false)
+        XCTAssertNil(driver.find { $0.contains("在 Claude Code 中可用") })
+
+        try await driver.press("重查")
+        try await driver.waitFor("重查完成") { model.canInspectInvocationSurface ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
+        try await driver.press("关闭")
+        try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        XCTAssertEqual(try invocationTree(fixture.directory), before)
     }
 }
 

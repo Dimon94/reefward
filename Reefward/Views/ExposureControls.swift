@@ -32,18 +32,22 @@ struct ExposureLevelMenu: View {
     let subject: String
     let level: ExposureLevel?
     let isWaiting: Bool
+    var directTokens: Int? = nil
+    var disabledReasons: [ExposureLevel: String] = [:]
     let choose: (ExposureLevel) -> Void
     let openGuide: () -> Void
     @State private var isOpen = false
     @State private var isHovered = false
     @State private var hoveredOption: ExposureLevel?
     @State private var isGuideHovered = false
+    @State private var showsKeyboardFocus = false
 
     private var title: String { level?.displayName ?? "各不相同" }
 
     var body: some View {
         Button {
             guard !isWaiting else { return }
+            showsKeyboardFocus = false
             isOpen = true
         } label: {
             HStack(spacing: DesignTokens.Space.inline) {
@@ -75,11 +79,13 @@ struct ExposureLevelMenu: View {
         .focusable(true, interactions: .automatic)
         .onKeyPress(.return) {
             guard !isWaiting else { return .ignored }
+            showsKeyboardFocus = true
             isOpen = true
             return .handled
         }
         .onKeyPress(.space) {
             guard !isWaiting else { return .ignored }
+            showsKeyboardFocus = true
             isOpen = true
             return .handled
         }
@@ -87,7 +93,9 @@ struct ExposureLevelMenu: View {
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(ExposureLevel.allCases, id: \.self) { option in
+                    let disabledReason = disabledReasons[option]
                     Button {
+                        guard disabledReason == nil else { return }
                         isOpen = false
                         choose(option)
                     } label: {
@@ -100,24 +108,32 @@ struct ExposureLevelMenu: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.displayName)
                                     .font(.system(size: 13, weight: .semibold))
-                                Text(option.usageSummary)
+                                Text(disabledReason ?? option.usageSummary)
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
+                            if directTokens != nil {
+                                Text(occupancy(option))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .padding(.top, 2)
+                            }
                         }
+                        .opacity(disabledReason == nil ? 1 : 0.55)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 7)
-                        .background(
-                            hoveredOption == option ? DesignTokens.Surface.inset : .clear,
-                            in: .rect(cornerRadius: 6)
-                        )
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .disabled(disabledReason != nil)
                     .onHover { hoveredOption = $0 ? option : (hoveredOption == option ? nil : hoveredOption) }
-                    .focusable(true, interactions: .automatic)
+                    .popoverItemFocus(
+                        isHovered: hoveredOption == option && disabledReason == nil,
+                        showsKeyboardFocus: $showsKeyboardFocus
+                    )
                     .onKeyPress(.return) {
                         isOpen = false
                         choose(option)
@@ -147,15 +163,11 @@ struct ExposureLevelMenu: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 7)
-                    .background(
-                        isGuideHovered ? DesignTokens.Surface.inset : .clear,
-                        in: .rect(cornerRadius: 6)
-                    )
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .onHover { isGuideHovered = $0 }
-                .focusable(true, interactions: .automatic)
+                .popoverItemFocus(isHovered: isGuideHovered, showsKeyboardFocus: $showsKeyboardFocus)
                 .onKeyPress(.return) {
                     isOpen = false
                     openGuide()
@@ -171,6 +183,44 @@ struct ExposureLevelMenu: View {
             .padding(5)
             .frame(width: 266)
         }
+    }
+
+    private func occupancy(_ option: ExposureLevel) -> String {
+        switch option {
+        case .direct:
+            return "约 \(directTokens ?? 0) token"
+        case .indexed:
+            return "几乎为 0"
+        case .manualOnly, .disabled:
+            return "0"
+        }
+    }
+}
+
+private struct PopoverItemFocus: ViewModifier {
+    let isHovered: Bool
+    @Binding var showsKeyboardFocus: Bool
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                isHovered || (showsKeyboardFocus && isFocused) ? DesignTokens.Surface.inset : .clear,
+                in: .rect(cornerRadius: 6)
+            )
+            .focusable(true, interactions: .automatic)
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: .down) { _ in
+                showsKeyboardFocus = true
+                return .ignored
+            }
+    }
+}
+
+extension View {
+    func popoverItemFocus(isHovered: Bool = false, showsKeyboardFocus: Binding<Bool>) -> some View {
+        modifier(PopoverItemFocus(isHovered: isHovered, showsKeyboardFocus: showsKeyboardFocus))
     }
 }
 

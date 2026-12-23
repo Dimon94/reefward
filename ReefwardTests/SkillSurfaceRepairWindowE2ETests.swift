@@ -33,9 +33,17 @@ extension ControlPlaneE2ETests {
             let identity = SkillIdentity(sourceKey: .localPath(checkout.path), repositoryRelativePath: "alpha")
             try await driver.choose(checkout.lastPathComponent, in: "全部来源")
             _ = try await driver.element("匹配 1 个，共 \(total) 个")
+            func pressMore() async throws {
+                let moreButtons = try await driver.waitFor("更多操作 alpha[\(index)]") {
+                    let matches = driver.all { $0 == "更多操作 alpha" }
+                    return matches.count > index ? matches : nil
+                }
+                XCTAssertEqual((moreButtons[index] as AnyObject).accessibilityPerformPress?(), true)
+            }
+            try await pressMore()
             try await driver.openSurface("调用面 alpha", model: model)
             try await driver.choose(workspace.path, in: "仅个人范围")
-            _ = try await driver.element("Claude Code 在项目 \(workspace.lastPathComponent)", exact: false)
+            _ = try await driver.conclusion("在 Claude Code 中可用", project: workspace.lastPathComponent)
             let scope = SurfaceScope(host: .claude, version: nil, workspace: workspace.path, mode: nil)
             let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
             XCTAssertEqual(report.installation, .present)
@@ -43,11 +51,7 @@ extension ControlPlaneE2ETests {
             try await driver.press("关闭")
             try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
 
-            let moreButtons = try await driver.waitFor("更多操作 alpha[\(index)]") {
-                let matches = driver.all { $0 == "更多操作 alpha" }
-                return matches.count > index ? matches : nil
-            }
-            XCTAssertEqual((moreButtons[index] as AnyObject).accessibilityPerformPress?(), true)
+            try await pressMore()
             try await driver.press("查看内容")
             try await driver.press("安装位置与维护详情")
             _ = try await driver.element(links[index].path)
@@ -96,7 +100,7 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("匹配 1 个，共 3 个")
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Claude Code 在项目 project", exact: false)
+        _ = try await driver.element("Claude Code 在项目「project」", exact: false)
 
         let report = model.readModel.surface(for: nodes[0], in: scope, observations: [])
         let ambiguity = report.nameConflicts.first { $0.diagnostic?.kind == .ambiguous }
@@ -110,8 +114,8 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(projectReport.nameConflicts.map(\.id), report.nameConflicts.map(\.id))
         XCTAssertEqual(report.nativeCommand, "/alpha")
         XCTAssertTrue(isUnknown(report.nativeCall))
-        let ambiguitySummary = driver.find { $0.contains("个人范围") && $0.contains("歧义共存") && $0.contains("恢复") }
-        let shadowingSummary = driver.find { $0.contains("Project Skill 被遮蔽") && $0.contains("恢复") }
+        let ambiguitySummary = driver.find { $0.contains("个人范围") && $0.contains("歧义共存") && $0.contains("下一步") }
+        let shadowingSummary = driver.find { $0.contains("Project Skill 被遮蔽") && $0.contains("下一步") }
         XCTAssertNotNil(ambiguitySummary)
         XCTAssertNotNil(shadowingSummary)
         try await attachSkillSurfaceWindow(driver, named: "claude-mixed-summary")
@@ -138,7 +142,7 @@ extension ControlPlaneE2ETests {
             let matches = labels.indices.filter { labels[$0...].starts(with: entry) }
             XCTAssertEqual(matches.count, 1, "\(route) · \(attribution) · \(destination) 须有一条紧邻指引")
         }
-        XCTAssertNil(driver.find { $0.hasPrefix("恢复 · ") && $0.contains(review) })
+        XCTAssertNil(driver.find { $0.contains("下一步 · ") && $0.contains(review) })
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         try await driver.choose("C", in: "全部来源")
@@ -287,7 +291,7 @@ extension ControlPlaneE2ETests {
 
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Codex 在项目 project", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: "project")
         XCTAssertNil(driver.find { $0.hasPrefix("入口盘点不完整") })
         XCTAssertNil(driver.find { $0 == "当前范围没有入口" })
 
@@ -329,6 +333,7 @@ extension ControlPlaneE2ETests {
         XCTAssertNil(driver.find { $0 == "调用面 alpha" })
         try FileManager.default.removeItem(at: shared)
         try fixture.link(original, at: shared)
+        try await driver.press("个人")
         try await driver.openSurface("调用面 beta", model: model)
         try await driver.waitFor("修复后重查清除缺口") {
             model.canInspectInvocationSurface && model.readModel.entryInventory.unidentifiedGaps.isEmpty ? () : nil
@@ -342,7 +347,7 @@ extension ControlPlaneE2ETests {
         XCTAssertTrue(model.readModel.matches(installed).contains(.skill(identity)))
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Codex 在项目 project", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: "project")
         XCTAssertNil(driver.find { $0.hasPrefix("入口盘点不完整") })
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.sheets.isEmpty ? () : nil }
@@ -468,8 +473,10 @@ extension ControlPlaneE2ETests {
         try await driver.waitFor("两条档位差异清除") {
             model.canInspectInvocationSurface && model.readModel.entryInventory.conflicts.isEmpty ? () : nil
         }
-        _ = try await driver.element("Codex 在个人范围有已确认入口", exact: false)
-        XCTAssertNil(driver.find { $0.contains(review) || $0.hasPrefix("依据 \(body.path)") || $0.hasPrefix("依据 \(policy.path)") })
+        _ = try await driver.conclusion("在 Codex 中可用", project: nil)
+        try await driver.waitUntilGone("档位差异与依据") {
+            $0.contains(review) || $0.hasPrefix("依据 \(body.path)") || $0.hasPrefix("依据 \(policy.path)")
+        }
         try driver.scrollDetail(to: 0)
         try await attachSkillSurfaceWindow(driver, named: "s8-projection-rechecked")
         XCTAssertEqual(try invocationTree(fixture.directory), restored)

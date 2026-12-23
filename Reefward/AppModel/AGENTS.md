@@ -53,6 +53,12 @@
 - `librarySources` 按来源键合并已发现来源与已接管条目，供主窗来源筛选及分组共用标题。
 - 阅读器以当前 `SkillDirectoryNode` 调用 `AppModel.skillFiles(for:)` 和 `readSkillFile(named:for:)`。列出 Skill 根内的 `SKILL.md` 和直接相邻的常规文本文件，返回文件名和本地路径。读取受管 Skill 时使用 Registry 锚定的上游。内容按需读取 UTF-8。缺失、非文本或无法读取时返回空列表或 `nil`。
 
+## `LoadReport.swift` 文件合同（L3）
+
+- 职责：少加载计算、启动扫描、用法快照。`StartupScanner` 只读扫描 Claude/Codex/Pi 会话启动；`LoadHistory` 把每个 AI 的用法快照存入 Application Support 的 `load-history.json`；`LoadReport` 按 repo://GLOSSARY.md「少加载」口径计算近 30 天合计、比例、每天柱图与逐次启动加载。
+- 不变量：会话正文不落盘不打印；Antigravity 不扫描；只存快照；TokenEstimate 与技能索引共用。
+- 验收：repo://ReefwardTests/LoadReportTests.swift。
+
 ## 调用面盘点合同（L3–L6）
 
 - `InvocationSurface.swift` 的 `installationEntryPaths(for:)` 返回带身份节点本轮实际安装入口的原见路径，供详情在入口断链成无身份缺口后继续定位。
@@ -98,3 +104,8 @@
 - 本地来源沿用公开首装的来源会话。确认只登记选中目录和物理锚点，候选列表不扩展扫描范围。
 - 接管按完整清单选择实际原件和一个宿主。确认前重查目录锚点、旧入口和选定目标。保留共享入口和未选宿主。
 - 批量预览持有最终档位、受影响项与阻断原因。确认重查同一范围，启用项批量提交主张并限定调和，停用项复用已核实撤回和登记读回。
+
+## 项目技能
+
+- `rescan()` 合并手动目录与宿主项目记录中归并后的项目，并把读取说明与项目档位发布到 Skill Read Model。
+- `setProjectExposure(skillCanonicalPaths:hosts:level:)` 是项目技能改档的唯一意图入口，单个技能与整个项目共用。一批只调和一次，只写实际读取该技能的宿主。先调和宿主配置，成功后保存主张并重扫，失败返回可展示的原因。

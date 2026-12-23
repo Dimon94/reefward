@@ -7,15 +7,42 @@ import UniformTypeIdentifiers
 struct ProjectSkillItem: Identifiable, Sendable {
     let id: String
     let node: SkillDirectoryNode
+    let canonicalPath: String
+    let projectRoot: String
     let displayName: String
     let summary: String
     let hosts: Set<AgentHost>
+    let levelsByHost: [AgentHost: ExposureLevel]
+
+    func level(for host: AgentHost) -> ExposureLevel {
+        levelsByHost[host] ?? .direct
+    }
+
+    var skillMarkdownPath: String {
+        URL(fileURLWithPath: canonicalPath).appendingPathComponent("SKILL.md").path
+    }
 }
 
 struct ProjectSkillGroup: Identifiable, Sendable {
     let id: String
     let title: String
+    let rootPath: String
+    let isAutomatic: Bool
     let skills: [ProjectSkillItem]
+
+    init(
+        id: String,
+        title: String,
+        rootPath: String? = nil,
+        isAutomatic: Bool = false,
+        skills: [ProjectSkillItem]
+    ) {
+        self.id = id
+        self.title = title
+        self.rootPath = rootPath ?? id
+        self.isAutomatic = isAutomatic
+        self.skills = skills
+    }
 }
 
 extension SkillReadModel {
@@ -24,7 +51,9 @@ extension SkillReadModel {
         skillEntriesByID: [SkillIdentity: SkillDirectoryEntry],
         unattributedInstallations: [UnattributedInstallationItem],
         verifiedNamesByPath: [String: String],
-        descriptionsByPath: [String: String]
+        descriptionsByPath: [String: String],
+        projectVisibilityClaims: [ProjectVisibilityClaim],
+        automaticProjectRoots: Set<String>
     ) -> [ProjectSkillGroup] {
         var unattributedByAsFound: [String: SkillDirectoryNode] = [:]
         for item in unattributedInstallations {
@@ -34,6 +63,11 @@ extension SkillReadModel {
                     unattributedByAsFound[installation.asFoundPath] = node
                 }
             }
+        }
+        var claimsByPath: [String: [AgentHost: ExposureLevel]] = [:]
+        for claim in projectVisibilityClaims {
+            let canonical = Discovery.resolveCanonical(claim.canonicalSkillPath)
+            claimsByPath[canonical, default: [:]][claim.host] = claim.exposureLevel
         }
         var byRoot: [String: [String: (node: SkillDirectoryNode, name: String, hosts: Set<AgentHost>)]] = [:]
         for entry in entryInventory.entries where entry.isInstallation && entry.scope == .project {
@@ -61,20 +95,27 @@ extension SkillReadModel {
             byRoot[root] = bucket
         }
         return byRoot.keys.sorted().compactMap { root in
-            let items = byRoot[root, default: [:]].map { target, info in
-                ProjectSkillItem(
+            let items: [ProjectSkillItem] = byRoot[root, default: [:]].map { target, info in
+                let canonicalTarget = Discovery.resolveCanonical(target)
+                return ProjectSkillItem(
                     id: "\(root)::\(target)",
                     node: info.node,
+                    canonicalPath: canonicalTarget,
+                    projectRoot: root,
                     displayName: info.name,
                     summary: descriptionsByPath[target] ?? "",
-                    hosts: info.hosts
+                    hosts: info.hosts,
+                    levelsByHost: claimsByPath[canonicalTarget] ?? [:]
                 )
             }
             .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
             guard !items.isEmpty else { return nil }
+            let canonicalRoot = Discovery.resolveCanonical(root)
             return ProjectSkillGroup(
                 id: root,
                 title: URL(fileURLWithPath: root).lastPathComponent,
+                rootPath: root,
+                isAutomatic: automaticProjectRoots.contains(canonicalRoot) || automaticProjectRoots.contains(root),
                 skills: items
             )
         }
@@ -102,6 +143,8 @@ struct SkillReadModel: Sendable {
     let entryInventory: EntryInventory
     let verifiedNamesByPath: [String: String]
     let projectSkillGroups: [ProjectSkillGroup]
+    let projectRecordWarnings: [String]
+    let projectVisibilityClaims: [ProjectVisibilityClaim]
     let personalSources: [(source: SkillSourceItem, skills: [SkillDirectoryEntry])]
     let lostManagedSkills: [ManagedSkillReadModel]
     let personalUnattributedInstallations: [UnattributedInstallationItem]
@@ -154,7 +197,10 @@ struct SkillReadModel: Sendable {
         indexHealthByHost: [AgentHost: SkillIndexHealth] = [:],
         descriptionsByPath: [String: String] = [:],
         entryInventory: EntryInventory? = nil,
-        verifiedNamesByPath: [String: String] = [:]
+        verifiedNamesByPath: [String: String] = [:],
+        projectRecordWarnings: [String] = [],
+        projectVisibilityClaims: [ProjectVisibilityClaim] = [],
+        automaticProjectRoots: Set<String> = []
     ) {
         self.indexHealthByHost = indexHealthByHost
         self.sources = sources
@@ -170,6 +216,8 @@ struct SkillReadModel: Sendable {
         self.descriptionsByPath = descriptionsByPath
         self.entryInventory = entryInventory ?? EntryInventory(outcome: scanOutcome, entries: [], issues: issues)
         self.verifiedNamesByPath = verifiedNamesByPath
+        self.projectRecordWarnings = projectRecordWarnings
+        self.projectVisibilityClaims = projectVisibilityClaims
         let sourcesByKey = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.sourcesByKey = sourcesByKey
         let skillEntriesByID = Dictionary(
@@ -182,7 +230,9 @@ struct SkillReadModel: Sendable {
             skillEntriesByID: skillEntriesByID,
             unattributedInstallations: unattributedInstallations,
             verifiedNamesByPath: verifiedNamesByPath,
-            descriptionsByPath: descriptionsByPath
+            descriptionsByPath: descriptionsByPath,
+            projectVisibilityClaims: projectVisibilityClaims,
+            automaticProjectRoots: automaticProjectRoots
         )
         self.projectSkillGroups = projectSkillGroups
         let managedSkillsByID = Dictionary(

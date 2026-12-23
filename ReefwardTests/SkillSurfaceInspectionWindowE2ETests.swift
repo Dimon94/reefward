@@ -62,11 +62,11 @@ extension ControlPlaneE2ETests {
                 try await driver.choose(source.title, in: "全部来源")
                 _ = try await driver.element("匹配 1 个，共 \(total) 个")
                 try await driver.openSurface("调用面 alpha", model: model)
-                _ = try await driver.element("Claude Code 在个人范围", exact: false)
+                _ = try await driver.element("生效范围 个人（全部项目通用）")
                 if !workspace.isEmpty { try await driver.choose(workspace, in: "仅个人范围") }
-                if !workspace.isEmpty { _ = try await driver.element("Claude Code 在项目 project", exact: false) }
+                if !workspace.isEmpty { _ = try await driver.element("Claude Code 在项目「project」", exact: false) }
                 let report = model.readModel.surface(for: .skill(identity), in: scope, observations: [])
-                let summary = driver.find { $0.contains(diagnostic.message) && $0.contains("恢复") }
+                let summary = driver.find { $0.contains(diagnostic.message) && $0.contains("下一步") }
                 print("LIB03 Claude · \(layout) · \(source.title) · \(report.nativeCommand) · 诊断 \(report.nameConflicts.compactMap(\.diagnostic).map(\.kind)) · 摘要 \(summary != nil)")
                 XCTAssertEqual(report.nativeCommand, "/alpha")
                 XCTAssertTrue(isUnknown(report.nativeCall))
@@ -134,7 +134,7 @@ extension ControlPlaneE2ETests {
         for (index, conflict) in report.nameConflicts.enumerated() {
             XCTAssertEqual(Set(conflict.entries.map(\.asFoundPath)), [shared[index].path, dedicated[index].path])
             let title = "\(conflict.name) · \(diagnostic.message)"
-            let row = driver.find { $0.contains(title) && $0.contains("恢复") }
+            let row = driver.find { $0.contains(title) && $0.contains("下一步") }
             print("LIB03 同名摘要 · 组 \(conflict.name) · \(row.map(driver.label(of:)) ?? "未找到具名摘要")")
             XCTAssertNotNil(row, title)
         }
@@ -149,9 +149,9 @@ extension ControlPlaneE2ETests {
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         let singleName = try XCTUnwrap(names.first { $0 != displayName })
         try await driver.press("调用面 \(singleName)")
-        _ = try await driver.element("调用面 · \(singleName)")
+        _ = try await driver.element("\(singleName) 使用检查")
         let single = try await driver.waitFor("单组冲突摘要") {
-            driver.find { $0.contains(diagnostic.message) && $0.contains("恢复") }
+            driver.find { $0.contains(diagnostic.message) && $0.contains("下一步") }
         }
         XCTAssertTrue(driver.label(of: single).hasPrefix(diagnostic.message))
         print("LIB03 同名单组 · \(driver.label(of: single))")
@@ -195,7 +195,7 @@ extension ControlPlaneE2ETests {
             do {
                 try await driver.waitFor("调和同步已暂停在登记检出") { await inspector.isPaused ? () : nil }
                 try await driver.press("调用面 alpha")
-                _ = try await driver.element("调用面 · alpha")
+                _ = try await driver.element("alpha 使用检查")
                 XCTAssertEqual(runs, [.projectionSync])
                 XCTAssertNil(driver.find { $0.contains(hint) })
                 let recheck = try await driver.element("重查")
@@ -284,7 +284,7 @@ extension ControlPlaneE2ETests {
         try fixture.write(existing + "alpha\tOriginal description\t\(original.path)\n", at: catalog)
         let before = try invocationTree(fixture.directory)
         try await driver.press("调用面 alpha")
-        _ = try await driver.element("Codex 技能索引仍收录仅手动技能", exact: false)
+        _ = try await driver.element("仅手动技能仍留在 Codex 自动搜索索引里", exact: false)
         try await attachSkillSurfaceWindow(driver, named: "registered-original-residue")
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
@@ -328,16 +328,16 @@ extension ControlPlaneE2ETests {
         let before = try invocationTree(fixture.directory)
         try await driver.choose("Codex", in: "全部宿主")
         try await driver.press("调用面 alpha")
-        _ = try await driver.element("Codex 技能索引仍收录仅手动技能", exact: false)
+        _ = try await driver.element("仅手动技能仍留在 Codex 自动搜索索引里", exact: false)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Codex 在项目 project", exact: false)
+        _ = try await driver.element("Codex 在项目「project」", exact: false)
 
         let scope = SurfaceScope(host: .codex, version: nil, workspace: project.path, mode: .catalog)
         let report = model.readModel.surface(for: .skill(alpha), in: scope, observations: [])
         XCTAssertEqual(report.indexMembership, .included(.catalog, paths: targets.sorted()))
         for checkout in [second, projectOnly] {
             let target = checkout.lastPathComponent + "/alpha/SKILL.md"
-            let summary = driver.find { $0.hasPrefix("索引行 · ") && $0.contains(target) }
+            let summary = driver.find { $0.hasPrefix("索引记录异常 · ") && $0.contains(target) }
             print("LIB03 summary · 项目摘要 \(target) 可定位 \(summary != nil)")
             XCTAssertNotNil(summary, target)
         }
@@ -460,6 +460,9 @@ final class SkillSurfaceWindowDriver {
         throw NSError(domain: "ReefwardWindow", code: 1,
                       userInfo: [NSLocalizedDescriptionKey: "窗口等待超时：\(description)"])
     }
+    func waitUntilGone(_ description: String, _ matches: (String) -> Bool) async throws {
+        try await waitFor("\(description) 消失") { find(matches) == nil ? () : nil }
+    }
     private func surfaceMoreLabel(for surfaceText: String) -> String? {
         guard surfaceText.hasPrefix("调用面 "), !surfaceText.hasPrefix("调用面 · ") else { return nil }
         let name = String(surfaceText.dropFirst("调用面 ".count))
@@ -470,6 +473,11 @@ final class SkillSurfaceWindowDriver {
         if let expand = find({ $0.hasPrefix("展开 ") }),
            (expand as AnyObject).isAccessibilityEnabled?() == true {
             _ = (expand as AnyObject).accessibilityPerformPress?()
+            return
+        }
+        if let projectTab = find({ $0 == "项目" }),
+           (projectTab as AnyObject).isAccessibilityEnabled?() == true {
+            _ = (projectTab as AnyObject).accessibilityPerformPress?()
         }
     }
 
@@ -490,8 +498,16 @@ final class SkillSurfaceWindowDriver {
             }
         }
         var expandedAttention = false
+        var expandedTechnicalDetails = false
         return try await waitFor(text) {
             if let match = find({ exact ? $0 == text : $0.contains(text) }) { return match }
+            if !expandedTechnicalDetails, window.attachedSheet != nil,
+               let toggle = find({ $0 == "查看技术详情" }),
+               (toggle as AnyObject).isAccessibilityEnabled?() == true {
+                expandedTechnicalDetails = true
+                _ = (toggle as AnyObject).accessibilityPerformPress?()
+                return nil
+            }
             if !expandedAttention, let attention = find({ $0 == "需要处理" }),
                (attention as AnyObject).isAccessibilityEnabled?() == true {
                 expandedAttention = true
@@ -531,15 +547,33 @@ final class SkillSurfaceWindowDriver {
         }
     }
     func press(_ text: String = "按钮", where matches: (String) -> Bool) async throws {
+        var expandedTechnicalDetails = false
         let control: NSObject = try await waitFor(text) {
-            guard let control = find(matches),
-                  (control as AnyObject).isAccessibilityEnabled?() == true else { return nil }
-            return control
+            if let control = find(matches),
+               (control as AnyObject).isAccessibilityEnabled?() == true {
+                return control
+            }
+            if !expandedTechnicalDetails, window.attachedSheet != nil,
+               let toggle = find({ $0 == "查看技术详情" }),
+               (toggle as AnyObject).isAccessibilityEnabled?() == true {
+                expandedTechnicalDetails = true
+                _ = (toggle as AnyObject).accessibilityPerformPress?()
+            }
+            return nil
         }
         XCTAssertEqual((control as AnyObject).accessibilityPerformPress?(), true, text)
     }
 
-    func openSurface(_ text: String, model: AppModel) async throws {
+    func conclusion(_ headline: String, project: String?) async throws -> NSObject {
+        try await waitFor("\(headline) · \(project ?? "个人范围")") {
+            let scope = find {
+                $0.hasPrefix("生效范围 ") && (project.map($0.contains) ?? ($0 == "生效范围 个人（全部项目通用）"))
+            }
+            return scope == nil ? nil : find { $0.contains(headline) }
+        }
+    }
+
+    func openSurface(_ text: String, model: AppModel, expandsDetails: Bool = true) async throws {
         var starts = 0
         let tracking = model.$activeRun.sink { if $0 == .invocationInspection { starts += 1 } }
         defer { tracking.cancel() }
@@ -555,6 +589,7 @@ final class SkillSurfaceWindowDriver {
                 try await Task.sleep(for: .milliseconds(50))
             }
         }
+        if expandsDetails { try await press("查看技术详情") }
     }
 
     func popup(containing title: String) -> NSPopUpButton? {
@@ -566,6 +601,10 @@ final class SkillSurfaceWindowDriver {
     }
 
     func choose(_ title: String, in popupWith: String) async throws {
+        func menuTitle(_ text: String) -> String {
+            text.hasPrefix("/") ? "项目 · \((text as NSString).lastPathComponent)" : text
+        }
+        let title = menuTitle(title), popupWith = menuTitle(popupWith)
         if window.attachedSheet == nil, popup(containing: popupWith) == nil {
             if popupWith == "全部宿主" {
                 pendingHostTitle = title == "全部宿主" ? nil : title

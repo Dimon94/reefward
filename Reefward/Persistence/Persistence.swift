@@ -105,6 +105,7 @@ struct RegistryDocument: Codable, Equatable, Sendable {
     var checkoutObservations: [String: CheckoutObservation]
     var managedSkills: [ManagedSkillRecord]
     var visibilityClaims: [VisibilityClaim]
+    var projectVisibilityClaims: [ProjectVisibilityClaim] = []
 
     var indexModes: [AgentHost: SkillIndexMode] = [:]
 
@@ -114,7 +115,8 @@ struct RegistryDocument: Codable, Equatable, Sendable {
         sourceMappings: [String: SourceMappingRecord],
         checkoutObservations: [String: CheckoutObservation],
         managedSkills: [ManagedSkillRecord] = [],
-        visibilityClaims: [VisibilityClaim]
+        visibilityClaims: [VisibilityClaim],
+        projectVisibilityClaims: [ProjectVisibilityClaim] = []
     ) {
         self.schemaVersion = schemaVersion
         self.projectScanRoots = projectScanRoots
@@ -122,6 +124,7 @@ struct RegistryDocument: Codable, Equatable, Sendable {
         self.checkoutObservations = checkoutObservations
         self.managedSkills = managedSkills
         self.visibilityClaims = visibilityClaims
+        self.projectVisibilityClaims = projectVisibilityClaims
     }
 
     init(from decoder: Decoder) throws {
@@ -132,6 +135,9 @@ struct RegistryDocument: Codable, Equatable, Sendable {
         checkoutObservations = try fields.decode([String: CheckoutObservation].self, forKey: .checkoutObservations)
         managedSkills = try fields.decode([ManagedSkillRecord].self, forKey: .managedSkills)
         visibilityClaims = try fields.decode([VisibilityClaim].self, forKey: .visibilityClaims)
+        if fields.contains(.projectVisibilityClaims) {
+            projectVisibilityClaims = try fields.decode([ProjectVisibilityClaim].self, forKey: .projectVisibilityClaims)
+        }
         if fields.contains(.indexModes) {
             indexModes = try fields.decode([AgentHost: SkillIndexMode].self, forKey: .indexModes)
         }
@@ -162,6 +168,12 @@ struct RegistryDocument: Codable, Equatable, Sendable {
         let claimKeys = visibilityClaims.map(VisibilityClaimKey.init)
         guard Set(claimKeys).count == claimKeys.count,
               visibilityClaims.allSatisfy(\.isValid) else {
+            throw RegistryValidationError.invalidVisibilityClaim
+        }
+
+        let projectClaimKeys = projectVisibilityClaims.map(ProjectVisibilityClaimKey.init)
+        guard Set(projectClaimKeys).count == projectClaimKeys.count,
+              projectVisibilityClaims.allSatisfy(\.isValid) else {
             throw RegistryValidationError.invalidVisibilityClaim
         }
     }
@@ -257,6 +269,35 @@ struct VisibilityClaimKey: Hashable {
     init(_ claim: VisibilityClaim) {
         skillSourceKey = claim.skillSourceKey
         repositoryRelativePath = claim.repositoryRelativePath
+        host = claim.host
+    }
+}
+
+struct ProjectVisibilityClaim: Codable, Equatable, Hashable, Sendable {
+    let canonicalSkillPath: String
+    let host: AgentHost
+    let exposureLevel: ExposureLevel
+
+    var isSupportedByHost: Bool {
+        HostProfiles.profile(for: host).supportsProjectExposure(exposureLevel)
+    }
+
+    fileprivate var isValid: Bool {
+        isSupportedByHost && isNormalizedAbsolutePath(canonicalSkillPath)
+    }
+}
+
+struct ProjectVisibilityClaimKey: Hashable, Sendable {
+    let canonicalSkillPath: String
+    let host: AgentHost
+
+    init(canonicalSkillPath: String, host: AgentHost) {
+        self.canonicalSkillPath = canonicalSkillPath
+        self.host = host
+    }
+
+    init(_ claim: ProjectVisibilityClaim) {
+        canonicalSkillPath = claim.canonicalSkillPath
         host = claim.host
     }
 }

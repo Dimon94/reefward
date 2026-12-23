@@ -54,7 +54,7 @@ _Avoid_: 用 frontmatter `name`、安装目录名或安装位置作去重主键�
 : Reefward 自动发现个人 Skill Installation 的受支持根目录。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills`，Pi 使用 `~/.pi/agent/skills`，Antigravity 使用 `~/.gemini/config/skills`。Codex、Pi 与 Antigravity 共读 `~/.agents/skills`。
 
 **Project Scan Root**
-: 用户明确选择并保存的项目父目录。Reefward 只在这些目录内递归发现任意含 SKILL.md 的目录，不遍历整个 Home。保存时校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
+: 由 Claude Code（`~/.claude.json`）与 Codex（`~/.codex/config.toml`）项目记录自动发现、或由用户在设置页手动添加的项目目录。Reefward 只在这些目录内发现含 SKILL.md 的项目技能并按 Git 仓库归并多个工作树，不遍历整个 Home。保存与自动采纳时均校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
 
 **Scan Root**
 : Personal Skill Root 与 Project Scan Root 的统称。Reefward 的全部发现动作只发生在 Scan Root 内。
@@ -175,6 +175,9 @@ _Avoid_: 启动时把全部 Skill 正文一次性注入系统提示词。
 **技能索引（Skill Index）**
 : Reefward 为有「按需搜索」条目的已验证宿主生成的元 Skill。名称与描述固定。默认静态表 `catalog.tsv` 收录该宿主的按需条目。用户可逐宿主选择 CLI Top-5，Agent 以关键词查询并取得最多五个可读的技能路径。
 _Avoid_: 在索引中混入业务执行指令或暴露仅人类调用的 Skill。
+
+**少加载**
+: 近 30 天里，AI 每次启动时，Reefward 管理的技能实际加载的 token 与「全部设为常驻自动」时的差额之和。只算启动时那一次技能清单，不算会话内再读；只算 Reefward 管理的技能，不含插件和 AI 自带技能；按每次启动当时的用法计算，没有当时快照的启动不计；token 用字符数除以四的同一估算，界面前缀「约」；Antigravity 读不到启动次数，只显示每次启动的差额，不计入合计。
 
 ## 品牌策略词汇
 

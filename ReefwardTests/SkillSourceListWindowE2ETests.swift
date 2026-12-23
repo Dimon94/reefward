@@ -460,15 +460,13 @@ extension ControlPlaneE2ETests {
         try disk.writeSkill("alpha", at: projectSkill)
         let projectBytes = try Data(contentsOf: projectSkill)
         await model.addProjectScanRoot(projectDir)
-        _ = try await driver.waitFor("S16 项目技能按项目只读分组列出") {
-            driver.find { $0.contains("demo-project") && $0.contains("只读") } != nil ? () : nil
-        }
+        try await driver.press("项目")
+        let projectCard = "项目 demo-project，1 个技能"
+        _ = try await driver.element(projectCard)
         XCTAssertNotNil(model.readModel.managedSkill(for: alpha))
         let rootCanonical = try XCTUnwrap(model.readModel.projectScanRoots.first?.canonicalPath)
         await model.removeProjectScanRoot(canonicalPath: rootCanonical)
-        _ = try await driver.waitFor("S16 移除项目文件夹后分组消失") {
-            driver.find { $0.contains("demo-project") && $0.contains("只读") } == nil ? () : nil
-        }
+        try await driver.waitUntilGone("S16 移除项目文件夹后分组") { $0 == projectCard }
         XCTAssertEqual(try Data(contentsOf: projectSkill), projectBytes)
 
         driver.window.setContentSize(NSSize(width: 860, height: 560))

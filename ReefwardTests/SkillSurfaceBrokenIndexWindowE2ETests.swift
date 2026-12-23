@@ -289,7 +289,7 @@ extension ControlPlaneE2ETests {
         let broken = try await recheck("A 断链") { data in
             data.entryInventory.unidentifiedGaps.contains { $0.asFoundPath == a.path }
         }
-        _ = try await driver.element("无身份缺口 · ", exact: false)
+        _ = try await driver.element("入口内容异常 · ", exact: false)
         let current = try XCTUnwrap(selection.resolvedNode(in: broken))
         XCTAssertEqual(current, node)
         if !hasSibling { XCTAssertNotNil(broken.skillEntry(for: fixture.localIdentity("alpha"))) }
@@ -306,8 +306,8 @@ extension ControlPlaneE2ETests {
         XCTAssertEqual(broken.entryInventory.unidentifiedGaps.filter { $0.asFoundPath == a.path }.count, 1)
         XCTAssertEqual(try fixture.linkTarget(a), project.appendingPathComponent("missing/alpha").path)
 
-        let visible = driver.find { $0 == pathIncluded }
         let nodeFact = try await driver.element("磁盘收录 未收录 \(modeTitle)")
+        let visible = driver.find { $0 == pathIncluded }
         print("LIB03 \(shot) · \(driver.label(of: nodeFact)) · 原行 \(rawRow.kind) · \(visible.map(driver.label(of:)) ?? "无原路径收录")")
         XCTAssertNotNil(visible, shot)
         _ = try await driver.element(hasSibling ? "已安装 已安装（Codex 已确认入口）" : "已安装 未知 · 入口盘点不完整")
@@ -337,7 +337,7 @@ extension ControlPlaneE2ETests {
             }
         }
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("无身份缺口 · ", exact: false)
+        _ = try await driver.element("入口内容异常 · ", exact: false)
         try await driver.choose("Claude Code", in: host.displayName)
         _ = try await driver.element("宿主程序 Unknown · 未核实 Claude Code 是否安装及版本")
         XCTAssertNil(driver.find { $0.hasPrefix(pathFact) || $0 == "复制路径 \(index.path)" })
@@ -387,7 +387,7 @@ extension ControlPlaneE2ETests {
         }
         XCTAssertFalse(occupied.entryInventory.unidentifiedGaps.contains { $0.asFoundPath == a.path })
         XCTAssertEqual(selection.resolvedNode(in: occupied), node)
-        XCTAssertNil(driver.find { $0.hasPrefix(pathFact) || $0 == "复制路径 \(body)" })
+        try await driver.waitUntilGone("原路径收录") { $0.hasPrefix(pathFact) || $0 == "复制路径 \(body)" }
         XCTAssertEqual(occupied.surface(for: .skill(fixture.localIdentity("gamma")), in: scope, observations: []).indexMembership,
                        .included(mode, paths: [body]))
 

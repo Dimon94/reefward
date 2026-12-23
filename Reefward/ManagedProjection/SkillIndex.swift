@@ -195,6 +195,6 @@ struct SkillIndexArtifact {
     }
 
     private static func tokens(for characters: Int) -> Int {
-        (characters + 3) / 4
+        TokenEstimate.tokens(characters: characters)
     }
 }

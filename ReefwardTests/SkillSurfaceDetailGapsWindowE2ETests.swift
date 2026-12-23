@@ -171,7 +171,7 @@ extension ControlPlaneE2ETests {
         try await driver.choose("来源不明", in: "全部来源")
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
-        _ = try await driver.element("Codex 在项目 project 有已确认入口", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: "project")
         _ = try await driver.element("复制路径 \(link.path)")
 
         try FileManager.default.removeItem(at: link)
@@ -181,14 +181,14 @@ extension ControlPlaneE2ETests {
         let notice = try await driver.element("入口盘点不完整，不能断言当前范围没有入口。", exact: false)
         XCTAssertTrue(driver.label(of: notice).contains("无身份缺口"))
         XCTAssertNil(driver.find { $0 == "无法定位原选择" })
-        _ = try await driver.element("调用面 · alpha")
+        _ = try await driver.element("alpha 使用检查")
         _ = try await driver.element("复制路径 \(link.path)")
         for impact in ["Codex（所选） · 已确认可达", "Pi（未选消费者） · 候选 Pi 1.9.1 · 不计安装、不授予写权",
                        "Antigravity（未选消费者） · 候选 Antigravity ACP 1.5.25 · 不计安装、不授予写权"] {
             _ = try await driver.element(impact, exact: false)
         }
         _ = try await driver.element("恢复方向 · ", exact: false)
-        XCTAssertNil(driver.find { $0.contains("有已确认入口") })
+        XCTAssertNil(driver.find { $0.contains("在 Codex 中可用") })
         let gap = try XCTUnwrap(model.readModel.entryInventory.unidentifiedGaps.first { $0.asFoundPath == link.path })
         XCTAssertNil(gap.identity)
         XCTAssertTrue(gap.registrations.isEmpty)
@@ -200,7 +200,7 @@ extension ControlPlaneE2ETests {
         try FileManager.default.removeItem(at: link)
         try fixture.link(original, at: link)
         try await driver.press("重查")
-        _ = try await driver.element("Codex 在项目 project 有已确认入口", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: "project")
         XCTAssertNil(driver.find { $0.hasPrefix("入口盘点不完整") })
         XCTAssertEqual(try invocationTree(fixture.directory), before)
 
@@ -268,12 +268,11 @@ extension ControlPlaneE2ETests {
         try await driver.waitFor("同指纹副本接替旧组") {
             model.canInspectInvocationSurface && model.readModel.unattributedItem(for: id)?.canonicalPath == copy.path ? () : nil
         }
-        _ = try await driver.element("调用面 · alpha")
-        let leaked = driver.find {
+        _ = try await driver.element("alpha 使用检查")
+        try await driver.waitUntilGone("同指纹副本的入口与命令") {
             $0 == "复制路径 \(copy.path)" || $0 == "复制路径 \(copyBody)" ||
-                $0 == "复制路径 \(piIndex.path)" || $0.contains("有已确认入口") || $0 == "复制命令 $alpha"
+                $0 == "复制路径 \(piIndex.path)" || $0.contains("在 Codex 中可用") || $0 == "复制命令 $alpha"
         }
-        XCTAssertNil(leaked)
         _ = try await driver.element("复制路径 \(link.path)")
         _ = try await driver.element("已安装 未知 · 入口盘点不完整")
         _ = try await driver.element("命令格式 $<name>", exact: false)
@@ -327,7 +326,7 @@ extension ControlPlaneE2ETests {
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
         _ = try await driver.element("复制路径 \(copy.path)")
-        _ = try await driver.element("Codex 在项目 project 有已确认入口", exact: false)
+        _ = try await driver.conclusion("在 Codex 中可用", project: "project")
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
         XCTAssertEqual(try invocationTree(fixture.directory), unreadable)
@@ -347,7 +346,7 @@ extension ControlPlaneE2ETests {
         XCTAssertFalse(fixture.exists(expected))
         let before = try invocationTree(fixture.directory)
         try await driver.openSurface("调用面 alpha", model: model)
-        _ = try await driver.element("Codex 在个人范围未发现安装", exact: false)
+        _ = try await driver.conclusion("尚未安装到 Codex", project: nil)
         _ = try await driver.element("入口 0 个")
         _ = try await driver.element("当前范围没有入口")
         _ = try await driver.element("登记的预期路径 · 未见实物")

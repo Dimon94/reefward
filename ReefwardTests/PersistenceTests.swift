@@ -213,7 +213,7 @@ final class PersistenceTests: XCTestCase {
         )
         XCTAssertEqual(
             Set(rewritten.keys),
-            ["schemaVersion", "projectScanRoots", "sourceMappings", "checkoutObservations", "managedSkills", "visibilityClaims", "indexModes"]
+            ["schemaVersion", "projectScanRoots", "sourceMappings", "checkoutObservations", "managedSkills", "visibilityClaims", "indexModes", "projectVisibilityClaims"]
         )
         XCTAssertEqual(rewritten["indexModes"] as? [String: String], [:])
         XCTAssertNil(rewritten["futureOptional"])
