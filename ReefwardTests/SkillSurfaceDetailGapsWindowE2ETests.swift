@@ -269,11 +269,10 @@ extension ControlPlaneE2ETests {
             model.canInspectInvocationSurface && model.readModel.unattributedItem(for: id)?.canonicalPath == copy.path ? () : nil
         }
         _ = try await driver.element("调用面 · alpha")
-        let leaked = driver.find {
+        try await driver.waitUntilGone("同指纹副本的入口与命令") {
             $0 == "复制路径 \(copy.path)" || $0 == "复制路径 \(copyBody)" ||
                 $0 == "复制路径 \(piIndex.path)" || $0.contains("有已确认入口") || $0 == "复制命令 $alpha"
         }
-        XCTAssertNil(leaked)
         _ = try await driver.element("复制路径 \(link.path)")
         _ = try await driver.element("已安装 未知 · 入口盘点不完整")
         _ = try await driver.element("命令格式 $<name>", exact: false)

@@ -39,6 +39,7 @@ struct ContentView: View {
     @State private var showsRecentActivity = false
     @State private var showsGuide = false
     @State private var sourceSheet: SourceSheet?
+    @State private var titleBarLeadingInset: CGFloat = 0
 
     private enum SourceSheet: Identifiable, Hashable {
         case publicGit
@@ -62,6 +63,8 @@ struct ContentView: View {
         }
         .frame(minWidth: 860, minHeight: 560)
         .background(DesignTokens.Brand.themeBackground, ignoresSafeAreaEdges: .all)
+        .background(UnifiedTitleBarAccessor(leadingInset: $titleBarLeadingInset))
+        .ignoresSafeArea(.container, edges: .top)
         .task {
             if !model.registryReady && model.registryRecovery == nil {
                 await model.start()
@@ -127,15 +130,14 @@ struct ContentView: View {
 
     private var skillBrowser: some View {
         ZStack {
-            VStack(spacing: 0) {
-                ResultAreaView(model: model)
-                SkillSourceList(
-                    model: model,
-                    open: { reader = SkillReaderSelection(node: $0, name: $1) },
-                    addSource: { sourceSheet = .publicGit },
-                    openSkillIndex: { showsSkillIndex = true }
-                )
-            }
+            SkillSourceList(
+                model: model,
+                titleBarLeadingInset: titleBarLeadingInset,
+                open: { reader = SkillReaderSelection(node: $0, name: $1) },
+                addSource: { sourceSheet = .publicGit },
+                openSkillIndex: { showsSkillIndex = true },
+                resultBanner: { ResultAreaView(model: model) }
+            )
             .disabled(reader != nil)
             .accessibilityHidden(reader != nil)
             if let reader {
@@ -287,6 +289,70 @@ private struct SkillIndexSheet: View {
 }
 
 // 信息/警示分级、可关闭；同一动作不出现第二处反馈样式。
+
+private struct UnifiedTitleBarAccessor: NSViewRepresentable {
+    @Binding var leadingInset: CGFloat
+
+    final class TrackingView: NSView {
+        weak var configuredWindow: NSWindow?
+        var onWindow: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, configuredWindow !== window else { return }
+            configuredWindow = window
+            let callback = onWindow
+            DispatchQueue.main.async { [weak window] in
+                guard let window else { return }
+                callback?(window)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onWindow = { window in
+            configure(window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: TrackingView, context: Context) {}
+
+    private func configure(_ window: NSWindow) {
+        guard window.styleMask.contains(.titled) else {
+            if leadingInset != 0 {
+                leadingInset = 0
+            }
+            return
+        }
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        if !window.styleMask.contains(.fullSizeContentView) {
+            window.styleMask.insert(.fullSizeContentView)
+        }
+        window.isMovableByWindowBackground = true
+        if window.toolbar == nil {
+            let toolbar = NSToolbar(identifier: NSToolbar.Identifier("reefward.unified.titlebar"))
+            toolbar.showsBaselineSeparator = false
+            window.toolbar = toolbar
+        }
+        if window.toolbarStyle != .unified {
+            window.toolbarStyle = .unified
+        }
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+            .compactMap { window.standardWindowButton($0) }
+            .filter { !$0.isHidden }
+        let maxRight = buttons.compactMap { button -> CGFloat? in
+            guard let superview = button.superview else { return nil }
+            return superview.convert(button.frame, to: nil).maxX
+        }.max() ?? 0
+        let computed = maxRight > 0 ? ceil(maxRight) + 14 : 78
+        if abs(leadingInset - computed) > 0.5 {
+            leadingInset = computed
+        }
+    }
+}
 
 private struct ResultAreaView: View {
     @ObservedObject var model: AppModel
@@ -513,7 +579,7 @@ private struct ProjectScanRootManagementView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("项目里的技能")
                     .font(DesignTokens.Fonts.heading)
-                Text("添加项目文件夹后，项目里的技能会按项目分组只读列出，不改动项目文件。")
+                Text("用这些 AI 打开过的项目会自动列出。没看到的，可以自己添加。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

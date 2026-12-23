@@ -78,6 +78,7 @@ extension ControlPlaneE2ETests {
         let pathLabel = "复制路径 \(copy.path)"
         try await driver.choose("来源不明", in: "全部来源")
         _ = try await driver.element("匹配 1 个，共 4 个")
+        try await driver.press("项目")
         try await driver.openSurface("调用面 alpha", model: model)
         try await driver.choose(project.path, in: "仅个人范围")
         _ = try await driver.element(installed, exact: false)
@@ -170,11 +171,10 @@ extension ControlPlaneE2ETests {
             let candidates = model.readModel.unattributedInstallations
             return model.canInspectInvocationSurface && candidates.map(\.canonicalPath) == [sameName.path] ? () : nil
         }
-        let reselect = driver.find { $0 == "请关闭详情并从列表重新选择技能。" } != nil
+        _ = try await driver.element("请关闭详情并从列表重新选择技能。")
         let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
         let showsOther = driver.find { $0 == "复制路径 \(sameName.path)" } != nil
-        print("LIB03 candidate recheck · 原路径已移除 · 同名候选仍在 · 提示重选 \(reselect) · 旧标题 \(staleTitle) · 替代路径 \(showsOther)")
-        XCTAssertTrue(reselect)
+        print("LIB03 candidate recheck · 原路径已移除 · 同名候选仍在 · 已提示重选 · 旧标题 \(staleTitle) · 替代路径 \(showsOther)")
         XCTAssertFalse(staleTitle)
         XCTAssertFalse(showsOther)
         XCTAssertNil(driver.find { $0 == "复制路径 \(copy.path)" || $0.contains("Pi（所选） · 候选") })
@@ -208,6 +208,7 @@ extension ControlPlaneE2ETests {
         _ = try await driver.element("匹配 0 个，共 4 个")
         try await driver.choose("残留或冲突", in: "全部状态")
         _ = try await driver.element("匹配 1 个，共 4 个")
+        try await driver.press("项目")
         try await driver.openSurface("调用面 alpha", model: model)
 
         try await driver.choose(project.path, in: "仅个人范围")
@@ -245,6 +246,7 @@ extension ControlPlaneE2ETests {
 
         try await driver.press("关闭")
         try await driver.waitFor("关闭调用面") { driver.window.attachedSheet == nil ? () : nil }
+        try await driver.press("个人")
         let source = try XCTUnwrap(model.readModel.librarySources.first { $0.key == fixture.localIdentity("alpha").sourceKey })
         try await driver.press("展开 \(source.title)")
         try await driver.choose("Codex", in: "全部宿主")
@@ -336,11 +338,10 @@ extension ControlPlaneE2ETests {
                 model.canInspectInvocationSurface && model.readModel.matches(.init(query: "只读普通项目技能")).isEmpty ? () : nil
             }
             XCTAssertEqual(model.readModel.matches(.init(query: "另一项目同名技能")).count, 1)
-            let reselect = driver.find { $0 == "请关闭详情并从列表重新选择技能。" } != nil
+            _ = try await driver.element("请关闭详情并从列表重新选择技能。")
             let staleTitle = driver.find { $0 == "调用面 · alpha" } != nil
             let staleDetails = driver.find { $0.hasPrefix("磁盘收录") || $0 == "复制路径 \(body.path)" } != nil
-            print("LIB03 F2 \(shot) · 列表移除 · 提示重选 \(reselect) · 旧标题 \(staleTitle) · 旧详情 \(staleDetails)")
-            XCTAssertTrue(reselect)
+            print("LIB03 F2 \(shot) · 列表移除 · 已提示重选 · 旧标题 \(staleTitle) · 旧详情 \(staleDetails)")
             XCTAssertFalse(staleTitle)
             XCTAssertFalse(staleDetails)
             try await attachSkillSurfaceWindow(driver, named: "\(shot)-reselect")
