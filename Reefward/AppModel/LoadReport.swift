@@ -237,8 +237,9 @@ struct LoadReport: Equatable, Sendable {
             savedByDay[day, default: 0] += saved
             actualByDay[day, default: 0] += snapshot.actualTokens
         }
+        let currentHistory = history.filter { $0.host != .antigravity || $0.at >= since }
         let latestByHost = Dictionary(
-            grouping: history, by: { $0.host }
+            grouping: currentHistory, by: { $0.host }
         ).compactMapValues { $0.max(by: { $0.at < $1.at }) }
         let rows = AgentHost.allCases.compactMap { host -> HostRow? in
             guard let snapshot = latestByHost[host] else { return nil }

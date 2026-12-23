@@ -263,6 +263,25 @@ final class LoadReportTests: XCTestCase {
         XCTAssertEqual(row?.savedPerStartup, 600)
     }
 
+    func testExpiredAntigravitySnapshotIsNotReportData() throws {
+        let snapshot = snapshot(
+            host: .antigravity,
+            at: secondsAgo(31 * 86400),
+            indexTokens: 0,
+            skills: [("alpha", .direct, 400), ("beta", .manualOnly, 600)]
+        )
+        let report = LoadReport.make(
+            startups: [],
+            history: [snapshot],
+            now: now,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        XCTAssertFalse(report.hasData)
+        XCTAssertEqual(report.savedTokens, 0)
+        XCTAssertEqual(report.baselineTokens, 0)
+        XCTAssertNil(report.hosts.first { $0.host == .antigravity })
+    }
+
     func testNegativeSavingsClampToZero() throws {
         let startupAt = secondsAgo(2 * 86400)
         let snapshot = snapshot(
