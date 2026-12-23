@@ -52,5 +52,5 @@
 ## `ProjectExposureReconciler.swift` 文件合同（L3）
 
 - `ProjectExposureReconciling.reconcile(claims:projectSkills:homeDirectory:supportDirectory:)` 把项目技能档位写到用户级宿主配置，不写项目目录。先按 `HostProfile.projectExposureSupport` 校验全部主张，不支持即失败且零写入。
-- Pi 使用 Reefward 独占的扩展、JSON 配置和按项目静态索引。Codex 只按绝对 `SKILL.md` 路径改写 `~/.codex/config.toml` 的 `[[skills.config]]`，首次写入前留单槽备份，替换前核对原字节。配置不可读、不是 UTF-8 或已被外部修改时停止写入。没有主张的技能不改动用户自有配置。
+- Pi 使用 Reefward 独占的扩展、JSON 配置和按项目静态索引。Codex 只按绝对 `SKILL.md` 路径改写 `~/.codex/config.toml` 的 `[[skills.config]]`，新增条目的表头带 `# reefward-project-skills` 标记，首次写入前留单槽备份 `config.toml.reefward-project-backup`（原文件缺失时为 `-missing`），替换前核对原字节。配置不可读、不是 UTF-8 或已被外部修改时停止写入。没有主张的技能不改动用户自有配置。
 - 决策见 repo://docs/adr/0014-project-skills-discovery-and-local-exposure.md，验收见 repo://ReefwardTests/ProjectSkillsE2ETests.swift。

@@ -102,4 +102,4 @@
 ## 项目技能
 
 - `rescan()` 合并手动目录与宿主项目记录中归并后的项目，并把读取说明与项目档位发布到 Skill Read Model。
-- `setProjectExposure(skillCanonicalPath:hosts:level:)` 是项目技能改档的唯一意图入口。先调和宿主配置，成功后保存主张并重扫，失败返回可展示的原因。
+- `setProjectExposure(skillCanonicalPaths:hosts:level:)` 是项目技能改档的唯一意图入口，单个技能与整个项目共用。一批只调和一次，只写实际读取该技能的宿主。先调和宿主配置，成功后保存主张并重扫，失败返回可展示的原因。

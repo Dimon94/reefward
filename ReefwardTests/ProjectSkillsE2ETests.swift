@@ -132,7 +132,7 @@ final class ProjectSkillsE2ETests: XCTestCase {
         let sharedA = try XCTUnwrap(groupA.skills.first { $0.displayName == "shared-name" })
 
         for level: ExposureLevel in [.indexed, .manualOnly, .disabled, .direct] {
-            let err = await model.setProjectExposure(skillCanonicalPath: projOnlyA.canonicalPath, hosts: [.pi], level: level)
+            let err = await model.setProjectExposure(skillCanonicalPaths: [projOnlyA.canonicalPath], hosts: [.pi], level: level)
             XCTAssertNil(err, "Pi level \(level) failed: \(err ?? "")")
             let refreshed = try XCTUnwrap(model.readModel.projectSkillGroups.first { $0.title == "projA" }?
                 .skills.first { $0.displayName == "proj-only" })
@@ -165,16 +165,16 @@ final class ProjectSkillsE2ETests: XCTestCase {
             print("S3 真实 Pi \(level.rawValue) 读回完成")
         }
 
-        let codexErr1 = await model.setProjectExposure(skillCanonicalPath: projOnlyA.canonicalPath, hosts: [.codex], level: .disabled)
+        let codexErr1 = await model.setProjectExposure(skillCanonicalPaths: [projOnlyA.canonicalPath], hosts: [.codex], level: .disabled)
         XCTAssertNil(codexErr1)
-        let codexErr2 = await model.setProjectExposure(skillCanonicalPath: sharedA.canonicalPath, hosts: [.codex], level: .disabled)
+        let codexErr2 = await model.setProjectExposure(skillCanonicalPaths: [sharedA.canonicalPath], hosts: [.codex], level: .disabled)
         XCTAssertNil(codexErr2)
 
         let codexConfigAfterDisable = try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8)
         XCTAssertTrue(codexConfigAfterDisable.contains("# user comment preserved"))
         XCTAssertTrue(codexConfigAfterDisable.contains(projOnlyA.skillMarkdownPath))
         XCTAssertTrue(codexConfigAfterDisable.contains("enabled = false"))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/config.toml.reefward-backup").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/config.toml.reefward-project-backup").path))
 
         if let codexBin = resolveExecutable("codex") {
             let projAPrompt = try runProcess(codexBin, args: ["debug", "prompt-input"], cwd: projA, env: [
@@ -191,7 +191,7 @@ final class ProjectSkillsE2ETests: XCTestCase {
             XCTAssertTrue(projBPrompt.contains("proj-only"), "projB skill must remain unaffected by projA disable")
         }
 
-        let codexRestoreErr = await model.setProjectExposure(skillCanonicalPath: projOnlyA.canonicalPath, hosts: [.codex], level: .direct)
+        let codexRestoreErr = await model.setProjectExposure(skillCanonicalPaths: [projOnlyA.canonicalPath], hosts: [.codex], level: .direct)
         XCTAssertNil(codexRestoreErr)
         let codexConfigAfterRestore = try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8)
         XCTAssertFalse(codexConfigAfterRestore.contains(projOnlyA.skillMarkdownPath))
@@ -209,7 +209,7 @@ final class ProjectSkillsE2ETests: XCTestCase {
 
         let invalidConfig = Data([0x23, 0xFF, 0xFE, 0x0A])
         try invalidConfig.write(to: home.appendingPathComponent(".codex/config.toml"))
-        let invalidError = await model.setProjectExposure(skillCanonicalPath: projOnlyA.canonicalPath, hosts: [.codex], level: .disabled)
+        let invalidError = await model.setProjectExposure(skillCanonicalPaths: [projOnlyA.canonicalPath], hosts: [.codex], level: .disabled)
         XCTAssertNotNil(invalidError)
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(".codex/config.toml")), invalidConfig)
 
@@ -217,6 +217,60 @@ final class ProjectSkillsE2ETests: XCTestCase {
         let afterGitStatus = try gitStatusPorcelain(at: projA)
         XCTAssertEqual(beforeHashes, afterHashes)
         XCTAssertEqual(beforeGitStatus, afterGitStatus)
+    }
+
+    @MainActor
+    func testS3_ProjectRowSetsWholeGroupThroughTheWindow() async throws {
+        let home = try makeIsolatedHome("group-home")
+        let bin = home.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        for name in ["claude", "codex", "pi"] {
+            let tool = bin.appendingPathComponent(name)
+            try "#!/bin/sh\necho 1.0.0\n".write(to: tool, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        }
+        let shop = try makeGitRepo("my-shop", skills: [
+            (".agents/skills/publish", "publish", "Publish"),
+            (".agents/skills/copy", "copy", "Copy"),
+            (".claude/skills/refund", "refund", "Refund"),
+        ])
+        let blog = try makeProjectDir("blog", skills: [(".agents/skills/new-post", "new-post", "New post")])
+        try writeClaudeProjects(home: home, paths: [shop.path, blog.path])
+        let hashesBefore = try directoryFileHashes(shop)
+        let model = AppModel(
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: home.appendingPathComponent("Library/Application Support/com.dimon.reefward", isDirectory: true)),
+            gitInspector: GitClient(), gitExecutor: GitClient(),
+            hostSearchPaths: [bin], hostApplications: []
+        )
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+        func levels(_ host: AgentHost, _ project: String) -> [String: ExposureLevel] {
+            let skills = model.readModel.projectSkillGroups.first { $0.title == project }?.skills ?? []
+            return Dictionary(uniqueKeysWithValues: skills.filter { $0.hosts.contains(host) }.map { ($0.displayName, $0.level(for: host)) })
+        }
+        try await driver.waitFor("项目列出") {
+            model.activeRun == nil && model.readModel.projectSkillGroups.count == 2 ? () : nil
+        }
+        try await driver.press("项目")
+        try await driver.press("my-shop，常驻自动")
+        try await driver.press("按需搜索")
+        try await driver.waitFor("整组按需搜索") {
+            levels(.pi, "my-shop") == ["publish": .indexed, "copy": .indexed] ? () : nil
+        }
+        XCTAssertEqual(levels(.codex, "my-shop"), ["publish": .direct, "copy": .direct], "Codex 不支持的档位保持原样")
+        _ = try await driver.waitFor("整组各不相同") { driver.find { $0 == "my-shop，各不相同" } }
+
+        try await driver.press("my-shop，Codex")
+        try await driver.waitFor("整组停用 Codex") {
+            levels(.codex, "my-shop") == ["publish": .disabled, "copy": .disabled] ? () : nil
+        }
+        XCTAssertEqual(levels(.pi, "my-shop"), ["publish": .indexed, "copy": .indexed])
+        XCTAssertEqual(levels(.pi, "blog"), ["new-post": .direct])
+        XCTAssertEqual(levels(.codex, "blog"), ["new-post": .direct])
+        XCTAssertEqual(try directoryFileHashes(shop), hashesBefore)
+        XCTAssertTrue(try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8).contains("enabled = false"))
+        XCTAssertTrue(FileSystemLegacyResidueHandler().inspect(homeDirectory: home).isEmpty, "本功能写入的停用项不算旧版残留")
     }
 
     @MainActor
@@ -236,7 +290,7 @@ final class ProjectSkillsE2ETests: XCTestCase {
         XCTAssertNotNil(personalHit)
         XCTAssertNotNil(projectHit)
 
-        let err = await model.setProjectExposure(skillCanonicalPath: try XCTUnwrap(projectHit).canonicalPath, hosts: [.pi], level: .manualOnly)
+        let err = await model.setProjectExposure(skillCanonicalPaths: [try XCTUnwrap(projectHit).canonicalPath], hosts: [.pi], level: .manualOnly)
         XCTAssertNil(err)
         XCTAssertTrue(model.readModel.managedSkills.isEmpty, "Modifying project skill must not mutate personal managed skills")
         XCTAssertEqual(
@@ -262,14 +316,14 @@ final class ProjectSkillsE2ETests: XCTestCase {
             let support = HostProfiles.profile(for: host).projectExposureSupport
             XCTAssertFalse(support.isAnySupported)
             XCTAssertNotNil(support.hostUnsupportedReason)
-            let err = await model.setProjectExposure(skillCanonicalPath: beta.canonicalPath, hosts: [host], level: .disabled)
+            let err = await model.setProjectExposure(skillCanonicalPaths: [beta.canonicalPath], hosts: [host], level: .disabled)
             XCTAssertNotNil(err)
         }
         for level: ExposureLevel in [.indexed, .manualOnly] {
             let support = HostProfiles.profile(for: .codex).projectExposureSupport
             XCTAssertFalse(support.supports(level))
             XCTAssertNotNil(support.unsupportedReason(for: level))
-            let err = await model.setProjectExposure(skillCanonicalPath: beta.canonicalPath, hosts: [.codex], level: level)
+            let err = await model.setProjectExposure(skillCanonicalPaths: [beta.canonicalPath], hosts: [.codex], level: level)
             XCTAssertNotNil(err)
         }
     }

@@ -3883,12 +3883,12 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func setProjectExposure(
-        skillCanonicalPath: String,
+        skillCanonicalPaths: [String],
         hosts: [AgentHost],
         level: ExposureLevel
     ) async -> String? {
         guard registryReady else { return "App Registry 尚未载入，请稍后重试。" }
-        let canonical = Discovery.resolveCanonical(skillCanonicalPath)
+        let canonicalPaths = Set(skillCanonicalPaths.map(Discovery.resolveCanonical))
         let uniqueHosts = Array(Set(hosts)).sorted()
         guard !uniqueHosts.isEmpty else { return "没有可操作的宿主。" }
 
@@ -3913,9 +3913,16 @@ final class AppModel: ObservableObject {
         }
 
         let existingClaims = await registry.projectVisibilityClaims()
-        let keysToReplace = Set(uniqueHosts.map { ProjectVisibilityClaimKey(canonicalSkillPath: canonical, host: $0) })
-        let requested = uniqueHosts.map {
-            ProjectVisibilityClaim(canonicalSkillPath: canonical, host: $0, exposureLevel: level)
+        let keysToReplace = Set(allProjectSkills.flatMap { target -> [ProjectVisibilityClaimKey] in
+            let canonical = Discovery.resolveCanonical(target.canonicalSkillPath)
+            guard canonicalPaths.contains(canonical) else { return [] }
+            return uniqueHosts.filter(target.hosts.contains).map {
+                ProjectVisibilityClaimKey(canonicalSkillPath: canonical, host: $0)
+            }
+        })
+        guard !keysToReplace.isEmpty else { return "没有可操作的宿主。" }
+        let requested = keysToReplace.map {
+            ProjectVisibilityClaim(canonicalSkillPath: $0.canonicalSkillPath, host: $0.host, exposureLevel: level)
         }
         let newUpdates = level == .direct ? [] : requested
         let nextClaims = existingClaims.filter { !keysToReplace.contains(ProjectVisibilityClaimKey($0)) } + requested

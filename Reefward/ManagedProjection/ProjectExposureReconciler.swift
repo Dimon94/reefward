@@ -263,7 +263,9 @@ Read `\(catalogURL.path)` to search project skills by name and description, then
     }
 }
 
-private enum CodexProjectConfigAdapter {
+enum CodexProjectConfigAdapter {
+    static let ownedHeader = "[[skills.config]] # reefward-project-skills"
+
     static func reconcile(
         claims: [ProjectVisibilityClaim],
         skillsByPath: [String: ProjectSkillTarget],
@@ -296,8 +298,8 @@ private enum CodexProjectConfigAdapter {
 
         try disk.createDirectory(at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        let backupURL = configURL.appendingPathExtension("reefward-backup")
-        let missingMarkerURL = configURL.appendingPathExtension("reefward-backup-missing")
+        let backupURL = configURL.appendingPathExtension("reefward-project-backup")
+        let missingMarkerURL = configURL.appendingPathExtension("reefward-project-backup-missing")
         if !disk.fileExists(atPath: backupURL.path) && !disk.fileExists(atPath: missingMarkerURL.path) {
             if let originalData {
                 try originalData.write(to: backupURL, options: .atomic)
@@ -321,7 +323,7 @@ private enum CodexProjectConfigAdapter {
 
         while i < lines.count {
             let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
-            if trimmed == "[[skills.config]]" {
+            if trimmed == "[[skills.config]]" || trimmed == ownedHeader {
                 var blockEnd = i + 1
                 while blockEnd < lines.count {
                     let nextTrimmed = lines[blockEnd].trimmingCharacters(in: .whitespaces)
@@ -360,7 +362,7 @@ private enum CodexProjectConfigAdapter {
                 if !output.isEmpty {
                     output.append("")
                 }
-                output.append("[[skills.config]]")
+                output.append(ownedHeader)
                 output.append("path = \"\(escapeTomlString(skillMd))\"")
                 output.append("enabled = false")
             }

@@ -754,7 +754,7 @@ struct SkillSourceList: View {
             isExpanded: !query.isEmpty || !collapsedProjects.contains(group.id),
             expandedSkills: openProjectSkills,
             pendingPaths: pendingProjectPaths,
-            issueBySkillID: projectIssues,
+            issues: projectIssues,
             focusTarget: { RowFocusTarget.project($0) },
             focusedRow: $focusedRow,
             toggleGroup: {
@@ -774,19 +774,19 @@ struct SkillSourceList: View {
             openSkill: { node, name in open(node, name) },
             openSurface: { node, name, skillID in openSurface(node, name, focus: .project(skillID)) },
             openGuide: { showsGuide = true },
-            setSkillExposure: { item, targetHosts, level in
-                let path = item.canonicalPath
-                pendingProjectPaths.insert(path)
-                projectIssues[item.id] = nil
+            setExposure: { issueID, items, targetHosts, level in
+                let paths = items.map(\.canonicalPath)
+                pendingProjectPaths.formUnion(paths)
+                projectIssues[issueID] = nil
                 Task { @MainActor in
                     let error = await model.setProjectExposure(
-                        skillCanonicalPath: path,
+                        skillCanonicalPaths: paths,
                         hosts: targetHosts,
                         level: level
                     )
-                    pendingProjectPaths.remove(path)
+                    pendingProjectPaths.subtract(paths)
                     if let error {
-                        projectIssues[item.id] = error
+                        projectIssues[issueID] = error
                     }
                 }
             }
