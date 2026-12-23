@@ -32,6 +32,7 @@ struct ExposureLevelMenu: View {
     let subject: String
     let level: ExposureLevel?
     let isWaiting: Bool
+    var directTokens: Int? = nil
     var disabledReasons: [ExposureLevel: String] = [:]
     let choose: (ExposureLevel) -> Void
     let openGuide: () -> Void
@@ -113,6 +114,13 @@ struct ExposureLevelMenu: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
+                            if directTokens != nil {
+                                Text(occupancy(option))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .padding(.top, 2)
+                            }
                         }
                         .opacity(disabledReason == nil ? 1 : 0.55)
                         .padding(.horizontal, 8)
@@ -174,6 +182,17 @@ struct ExposureLevelMenu: View {
             }
             .padding(5)
             .frame(width: 266)
+        }
+    }
+
+    private func occupancy(_ option: ExposureLevel) -> String {
+        switch option {
+        case .direct:
+            return "约 \(directTokens ?? 0) token"
+        case .indexed:
+            return "几乎为 0"
+        case .manualOnly, .disabled:
+            return "0"
         }
     }
 }

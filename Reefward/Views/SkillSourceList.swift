@@ -653,6 +653,10 @@ struct SkillSourceList<ResultBanner: View>: View {
             }
             ExposureLevelMenu(
                 subject: title, level: level(of: skills, hosts: hosts), isWaiting: waiting,
+                directTokens: {
+                    let tokens = skills.compactMap { model.startupTokens(for: $0.id) }
+                    return tokens.isEmpty ? nil : tokens.reduce(0, +)
+                }(),
                 choose: { set($0, title: title, source: source, skills: skills, hosts: hosts) },
                 openGuide: { showsGuide = true }
             )
@@ -993,6 +997,7 @@ struct SkillSourceList<ResultBanner: View>: View {
                         ExposureLevelMenu(
                             subject: "\(skill.displayName) · \(host.displayName)", level: level(skill, host: host),
                             isWaiting: pending[skill.id]?[host] != nil,
+                            directTokens: model.startupTokens(for: skill.id),
                             choose: {
                                 request([skill.id: [host: $0]], source: source,
                                         message: "\(skill.displayName) · \(host.displayName) 已设为\($0.displayName)")
@@ -1333,6 +1338,10 @@ struct SkillSourceList<ResultBanner: View>: View {
             }
         }
         guard !changes.isEmpty else { return }
+        let delta = changes.reduce(0) { sum, entry in
+            let t = model.startupTokens(for: entry.key) ?? 0
+            return sum + entry.value.reduce(0) { $0 + ((previous[entry.key]?[$1.key] == .direct ? t : 0) - ($1.value == .direct ? t : 0)) }
+        }
         asking = nil
         toast = nil
         for identity in changes.keys { issues[identity] = nil }
@@ -1349,7 +1358,8 @@ struct SkillSourceList<ResultBanner: View>: View {
                 distributed.formUnion(blocked)
                 let undo = previous.filter { found[$0.key] == nil && !blocked.contains($0.key) }
                 if let message, !undo.isEmpty {
-                    toast = ExposureToast(message: message) { request(undo, source: source, message: nil) }
+                    let text = delta == 0 ? message : message + (delta > 0 ? " · 每次启动少加载约 \(delta) token" : " · 每次启动多加载约 \(-delta) token")
+                    toast = ExposureToast(message: text) { request(undo, source: source, message: nil) }
                 }
             }
         }

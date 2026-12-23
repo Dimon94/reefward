@@ -195,6 +195,7 @@ struct LoadReport: Equatable, Sendable {
     struct Day: Equatable, Sendable, Identifiable {
         let day: Date
         let savedTokens: Int
+        let actualTokens: Int
         var id: Date { day }
     }
 
@@ -221,6 +222,7 @@ struct LoadReport: Equatable, Sendable {
         var baselineTotal = 0
         var savedTotal = 0
         var savedByDay: [Date: Int] = [:]
+        var actualByDay: [Date: Int] = [:]
         var countedByHost: [AgentHost: Int] = [:]
         for startup in startups {
             guard startup.host != .antigravity, startup.at >= since else { continue }
@@ -231,6 +233,7 @@ struct LoadReport: Equatable, Sendable {
             savedTotal += snapshot.savedTokens
             let day = calendar.startOfDay(for: startup.at)
             savedByDay[day, default: 0] += snapshot.savedTokens
+            actualByDay[day, default: 0] += snapshot.actualTokens
         }
         let latestByHost = Dictionary(
             grouping: history, by: { $0.host }
@@ -248,7 +251,7 @@ struct LoadReport: Equatable, Sendable {
         let dayCount = 30
         let days = (0 ..< dayCount).compactMap { offset -> Day? in
             guard let day = calendar.date(byAdding: .day, value: offset - (dayCount - 1), to: today) else { return nil }
-            return Day(day: day, savedTokens: savedByDay[day] ?? 0)
+            return Day(day: day, savedTokens: savedByDay[day] ?? 0, actualTokens: actualByDay[day] ?? 0)
         }
         return LoadReport(savedTokens: savedTotal, baselineTokens: baselineTotal, days: days, hosts: rows)
     }
