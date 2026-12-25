@@ -306,21 +306,18 @@ final class MagpieImportReaderTests: XCTestCase {
         for records in [[owner, other], [other, owner]] {
             try fixture.manifest(["skills": records + [["name": "rule-only", "agents": ["codex"]]]])
             let facts = try await fixture.read()
+            let entry = try XCTUnwrap(facts.entries.first)
             XCTAssertEqual(facts.entries.count, 1)
-            XCTAssertEqual(facts.entries.first?.recordIDs.count, 2)
-            var preview = MigrationPreview(root: fixture.old, facts: facts, detectedHosts: [],
-                                           original: SkillDirectory.original(for:), claims: { _ in nil })
+            XCTAssertEqual(entry.recordIDs.count, 2)
             let ownerID = try XCTUnwrap(facts.records.first { $0.rules.contains { $0.host == .codex } }?.id)
             let otherID = try XCTUnwrap(facts.records.first { $0.id != ownerID && $0.name == "x" }?.id)
             let ruleID = try XCTUnwrap(facts.records.first { $0.name == "rule-only" }?.id)
-            preview.apply(.select([ownerID, otherID, ruleID]))
-            XCTAssertEqual(preview.adjustmentTargets.map(\.recordIDs), [[ownerID]])
-            XCTAssertNil(preview.suggestion(otherID, .codex))
-            XCTAssertEqual(preview.rows[otherID]?.hasConflict, true)
-            XCTAssertNil(preview.suggestion(ruleID, .codex))
-            XCTAssertTrue(preview.rows[ruleID]?.entries.isEmpty == true)
-            preview.apply(.filter("", .init(host: .codex)))
-            XCTAssertTrue(preview.shownRows(in: try XCTUnwrap(preview.groups.first)).contains { $0.id == ruleID })
+            let ownerFact = try XCTUnwrap(entry.hostsByRecord[ownerID]?[.codex])
+            let otherFact = try XCTUnwrap(entry.hostsByRecord[otherID]?[.codex])
+            XCTAssertTrue(ownerFact.hasEnabledDistribution)
+            XCTAssertFalse(otherFact.hasEnabledDistribution)
+            XCTAssertTrue(otherFact.evidence.contains { $0.kind == .conflict })
+            XCTAssertNil(entry.hostsByRecord[ruleID])
         }
     }
 
@@ -351,26 +348,16 @@ final class MagpieImportReaderTests: XCTestCase {
         let entry = try XCTUnwrap(facts.entries.first)
         XCTAssertEqual(facts.entries.count, 1)
         XCTAssertEqual(entry.recordIDs.count, 2)
-        var preview = MigrationPreview(root: fixture.old, facts: facts, detectedHosts: [],
-                                       original: SkillDirectory.original(for:), claims: { _ in nil })
-        preview.apply(.select(entry.recordIDs))
-        XCTAssertEqual(preview.adjustmentTargets.map { $0.recordIDs.map(\.rawValue) }, [])
         for row in facts.records {
             let fact = try XCTUnwrap(entry.hostsByRecord[row.id]?[.codex])
             XCTAssertEqual(fact.physicalAuthority, .reefward)
             XCTAssertFalse(fact.hasEnabledDistribution)
-            XCTAssertEqual(preview.suggestion(row.id, .codex), .unknown)
             XCTAssertTrue(fact.evidence.contains { $0.kind == .observed && $0.detail.contains("Reefward") })
-            guard case .unknown(let reason) = fact.authority,
-                  case .unconfirmed = preview.entryImpact(row.id, host: .codex, fact: fact, constraint: entry.sharedConstraint) else {
+            guard case .unknown(let reason) = fact.authority else {
                 return XCTFail("异源记录的当前分发应待核实")
             }
             XCTAssertEqual(reason.kind, .conflict)
         }
-        var inline = MigrationPreview(root: fixture.old, facts: facts, detectedHosts: [],
-                                      original: SkillDirectory.original(for:), claims: { _ in nil })
-        inline.apply(.suggest(facts.records[0].id, .codex, .indexed))
-        XCTAssertTrue(inline.selection.isEmpty)
 
         try fixture.link("old/library/skills/matched", "sources/other/x")
         try fixture.link("old/library/skills/unverified", "sources/other/x")
@@ -388,12 +375,6 @@ final class MagpieImportReaderTests: XCTestCase {
         XCTAssertEqual(match.authority, .known(.reefward))
         XCTAssertTrue(match.hasEnabledDistribution)
         XCTAssertFalse(unknown.hasEnabledDistribution)
-        var mixedPreview = MigrationPreview(root: fixture.old, facts: mixed, detectedHosts: [],
-                                            original: SkillDirectory.original(for:), claims: { _ in nil })
-        mixedPreview.apply(.select(mixedEntry.recordIDs))
-        XCTAssertEqual(mixedPreview.adjustmentTargets.map { $0.recordIDs.map(\.rawValue) }, [[matched.rawValue]])
-        XCTAssertEqual(mixedPreview.suggestion(matched, .codex), .ambiguous(.manualOnly))
-        XCTAssertEqual(mixedPreview.suggestion(unverified, .codex), .unknown)
 
         try fixture.skill("sources/other/x", flags: "disable-model-invocation: true\nuser-invocable: true\n")
         try fixture.manifest(["skills": foreign + [
@@ -402,12 +383,7 @@ final class MagpieImportReaderTests: XCTestCase {
         ]])
         let locked = try await fixture.read(projects: ["sources"], managed: [managed])
         let lockedEntry = try XCTUnwrap(locked.entries.first)
-        var lockedPreview = MigrationPreview(root: fixture.old, facts: locked, detectedHosts: [],
-                                             original: SkillDirectory.original(for:), claims: { _ in nil })
-        lockedPreview.apply(.select(lockedEntry.recordIDs))
         XCTAssertTrue(lockedEntry.hostsByRecord[matched]?[.codex]?.hasEnabledDistribution == true)
-        XCTAssertEqual(lockedPreview.suggestion(matched, .codex), .manualOnly)
-        XCTAssertTrue(lockedPreview.adjustmentTargets.isEmpty)
     }
 
     func testExternalBodyLinkIsNotAnIndependentLegacyCopy() async throws {

@@ -48,11 +48,5 @@ CFFIXED_USER_HOME="$reefward_test_dir/home" TEST_RUNNER_CFFIXED_USER_HOME="$reef
   CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO \
   -only-testing:ReefwardTests/MagpieImportContractTests \
   -only-testing:ReefwardTests/MagpieImportReaderTests -only-testing:ReefwardTests/OriginalEvidenceTests \
-  -only-testing:ReefwardTests/MagpiePreviewTests -only-testing:ReefwardTests/DiscoveryTests
+  -only-testing:ReefwardTests/DiscoveryTests
 ```
-
-## LIB-08 原件迁出
-
-- `OriginalEvidence.legacyDirectory` 只随完整旧库存本返回。AppModel 再次核实唯一记录与原件后调用 `MagpieExport`。旧库和宿主仍只读。
-- `MagpieExport` 持有本次复制的路径、目录身份和文件清单。仅复制用户选中的旧库 Skill，保留文件与权限和可独立解析的内部相对链接。目的地位于旧库、个人宿主根或项目宿主路由时阻断。依据实际目录认出大小写变体和路径别名。迁出及补登记共用只读文件树证据，记录目录和常规文件权限以及链接自身的目标文字。外链、不可读或不支持的内容阻断。半成品留在临时位置，完成核对后用排他移动发布，不覆盖目标。
-- 本地来源登记由 AppRegistry 按新目录身份写入。失败保留完整新目录。逐宿主交接仍由 AppModel 通过原复核与确认路径执行。

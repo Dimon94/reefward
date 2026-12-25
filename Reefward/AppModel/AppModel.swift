@@ -319,8 +319,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var updateBatchResult: UpdateBatchResult?
     @Published var searchQuery = ""
     @Published private(set) var loadReport: LoadReport?
-    @Published private(set) var magpieHandoff: MagpieHandoff?
-    private var handoffAccess: MagpieLibraryAccess?
     @Published private(set) var pendingTakeoverPreview: TakeoverSelectionPreview?
     @Published private(set) var pendingBatchExposure: BatchExposurePreview?
     @Published private(set) var pendingExposureChange: ExposureChangePreview?
@@ -341,9 +339,6 @@ final class AppModel: ObservableObject {
 
     /// 收起的来源仓库行集合（默认全部展开）。瞬态 UI 状态，不持久化。
     @Published private(set) var collapsedSources: Set<SkillSourceKey> = []
-    @Published private(set) var magpieMigration: MigrationState = .library
-    @Published private(set) var exportedMagpieOriginal: MagpieExportReceipt?
-    private var pendingMagpieExport: MagpieExport?
     @Published private(set) var magpieTakeoverInventory = MagpieDetectedInventory(
         libraryRoot: URL(fileURLWithPath: "/"), skills: []
     )
@@ -402,9 +397,7 @@ final class AppModel: ObservableObject {
     private let magpieReader: any MagpieReading
     private let magpieCLI: any MagpieCLIExecuting
     private let takeoverFaultInjector: (@Sendable (String, TakeoverCheckpoint) throws -> Void)?
-    private let previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)?
     private let originalVerdict: @Sendable (MagpieImport.OriginalEvidence) -> Original
-    private var magpieRequest: (root: URL, scope: MagpieImport.Scope)?
     private var checkScope: [CheckRunTarget] = []
     private var checkRunTargetsByPath: [String: CheckRunTarget] = [:]
     private var checkItemOutcomes: [String: CheckRunItemOutcome] = [:]
@@ -431,7 +424,6 @@ final class AppModel: ObservableObject {
         magpieReader: any MagpieReading = MagpieImportReader(),
         magpieCLI: (any MagpieCLIExecuting)? = nil,
         takeoverFaultInjector: (@Sendable (String, TakeoverCheckpoint) throws -> Void)? = nil,
-        previewMagpieScope: (@MainActor () async -> MagpieImport.Scope)? = nil,
         originalVerdict: @escaping @Sendable (MagpieImport.OriginalEvidence) -> Original = SkillDirectory.original(for:),
         hostSearchPaths: [URL]? = nil,
         hostApplications: [URL]? = nil,
@@ -483,7 +475,6 @@ final class AppModel: ObservableObject {
         self.magpieReader = magpieReader
         self.magpieCLI = magpieCLI ?? LiveMagpieCLIExecutor(extraSearchPaths: self.hostSearchPaths)
         self.takeoverFaultInjector = takeoverFaultInjector
-        self.previewMagpieScope = previewMagpieScope
         self.originalVerdict = originalVerdict
         let coordinator = feedback ?? ActionFeedbackCoordinator()
         self.feedback = coordinator
@@ -1024,11 +1015,9 @@ final class AppModel: ObservableObject {
         initialLevel: ExposureLevel? = nil
     ) {
         guard registryReady, activeRun == nil, retainedSourcePath(for: identity) == nil || isLocalSource(identity) else { return }
-        let needsReview = magpieHandoff != nil && pendingTakeoverPreview?.skillIdentity == identity
         cancelTakeover()
         pendingExposureChange = nil
         projectionError = nil
-        if needsReview { magpieHandoff = .blocked(.unknown("接管选择已变化。")) }
         if readModel.canRequestTakeover(for: identity) {
             pendingTakeoverPreview = takeoverPreview(for: identity, original: original, host: host, level: initialLevel)
         }
@@ -1044,8 +1033,6 @@ final class AppModel: ObservableObject {
     }
 
     func cancelTakeover() {
-        handoffAccess = nil
-        magpieHandoff = nil
         pendingTakeoverPreview = nil
     }
 
@@ -1054,161 +1041,7 @@ final class AppModel: ObservableObject {
     }
 
     var canConfirmTakeover: Bool {
-        guard activeRun == nil, pendingTakeoverPreview?.installation != nil else { return false }
-        return magpieHandoff?.canConfirm ?? true
-    }
-
-    func approveMagpieHandoff(_ approved: Bool) {
-        guard activeRun == nil, let handoff = magpieHandoff else { return }
-        magpieHandoff?.approval = approved ? handoff.verifiedStop : nil
-    }
-
-    func reviewMagpieHandoff(at library: URL) async {
-        guard registryReady, activeRun == nil, let selection = pendingTakeoverPreview else { return }
-        activeRun = .invocationInspection
-        defer { activeRun = nil }
-        let access = MagpieLibraryAccess(library)
-        handoffAccess = access
-        guard await publishDiscovery() != nil, handoffAccess === access else { return }
-        let result = await magpieFacts(at: library, scope: magpieScope())
-        guard handoffAccess === access else { return }
-        guard let current = takeoverPreview(for: selection.skillIdentity, original: selection.selectedOriginal,
-                                            host: selection.host, level: selection.level) else {
-            magpieHandoff = .blocked(.unknown("无法核实原件。"))
-            return
-        }
-        pendingTakeoverPreview = current
-        switch result {
-        case .failure(let error): magpieHandoff = .blocked(.unknown(error.localizedDescription))
-        case .success(let facts):
-            magpieHandoff = .review(current, library: library, facts: facts, links: readModel.entryInventory.discoveredLinks,
-                                    original: originalVerdict)
-        }
-    }
-
-    func recheckMagpieStop() async {
-        guard registryReady, activeRun == nil, magpieHandoff?.state.canRecheckStop == true else { return }
-        activeRun = .invocationInspection
-        defer { activeRun = nil }
-        _ = await refreshHandoff(approvedStop: nil)
-    }
-
-    private func refreshHandoff(approvedStop: EntryReadback?) async -> DiscoveryRound? {
-        guard let access = handoffAccess, let approved = magpieHandoff?.preview,
-              let selection = pendingTakeoverPreview, let path = selection.selectedOriginal,
-              let round = await publishDiscovery(), handoffAccess === access else { return nil }
-        let result = await magpieFacts(at: access.root, scope: magpieScope())
-        guard handoffAccess === access, !Task.isCancelled else { return nil }
-        guard case .success(let facts) = result else {
-            if case .failure(let error) = result { magpieHandoff = .blocked(.unknown(error.localizedDescription)) }
-            return nil
-        }
-        guard readModel.canRequestTakeover(for: selection.skillIdentity),
-              let current = takeoverPreview(for: selection.skillIdentity, original: path,
-                                            host: approved.host, level: approved.level),
-              current.originalDirectory == selection.originalDirectory,
-              current.upstreamCheckoutCanonicalPath == approved.target.physicalRoot,
-              Discovery.contentFingerprint(ofSkillAtCanonicalPath: path, checkoutBoundary: approved.target.physicalRoot)
-                == approved.fingerprint else {
-            magpieHandoff?.state = .blocked(.unknown("原件已变化。"))
-            return nil
-        }
-        let disk = ProjectionDisk(home: homeDirectory)
-        let retry = magpieHandoff?.registrationRetry
-        if let retry {
-            let entry = URL(fileURLWithPath: approved.target.entryPath)
-            guard (try? disk.itemType(entry)) == .typeDirectory, retry.matches(entry.path),
-                  current.desired == selection.desired, let impact = selection.installation,
-                  (round.modes[approved.host] ?? .catalog) == impact.indexMode else {
-                magpieHandoff?.state = .failed("已写入的投影或预期索引已变化，无法补登记。")
-                return nil
-            }
-        }
-        let state = approved.stopState(facts, originalVerdict: originalVerdict, disk: disk,
-                                       approved: approvedStop, hasVerifiedProjection: retry != nil)
-        if let record = facts.records.first(where: { $0.id == approved.recordID }) {
-            magpieHandoff?.readers = record.unsupportedReaders(at: approved.target.entryPath)
-        }
-        guard case .stopped(let readback) = state else {
-            magpieHandoff?.state = state
-            return nil
-        }
-        if retry != nil {
-            magpieHandoff?.registrationRetry?.stop = readback
-            magpieHandoff?.state = state
-            return round
-        }
-        guard let impact = current.installation, impact.target == approved.target,
-              impact.replacedLink == nil, !impact.maintainsProjection, approvedStop == nil || current == selection else {
-            magpieHandoff?.state = .blocked(.unknown(current.issue ?? "入口或安装影响已变化。"))
-            return nil
-        }
-        pendingTakeoverPreview = current
-        magpieHandoff?.state = state
-        return round
-    }
-
-    private func confirmMagpieHandoff() async {
-        let retry = magpieHandoff?.registrationRetry
-        guard let readback = magpieHandoff?.verifiedStop, let approved = magpieHandoff?.preview else { return }
-        guard let round = await refreshHandoff(approvedStop: readback) else {
-            magpieHandoff?.approval = nil
-            return
-        }
-        guard let choice = pendingTakeoverPreview, let skill = choice.desired, let impact = choice.installation else { return }
-        let target = impact.target
-        let desired = round.desired + [skill]
-        let report: ReconciliationReport?
-        if retry == nil {
-            report = await synchronizeProjections(desired, indexModes: round.modes, refresh: .installation(impact))
-        } else {
-            report = nil
-        }
-        var artifacts: [String] = []
-        do {
-            let observed = try await ioCoordinator.inspectEntries(
-                for: target.host, desired: desired, requested: impact.indexMode
-            )
-            let projection = observed.entries.contains {
-                $0.isInstallation && $0.asFoundPath == target.entryPath && $0.identity == target.identity &&
-                    $0.hostImpacts.contains { $0.authority == .verified(.reefward) }
-            }
-            let rows = observed.entries.filter { $0.kind == .indexRow(target.entryPath + "/SKILL.md") }
-            if projection { artifacts.append(target.entryPath) }
-            if !rows.isEmpty { artifacts.append(impact.indexPath) }
-            let indexOK = target.level == .indexed
-                ? rows.count == 1 && observed.indexCoverage == .verified && observed.health.actualMode == impact.indexMode
-                : rows.isEmpty && (observed.indexCoverage == .verified || observed.indexCoverage == .notGenerated)
-            let conflict = ((report?.conflicts ?? []) + observed.conflicts).first { $0.skillIdentity == target.identity }
-            guard report != nil || retry != nil, conflict == nil, projection, indexOK else {
-                let reason = conflict?.localizedDescription ?? projectionError ?? "投影或索引读回不符。"
-                magpieHandoff?.state = .failed(MagpieHandoff.failure(target, reason, artifacts))
-                return
-            }
-            var record = ManagedSkillRecord(skillSourceKey: target.identity.sourceKey.registryValue,
-                repositoryRelativePath: target.identity.repositoryRelativePath,
-                upstreamCheckoutCanonicalPath: target.physicalRoot, directorySlug: skill.directorySlug)
-            record.externalHandoff = .init(host: target.host, entryPath: target.entryPath, distributor: .magpie,
-                                           entryID: approved.recordID.rawValue, stoppedAt: readback.stoppedAt)
-            if retry != nil {
-                try await registry.checkRegistryBytes()
-            } else if approved.relocatedOriginal != nil {
-                magpieHandoff?.registrationRetry = .init(stop: readback, path: target.entryPath)
-            }
-            try await registry.upsertManagedSkill(record, initialClaims: makeClaims([target.host: target.level], for: target.identity))
-            do {
-                try await registry.checkRegistryBytes()
-            } catch {
-                magpieHandoff?.state = .failed("Registry 登记结果待核实 · " + target.entryPath + " · " + error.localizedDescription)
-                return
-            }
-            cancelTakeover()
-            await publishDiscovery()
-        } catch {
-            let reason = (error as? PersistenceError).map { ProjectScanRootError.persistence($0).reason }
-                ?? error.localizedDescription
-            magpieHandoff?.state = .failed(MagpieHandoff.failure(target, reason, artifacts))
-        }
+        activeRun == nil && pendingTakeoverPreview?.installation != nil
     }
 
     func confirmTakeover() async {
@@ -1216,10 +1049,6 @@ final class AppModel: ObservableObject {
               let installation = preview.installation else { return }
         activeRun = .invocationInspection
         defer { activeRun = nil }
-        if magpieHandoff != nil {
-            await confirmMagpieHandoff()
-            return
-        }
         cancelTakeover()
         let identity = preview.skillIdentity
         let target = installation.target
@@ -2677,146 +2506,6 @@ final class AppModel: ObservableObject {
         terminateApplication()
     }
 
-
-    func prepareMagpieExport(_ id: MagpieImport.RecordID, in folder: URL) async throws -> MagpieExport {
-        guard registryReady, activeRun == nil, let request = magpieRequest,
-              case .preview(let migration) = magpieMigration,
-              let row = migration.rows[id], row.original == .legacyOnly,
-              let source = row.record.originalEvidence.legacyDirectory else { throw MagpieExport.Failure.originalChanged }
-        pendingMagpieExport = nil
-        activeRun = .invocationInspection
-        defer { activeRun = nil }
-        let roots = personalRoots.map { URL(fileURLWithPath: $0, isDirectory: true) }
-        let prepared = try await Task.detached(priority: .userInitiated) {
-            try MagpieExport(recordID: id, library: request.root, source: source, folder: folder, protectedRoots: roots)
-        }.value
-        guard !Task.isCancelled, magpieRequest?.root == request.root else { throw SourceInstallationError.expired }
-        pendingMagpieExport = prepared
-        return prepared
-    }
-
-    func cancelMagpieExport() {
-        guard activeRun != .sourceInstall else { return }
-        pendingMagpieExport = nil
-        if let saved = exportedMagpieOriginal, handoffAccess?.root == saved.export.library,
-           pendingTakeoverPreview == nil || pendingTakeoverPreview?.skillIdentity == saved.identity {
-            cancelTakeover()
-        }
-    }
-
-    func confirmMagpieExport(_ approved: MagpieExport) async throws {
-        guard registryReady, activeRun == nil, pendingMagpieExport == approved,
-              let request = magpieRequest, request.root == approved.library else { throw SourceInstallationError.expired }
-        pendingMagpieExport = nil
-        activeRun = .sourceInstall
-        defer { activeRun = nil }
-        let result = await magpieFacts(at: request.root, scope: request.scope)
-        guard !Task.isCancelled, case .success(let facts) = result,
-              let record = facts.records.first(where: { $0.id == approved.recordID }) else {
-            throw MagpieExport.Failure.originalChanged
-        }
-        let directory = try await Task.detached(priority: .userInitiated) {
-            guard approved.sourceMatches(record.originalEvidence) else { throw MagpieExport.Failure.originalChanged }
-            return try approved.publish()
-        }.value
-        await registerMagpieExport(MagpieExportReceipt(export: approved, directory: directory))
-    }
-
-    func retryMagpieExportRegistration() async {
-        guard registryReady, activeRun == nil, let receipt = exportedMagpieOriginal, !receipt.registered else { return }
-        activeRun = .sourceInstall
-        defer { activeRun = nil }
-        await registerMagpieExport(receipt)
-    }
-
-    private func registerMagpieExport(_ saved: MagpieExportReceipt) async {
-        var receipt = saved
-        do {
-            guard receipt.export.destinationMatches(receipt.directory) else {
-                throw SourceInstallationError.sourceChanged(receipt.export.destination.path)
-            }
-            try await registry.register(skillRoot: receipt.export.destination, as: .libraryOnly,
-                                        localDirectory: receipt.directory)
-            try await registry.checkRegistryBytes()
-            receipt.registered = true
-            receipt.registrationProblem = nil
-            await publishDiscovery()
-        } catch {
-            receipt.registrationProblem = error.localizedDescription
-        }
-        exportedMagpieOriginal = receipt
-    }
-
-    func reviewExportedMagpieHandoff(for host: AgentHost) async {
-        guard registryReady, activeRun == nil, let receipt = exportedMagpieOriginal, receipt.registered,
-              let request = magpieRequest, request.root == receipt.export.library,
-              magpieHandoff?.registrationRetry == nil else { return }
-        cancelTakeover()
-        activeRun = .invocationInspection
-        defer { activeRun = nil }
-        let access = MagpieLibraryAccess(request.root)
-        handoffAccess = access
-        guard await publishDiscovery() != nil, handoffAccess === access else { return }
-        let result = await magpieFacts(at: request.root, scope: request.scope)
-        guard handoffAccess === access, !Task.isCancelled else { return }
-        guard case .success(let facts) = result,
-              let record = facts.records.first(where: { $0.id == receipt.export.recordID }),
-              receipt.export.sourceMatches(record.originalEvidence),
-              receipt.export.destinationMatches(receipt.directory) else {
-            magpieHandoff = .blocked(.unknown("旧库或独立原件已变化。"))
-            return
-        }
-        let path = receipt.export.destination.path
-        let limited = record.rules.contains {
-            ($0.host == nil || $0.host == host) &&
-                ($0.effect == .explicitManualOnly || $0.effect == .implicitDisabled)
-        }
-        let level: ExposureLevel = limited ? .manualOnly : .defaultManaged
-        guard let current = takeoverPreview(for: receipt.identity, original: path, host: host, level: level),
-              let desired = current.desired,
-              let root = ProjectionDisk(home: homeDirectory).roots[host] else {
-            magpieHandoff = .blocked(.unknown("无法核实新原件或目标宿主。"))
-            return
-        }
-        pendingTakeoverPreview = current
-        let target = ProjectionDisk.target(for: desired, host: host, root: root)
-        magpieHandoff = .reviewRelocated(receipt, record: record, facts: facts, target: target)
-    }
-
-    func previewMagpie(_ intent: PreviewIntent) async {
-        guard activeRun != .sourceInstall else { return }
-        switch intent {
-        case .open(let root):
-            clearMagpieExport()
-            let token = UUID()
-            magpieRequest = nil
-            magpieMigration = .reading(token)
-            let readScope = previewMagpieScope ?? magpieScope
-            let scope = await readScope()
-            guard case .reading(token) = magpieMigration else { return }
-            magpieRequest = (root, scope)
-            await readMagpie(root: root, scope: scope, token: token)
-        case .recheck:
-            guard case .preview = magpieMigration, let request = magpieRequest else { return }
-            let token = UUID()
-            magpieMigration = .reading(token)
-            await readMagpie(root: request.root, scope: request.scope, token: token)
-        case .cancel:
-            clearMagpieExport()
-            magpieRequest = nil
-            magpieMigration = .library
-        default:
-            guard case .preview(var preview) = magpieMigration else { return }
-            preview.apply(intent)
-            magpieMigration = .preview(preview)
-        }
-    }
-
-    private func clearMagpieExport() {
-        cancelMagpieExport()
-        exportedMagpieOriginal = nil
-    }
-
     private func magpieFacts(at root: URL, scope: MagpieImport.Scope) async -> Result<MagpieImport.Facts, MagpieImport.ReadProblem> {
         do {
             return .success(try await magpieReader.read(root: root, scope: scope))
@@ -2824,29 +2513,6 @@ final class AppModel: ObservableObject {
             return .failure(problem)
         } catch {
             return .failure(.unreadableManifest)
-        }
-    }
-
-    private func readMagpie(root: URL, scope: MagpieImport.Scope, token: UUID) async {
-        let outcome = await magpieFacts(at: root, scope: scope)
-        guard case .reading(token) = magpieMigration else { return }
-        switch outcome {
-        case .success(let facts):
-            let readModel = readModel
-            magpieMigration = .preview(MigrationPreview(
-                root: root, facts: facts, detectedHosts: detectedHosts(),
-                original: originalVerdict,
-                claims: { verdict in
-                    guard case .verified(.git(let key, let checkout, let path)) = verdict else { return nil }
-                    let identity = SkillIdentity(sourceKey: key, repositoryRelativePath: path)
-                    let originalPath = ((checkout.path as NSString).appendingPathComponent(path) as NSString).standardizingPath
-                    guard let managed = readModel.managedSkill(for: identity),
-                          managed.upstreamSkillCanonicalPath == originalPath else { return nil }
-                    return managed.levelsByHost
-                }
-            ))
-        case .failure(let problem):
-            magpieMigration = .failed(problem)
         }
     }
 
@@ -2869,18 +2535,6 @@ final class AppModel: ObservableObject {
             sourceMappings: mappings,
             managedRecords: managed
         )
-    }
-
-    private func detectedHosts() -> Set<AgentHost> {
-        let shared = Set(HostProfiles.all.flatMap(\.personalRootRelativePaths).filter { path in
-            HostProfiles.all.filter { $0.personalRootRelativePaths.contains(path) }.count > 1
-        })
-        return Set(HostProfiles.all.filter { profile in
-            profile.personalRootRelativePaths.filter { !shared.contains($0) }.contains { path in
-                guard let top = path.split(separator: "/").first else { return false }
-                return FileManager.default.fileExists(atPath: homeDirectory.appendingPathComponent(String(top)).path)
-            }
-        }.map(\.host))
     }
 
     private struct SourceSession {

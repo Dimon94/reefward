@@ -836,3 +836,85 @@ final class ControlPlaneE2ETests: XCTestCase {
         }
     }
 }
+
+extension ControlPlaneE2ETests {
+    @MainActor
+    private func choose(_ folder: URL, in driver: SkillSurfaceWindowDriver, message: String? = nil, prompt: String? = nil) async throws {
+        let panel = try await driver.waitFor("目录选择器") {
+            NSApp.windows.lazy.compactMap { $0 as? NSOpenPanel }.first(where: \.isVisible)
+        }
+        defer { if panel.isVisible { panel.cancel(nil) } }
+        if let message { XCTAssertEqual(panel.message, message) }
+        if let prompt { XCTAssertEqual(panel.prompt, prompt) }
+        panel.directoryURL = folder
+        let expected = folder.resolvingSymlinksInPath().path
+        _ = try await driver.waitFor("选择器定位到夹具目录") {
+            panel.url?.resolvingSymlinksInPath().path == expected ? true : nil
+        }
+        try XCTUnwrap(panel.sheetParent).endSheet(panel, returnCode: .OK)
+        _ = try await driver.waitFor("选择器关闭") { panel.isVisible ? nil : true }
+    }
+
+    @MainActor
+    private func openMainWindow(_ model: AppModel, _ menu: MainWindowMenu) async throws -> SkillSurfaceWindowDriver {
+        await model.start()
+        let driver = SkillSurfaceWindowDriver(rootView: MainWindowMenuHost(model: model, menu: menu))
+        _ = try await driver.element("添加")
+        driver.window.becomeKey()
+        _ = try await driver.waitFor("菜单可用") { menu.show == nil ? nil : true }
+        return driver
+    }
+
+    @MainActor
+    func testVAL07MenuPicksProjectScanRoot() async throws {
+        let f = try makeFixture()
+        let model = f.model()
+        let menu = MainWindowMenu(directory: f.checkout)
+        let driver = try await openMainWindow(model, menu)
+        defer { driver.close() }
+
+        menu.show?(.scanRoots)
+        try await driver.press("添加项目文件夹…")
+        try await choose(f.checkout, in: driver, message: "选择一个项目文件夹。Reefward 会只读列出其中的技能。", prompt: "添加项目文件夹")
+        _ = try await driver.waitFor("扫描范围已登记") { model.readModel.projectScanRoots.isEmpty ? nil : true }
+    }
+
+    @MainActor
+    func testVAL07AddSourcePicksFolderForLibraryOnly() async throws {
+        let f = try makeFixture()
+        let model = f.model()
+        let folder = f.directory.appendingPathComponent("local/alpha")
+        try f.writeSkill("alpha", at: folder.appendingPathComponent("SKILL.md"))
+        let menu = MainWindowMenu(directory: folder)
+        let driver = try await openMainWindow(model, menu)
+        defer { driver.close() }
+
+        menu.show?(.localFolder)
+        try await driver.press("选择文件夹…")
+        try await choose(folder, in: driver)
+        _ = try await driver.waitFor("文件夹预览") { model.sourceChoices.isEmpty ? nil : true }
+        try await driver.press("选择 alpha")
+        try await driver.press("仅加入我的 Skill")
+        _ = try await driver.waitFor("仅加入预览") { model.pendingInstallPreview?.items.isEmpty == true ? true : nil }
+    }
+}
+
+@MainActor
+private final class MainWindowMenu {
+    let directory: URL
+    var show: ((MainWindowPanel) -> Void)?
+
+    init(directory: URL) { self.directory = directory }
+}
+
+private struct MainWindowMenuHost: View {
+    let model: AppModel
+    let menu: MainWindowMenu
+    @FocusedValue(\.showMainWindowPanel) private var show
+
+    var body: some View {
+        let _ = menu.show = show
+        ContentView(model: model)
+            .fileDialogDefaultDirectory(menu.directory)
+    }
+}

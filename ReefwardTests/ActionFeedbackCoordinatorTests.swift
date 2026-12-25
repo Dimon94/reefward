@@ -115,7 +115,7 @@ final class ActionFeedbackCoordinatorTests: XCTestCase {
         )
         let mappedGeneric = ActionFeedbackCoordinator.mapFileImportError(
             genericError,
-            context: .magpieLibrary
+            context: .magpieDistribution
         )
         XCTAssertEqual(mappedGeneric.level, .failure)
         XCTAssertEqual(mappedGeneric.retryTitle, "重试")
@@ -129,7 +129,7 @@ final class ActionFeedbackCoordinatorTests: XCTestCase {
 
         coordinator.presentFileImportError(
             NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError),
-            context: .magpieHandoff,
+            context: .magpieDistribution,
             scope: .mainWindow,
             retry: { retriedCount += 1 }
         )
