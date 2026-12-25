@@ -540,6 +540,73 @@ struct ReefwardNestedSurfaceResolution: Equatable, Sendable {
     }
 }
 
+enum PopoverItemFillKind: Equatable, Sendable {
+    case none, hover, focus, highContrastSolid
+}
+
+enum PopoverItemBorderKind: Equatable, Sendable {
+    case none, disabledFocus, highContrastHover, accentFocus
+}
+
+struct PopoverItemFocusResolution: Equatable, Sendable {
+    let fill: PopoverItemFillKind
+    let border: PopoverItemBorderKind
+    let borderWidth: CGFloat
+    let usesSolidFallback: Bool
+
+    var fillColor: Color {
+        switch fill {
+        case .none: .clear
+        case .hover, .focus: DesignTokens.Surface.hoverFill
+        case .highContrastSolid: Color(nsColor: .controlBackgroundColor)
+        }
+    }
+
+    var borderColor: Color {
+        switch border {
+        case .none: .clear
+        case .disabledFocus: usesSolidFallback ? Color.primary.opacity(0.55) : Color.secondary.opacity(0.6)
+        case .highContrastHover: Color.primary.opacity(0.55)
+        case .accentFocus: DesignTokens.Brand.accent
+        }
+    }
+
+    static func resolve(
+        isHovered: Bool,
+        isKeyboardFocused: Bool,
+        isDisabled: Bool,
+        reduceTransparency: Bool,
+        colorSchemeContrast: ColorSchemeContrast
+    ) -> PopoverItemFocusResolution {
+        let highContrast = reduceTransparency || colorSchemeContrast == .increased
+        if isDisabled {
+            if isKeyboardFocused {
+                return PopoverItemFocusResolution(
+                    fill: .none, border: .disabledFocus, borderWidth: highContrast ? 1.5 : 1, usesSolidFallback: highContrast
+                )
+            }
+            return PopoverItemFocusResolution(fill: .none, border: .none, borderWidth: 0, usesSolidFallback: false)
+        }
+        if isKeyboardFocused {
+            return PopoverItemFocusResolution(
+                fill: highContrast ? .highContrastSolid : .focus,
+                border: .accentFocus,
+                borderWidth: highContrast ? 2 : 1.5,
+                usesSolidFallback: highContrast
+            )
+        }
+        if isHovered {
+            return PopoverItemFocusResolution(
+                fill: highContrast ? .highContrastSolid : .hover,
+                border: highContrast ? .highContrastHover : .none,
+                borderWidth: highContrast ? 1.5 : 0,
+                usesSolidFallback: highContrast
+            )
+        }
+        return PopoverItemFocusResolution(fill: .none, border: .none, borderWidth: 0, usesSolidFallback: false)
+    }
+}
+
 struct ReefwardNestedSurface<S: InsettableShape>: ViewModifier {
     let role: ReefwardNestedSurfaceRole
     let shape: S

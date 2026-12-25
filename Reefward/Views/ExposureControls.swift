@@ -38,11 +38,13 @@ struct ExposureLevelMenu: View {
     let openGuide: () -> Void
     @State private var isOpen = false
     @State private var isHovered = false
-    @State private var hoveredOption: ExposureLevel?
-    @State private var isGuideHovered = false
     @State private var showsKeyboardFocus = false
 
     private var title: String { level?.displayName ?? "各不相同" }
+
+    nonisolated static func accessibilityHint(for option: ExposureLevel, disabledReason: String?) -> String {
+        disabledReason ?? option.usageSummary
+    }
 
     var body: some View {
         Button {
@@ -94,8 +96,11 @@ struct ExposureLevelMenu: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(ExposureLevel.allCases, id: \.self) { option in
                     let disabledReason = disabledReasons[option]
-                    Button {
-                        guard disabledReason == nil else { return }
+                    PopoverMenuItem(
+                        isDisabled: disabledReason != nil,
+                        contentPadding: EdgeInsets(top: 7, leading: 8, bottom: 7, trailing: 8),
+                        showsKeyboardFocus: $showsKeyboardFocus
+                    ) {
                         isOpen = false
                         choose(option)
                     } label: {
@@ -123,60 +128,24 @@ struct ExposureLevelMenu: View {
                             }
                         }
                         .opacity(disabledReason == nil ? 1 : 0.55)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 7)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(disabledReason != nil)
-                    .onHover { hoveredOption = $0 ? option : (hoveredOption == option ? nil : hoveredOption) }
-                    .popoverItemFocus(
-                        isHovered: hoveredOption == option && disabledReason == nil,
-                        showsKeyboardFocus: $showsKeyboardFocus
-                    )
-                    .onKeyPress(.return) {
-                        isOpen = false
-                        choose(option)
-                        return .handled
-                    }
-                    .onKeyPress(.space) {
-                        isOpen = false
-                        choose(option)
-                        return .handled
                     }
                     .accessibilityLabel(option.displayName)
-                    .accessibilityHint(option.usageSummary)
+                    .accessibilityHint(Self.accessibilityHint(for: option, disabledReason: disabledReason))
                     .accessibilityAddTraits(option == level ? .isSelected : [])
                 }
                 PrototypeHairline()
                     .padding(.vertical, 3)
-                Button {
+                PopoverMenuItem(
+                    contentPadding: EdgeInsets(top: 7, leading: 8, bottom: 7, trailing: 8),
+                    showsKeyboardFocus: $showsKeyboardFocus
+                ) {
                     isOpen = false
                     openGuide()
                 } label: {
-                    HStack {
-                        Text("四种用法怎么选？")
-                            .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 20)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 7)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .onHover { isGuideHovered = $0 }
-                .popoverItemFocus(isHovered: isGuideHovered, showsKeyboardFocus: $showsKeyboardFocus)
-                .onKeyPress(.return) {
-                    isOpen = false
-                    openGuide()
-                    return .handled
-                }
-                .onKeyPress(.space) {
-                    isOpen = false
-                    openGuide()
-                    return .handled
+                    Text("四种用法怎么选？")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 20)
                 }
                 .accessibilityLabel("四种用法怎么选？")
             }
@@ -197,30 +166,80 @@ struct ExposureLevelMenu: View {
     }
 }
 
-private struct PopoverItemFocus: ViewModifier {
-    let isHovered: Bool
+struct PopoverMenuItem<Label: View>: View {
+    let isDisabled: Bool
+    let contentPadding: EdgeInsets
     @Binding var showsKeyboardFocus: Bool
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+
+    @State private var isHovered = false
     @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
-    func body(content: Content) -> some View {
-        content
-            .background(
-                isHovered || (showsKeyboardFocus && isFocused) ? DesignTokens.Surface.inset : .clear,
-                in: .rect(cornerRadius: 6)
-            )
-            .focusable(true, interactions: .automatic)
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .onKeyPress(phases: .down) { _ in
-                showsKeyboardFocus = true
-                return .ignored
-            }
+    init(
+        isDisabled: Bool = false,
+        contentPadding: EdgeInsets = EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8),
+        showsKeyboardFocus: Binding<Bool>,
+        action: @escaping () -> Void,
+        @ViewBuilder label: @escaping () -> Label
+    ) {
+        self.isDisabled = isDisabled
+        self.contentPadding = contentPadding
+        self._showsKeyboardFocus = showsKeyboardFocus
+        self.action = action
+        self.label = label
     }
-}
 
-extension View {
-    func popoverItemFocus(isHovered: Bool = false, showsKeyboardFocus: Binding<Bool>) -> some View {
-        modifier(PopoverItemFocus(isHovered: isHovered, showsKeyboardFocus: showsKeyboardFocus))
+    nonisolated static func activate(isDisabled: Bool, action: () -> Void) -> KeyPress.Result {
+        guard !isDisabled else { return .ignored }
+        action()
+        return .handled
+    }
+
+    private var resolution: PopoverItemFocusResolution {
+        PopoverItemFocusResolution.resolve(
+            isHovered: isHovered,
+            isKeyboardFocused: showsKeyboardFocus && isFocused,
+            isDisabled: isDisabled,
+            reduceTransparency: reduceTransparency,
+            colorSchemeContrast: colorSchemeContrast
+        )
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        Button {
+            _ = Self.activate(isDisabled: isDisabled, action: action)
+        } label: {
+            label()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(contentPadding)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .background(resolution.fillColor, in: shape)
+        .overlay {
+            if resolution.borderWidth > 0 {
+                shape.strokeBorder(resolution.borderColor, lineWidth: resolution.borderWidth)
+            }
+        }
+        .onHover { isHovered = $0 }
+        .focusable(true, interactions: .automatic)
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.return) {
+            Self.activate(isDisabled: isDisabled, action: action)
+        }
+        .onKeyPress(.space) {
+            Self.activate(isDisabled: isDisabled, action: action)
+        }
+        .onKeyPress(phases: .down) { _ in
+            showsKeyboardFocus = true
+            return .ignored
+        }
     }
 }
 
