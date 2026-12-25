@@ -15,6 +15,7 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
     let openSurface: (SkillDirectoryNode, String, String) -> Void
     let openGuide: () -> Void
     let setExposure: (String, [ProjectSkillItem], [AgentHost], ExposureLevel) -> Void
+    @State private var hoveredSkillID: String?
 
     private var single: ProjectSkillItem? { group.skills.count == 1 ? group.skills.first : nil }
 
@@ -74,7 +75,7 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
             .buttonStyle(.plain)
             .accessibilityLabel("项目 \(group.title)，\(group.skills.count) 个技能")
 
-            if let single { moreMenu(single) }
+            if let single { moreMenu(single, isRowHovered: hoveredSkillID == single.id) }
             exposureControls(subject: group.title, issueID: group.id, items: group.skills)
 
             Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -88,6 +89,11 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .frame(minHeight: 52)
+        .contentShape(.rect)
+        .onHover { hovering in
+            guard let single else { return }
+            hoveredSkillID = hovering ? single.id : (hoveredSkillID == single.id ? nil : hoveredSkillID)
+        }
     }
 
     @ViewBuilder
@@ -113,7 +119,7 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
                 .contentShape(.rect)
                 .onTapGesture { openSkill(item.node, item.displayName) }
 
-                moreMenu(item)
+                moreMenu(item, isRowHovered: hoveredSkillID == item.id)
                 exposureControls(subject: "\(group.title) · \(item.displayName)", issueID: item.id, items: [item])
 
                 Button {
@@ -132,6 +138,10 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
             .padding(.trailing, 10)
             .padding(.vertical, 6)
             .frame(minHeight: 46)
+            .contentShape(.rect)
+            .onHover { hovering in
+                hoveredSkillID = hovering ? item.id : (hoveredSkillID == item.id ? nil : hoveredSkillID)
+            }
 
             issueLine(item.id, indent: 48)
 
@@ -141,11 +151,12 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
         }
     }
 
-    private func moreMenu(_ item: ProjectSkillItem) -> some View {
+    private func moreMenu(_ item: ProjectSkillItem, isRowHovered: Bool) -> some View {
         RowMoreMenu(
             name: item.displayName,
             focusTarget: focusTarget(item.id),
             focusedRow: focusedRow,
+            isRowHovered: isRowHovered,
             canRemove: false,
             removeDisabled: true,
             openContent: { openSkill(item.node, item.displayName) },
