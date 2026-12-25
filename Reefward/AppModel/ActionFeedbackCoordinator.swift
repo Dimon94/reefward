@@ -38,11 +38,28 @@ struct ActionFeedbackBanner: Identifiable {
     let retryAction: ActionFeedbackAction?
 }
 
-struct ActionFeedbackToast: Identifiable, Equatable, Sendable {
+struct ActionFeedbackToast: Identifiable, Equatable {
     let id: UUID
     let icon: String
     let message: String
     let detail: String?
+    let action: ActionFeedbackAction?
+    let showsDismissButton: Bool
+
+    static func == (lhs: ActionFeedbackToast, rhs: ActionFeedbackToast) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.icon == rhs.icon &&
+            lhs.message == rhs.message &&
+            lhs.detail == rhs.detail &&
+            lhs.action?.title == rhs.action?.title &&
+            lhs.showsDismissButton == rhs.showsDismissButton
+    }
+}
+
+enum ActionFeedbackMagpieTakeoverAction: Sendable {
+    case start
+    case resume
+    case undo
 }
 
 enum ActionFeedbackUpdateAction: Sendable {
@@ -92,6 +109,7 @@ enum ActionFeedbackAccessibility {
 @MainActor
 final class ActionFeedbackCoordinator: ObservableObject {
     static let updateErrorKey = "update.action"
+    static let magpieTakeoverErrorKey = "magpie.takeover"
 
     @Published private(set) var banners: [ActionFeedbackBanner] = []
     @Published private(set) var activeToast: ActionFeedbackToast?
@@ -195,26 +213,60 @@ final class ActionFeedbackCoordinator: ObservableObject {
         )
     }
 
+    func presentMagpieTakeoverError(
+        _ error: Error,
+        action: ActionFeedbackMagpieTakeoverAction = .start,
+        scope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        let mapped = Self.mapMagpieTakeoverError(error, action: action)
+        let retryAction = retry.map { ActionFeedbackAction(title: mapped.retryTitle, handler: $0) }
+        presentBanner(
+            scope: scope,
+            dedupeKey: Self.magpieTakeoverErrorKey,
+            level: mapped.level,
+            icon: mapped.icon,
+            message: mapped.message,
+            retryAction: retryAction
+        )
+    }
+
     func showToast(
         message: String,
         detail: String? = nil,
         icon: String = "checkmark.circle.fill",
-        announcement: String? = nil
+        announcement: String? = nil,
+        action: ActionFeedbackAction? = nil,
+        showsDismissButton: Bool = false,
+        duration: TimeInterval? = nil
     ) {
         toastDismissTask?.cancel()
-        let toast = ActionFeedbackToast(id: UUID(), icon: icon, message: message, detail: detail)
+        let toast = ActionFeedbackToast(
+            id: UUID(),
+            icon: icon,
+            message: message,
+            detail: detail,
+            action: action,
+            showsDismissButton: showsDismissButton
+        )
         activeToast = toast
         let spoken = announcement ?? (detail.map { "\(message)：\($0)" } ?? message)
         announce(spoken)
 
-        let duration = toastDuration
+        let dismissDuration = duration ?? (action != nil ? DesignTokens.Motion.undoToastAutoDismiss : toastDuration)
         let toastID = toast.id
         toastDismissTask = Task { [weak self] in
-            let nanoseconds = UInt64(max(0, duration) * 1_000_000_000)
+            let nanoseconds = UInt64(max(0, dismissDuration) * 1_000_000_000)
             try? await Task.sleep(nanoseconds: nanoseconds)
             guard !Task.isCancelled else { return }
             self?.clearToast(matching: toastID)
         }
+    }
+
+    func performToastAction() {
+        guard let toast = activeToast, let action = toast.action else { return }
+        dismissToast()
+        action.handler()
     }
 
     func dismissToast() {
@@ -299,6 +351,25 @@ final class ActionFeedbackCoordinator: ObservableObject {
             "无法打开\(context.subject)：\(error.localizedDescription)",
             "重试"
         )
+    }
+
+    static func mapMagpieTakeoverError(
+        _ error: Error,
+        action: ActionFeedbackMagpieTakeoverAction
+    ) -> (level: ActionFeedbackLevel, icon: String, message: String, retryTitle: String) {
+        let prefix: String
+        switch action {
+        case .start:
+            prefix = "Magpie 接管失败"
+        case .resume:
+            prefix = "继续 Magpie 接管失败"
+        case .undo:
+            prefix = "撤销 Magpie 接管失败"
+        }
+        if isCancellationError(error) {
+            return (.warning, "exclamationmark.triangle", "已取消\(prefix)。如需继续，请重试。", "重试")
+        }
+        return (.failure, "exclamationmark.circle", "\(prefix)：\(error.localizedDescription)", "重试")
     }
 
     private static func isCancellationError(_ error: Error) -> Bool {

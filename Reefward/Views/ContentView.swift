@@ -168,7 +168,7 @@ struct ContentView: View {
                     .padding(DesignTokens.Space.section)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlay(alignment: .bottom) {
             ActionFeedbackToastView(feedback: model.feedback)
         }
     }
@@ -553,6 +553,7 @@ private struct ProjectScanRootManagementView: View {
                             .keyboardShortcut(.cancelAction)
                     }
                 }
+                ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
                 Text("只接管你电脑上、Reefward 支持的 AI。旧入口会清理掉，并留一份备份。")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -581,23 +582,23 @@ private struct ProjectScanRootManagementView: View {
                         } else if model.magpieTakeoverJournal?.status == .interrupted {
                             HStack(spacing: 6) {
                                 Button("撤销") {
-                                    Task { await model.undoMagpieOneClickTakeover() }
+                                    Task { await model.undoMagpieOneClickTakeover(scope: .projectScanRootsSheet) }
                                 }
                                 .buttonStyle(.prototypeSecondary)
                                 Button("继续接管") {
-                                    Task { await model.resumeMagpieOneClickTakeover() }
+                                    Task { await model.resumeMagpieOneClickTakeover(scope: .projectScanRootsSheet) }
                                 }
                                 .buttonStyle(.prototypePrimary)
                             }
                         } else if !model.magpieTakeoverInventory.isEmpty {
                             Button("一键接管") {
-                                Task { await model.startMagpieOneClickTakeover() }
+                                Task { await model.startMagpieOneClickTakeover(scope: .projectScanRootsSheet) }
                             }
                             .buttonStyle(.prototypeSecondary)
                             .accessibilityLabel("接管 Magpie 的技能")
                         } else if model.magpieTakeoverJournal?.canUndo == true {
                             Button("撤销") {
-                                Task { await model.undoMagpieOneClickTakeover() }
+                                Task { await model.undoMagpieOneClickTakeover(scope: .projectScanRootsSheet) }
                             }
                             .buttonStyle(.prototypeSecondary)
                         }
@@ -607,12 +608,6 @@ private struct ProjectScanRootManagementView: View {
                     .frame(minHeight: 46)
                 }
                 .prototypeCardSurface()
-
-                if let error = model.magpieTakeoverError {
-                    Text(error)
-                        .font(.system(size: 12))
-                        .foregroundStyle(DesignTokens.Status.warning)
-                }
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -622,7 +617,6 @@ private struct ProjectScanRootManagementView: View {
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ActionFeedbackBannerStack(feedback: feedback, scope: .projectScanRootsSheet)
 
             if !roots.isEmpty {
                 ScrollView {
@@ -674,6 +668,9 @@ private struct ProjectScanRootManagementView: View {
         .padding(18)
         .frame(width: 540)
         .background(showsCloseButton ? Color.clear : DesignTokens.Surface.window)
+        .overlay(alignment: .bottom) {
+            ActionFeedbackToastView(feedback: feedback)
+        }
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
     }
 }

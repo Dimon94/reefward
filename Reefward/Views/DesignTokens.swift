@@ -108,6 +108,7 @@ enum DesignTokens {
         /// 减少动态效果时的按压透明度（替代缩放）
         static let pressReducedOpacity: Double = 0.7
         static let toastAutoDismiss: TimeInterval = 2.5
+        static let undoToastAutoDismiss: TimeInterval = 6
     }
 
     // MARK: - 语义状态色（系统动态色，明暗两态可辨；状态变化另有图标/文案静态提示）

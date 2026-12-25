@@ -350,7 +350,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var magpieTakeoverJournal: TakeoverBatchJournal?
     @Published private(set) var isMagpieTakeoverRunning = false
     @Published private(set) var magpieTakeoverBannerDismissed = false
-    @Published private(set) var magpieTakeoverToast: String?
     @Published private(set) var magpieTakeoverError: String?
     @Published private var sourceSession: SourceSession?
     var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
@@ -3635,21 +3634,22 @@ final class AppModel: ObservableObject {
 
     func dismissMagpieTakeoverBanner() {
         magpieTakeoverBannerDismissed = true
-        magpieTakeoverToast = "需要时可在设置里接管"
-    }
-
-    func clearMagpieTakeoverToast() {
-        magpieTakeoverToast = nil
+        feedback.showToast(
+            message: "需要时可在设置里接管",
+            icon: "info.circle.fill",
+            showsDismissButton: true
+        )
     }
 
     @discardableResult
-    func startMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+    func startMagpieOneClickTakeover(scope: ActionFeedbackScope = .mainWindow) async -> TakeoverBatchJournal? {
         guard registryReady, !isMagpieTakeoverRunning else { return nil }
         refreshMagpieTakeoverState()
         guard !magpieTakeoverInventory.isEmpty else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
-        magpieTakeoverToast = nil
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.magpieTakeoverErrorKey, in: scope)
+        feedback.dismissToast()
         defer { isMagpieTakeoverRunning = false }
         do {
             let result = try await takeoverEngine.execute(
@@ -3666,23 +3666,28 @@ final class AppModel: ObservableObject {
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: false)
+            await finishTakeoverBatch(result, isUndo: false, scope: scope)
             return result
         } catch {
             magpieTakeoverJournal = takeoverEngine.loadJournal()
             magpieTakeoverError = error.localizedDescription
+            feedback.presentMagpieTakeoverError(error, action: .start, scope: scope) { [weak self] in
+                guard let self else { return }
+                Task { await self.startMagpieOneClickTakeover(scope: scope) }
+            }
             return magpieTakeoverJournal
         }
     }
 
     @discardableResult
-    func resumeMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+    func resumeMagpieOneClickTakeover(scope: ActionFeedbackScope = .mainWindow) async -> TakeoverBatchJournal? {
         guard registryReady, !isMagpieTakeoverRunning,
               let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
               existing.status == .interrupted else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
-        magpieTakeoverToast = nil
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.magpieTakeoverErrorKey, in: scope)
+        feedback.dismissToast()
         defer { isMagpieTakeoverRunning = false }
         do {
             let result = try await takeoverEngine.resume(
@@ -3699,23 +3704,28 @@ final class AppModel: ObservableObject {
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: false)
+            await finishTakeoverBatch(result, isUndo: false, scope: scope)
             return result
         } catch {
             magpieTakeoverJournal = takeoverEngine.loadJournal()
             magpieTakeoverError = error.localizedDescription
+            feedback.presentMagpieTakeoverError(error, action: .resume, scope: scope) { [weak self] in
+                guard let self else { return }
+                Task { await self.resumeMagpieOneClickTakeover(scope: scope) }
+            }
             return magpieTakeoverJournal
         }
     }
 
     @discardableResult
-    func undoMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
+    func undoMagpieOneClickTakeover(scope: ActionFeedbackScope = .mainWindow) async -> TakeoverBatchJournal? {
         guard registryReady, !isMagpieTakeoverRunning,
               let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
               existing.canUndo else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
-        magpieTakeoverToast = nil
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.magpieTakeoverErrorKey, in: scope)
+        feedback.dismissToast()
         defer { isMagpieTakeoverRunning = false }
         do {
             let result = try await takeoverEngine.undo(
@@ -3728,16 +3738,20 @@ final class AppModel: ObservableObject {
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
-            await finishTakeoverBatch(result, isUndo: true)
+            await finishTakeoverBatch(result, isUndo: true, scope: scope)
             return result
         } catch {
             magpieTakeoverJournal = takeoverEngine.loadJournal()
             magpieTakeoverError = error.localizedDescription
+            feedback.presentMagpieTakeoverError(error, action: .undo, scope: scope) { [weak self] in
+                guard let self else { return }
+                Task { await self.undoMagpieOneClickTakeover(scope: scope) }
+            }
             return magpieTakeoverJournal
         }
     }
 
-    private func finishTakeoverBatch(_ result: TakeoverBatchJournal, isUndo: Bool) async {
+    private func finishTakeoverBatch(_ result: TakeoverBatchJournal, isUndo: Bool, scope: ActionFeedbackScope) async {
         magpieTakeoverJournal = result
         let succeeded = isUndo ? result.skills.filter { $0.phase == .undone }.count : result.completedCount
         let failed = result.failedSkills.count
@@ -3762,18 +3776,31 @@ final class AppModel: ObservableObject {
         auditHistory = await audit.history()
         await publishDiscovery(projectionRefresh: nil)
         refreshMagpieTakeoverState()
+        let toastMessage: String
         if isUndo {
-            magpieTakeoverToast = "已撤销接管，恢复 \(succeeded) 个技能"
+            toastMessage = "已撤销接管，恢复 \(succeeded) 个技能"
         } else if failed == 0 {
-            magpieTakeoverToast = "已接管 \(succeeded) 个技能"
+            toastMessage = "已接管 \(succeeded) 个技能"
         } else {
             let missingCount = result.failedSkills.filter { $0.failureReason == "找不到原文件" }.count
             if missingCount == failed {
-                magpieTakeoverToast = "已接管 \(succeeded) 个技能，\(failed) 个找不到原文件"
+                toastMessage = "已接管 \(succeeded) 个技能，\(failed) 个找不到原文件"
             } else {
-                magpieTakeoverToast = "已接管 \(succeeded) 个技能，\(failed) 个未完成"
+                toastMessage = "已接管 \(succeeded) 个技能，\(failed) 个未完成"
             }
         }
+        let undoAction: ActionFeedbackAction? = (!isUndo && result.canUndo)
+            ? ActionFeedbackAction(title: "撤销") { [weak self] in
+                guard let self else { return }
+                Task { await self.undoMagpieOneClickTakeover(scope: scope) }
+            }
+            : nil
+        feedback.showToast(
+            message: toastMessage,
+            action: undoAction,
+            showsDismissButton: true,
+            duration: undoAction != nil ? DesignTokens.Motion.undoToastAutoDismiss : DesignTokens.Motion.toastAutoDismiss
+        )
     }
 
     private func resolveTakeoverIdentity(for record: TakeoverSkillRecord) async throws -> (

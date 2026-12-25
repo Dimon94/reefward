@@ -254,4 +254,125 @@ final class ActionFeedbackCoordinatorTests: XCTestCase {
         }
         XCTAssertTrue(model.feedback.banners.isEmpty)
     }
+
+    func testMagpieTakeoverErrorDeduplicationAndRetryDispatch() throws {
+        var announced: [String] = []
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 2.5, announce: { announced.append($0) })
+        var mainRetryCount = 0
+        var sheetRetryCount = 0
+
+        coordinator.presentMagpieTakeoverError(
+            MagpieTakeoverError.originalMissing("code-review"),
+            action: .start,
+            scope: .mainWindow,
+            retry: { mainRetryCount += 1 }
+        )
+        coordinator.presentMagpieTakeoverError(
+            MagpieTakeoverError.cliNotFound,
+            action: .resume,
+            scope: .mainWindow,
+            retry: { mainRetryCount += 10 }
+        )
+        coordinator.presentMagpieTakeoverError(
+            MagpieTakeoverError.backupMissing("doc-writer"),
+            action: .undo,
+            scope: .projectScanRootsSheet,
+            retry: { sheetRetryCount += 1 }
+        )
+
+        let mainBanners = coordinator.banners(in: .mainWindow)
+        XCTAssertEqual(mainBanners.count, 1)
+        let mainBanner = try XCTUnwrap(mainBanners.first)
+        XCTAssertEqual(mainBanner.dedupeKey, ActionFeedbackCoordinator.magpieTakeoverErrorKey)
+        XCTAssertEqual(mainBanner.level, .failure)
+        XCTAssertEqual(mainBanner.retryAction?.title, "重试")
+        XCTAssertTrue(mainBanner.message.contains("继续 Magpie 接管失败"))
+        XCTAssertTrue(mainBanner.message.contains("未找到 Magpie 命令行工具"))
+
+        let sheetBanners = coordinator.banners(in: .projectScanRootsSheet)
+        XCTAssertEqual(sheetBanners.count, 1)
+        let sheetBanner = try XCTUnwrap(sheetBanners.first)
+        XCTAssertTrue(sheetBanner.message.contains("撤销 Magpie 接管失败"))
+        XCTAssertTrue(sheetBanner.message.contains("找不到 doc-writer 的备份文件"))
+
+        XCTAssertEqual(announced.count, 3)
+
+        coordinator.performRetry(id: mainBanner.id)
+        XCTAssertEqual(mainRetryCount, 10)
+        XCTAssertTrue(coordinator.banners(in: .mainWindow).isEmpty)
+        XCTAssertEqual(coordinator.banners(in: .projectScanRootsSheet).count, 1)
+
+        coordinator.dismiss(dedupeKey: ActionFeedbackCoordinator.magpieTakeoverErrorKey, in: .projectScanRootsSheet)
+        XCTAssertTrue(coordinator.banners(in: .projectScanRootsSheet).isEmpty)
+        XCTAssertEqual(sheetRetryCount, 0)
+    }
+
+    func testToastActionDismissalAndReplacement() async throws {
+        var announced: [String] = []
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 0.05, announce: { announced.append($0) })
+        var takeoverUndoCount = 0
+        var exposureUndoCount = 0
+
+        coordinator.showToast(
+            message: "已接管 3 个技能",
+            action: ActionFeedbackAction(title: "撤销") { takeoverUndoCount += 1 },
+            showsDismissButton: true,
+            duration: 1.0
+        )
+        XCTAssertEqual(coordinator.activeToast?.message, "已接管 3 个技能")
+        XCTAssertEqual(coordinator.activeToast?.action?.title, "撤销")
+        XCTAssertEqual(coordinator.activeToast?.showsDismissButton, true)
+
+        coordinator.showToast(
+            message: "code-review · Claude Code 已启用",
+            action: ActionFeedbackAction(title: "撤销") { exposureUndoCount += 1 },
+            showsDismissButton: true,
+            duration: 0.05
+        )
+        XCTAssertEqual(coordinator.activeToast?.message, "code-review · Claude Code 已启用")
+        XCTAssertEqual(announced, ["已接管 3 个技能", "code-review · Claude Code 已启用"])
+
+        coordinator.performToastAction()
+        XCTAssertEqual(takeoverUndoCount, 0)
+        XCTAssertEqual(exposureUndoCount, 1)
+        XCTAssertNil(coordinator.activeToast)
+
+        coordinator.showToast(
+            message: "已撤销接管，恢复 3 个技能",
+            showsDismissButton: true,
+            duration: 0.05
+        )
+        XCTAssertEqual(coordinator.activeToast?.showsDismissButton, true)
+        XCTAssertNil(coordinator.activeToast?.action)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertNil(coordinator.activeToast)
+    }
+
+    func testDismissMagpieTakeoverBannerPublishesReplaceableToast() {
+        var announced: [String] = []
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 2.5, announce: { announced.append($0) })
+        let model = AppModel(
+            personalRoots: [],
+            persistence: Persistence(
+                directoryURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            ),
+            feedback: coordinator
+        )
+
+        model.dismissMagpieTakeoverBanner()
+
+        XCTAssertTrue(model.magpieTakeoverBannerDismissed)
+        XCTAssertEqual(model.feedback.activeToast?.message, "需要时可在设置里接管")
+        XCTAssertEqual(model.feedback.activeToast?.showsDismissButton, true)
+        XCTAssertNil(model.feedback.activeToast?.action)
+        XCTAssertEqual(announced, ["需要时可在设置里接管"])
+
+        model.feedback.showToast(
+            message: "已移除 demo",
+            action: ActionFeedbackAction(title: "撤销") {},
+            showsDismissButton: true
+        )
+        XCTAssertEqual(model.feedback.activeToast?.message, "已移除 demo")
+        XCTAssertEqual(model.feedback.activeToast?.action?.title, "撤销")
+    }
 }
