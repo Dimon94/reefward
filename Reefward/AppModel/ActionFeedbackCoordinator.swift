@@ -14,6 +14,7 @@ enum ActionFeedbackScope: Hashable, Sendable {
     static let updateConfirmationSheet = Self.sheet("update-confirmation")
     static let projectScanRootsSheet = Self.sheet("project-scan-roots")
     static let skillReader = Self.sheet("skill-reader")
+    static let recentActivitySheet = Self.sheet("recent-activity")
 }
 
 enum ActionFeedbackLevel: Equatable, Sendable {
@@ -53,6 +54,7 @@ enum ActionFeedbackUpdateAction: Sendable {
 
 enum ActionFeedbackImportContext: String, Sendable {
     case projectScanRoot
+    case localSkillFolder
     case magpieLibrary
     case antigravityRequest
     case magpieDistribution
@@ -62,6 +64,8 @@ enum ActionFeedbackImportContext: String, Sendable {
         switch self {
         case .projectScanRoot:
             return "项目扫描目录"
+        case .localSkillFolder:
+            return "本地技能文件夹"
         case .magpieLibrary, .magpieDistribution, .magpieHandoff:
             return "Magpie 库目录"
         case .antigravityRequest:
@@ -92,6 +96,9 @@ enum ActionFeedbackAccessibility {
 @MainActor
 final class ActionFeedbackCoordinator: ObservableObject {
     static let updateErrorKey = "update.action"
+    static let projectScanRootErrorKey = "project-scan-root.action"
+    static let sourceMappingErrorKey = "source-mapping.action"
+    static let recentActivityMissingSkillKey = "recent-activity.missing-skill"
 
     @Published private(set) var banners: [ActionFeedbackBanner] = []
     @Published private(set) var activeToast: ActionFeedbackToast?
@@ -192,6 +199,55 @@ final class ActionFeedbackCoordinator: ObservableObject {
             icon: mapped.icon,
             message: mapped.message,
             retryAction: retryAction
+        )
+    }
+
+    func presentProjectScanRootError(
+        _ error: ProjectScanRootError,
+        scope: ActionFeedbackScope = .projectScanRootsSheet,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        let retryAction = retry.map { ActionFeedbackAction(title: "重试", handler: $0) }
+        presentBanner(
+            scope: scope,
+            dedupeKey: Self.projectScanRootErrorKey,
+            level: .warning,
+            icon: "exclamationmark.triangle",
+            message: "无法保存 App Registry：\(error.reason)",
+            retryAction: retryAction
+        )
+    }
+
+    func presentSourceMappingError(
+        _ error: SourceMappingError,
+        scope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
+        let retryAction = retry.map { ActionFeedbackAction(title: "重试", handler: $0) }
+        presentBanner(
+            scope: scope,
+            dedupeKey: Self.sourceMappingErrorKey,
+            level: .warning,
+            icon: "exclamationmark.triangle",
+            message: "无法保存来源映射：\(error.reason)",
+            retryAction: retryAction
+        )
+    }
+
+    func presentMissingAuditSkillWarning(
+        skillReference: String,
+        scope: ActionFeedbackScope = .recentActivitySheet
+    ) {
+        let trimmed = skillReference.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = trimmed.isEmpty
+            ? "该 Skill 已不在当前技能库中，无法打开详情。"
+            : "该 Skill（\(trimmed)）已不在当前技能库中，无法打开详情。"
+        presentBanner(
+            scope: scope,
+            dedupeKey: Self.recentActivityMissingSkillKey,
+            level: .warning,
+            icon: "exclamationmark.triangle",
+            message: message
         )
     }
 

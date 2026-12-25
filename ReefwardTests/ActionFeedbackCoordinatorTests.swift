@@ -254,4 +254,135 @@ final class ActionFeedbackCoordinatorTests: XCTestCase {
         }
         XCTAssertTrue(model.feedback.banners.isEmpty)
     }
+
+    func testScopedProjectScanRootAndSourceMappingErrors() throws {
+        var announced: [String] = []
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 2.5, announce: { announced.append($0) })
+        var scanRootRetried = 0
+        var mappingRetried = 0
+
+        coordinator.presentProjectScanRootError(
+            .duplicate,
+            scope: .projectScanRootsSheet,
+            retry: { scanRootRetried += 1 }
+        )
+        coordinator.presentProjectScanRootError(
+            .unavailable,
+            scope: .projectScanRootsSheet,
+            retry: { scanRootRetried += 1 }
+        )
+
+        XCTAssertEqual(coordinator.banners(in: .projectScanRootsSheet).count, 1)
+        XCTAssertTrue(coordinator.banners(in: .mainWindow).isEmpty)
+        let scanRootBanner = try XCTUnwrap(coordinator.banners(in: .projectScanRootsSheet).first)
+        XCTAssertEqual(scanRootBanner.level, .warning)
+        XCTAssertEqual(scanRootBanner.icon, "exclamationmark.triangle")
+        XCTAssertTrue(scanRootBanner.message.contains(ProjectScanRootError.unavailable.reason))
+        XCTAssertEqual(scanRootBanner.retryAction?.title, "重试")
+        coordinator.performRetry(id: scanRootBanner.id)
+        XCTAssertEqual(scanRootRetried, 1)
+        XCTAssertTrue(coordinator.banners(in: .projectScanRootsSheet).isEmpty)
+
+        coordinator.presentSourceMappingError(
+            .notLoaded,
+            scope: .skillReader,
+            retry: { mappingRetried += 1 }
+        )
+        coordinator.presentSourceMappingError(
+            .targetUnavailable,
+            scope: .mainWindow
+        )
+
+        XCTAssertEqual(coordinator.banners(in: .skillReader).count, 1)
+        XCTAssertEqual(coordinator.banners(in: .mainWindow).count, 1)
+        let readerBanner = try XCTUnwrap(coordinator.banners(in: .skillReader).first)
+        XCTAssertEqual(readerBanner.level, .warning)
+        XCTAssertTrue(readerBanner.message.contains(SourceMappingError.notLoaded.reason))
+        coordinator.performRetry(id: readerBanner.id)
+        XCTAssertEqual(mappingRetried, 1)
+        XCTAssertTrue(coordinator.banners(in: .skillReader).isEmpty)
+        XCTAssertEqual(coordinator.banners(in: .mainWindow).count, 1)
+        XCTAssertEqual(announced.count, 4)
+    }
+
+    func testRecentActivityMissingSkillWarningAndLocalFolderImportMapping() throws {
+        var announced: [String] = []
+        let coordinator = ActionFeedbackCoordinator(toastDuration: 2.5, announce: { announced.append($0) })
+
+        coordinator.presentMissingAuditSkillWarning(skillReference: "github.com/acme/skills/demo")
+        let banner = try XCTUnwrap(coordinator.banners(in: .recentActivitySheet).first)
+        XCTAssertEqual(banner.level, .warning)
+        XCTAssertEqual(banner.icon, "exclamationmark.triangle")
+        XCTAssertTrue(banner.message.contains("github.com/acme/skills/demo"))
+        XCTAssertTrue(coordinator.banners(in: .mainWindow).isEmpty)
+        XCTAssertEqual(announced.count, 1)
+
+        coordinator.dismissAll(in: .recentActivitySheet)
+        XCTAssertTrue(coordinator.banners(in: .recentActivitySheet).isEmpty)
+
+        let cancelled = ActionFeedbackCoordinator.mapFileImportError(
+            CancellationError(),
+            context: .localSkillFolder
+        )
+        XCTAssertEqual(cancelled.level, .warning)
+        XCTAssertEqual(cancelled.retryTitle, "重新选择")
+        XCTAssertTrue(cancelled.message.contains("本地技能文件夹"))
+
+        let denied = ActionFeedbackCoordinator.mapFileImportError(
+            NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoPermissionError, userInfo: nil),
+            context: .localSkillFolder
+        )
+        XCTAssertEqual(denied.level, .failure)
+        XCTAssertEqual(denied.retryTitle, "重试")
+        XCTAssertTrue(denied.message.contains("本地技能文件夹"))
+    }
+
+    func testAppModelRoutesScanRootAndSourceMappingErrorsToRequestedScopes() async throws {
+        let model = AppModel(
+            personalRoots: [],
+            persistence: Persistence(
+                directoryURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            ),
+            feedback: ActionFeedbackCoordinator(announce: { _ in })
+        )
+
+        let folderURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        await model.addProjectScanRoot(folderURL, feedbackScope: .projectScanRootsSheet)
+
+        XCTAssertEqual(model.projectScanRootError, .notLoaded)
+        XCTAssertEqual(model.feedback.banners(in: .projectScanRootsSheet).count, 1)
+        XCTAssertTrue(model.feedback.banners(in: .mainWindow).isEmpty)
+
+        model.clearProjectScanRootError()
+        XCTAssertNil(model.projectScanRootError)
+        XCTAssertTrue(model.feedback.banners(in: .projectScanRootsSheet).isEmpty)
+
+        let deleted = await model.deleteSourceMapping(
+            installationCanonicalPath: "/tmp/missing-skill",
+            feedbackScope: .skillReader
+        )
+        XCTAssertFalse(deleted)
+        XCTAssertEqual(model.sourceMappingError, .notLoaded)
+        XCTAssertEqual(model.feedback.banners(in: .skillReader).count, 1)
+        XCTAssertTrue(model.feedback.banners(in: .mainWindow).isEmpty)
+
+        let dummyIdentity = SkillIdentity(
+            sourceKey: .remoteURL("github.com/acme/skills"),
+            repositoryRelativePath: "demo"
+        )
+        let created = await model.createSourceMapping(
+            installationCanonicalPath: "/tmp/missing-skill",
+            targetIdentity: dummyIdentity,
+            feedbackScope: .mainWindow
+        )
+        XCTAssertFalse(created)
+        XCTAssertEqual(model.sourceMappingError, .installationUnavailable)
+        XCTAssertEqual(model.feedback.banners(in: .mainWindow).count, 1)
+        XCTAssertEqual(model.feedback.banners(in: .skillReader).count, 1)
+
+        model.clearSourceMappingError()
+        XCTAssertNil(model.sourceMappingError)
+        XCTAssertTrue(model.feedback.banners(in: .skillReader).isEmpty)
+        XCTAssertTrue(model.feedback.banners(in: .mainWindow).isEmpty)
+    }
 }

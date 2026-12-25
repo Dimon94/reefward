@@ -109,6 +109,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showsRecentActivity) {
             RecentActivitySheet(
+                feedback: model.feedback,
                 history: model.auditHistory,
                 clear: { await model.clearAuditHistory(confirmed: true) },
                 openSkill: { sourceKey, repositoryRelativePath in
@@ -388,8 +389,7 @@ private struct ResultAreaView: View {
 
     private var hasBanner: Bool {
         model.registryResetBackupPath != nil || model.checkRunProgress != nil
-            || model.checkRunSummary != nil || model.projectScanRootError != nil
-            || model.sourceMappingError != nil
+            || model.checkRunSummary != nil
             || !model.feedback.banners(in: .mainWindow).isEmpty
     }
 
@@ -431,22 +431,6 @@ private struct ResultAreaView: View {
                     onDismiss: { model.dismissCheckRunSummary() }
                 )
             }
-            if let error = model.projectScanRootError {
-                ResultBanner(
-                    level: .warning,
-                    icon: "exclamationmark.triangle",
-                    text: "无法保存 App Registry：\(error.reason)",
-                    onDismiss: { model.clearProjectScanRootError() }
-                )
-            }
-            if let error = model.sourceMappingError {
-                ResultBanner(
-                    level: .warning,
-                    icon: "exclamationmark.triangle",
-                    text: "无法保存来源映射：\(error.reason)",
-                    onDismiss: { model.clearSourceMappingError() }
-                )
-            }
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .mainWindow)
     }
 
@@ -469,7 +453,7 @@ struct SettingsView: View {
             showsCloseButton: showsCloseButton,
             add: { showsImporter = true },
             remove: { canonicalPath in
-                await model.removeProjectScanRoot(canonicalPath: canonicalPath)
+                await removeProjectScanRoot(canonicalPath: canonicalPath)
             }
         )
         .fileImporter(
@@ -486,7 +470,9 @@ struct SettingsView: View {
                     defer {
                         if hasSecurityScopedAccess { url.stopAccessingSecurityScopedResource() }
                     }
-                    await model.addProjectScanRoot(url)
+                    await model.addProjectScanRoot(url, feedbackScope: .projectScanRootsSheet) {
+                        showsImporter = true
+                    }
                 }
             case .failure(let error):
                 model.feedback.presentFileImportError(
@@ -500,6 +486,18 @@ struct SettingsView: View {
         .fileDialogMessage("选择一个项目文件夹。Reefward 会只读列出其中的技能。")
         .fileDialogConfirmationLabel("添加项目文件夹")
     }
+
+    private func removeProjectScanRoot(canonicalPath: String) async {
+        await model.removeProjectScanRoot(
+            canonicalPath: canonicalPath,
+            feedbackScope: .projectScanRootsSheet,
+            retry: {
+                Task {
+                    await removeProjectScanRoot(canonicalPath: canonicalPath)
+                }
+            }
+        )
+    }
 }
 
 private struct ProjectScanRootManagementView: View {
@@ -511,6 +509,7 @@ private struct ProjectScanRootManagementView: View {
     let showsCloseButton: Bool
     let add: () -> Void
     let remove: (String) async -> Void
+    @State private var rootToRemove: ProjectScanRoot?
 
     private var magpieSubtitle: String {
         if model.isMagpieTakeoverRunning {
@@ -645,7 +644,7 @@ private struct ProjectScanRootManagementView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
                                 Button("移除") {
-                                    Task { await remove(root.canonicalPath) }
+                                    rootToRemove = root
                                 }
                                 .buttonStyle(.prototypeSecondary)
                                 .accessibilityLabel("移除项目文件夹 \(root.asFoundPath)")
@@ -675,6 +674,22 @@ private struct ProjectScanRootManagementView: View {
         .frame(width: 540)
         .background(showsCloseButton ? Color.clear : DesignTokens.Surface.window)
         .onDisappear { feedback.dismissAll(in: .projectScanRootsSheet) }
+        .alert(
+            "确认移除项目文件夹？",
+            isPresented: Binding(
+                get: { rootToRemove != nil },
+                set: { if !$0 { rootToRemove = nil } }
+            )
+        ) {
+            Button("取消", role: .cancel) { rootToRemove = nil }
+            Button("移除", role: .destructive) {
+                guard let root = rootToRemove else { return }
+                rootToRemove = nil
+                Task { await remove(root.canonicalPath) }
+            }
+        } message: {
+            Text("只移除扫描记录，不会修改或删除磁盘上的项目文件。")
+        }
     }
 }
 
@@ -1099,8 +1114,11 @@ struct SourceMappingEditor: View {
                 Button("确认绑定") {
                     guard let selected else { return }
                     Task {
-                        if await model.createSourceMapping(installationCanonicalPath: installation.canonicalPath,
-                                                          targetIdentity: selected) { close() }
+                        if await model.createSourceMapping(
+                            installationCanonicalPath: installation.canonicalPath,
+                            targetIdentity: selected,
+                            feedbackScope: .mainWindow
+                        ) { close() }
                     }
                 }.disabled(selected == nil || model.activeRun != nil)
             }
@@ -1198,6 +1216,7 @@ struct WelcomePanel: View {
 private struct RecentActivitySheet: View {
     @Environment(\.dismiss) private var dismiss
 
+    @ObservedObject var feedback: ActionFeedbackCoordinator
     let history: AuditHistoryProjection
     let clear: () async -> Void
     let openSkill: (String, String) -> Bool
@@ -1213,6 +1232,8 @@ private struct RecentActivitySheet: View {
                 Button("关闭") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
+
+            ActionFeedbackBannerStack(feedback: feedback, scope: .recentActivitySheet)
 
             if history.isUnavailable {
                 ContentUnavailableView(
@@ -1234,7 +1255,7 @@ private struct RecentActivitySheet: View {
                 .scrollContentBackground(.hidden)
 
                 if let item = history.items.first(where: { $0.id == selectedItemID }) {
-                    AuditRecordDetailView(item: item, openSkill: openSkill)
+                    AuditRecordDetailView(item: item, feedback: feedback, openSkill: openSkill)
                 }
             }
 
@@ -1251,6 +1272,7 @@ private struct RecentActivitySheet: View {
         }
         .padding(DesignTokens.Space.sheetPadding)
         .frame(minWidth: 660, minHeight: 480)
+        .onDisappear { feedback.dismissAll(in: .recentActivitySheet) }
         .alert("确认清空审计历史？", isPresented: $showsClearConfirmation) {
             Button("取消", role: .cancel) {}
             Button("清空历史", role: .destructive) {
@@ -1307,6 +1329,7 @@ private struct AuditActivityRow: View {
 
 private struct AuditRecordDetailView: View {
     let item: AuditActivityItem
+    let feedback: ActionFeedbackCoordinator
     let openSkill: (String, String) -> Bool
 
     var body: some View {
@@ -1382,7 +1405,15 @@ private struct AuditRecordDetailView: View {
 
             if item.action == .updateRun, let identity = item.skillIdentity {
                 Button("查看相关 Skill") {
-                    _ = openSkill(identity.sourceKey, identity.repositoryRelativePath)
+                    if !openSkill(identity.sourceKey, identity.repositoryRelativePath) {
+                        let reference = identity.repositoryRelativePath.isEmpty
+                            ? identity.sourceKey
+                            : "\(identity.sourceKey)/\(identity.repositoryRelativePath)"
+                        feedback.presentMissingAuditSkillWarning(
+                            skillReference: reference,
+                            scope: .recentActivitySheet
+                        )
+                    }
                 }
                 .font(DesignTokens.Fonts.rowTitle)
             }
@@ -1416,6 +1447,8 @@ private struct PublicSourcePanel: View {
     @State private var level = ExposureLevel.indexed
     @State private var activity: Task<Void, Never>?
     @State private var fetching = false
+    @State private var refreshingPreview = false
+    @State private var importedFolderAddress: String?
     @State private var choosingMagpieLibrary = false
     @State private var issue: String?
     @State private var result: InstallResult?
@@ -1450,9 +1483,15 @@ private struct PublicSourcePanel: View {
                         .frame(minHeight: 28, maxHeight: 28)
                         .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
                         .onSubmit { fetch() }
-                        .onChange(of: address) { _, _ in
+                        .onChange(of: address) { _, newValue in
+                            if importedFolderAddress == newValue {
+                                importedFolderAddress = nil
+                                return
+                            }
+                            importedFolderAddress = nil
                             activity?.cancel()
                             fetching = false
+                            refreshingPreview = false
                             model.cancelPreview()
                             selectedSkillIDs.removeAll()
                             issue = nil
@@ -1462,10 +1501,22 @@ private struct PublicSourcePanel: View {
                         .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
                             switch result {
                             case .success(let url):
-                                address = url.path
+                                model.feedback.dismiss(
+                                    dedupeKey: ActionFeedbackImportContext.localSkillFolder.dedupeKey,
+                                    in: .publicSourceSheet
+                                )
+                                if address != url.path {
+                                    importedFolderAddress = url.path
+                                    address = url.path
+                                }
                                 fetch(folder: url)
                             case .failure(let error):
-                                issue = error.localizedDescription
+                                model.feedback.presentFileImportError(
+                                    error,
+                                    context: .localSkillFolder,
+                                    scope: .publicSourceSheet,
+                                    retry: { choosingLocalFolder = true }
+                                )
                             }
                         }
                     Button("预览") { fetch() }
@@ -1568,7 +1619,10 @@ private struct PublicSourcePanel: View {
                                 }
                                 .onChange(of: level) { _, _ in refresh() }
                             }
-                            if let preview = currentPreview { disclosure(preview) }
+                            if refreshingPreview {
+                                ProgressView("正在计算安装预览…")
+                                    .controlSize(.small)
+                            } else if let preview = currentPreview { disclosure(preview) }
                             else if hasTargetChoice && issue != nil { Button("重新核对当前选择") { refresh() } }
                         }
                     }
@@ -1611,6 +1665,7 @@ private struct PublicSourcePanel: View {
         }
         .onDisappear {
             activity?.cancel()
+            refreshingPreview = false
             model.feedback.dismissAll(in: .publicSourceSheet)
         }
     }
@@ -1640,17 +1695,21 @@ private struct PublicSourcePanel: View {
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
+        refreshingPreview = false
         fetching = true
         activity = Task {
             do {
                 _ = try await model.previewSource(trimmed)
                 if !Task.isCancelled {
+                    fetching = false
                     applyInitialSelection(preselected: model.preselectedSourceChoices)
                 }
             } catch {
-                if !Task.isCancelled { issue = error.localizedDescription }
+                if !Task.isCancelled {
+                    fetching = false
+                    issue = error.localizedDescription
+                }
             }
-            if !Task.isCancelled { fetching = false }
         }
     }
 
@@ -1668,20 +1727,24 @@ private struct PublicSourcePanel: View {
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
+        refreshingPreview = false
         fetching = true
         activity = Task {
             let hasAccess = folder.startAccessingSecurityScopedResource()
             defer {
                 if hasAccess { folder.stopAccessingSecurityScopedResource() }
-                if !Task.isCancelled { fetching = false }
             }
             do {
                 let choices = try await model.previewLocalFolder(folder)
                 if !Task.isCancelled {
+                    fetching = false
                     applyInitialSelection(preselected: choices.count == 1 ? choices : [])
                 }
             } catch {
-                if !Task.isCancelled { issue = error.localizedDescription }
+                if !Task.isCancelled {
+                    fetching = false
+                    issue = error.localizedDescription
+                }
             }
         }
     }
@@ -1700,9 +1763,16 @@ private struct PublicSourcePanel: View {
         model.clearInstallSelection()
         issue = nil
         let skills = selectedSkills
-        guard !skills.isEmpty, hasTargetChoice else { return }
+        guard !skills.isEmpty, hasTargetChoice else {
+            refreshingPreview = false
+            return
+        }
         let targets = desiredTargets
+        refreshingPreview = true
         activity = Task {
+            defer {
+                if !Task.isCancelled { refreshingPreview = false }
+            }
             do { _ = try await model.preview(Selection(skills: skills, targets: targets)) }
             catch { if !Task.isCancelled { issue = error.localizedDescription } }
         }
