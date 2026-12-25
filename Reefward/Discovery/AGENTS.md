@@ -36,6 +36,6 @@
 
 ## `HostProjectRecords.swift` 文件合同（L3）
 
-- `HostProjectRecordReader.read` 只读解析 `~/.claude.json` 的 `projects` 与 `~/.codex/config.toml` 的 `[projects.*]`，返回仍存在、通过护栏且含项目技能根的目录。记录损坏、不可读或全部缺失时返回可直接展示的说明，不阻断手动目录。
-- `deduplicateWorktrees` 按公共 Git 目录与仓内相对路径归并工作树，优先保留主工作树。同一仓库的不同子目录各列一项。Git 查询由调用方经 Git seam 注入。
+- `HostProjectRecordReader.read` 只读解析 `~/.claude.json` 的 `projects` 与 `~/.codex/config.toml` 的 `[projects.*]`，返回仍存在、通过护栏且含项目技能根的目录，并在 `HostProjectRecordScan.skillRootsByProject` 中保留当轮发现的技能根路径供单次复用。记录损坏、不可读或全部缺失时返回可直接展示的说明，不阻断手动目录。
+- `deduplicateWorktrees` 按公共 Git 目录与仓内相对路径归并工作树，优先保留主工作树；链接工作树的 `commonGitDir` 查询经有界并发（上限 6）执行并响应取消，保持确定性输出顺序。同一仓库的不同子目录各列一项。Git 查询由调用方经 Git seam 注入。
 - 验收见 repo://ReefwardTests/ProjectSkillsE2ETests.swift。

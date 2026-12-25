@@ -10,6 +10,18 @@ struct CheckoutBasisRequest: Sendable {
     let registeredLocalDirectory: DiskDirectoryIdentity?
 }
 
+struct HostProjectDiscoveryResult: Equatable, Sendable {
+    let recordScan: HostProjectRecordScan
+    let deduplicatedProjectPaths: [String]
+    let skillRoots: [String]
+
+    static let empty = HostProjectDiscoveryResult(
+        recordScan: .empty,
+        deduplicatedProjectPaths: [],
+        skillRoots: []
+    )
+}
+
 actor DiscoveryIOCoordinator {
     private let projectionReconciler: any ProjectionReconciling
     private let legacyResidue: any LegacyResidueHandling
@@ -156,6 +168,40 @@ actor DiscoveryIOCoordinator {
             return .failure(.sourceChanged(skill.checkoutPath))
         }
         return .success(InstallPreview.CheckoutBasis(directory: directory, contents: contents))
+    }
+
+    func discoverHostProjects(
+        commonGitDir: @escaping @Sendable (String) async -> String?,
+        maxConcurrentWorktreeLookups: Int = HostProjectRecordReader.maxConcurrentWorktreeLookups,
+        skillRoots: @escaping @Sendable (String) -> [String] = { HostProjectRecordReader.existingSkillRoots(in: $0) }
+    ) async -> HostProjectDiscoveryResult {
+        guard !Task.isCancelled else { return .empty }
+        let recordScan = HostProjectRecordReader.read(
+            homeDirectory: homeDirectory,
+            personalRoots: personalRoots,
+            skillRoots: skillRoots
+        )
+        guard !Task.isCancelled else { return .empty }
+        let deduplicatedProjects = await HostProjectRecordReader.deduplicateWorktrees(
+            recordScan.projectPaths,
+            maxConcurrency: maxConcurrentWorktreeLookups,
+            commonGitDir: commonGitDir
+        )
+        guard !Task.isCancelled else { return .empty }
+        var resolvedSkillRoots: [String] = []
+        var seenSkillRoots = Set<String>()
+        for project in deduplicatedProjects {
+            for root in recordScan.skillRootsByProject[project, default: []] {
+                if seenSkillRoots.insert(root).inserted {
+                    resolvedSkillRoots.append(root)
+                }
+            }
+        }
+        return HostProjectDiscoveryResult(
+            recordScan: recordScan,
+            deduplicatedProjectPaths: deduplicatedProjects,
+            skillRoots: resolvedSkillRoots
+        )
     }
 
     func scanAll(

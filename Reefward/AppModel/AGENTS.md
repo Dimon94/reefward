@@ -1,6 +1,6 @@
 # AppModel 模块合同（L2）
 
-`AppModel` 是 @MainActor composition root。它编排 Registry、Discovery、Identity、ManagedProjection、LegacyResidue、Git 和 Runs，发布 Skill Read Model。发现扫描、投影调和、四宿主盘点与旧残留检查及卸载经后台 actor `DiscoveryIOCoordinator.swift` 串行执行，避免阻塞主线程；`AppModel` 用单调刷新令牌、`isTerminating` 与取消检查丢弃过期轮次结果。Registry 持有接管记录、可见性主张与索引偏好。HostProfile 持有宿主写入资格。ManagedProjection 持有投影写入与所有权裁决。
+`AppModel` 是 @MainActor composition root。它编排 Registry、Discovery、Identity、ManagedProjection、LegacyResidue、Git 和 Runs，发布 Skill Read Model。宿主项目记录读取与工作树归并、发现扫描、投影调和、四宿主盘点与旧残留检查及卸载经后台 actor `DiscoveryIOCoordinator.swift` 执行，避免阻塞主线程；`AppModel` 用单调刷新令牌、`isTerminating` 与取消检查丢弃过期轮次结果。Registry 持有接管记录、可见性主张与索引偏好。HostProfile 持有宿主写入资格。ManagedProjection 持有投影写入与所有权裁决。
 
 读取与归因合同见 repo://Reefward/MagpieImport/AGENTS.md。
 
