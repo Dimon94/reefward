@@ -224,15 +224,16 @@ export default function (pi: any) {
             let rows = sortedTargets.map { t -> String in
                 let cleanName = sanitizeTSV(t.name)
                 let cleanDesc = sanitizeTSV(t.description)
-                return "\(cleanName)\t\(cleanDesc)\t\(t.skillMarkdownPath)"
+                let cleanPath = sanitizeTSV(t.skillMarkdownPath)
+                return "\(cleanName)\t\(cleanDesc)\t\(cleanPath)"
             }
             let catalogContent = "name\tdescription\tskill_md_path\n" + rows.joined(separator: "\n") + "\n"
-            let projectName = URL(fileURLWithPath: projectRoot).lastPathComponent
+            let projectName = sanitizeTSV(URL(fileURLWithPath: projectRoot).lastPathComponent)
             let indexDesc = "On-demand index for \(projectName) project skills (\(sortedTargets.count) skills). Read catalog.tsv to find matching project skills."
             let skillMdContent = """
 ---
 name: reefward-project-index
-description: \(indexDesc)
+description: \(yamlDoubleQuoted(indexDesc))
 ---
 
 # Project Skill Index (\(projectName))
@@ -255,11 +256,62 @@ Read `\(catalogURL.path)` to search project skills by name and description, then
     }
 
     private static func sanitizeTSV(_ value: String) -> String {
-        value.replacingOccurrences(of: "\t", with: " ")
-            .replacingOccurrences(of: "\r\n", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var result = ""
+        result.reserveCapacity(value.utf8.count)
+        var previousWasCR = false
+        for scalar in value.unicodeScalars {
+            if scalar.value == 0x0D {
+                result.append(" ")
+                previousWasCR = true
+                continue
+            }
+            if scalar.value == 0x0A {
+                if !previousWasCR {
+                    result.append(" ")
+                }
+                previousWasCR = false
+                continue
+            }
+            previousWasCR = false
+            switch scalar.value {
+            case 0x09, 0x85, 0x2028, 0x2029:
+                result.append(" ")
+            case 0x00...0x1F, 0x7F:
+                continue
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func yamlDoubleQuoted(_ value: String) -> String {
+        var result = "\""
+        result.reserveCapacity(value.utf8.count + 2)
+        for scalar in value.unicodeScalars {
+            switch scalar.value {
+            case 0x22:
+                result.append("\\\"")
+            case 0x5C:
+                result.append("\\\\")
+            case 0x08:
+                result.append("\\b")
+            case 0x09:
+                result.append("\\t")
+            case 0x0A:
+                result.append("\\n")
+            case 0x0C:
+                result.append("\\f")
+            case 0x0D:
+                result.append("\\r")
+            case 0x00...0x1F, 0x7F:
+                result.append(String(format: "\\u%04X", scalar.value))
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        result.append("\"")
+        return result
     }
 }
 
@@ -396,8 +448,8 @@ enum CodexProjectConfigAdapter {
             let lhs = trimmed[..<eq].trimmingCharacters(in: .whitespaces)
             guard lhs == "path" else { continue }
             let rhs = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if rhs.hasPrefix("\""), let end = rhs.dropFirst().firstIndex(of: "\"") {
-                return unescapeTomlString(String(rhs[rhs.index(after: rhs.startIndex)..<end]))
+            if rhs.hasPrefix("\""), let body = extractBasicStringBody(from: rhs) {
+                return unescapeTomlString(body)
             }
             if rhs.hasPrefix("'"), let end = rhs.dropFirst().firstIndex(of: "'") {
                 return String(rhs[rhs.index(after: rhs.startIndex)..<end])
@@ -427,14 +479,122 @@ enum CodexProjectConfigAdapter {
         return result
     }
 
-    private static func escapeTomlString(_ value: String) -> String {
-        value.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
+    private static func extractBasicStringBody(from rhs: String) -> String? {
+        let scalars = rhs.unicodeScalars
+        guard scalars.first == "\"" else { return nil }
+        var index = scalars.index(after: scalars.startIndex)
+        let contentStart = index
+        var escaped = false
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if escaped {
+                escaped = false
+            } else if scalar == "\\" {
+                escaped = true
+            } else if scalar == "\"" {
+                let remainder = String(rhs[scalars.index(after: index)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard remainder.isEmpty || remainder.hasPrefix("#") else { return nil }
+                return String(rhs[contentStart..<index])
+            }
+            index = scalars.index(after: index)
+        }
+        return nil
     }
 
-    private static func unescapeTomlString(_ value: String) -> String {
-        value.replacingOccurrences(of: "\\\"", with: "\"")
-            .replacingOccurrences(of: "\\\\", with: "\\")
+    private static func escapeTomlString(_ value: String) -> String {
+        var result = ""
+        result.reserveCapacity(value.utf8.count)
+        for scalar in value.unicodeScalars {
+            switch scalar.value {
+            case 0x08:
+                result.append("\\b")
+            case 0x09:
+                result.append("\\t")
+            case 0x0A:
+                result.append("\\n")
+            case 0x0C:
+                result.append("\\f")
+            case 0x0D:
+                result.append("\\r")
+            case 0x22:
+                result.append("\\\"")
+            case 0x5C:
+                result.append("\\\\")
+            case 0x00...0x1F, 0x7F:
+                result.append(String(format: "\\u%04X", scalar.value))
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    private static func unescapeTomlString(_ value: String) -> String? {
+        let scalars = value.unicodeScalars
+        var result = ""
+        result.reserveCapacity(value.utf8.count)
+        var index = scalars.startIndex
+        while index < scalars.endIndex {
+            let scalar = scalars[index]
+            if scalar != "\\" {
+                result.unicodeScalars.append(scalar)
+                index = scalars.index(after: index)
+                continue
+            }
+            let nextIndex = scalars.index(after: index)
+            guard nextIndex < scalars.endIndex else { return nil }
+            let esc = scalars[nextIndex]
+            switch esc {
+            case "\\":
+                result.append("\\")
+                index = scalars.index(after: nextIndex)
+            case "\"":
+                result.append("\"")
+                index = scalars.index(after: nextIndex)
+            case "b":
+                result.append("\u{08}")
+                index = scalars.index(after: nextIndex)
+            case "t":
+                result.append("\t")
+                index = scalars.index(after: nextIndex)
+            case "n":
+                result.append("\n")
+                index = scalars.index(after: nextIndex)
+            case "f":
+                result.append("\u{0C}")
+                index = scalars.index(after: nextIndex)
+            case "r":
+                result.append("\r")
+                index = scalars.index(after: nextIndex)
+            case "u", "U":
+                let hexLength = (esc == "u") ? 4 : 8
+                let hexStart = scalars.index(after: nextIndex)
+                guard let hexEnd = scalars.index(hexStart, offsetBy: hexLength, limitedBy: scalars.endIndex) else {
+                    return nil
+                }
+                let hexSlice = String(value[hexStart..<hexEnd])
+                guard hexSlice.unicodeScalars.allSatisfy(isAsciiHexDigit),
+                      let codePoint = UInt32(hexSlice, radix: 16),
+                      let decoded = Unicode.Scalar(codePoint) else {
+                    return nil
+                }
+                result.unicodeScalars.append(decoded)
+                index = hexEnd
+            default:
+                return nil
+            }
+        }
+        return result
+    }
+
+    private static func isAsciiHexDigit(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x30...0x39, 0x41...0x46, 0x61...0x66:
+            return true
+        default:
+            return false
+        }
     }
 }
 
