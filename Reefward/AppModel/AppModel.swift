@@ -413,6 +413,10 @@ final class AppModel: ObservableObject {
     private var isTerminating = false
     private var discoveryRefreshToken: UInt64 = 0
     private var indexHealthRefreshToken: UInt64 = 0
+    private var loadReportRefreshToken: UInt64 = 0
+    private var loadReportRefreshTask: Task<Void, Never>?
+    private let startupScanCache = StartupScanCache()
+    private let scanStartups: @Sendable (URL, Date, StartupScanCache) async -> [StartupRecord]
     private var exitInspectionID: UUID?
     private var unverifiedExit: ExitReport?
     private var feedbackCancellable: AnyCancellable?
@@ -442,9 +446,13 @@ final class AppModel: ObservableObject {
         isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil,
         contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
             Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
+        },
+        scanStartups: @escaping @Sendable (URL, Date, StartupScanCache) async -> [StartupRecord] = { home, since, cache in
+            StartupScanner.startups(home: home, since: since, cache: cache)
         }
     ) {
         self.now = now
+        self.scanStartups = scanStartups
         self.hasDeveloperTools = hasDeveloperTools
         self.avatarStore = SourceAvatarStore(
             directory: persistence.directoryURL.appendingPathComponent("avatar-cache", isDirectory: true)
@@ -517,29 +525,32 @@ final class AppModel: ObservableObject {
     func start() async {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
-        defer { activeRun = nil }
-        refreshHostAvailability()
-        let residue = await ioCoordinator.inspectLegacyResidue()
-        guard !isTerminating else { return }
-        legacyResidueReport = residue
-        switch await registry.load() {
-        case .ready:
-            registryRecovery = nil
-            await publishDiscovery(projectionRefresh: .reconcile)
-            registryReady = true
-        case .restricted(let recovery):
-            registryRecovery = recovery
-            registryReady = false
-            readModel = .empty()
-            checkScope = []
-            cancelTakeover()
-            pendingExposureChange = nil
-            pendingUpdateBatch = nil
-            selectedUpdatePaths = []
+        do {
+            defer { activeRun = nil }
+            refreshHostAvailability()
+            let residue = await ioCoordinator.inspectLegacyResidue()
+            guard !isTerminating else { return }
+            legacyResidueReport = residue
+            switch await registry.load() {
+            case .ready:
+                registryRecovery = nil
+                await publishDiscovery(projectionRefresh: .reconcile)
+                registryReady = true
+            case .restricted(let recovery):
+                registryRecovery = recovery
+                registryReady = false
+                readModel = .empty()
+                checkScope = []
+                cancelTakeover()
+                pendingExposureChange = nil
+                pendingUpdateBatch = nil
+                selectedUpdatePaths = []
+            }
+            auditHistory = await audit.history()
+            refreshMagpieTakeoverState()
         }
-        auditHistory = await audit.history()
-        refreshMagpieTakeoverState()
-        await refreshLoadReport()
+        guard !isTerminating else { return }
+        scheduleLoadReportRefresh()
     }
 
     enum ProjectionRefresh: Sendable {
@@ -1245,7 +1256,7 @@ final class AppModel: ObservableObject {
         _ changes: [SkillIdentity: [AgentHost: ExposureLevel]], sharedEntryApproved: Bool
     ) async -> ExposureChangeOutcome {
         let outcome = await enqueue { await self.applyExposure(changes, sharedEntryApproved: sharedEntryApproved) }
-        await refreshLoadReport()
+        scheduleLoadReportRefresh()
         return outcome
     }
 
@@ -1256,15 +1267,46 @@ final class AppModel: ObservableObject {
     }
 
     func refreshLoadReport() async {
+        let task = startLoadReportRefreshTask()
+        await task.value
+    }
+
+    private func scheduleLoadReportRefresh() {
+        guard !isTerminating else { return }
+        _ = startLoadReportRefreshTask()
+    }
+
+    private func startLoadReportRefreshTask() -> Task<Void, Never> {
+        loadReportRefreshToken &+= 1
+        let token = loadReportRefreshToken
+        loadReportRefreshTask?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performLoadReportRefresh(token: token)
+        }
+        loadReportRefreshTask = task
+        return task
+    }
+
+    private func performLoadReportRefresh(token: UInt64) async {
+        defer {
+            if loadReportRefreshToken == token {
+                loadReportRefreshTask = nil
+            }
+        }
+        guard !isTerminating, !Task.isCancelled, loadReportRefreshToken == token else { return }
         let historyURL = persistence.directoryURL.appendingPathComponent("load-history.json")
         let existing: [LoadSnapshot]
         do {
             existing = try LoadHistory.load(from: historyURL)
         } catch {
-            loadReport = nil
+            if !isTerminating, !Task.isCancelled, loadReportRefreshToken == token {
+                loadReport = nil
+            }
             return
         }
         let existingHosts = Set(existing.map(\.host))
+        let referenceDate = now()
         var snapshots: [LoadSnapshot] = []
         for host in AgentHost.allCases {
             let skills = readModel.managedSkills
@@ -1278,35 +1320,42 @@ final class AppModel: ObservableObject {
                 .sorted { $0.name < $1.name }
             if skills.isEmpty {
                 guard registryRecovery == nil, existingHosts.contains(host) else { continue }
-                snapshots.append(LoadSnapshot(at: now(), host: host, indexTokens: 0, skills: []))
+                snapshots.append(LoadSnapshot(at: referenceDate, host: host, indexTokens: 0, skills: []))
                 continue
             }
             snapshots.append(LoadSnapshot(
-                at: now(),
+                at: referenceDate,
                 host: host,
                 indexTokens: readModel.indexHealthByHost[host]?.l1EstimatedTokens ?? 0,
                 skills: skills
             ))
         }
+        let history: [LoadSnapshot]
         do {
-            try LoadHistory.append(snapshots, to: historyURL)
+            history = try LoadHistory.append(snapshots, to: historyURL, existing: existing)
         } catch {
-            loadReport = nil
+            if !isTerminating, !Task.isCancelled, loadReportRefreshToken == token {
+                loadReport = nil
+            }
             return
         }
         let home = homeDirectory
-        let referenceDate = now()
-        let task = Task.detached { () -> LoadReport? in
-            do {
-                let history = try LoadHistory.load(from: historyURL)
-                let since = referenceDate.addingTimeInterval(-30 * 86400)
-                let startups = StartupScanner.startups(home: home, since: since)
-                return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
-            } catch {
-                return nil
-            }
+        let cache = startupScanCache
+        let scanner = scanStartups
+        let since = referenceDate.addingTimeInterval(-30 * 86400)
+        let scanTask = Task.detached { () -> LoadReport? in
+            if Task.isCancelled { return nil }
+            let startups = await scanner(home, since, cache)
+            if Task.isCancelled { return nil }
+            return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
         }
-        loadReport = await task.value
+        let report = await withTaskCancellationHandler {
+            await scanTask.value
+        } onCancel: {
+            scanTask.cancel()
+        }
+        guard !isTerminating, !Task.isCancelled, loadReportRefreshToken == token else { return }
+        loadReport = report
     }
 
     private func enqueue<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value {
@@ -2662,6 +2711,7 @@ final class AppModel: ObservableObject {
     /// 已写 start 而未写 terminal 的 Update 审计在重启后按 interrupted-unknown 呈现。
     func terminateInFlightGitProcesses() {
         isTerminating = true
+        loadReportRefreshTask?.cancel()
         for task in discoveryInspectionTasks.values {
             task.cancel()
         }

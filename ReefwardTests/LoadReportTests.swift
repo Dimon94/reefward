@@ -523,4 +523,323 @@ final class LoadReportTests: XCTestCase {
         XCTAssertNil(model.loadReport)
         XCTAssertEqual(try Data(contentsOf: historyURL), corrupt)
     }
+
+    private func piSessionLine(at date: Date) -> String {
+        "{\"type\":\"session\",\"timestamp\":\"\(iso(date))\"}"
+    }
+
+    private func fillerLines(targetBytes: Int) -> String {
+        let line = "{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"" + String(repeating: "x", count: 960) + "\"}\n"
+        let repeats = max(1, targetBytes / line.utf8.count)
+        return String(repeating: line, count: repeats)
+    }
+
+    func testStreamingScanMatchesMultiMegabyteMalformedPartialAndPiDelayedSkills() throws {
+        let claudeDate = secondsAgo(4 * 86400)
+        let codexDate = secondsAgo(3 * 86400)
+        let piDate = secondsAgo(2 * 86400)
+        let trailingDate = secondsAgo(1 * 86400)
+        let padding = fillerLines(targetBytes: 2 * 1024 * 1024)
+
+        let claudeURL = try write(
+            "{\"type\":\"attachment\" malformed\n" + claudeLine(at: claudeDate) + "\n" + padding,
+            at: ".claude/projects/proj-big/big.jsonl",
+            modifiedAt: claudeDate
+        )
+        let trailingURL = try write(
+            claudeLine(at: trailingDate),
+            at: ".claude/projects/proj-big/no-newline.jsonl",
+            modifiedAt: trailingDate
+        )
+        let partialURL = try write(
+            "{\"type\":\"attachment\",\"timestamp\":\"\(iso(trailingDate))\",\"attachment\":{\"type\":\"skill_l",
+            at: ".claude/projects/proj-big/partial.jsonl",
+            modifiedAt: trailingDate
+        )
+        let standardFormatter = ISO8601DateFormatter()
+        let codexDateWhole = Date(timeIntervalSince1970: floor(codexDate.timeIntervalSince1970))
+        let codexURL = try write(
+            "{\"type\":\"message\",\"body\":\"preamble\"}\n"
+                + "{\"type\":\"session_meta\",\"payload\":{\"timestamp\":\"\(standardFormatter.string(from: codexDateWhole))\"}}\n"
+                + padding,
+            at: ".codex/sessions/2025/06/15/big.jsonl",
+            modifiedAt: codexDateWhole
+        )
+        let piURL = try write(
+            piSessionLine(at: piDate) + "\n"
+                + "{\"type\":\"message\",\"body\":\"warmup\"}\n"
+                + "{\"type\":\"system\",\"content\":\"<available_skills>alpha</available_skills>\"}\n"
+                + padding,
+            at: ".pi/agent/sessions/s1/big.jsonl",
+            modifiedAt: piDate
+        )
+        let piWithoutSkillsURL = try write(
+            piSessionLine(at: piDate) + "\n{\"type\":\"message\",\"body\":\"no skills here\"}\n",
+            at: ".pi/agent/sessions/s1/no-skills.jsonl",
+            modifiedAt: piDate
+        )
+
+        let urls = [claudeURL, trailingURL, partialURL, codexURL, piURL, piWithoutSkillsURL]
+        let digestsBefore = try urls.map { try SHA256.hash(data: Data(contentsOf: $0)) }
+        let since = now.addingTimeInterval(-30 * 86400)
+        let startups = StartupScanner.startups(home: home, since: since)
+        let digestsAfter = try urls.map { try SHA256.hash(data: Data(contentsOf: $0)) }
+
+        XCTAssertEqual(digestsBefore, digestsAfter)
+        XCTAssertEqual(startups.count, 4)
+        XCTAssertEqual(
+            Set(startups.filter { $0.host == .claude }.map { Int($0.at.timeIntervalSince1970) }),
+            Set([Int(claudeDate.timeIntervalSince1970), Int(trailingDate.timeIntervalSince1970)])
+        )
+        XCTAssertEqual(
+            startups.first { $0.host == .codex }?.at.timeIntervalSince1970 ?? 0,
+            codexDateWhole.timeIntervalSince1970,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            startups.first { $0.host == .pi }?.at.timeIntervalSince1970 ?? 0,
+            piDate.timeIntervalSince1970,
+            accuracy: 0.001
+        )
+    }
+
+    func testStartupScanCacheReusesUnchangedInvalidatesModifiedAndPrunesDeletedOrExpired() throws {
+        let claudeDate = secondsAgo(5 * 86400)
+        let codexDate = secondsAgo(4 * 86400)
+        let piDate = secondsAgo(3 * 86400)
+        let claudeURL = try write(
+            claudeLine(at: claudeDate) + "\n",
+            at: ".claude/projects/proj/c.jsonl",
+            modifiedAt: claudeDate
+        )
+        let codexURL = try write(
+            codexLine(at: codexDate) + "\n",
+            at: ".codex/sessions/2025/06/10/x.jsonl",
+            modifiedAt: codexDate
+        )
+        let piURL = try write(
+            piSessionLine(at: piDate) + "\n<available_skills>\n",
+            at: ".pi/agent/sessions/s1/p.jsonl",
+            modifiedAt: piDate
+        )
+
+        let cache = StartupScanCache()
+        let since = now.addingTimeInterval(-30 * 86400)
+
+        let first = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(first.count, 3)
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 0, misses: 3, entryCount: 3))
+
+        let second = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 3, misses: 0, entryCount: 3))
+
+        let updatedClaudeDate = secondsAgo(1 * 86400)
+        try (claudeLine(at: updatedClaudeDate) + "\n{\"type\":\"message\",\"body\":\"extra\"}\n")
+            .write(to: claudeURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: updatedClaudeDate], ofItemAtPath: claudeURL.path)
+
+        let third = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(third.count, 3)
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 2, misses: 1, entryCount: 3))
+        XCTAssertEqual(
+            third.first { $0.host == .claude }?.at.timeIntervalSince1970 ?? 0,
+            updatedClaudeDate.timeIntervalSince1970,
+            accuracy: 0.001
+        )
+
+        try FileManager.default.removeItem(at: codexURL)
+        let expiredDate = now.addingTimeInterval(-31 * 86400)
+        try FileManager.default.setAttributes([.modificationDate: expiredDate], ofItemAtPath: piURL.path)
+
+        let fourth = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(fourth.map(\.host), [.claude])
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 1, misses: 0, entryCount: 1))
+    }
+
+    func testLoadHistoryAppendReturnsUpdatedSnapshotsWithSingleReadHelper() throws {
+        let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        let snap1 = snapshot(
+            host: .claude,
+            at: secondsAgo(3 * 86400),
+            indexTokens: 10,
+            skills: [("alpha", .direct, 100)]
+        )
+        let afterFirst = try LoadHistory.append([snap1], to: historyURL)
+        XCTAssertEqual(afterFirst.count, 1)
+
+        let afterDuplicate = try LoadHistory.append([snap1], to: historyURL, existing: afterFirst)
+        XCTAssertEqual(afterDuplicate, afterFirst)
+
+        let snap2 = snapshot(
+            host: .claude,
+            at: now,
+            indexTokens: 25,
+            skills: [("alpha", .indexed, 100)]
+        )
+        let afterSecond = try LoadHistory.append([snap2], to: historyURL, existing: afterDuplicate)
+        XCTAssertEqual(afterSecond.count, 2)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 2)
+    }
+
+    func testThirtyDayMultiMegabyteFixtureColdAndRepeatScan() throws {
+        let padding = fillerLines(targetBytes: 1024 * 1024)
+        for day in 1 ... 10 {
+            let claudeDate = secondsAgo(Double(day) * 86400)
+            let codexDate = secondsAgo(Double(day + 10) * 86400)
+            let piDate = secondsAgo(Double(day + 19) * 86400)
+            try write(
+                claudeLine(at: claudeDate) + "\n" + padding,
+                at: ".claude/projects/proj/d\(day).jsonl",
+                modifiedAt: claudeDate
+            )
+            try write(
+                codexLine(at: codexDate) + "\n" + padding,
+                at: ".codex/sessions/2025/06/d\(day).jsonl",
+                modifiedAt: codexDate
+            )
+            try write(
+                piSessionLine(at: piDate) + "\n{\"type\":\"sys\",\"text\":\"<available_skills>\"}\n" + padding,
+                at: ".pi/agent/sessions/s/d\(day).jsonl",
+                modifiedAt: piDate
+            )
+        }
+        let cache = StartupScanCache()
+        let since = now.addingTimeInterval(-30 * 86400)
+        let cold = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(cold.count, 30)
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 0, misses: 30, entryCount: 30))
+
+        let repeatScan = StartupScanner.startups(home: home, since: since, cache: cache)
+        XCTAssertEqual(repeatScan, cold)
+        XCTAssertEqual(cache.stats, StartupScanCache.Stats(hits: 30, misses: 0, entryCount: 30))
+    }
+
+    private actor ScanGate {
+        private var startedCount = 0
+        private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+        private var cancelledIDs: Set<UUID> = []
+        private var startWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
+        private var released = false
+
+        func enter() async -> Bool {
+            startedCount += 1
+            let count = startedCount
+            let ready = startWaiters.filter { $0.0 <= count }
+            startWaiters.removeAll { $0.0 <= count }
+            for (_, continuation) in ready {
+                continuation.resume()
+            }
+            let id = UUID()
+            if !released {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        if released || Task.isCancelled || cancelledIDs.contains(id) {
+                            continuation.resume()
+                        } else {
+                            waiters[id] = continuation
+                        }
+                    }
+                } onCancel: {
+                    Task { await self.cancel(id: id) }
+                }
+            }
+            if Task.isCancelled {
+                cancelledIDs.insert(id)
+                return false
+            }
+            return true
+        }
+
+        private func cancel(id: UUID) {
+            cancelledIDs.insert(id)
+            if let continuation = waiters.removeValue(forKey: id) {
+                continuation.resume()
+            }
+        }
+
+        func waitForStarts(_ target: Int) async {
+            if startedCount >= target { return }
+            await withCheckedContinuation { continuation in
+                startWaiters.append((target, continuation))
+            }
+        }
+
+        func release() {
+            released = true
+            let pending = Array(waiters.values)
+            waiters.removeAll()
+            for continuation in pending {
+                continuation.resume()
+            }
+        }
+
+        func stats() -> (started: Int, cancelled: Int) {
+            (startedCount, cancelledIDs.count)
+        }
+    }
+
+    @MainActor
+    func testStartClearsActiveRunAndChangeExposureReturnsBeforeSlowLoadReportScanFinishes() async throws {
+        let data = home.appendingPathComponent("data")
+        let gate = ScanGate()
+        let startupAt = secondsAgo(2 * 86400)
+        let model = AppModel(
+            personalRoots: [home.appendingPathComponent("skills").path],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: data),
+            scanStartups: { _, _, _ in
+                let completed = await gate.enter()
+                return completed ? [StartupRecord(host: .claude, at: startupAt)] : []
+            }
+        )
+
+        await model.start()
+        XCTAssertNil(model.activeRun)
+        XCTAssertTrue(model.registryReady)
+        await gate.waitForStarts(1)
+        XCTAssertNil(model.loadReport)
+
+        let outcome = await model.changeExposure([:], sharedEntryApproved: true)
+        XCTAssertEqual(outcome, .finished(issues: [:], distributedByMagpie: []))
+        await gate.waitForStarts(2)
+        XCTAssertNil(model.loadReport)
+
+        await gate.release()
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            let stats = await gate.stats()
+            if model.loadReport != nil && stats.cancelled == 1 {
+                break
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotNil(model.loadReport)
+        let stats = await gate.stats()
+        XCTAssertEqual(stats.started, 2)
+        XCTAssertEqual(stats.cancelled, 1)
+    }
+
+    @MainActor
+    func testTerminatingIgnoresInFlightLoadReportResult() async throws {
+        let data = home.appendingPathComponent("data")
+        let gate = ScanGate()
+        let startupAt = secondsAgo(2 * 86400)
+        let model = AppModel(
+            personalRoots: [home.appendingPathComponent("skills").path],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: data),
+            scanStartups: { _, _, _ in
+                _ = await gate.enter()
+                return [StartupRecord(host: .claude, at: startupAt)]
+            }
+        )
+
+        await model.start()
+        await gate.waitForStarts(1)
+        model.terminateInFlightGitProcesses()
+        await gate.release()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNil(model.loadReport)
+    }
 }
