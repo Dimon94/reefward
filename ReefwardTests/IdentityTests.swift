@@ -575,6 +575,34 @@ final class IdentityTests: XCTestCase {
         XCTAssertNil(branchOnly.subpath)
     }
 
+    func testPublicGitAddressParsesSSHAddresses() throws {
+        let scp = try PublicGitAddress("  git@github.com:org/private-skills.git  ")
+        XCTAssertEqual(scp.transport, .ssh)
+        XCTAssertEqual(scp.cloneTarget, "git@github.com:org/private-skills.git")
+        XCTAssertEqual(scp.url.scheme, "ssh")
+        XCTAssertEqual(scp.url.user, "git")
+        XCTAssertEqual(scp.url.host, "github.com")
+        XCTAssertEqual(scp.sourceKey, .remoteURL("github.com/org/private-skills"))
+        XCTAssertNil(scp.branch)
+        XCTAssertNil(scp.subpath)
+
+        let sshURL = try PublicGitAddress("ssh://git@github.com/org/private-skills.git")
+        XCTAssertEqual(sshURL.transport, .ssh)
+        XCTAssertEqual(sshURL.cloneTarget, "ssh://git@github.com/org/private-skills.git")
+        XCTAssertEqual(sshURL.url.absoluteString, "ssh://git@github.com/org/private-skills.git")
+        XCTAssertEqual(sshURL.sourceKey, scp.sourceKey)
+
+        let customPort = try PublicGitAddress("ssh://git@gitlab.example.com:2222/team/sub/skills.git")
+        XCTAssertEqual(customPort.transport, .ssh)
+        XCTAssertEqual(customPort.url.host, "gitlab.example.com")
+        XCTAssertEqual(customPort.url.port, 2222)
+        XCTAssertEqual(customPort.sourceKey, .remoteURL("gitlab.example.com:2222/team/sub/skills"))
+
+        let httpsEquivalent = try PublicGitAddress("https://github.com/org/private-skills.git")
+        XCTAssertEqual(httpsEquivalent.transport, .https)
+        XCTAssertEqual(httpsEquivalent.sourceKey, scp.sourceKey)
+    }
+
     func testPublicGitAddressRejectsInvalidInputs() {
         let invalidInputs = [
             "",
@@ -585,10 +613,21 @@ final class IdentityTests: XCTestCase {
             "owner/repo/",
             "-owner/repo",
             "owner/..",
-            "git@github.com:owner/repo.git",
+            "ext::sh -c id",
+            "git@github.com::owner/repo.git",
+            "git@-github.com:owner/repo.git",
+            "-git@github.com:owner/repo.git",
+            "git@github.com:-owner/repo.git",
+            "git@github.com:owner/../secret.git",
+            "user:pass@github.com:owner/repo.git",
+            "ssh://user:pass@github.com/owner/repo.git",
+            "ssh://-oProxyCommand=id@github.com/owner/repo.git",
+            "ssh://github.com/",
+            "git://github.com/owner/repo.git",
             "file:///tmp/repo",
             "http://github.com/owner/repo",
             "https://user:token@github.com/owner/repo",
+            "https://user@github.com/owner/repo",
             "https://github.com/owner/repo?tab=readme",
             "https://github.com/owner/repo#top",
             "https://github.com/owner/repo/tree",

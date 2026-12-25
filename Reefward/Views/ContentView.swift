@@ -1418,6 +1418,7 @@ private struct PublicSourcePanel: View {
     @State private var fetching = false
     @State private var choosingMagpieLibrary = false
     @State private var issue: String?
+    @State private var issueRecovery: String?
     @State private var result: InstallResult?
 
     private var installedHosts: [AgentHost] {
@@ -1442,39 +1443,75 @@ private struct PublicSourcePanel: View {
             Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
             if retainedIdentity == nil && result == nil {
-                HStack(spacing: 8) {
-                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("粘贴链接，或输入本机文件夹路径"))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 28, maxHeight: 28)
-                        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
-                        .onSubmit { fetch() }
-                        .onChange(of: address) { _, _ in
-                            activity?.cancel()
-                            fetching = false
-                            model.cancelPreview()
-                            selectedSkillIDs.removeAll()
-                            issue = nil
-                        }
-                    Button("选择文件夹…") { choosingLocalFolder = true }
-                        .buttonStyle(.prototypeSecondary)
-                        .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
-                            switch result {
-                            case .success(let url):
-                                address = url.path
-                                fetch(folder: url)
-                            case .failure(let error):
-                                issue = error.localizedDescription
+                VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+                    HStack(spacing: 8) {
+                        TextField(
+                            "HTTPS / SSH 仓库地址、owner/repo 或本机文件夹",
+                            text: $address,
+                            prompt: Text("粘贴 HTTPS / SSH 仓库地址、owner/repo 或本机文件夹路径")
+                        )
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 28, maxHeight: 28)
+                            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                            .onSubmit { fetch() }
+                            .onChange(of: address) { _, _ in
+                                activity?.cancel()
+                                fetching = false
+                                model.cancelPreview()
+                                selectedSkillIDs.removeAll()
+                                issue = nil
+                                issueRecovery = nil
                             }
-                        }
-                    Button("预览") { fetch() }
-                        .buttonStyle(.prototypePrimary)
-                        .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("选择文件夹…") { choosingLocalFolder = true }
+                            .buttonStyle(.prototypeSecondary)
+                            .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
+                                switch result {
+                                case .success(let url):
+                                    address = url.path
+                                    fetch(folder: url)
+                                case .failure(let error):
+                                    issue = error.localizedDescription
+                                    issueRecovery = (error as? LocalizedError)?.recoverySuggestion
+                                }
+                            }
+                        Button("预览") { fetch() }
+                            .buttonStyle(.prototypePrimary)
+                            .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Text("支持公开与私有 HTTPS / SSH 仓库（使用本机 SSH 密钥或 Git 凭据）、owner/repo 简写及本机文件夹")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             if fetching { ProgressView(selectsLocalFolder ? "正在读取文件夹…" : "正在读取仓库…").controlSize(.small) }
-            if let issue { Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled) }
+            if let issue {
+                if let issueRecovery {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.inline) {
+                        Label(issue, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(DesignTokens.Status.error)
+                            .font(DesignTokens.Fonts.caption.weight(.medium))
+                            .textSelection(.enabled)
+                        Text(issueRecovery)
+                            .font(DesignTokens.Fonts.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(DesignTokens.Space.cardPadding)
+                    .background(
+                        DesignTokens.Surface.bannerTint(DesignTokens.Status.error),
+                        in: .rect(cornerRadius: DesignTokens.Radius.inset)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                            .strokeBorder(DesignTokens.Surface.bannerStroke(DesignTokens.Status.error), lineWidth: 1)
+                    )
+                } else {
+                    Text(issue).foregroundStyle(DesignTokens.Status.error).textSelection(.enabled)
+                }
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                     if let result {
@@ -1484,6 +1521,24 @@ private struct PublicSourcePanel: View {
                             HStack(spacing: DesignTokens.Space.inline) {
                                 Text("已选 \(selectedSkills.count) / \(model.sourceChoices.count)")
                                     .font(.caption).foregroundStyle(.secondary)
+                                if let mode = model.sourceCredentialMode, mode != .anonymous {
+                                    Label(
+                                        mode == .sshSystemCredentials ? "SSH · 本机凭据" : "HTTPS · 本机凭据",
+                                        systemImage: "lock"
+                                    )
+                                    .font(DesignTokens.Fonts.captionSmall.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        DesignTokens.Surface.inset,
+                                        in: .rect(cornerRadius: DesignTokens.Radius.inset)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: DesignTokens.Radius.inset)
+                                            .strokeBorder(DesignTokens.Surface.line, lineWidth: 1)
+                                    )
+                                }
                                 if let subpath = model.sourcePreferredSubpath {
                                     Text("路径：\(subpath)")
                                         .font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -1586,8 +1641,10 @@ private struct PublicSourcePanel: View {
                             do {
                                 result = try await model.confirm(preview)
                                 issue = nil
+                                issueRecovery = nil
                             } catch {
                                 issue = error.localizedDescription
+                                issueRecovery = (error as? LocalizedError)?.recoverySuggestion
                                 selectedSkillIDs = selectedSkillIDs.intersection(Set(model.sourceChoices.map(\.id)))
                             }
                         }
@@ -1632,6 +1689,7 @@ private struct PublicSourcePanel: View {
             guard FileManager.default.fileExists(atPath: localURL.path, isDirectory: &isDirectory),
                   isDirectory.boolValue else {
                 issue = "找不到这个本地文件夹，请检查路径后重试。"
+                issueRecovery = nil
                 return
             }
             fetch(folder: localURL)
@@ -1640,6 +1698,7 @@ private struct PublicSourcePanel: View {
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
+        issueRecovery = nil
         fetching = true
         activity = Task {
             do {
@@ -1648,7 +1707,10 @@ private struct PublicSourcePanel: View {
                     applyInitialSelection(preselected: model.preselectedSourceChoices)
                 }
             } catch {
-                if !Task.isCancelled { issue = error.localizedDescription }
+                if !Task.isCancelled {
+                    issue = error.localizedDescription
+                    issueRecovery = (error as? LocalizedError)?.recoverySuggestion
+                }
             }
             if !Task.isCancelled { fetching = false }
         }
@@ -1668,6 +1730,7 @@ private struct PublicSourcePanel: View {
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
+        issueRecovery = nil
         fetching = true
         activity = Task {
             let hasAccess = folder.startAccessingSecurityScopedResource()

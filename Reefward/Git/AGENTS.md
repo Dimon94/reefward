@@ -11,9 +11,9 @@
 
 测试锚点: repo://ReefwardTests/GitEligibilityTests.swift（真实 git + file:// scratch；覆盖 fetch/ff-only、锁冲突原语与在途进程终止；零外网）。
 
-## 公开 Git 首装
+## 远程 Git 首装
 
-- `stagePublicRepository` 只接收不含凭据的公开 HTTPS 地址。匿名 clone 沿用进程 runner，以临时 HOME、无系统或用户 Git 配置、无凭据助手、无 hook 模板运行。`StagedCheckout` 保留同卷临时路径和无覆盖的最终路径。失败和取消只释放临时材料。
+- `stagePublicRepository` 接收不含内嵌凭据的 HTTPS、`ssh://`、SCP 风格 SSH 及 GitHub `owner/repo` 地址。SSH 远端直接走非交互本机凭据（`anonymous: false`、仅允许 `ssh` 协议）；HTTPS 远端优先匿名 clone，仅在认证或私有仓失败时回退一次非交互本机凭据（`anonymous: false`，移除 `credential.helper=`）。`StagedCheckout` 保留同卷临时路径、无覆盖的最终路径与凭据模式；失败和取消只释放临时材料。
 
 ## 工作树归并
 

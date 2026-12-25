@@ -189,8 +189,21 @@ extension GitExecuting {
     }
 }
 
+enum RemoteTransport: Equatable, Sendable {
+    case https
+    case ssh
+}
+
+enum RemoteCredentialMode: Equatable, Sendable {
+    case anonymous
+    case httpsSystemCredentials
+    case sshSystemCredentials
+}
+
 struct PublicGitAddress: Equatable, Sendable {
     let url: URL
+    let cloneTarget: String
+    let transport: RemoteTransport
     let sourceKey: SkillSourceKey
     let branch: String?
     let subpath: String?
@@ -199,6 +212,53 @@ struct PublicGitAddress: Equatable, Sendable {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { throw PublicCheckoutError.invalidAddress }
         if !raw.contains("://") {
+            if raw.contains(":") {
+                let first = raw.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+                guard first.count == 2 else { throw PublicCheckoutError.invalidAddress }
+                let target = String(first[0])
+                let rawPath = String(first[1])
+                guard !rawPath.isEmpty,
+                      !rawPath.hasPrefix(":"),
+                      !rawPath.hasPrefix("-"),
+                      !rawPath.contains("?"),
+                      !rawPath.contains("#"),
+                      !rawPath.contains(where: \.isWhitespace) else {
+                    throw PublicCheckoutError.invalidAddress
+                }
+                let pathSegments = rawPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+                guard !pathSegments.isEmpty,
+                      !pathSegments.contains("."),
+                      !pathSegments.contains("..") else {
+                    throw PublicCheckoutError.invalidAddress
+                }
+                let userHost = target.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+                guard userHost.count == 2 else { throw PublicCheckoutError.invalidAddress }
+                let user = String(userHost[0])
+                let host = String(userHost[1])
+                guard !user.isEmpty, !host.isEmpty,
+                      !user.hasPrefix("-"), !host.hasPrefix("-"),
+                      !user.contains("/"), !host.contains("/"), !host.contains("@"),
+                      !user.contains(where: \.isWhitespace),
+                      !host.contains(where: \.isWhitespace) else {
+                    throw PublicCheckoutError.invalidAddress
+                }
+                var components = URLComponents()
+                components.scheme = "ssh"
+                components.user = user
+                components.host = host
+                components.path = rawPath.hasPrefix("/") ? rawPath : "/" + rawPath
+                guard let url = components.url,
+                      let key = SkillSourceKey.normalize(remoteURL: raw) else {
+                    throw PublicCheckoutError.invalidAddress
+                }
+                self.url = url
+                self.cloneTarget = raw
+                self.transport = .ssh
+                self.sourceKey = key
+                self.branch = nil
+                self.subpath = nil
+                return
+            }
             let segments = raw.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
             guard segments.count == 2, Self.isValidGitHubOwner(segments[0]) else {
                 throw PublicCheckoutError.invalidAddress
@@ -211,14 +271,44 @@ struct PublicGitAddress: Equatable, Sendable {
                 throw PublicCheckoutError.invalidAddress
             }
             self.url = url
+            self.cloneTarget = url.absoluteString
+            self.transport = .https
             self.sourceKey = key
             self.branch = nil
             self.subpath = nil
             return
         }
-        guard let parts = URLComponents(string: raw), parts.scheme?.lowercased() == "https",
-              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
-              parts.query == nil, parts.fragment == nil, let url = parts.url else {
+        guard let parts = URLComponents(string: raw),
+              let scheme = parts.scheme?.lowercased(),
+              let host = parts.host, !host.isEmpty, !host.hasPrefix("-"),
+              parts.password == nil,
+              parts.query == nil, parts.fragment == nil,
+              let url = parts.url else {
+            throw PublicCheckoutError.invalidAddress
+        }
+        if scheme == "ssh" {
+            if let user = parts.user {
+                guard !user.isEmpty, !user.hasPrefix("-"),
+                      !user.contains(where: \.isWhitespace) else {
+                    throw PublicCheckoutError.invalidAddress
+                }
+            }
+            let pathSegments = parts.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+            guard !pathSegments.isEmpty,
+                  !pathSegments.contains("."),
+                  !pathSegments.contains(".."),
+                  let key = SkillSourceKey.normalize(remoteURL: url.absoluteString) else {
+                throw PublicCheckoutError.invalidAddress
+            }
+            self.url = url
+            self.cloneTarget = url.absoluteString
+            self.transport = .ssh
+            self.sourceKey = key
+            self.branch = nil
+            self.subpath = nil
+            return
+        }
+        guard scheme == "https", parts.user == nil else {
             throw PublicCheckoutError.invalidAddress
         }
         let pathSegments = parts.path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
@@ -238,6 +328,8 @@ struct PublicGitAddress: Equatable, Sendable {
                 throw PublicCheckoutError.invalidAddress
             }
             self.url = cloneURL
+            self.cloneTarget = cloneURL.absoluteString
+            self.transport = .https
             self.sourceKey = key
             self.branch = parsedBranch
             self.subpath = remaining.isEmpty ? nil : remaining.joined(separator: "/")
@@ -247,6 +339,8 @@ struct PublicGitAddress: Equatable, Sendable {
             throw PublicCheckoutError.invalidAddress
         }
         self.url = url
+        self.cloneTarget = url.absoluteString
+        self.transport = .https
         self.sourceKey = key
         self.branch = nil
         self.subpath = nil
@@ -267,16 +361,55 @@ struct PublicGitAddress: Equatable, Sendable {
     }
 }
 
-enum PublicCheckoutError: LocalizedError {
-    case invalidAddress, unreachable, empty, landing(String), branchNotFound(String)
+enum PublicCheckoutError: LocalizedError, Equatable, Sendable {
+    case invalidAddress
+    case httpsAuthenticationRequired
+    case sshAuthenticationFailed
+    case sshHostKeyVerificationFailed(host: String?)
+    case unreachable
+    case empty
+    case landing(String)
+    case branchNotFound(String)
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: "请输入不含凭据的公开 HTTPS Git 仓库地址或 GitHub owner/repo 简写。"
-        case .unreachable: "无法匿名读取仓库。请检查地址、连接和仓库的公开权限后重试。"
-        case .empty: "仓库没有提交。请使用包含 Skill 的公开仓库。"
-        case .landing(let path): "无法保留检出。请核对位置是否可写或已被占用：\(path)"
-        case .branchNotFound(let branch): "无法在远程仓库找到分支「\(branch)」。请核对分支名（含斜杠的分支名请改用仓库根地址）后重试。"
+        case .invalidAddress:
+            "请输入不含凭据的 HTTPS / SSH Git 仓库地址或 GitHub owner/repo 简写。"
+        case .httpsAuthenticationRequired:
+            "该 HTTPS 仓库需要身份认证，本机 Git 凭据助手未能提供有效凭据。"
+        case .sshAuthenticationFailed:
+            "SSH 密钥认证失败，无法读取该仓库。"
+        case .sshHostKeyVerificationFailed(let host):
+            if let host, !host.isEmpty {
+                "SSH 主机密钥未验证（\(host)），已拒绝非交互连接。"
+            } else {
+                "SSH 主机密钥未验证，已拒绝非交互连接。"
+            }
+        case .unreachable:
+            "无法匿名读取或连接仓库。请检查地址、网络连接和仓库访问权限后重试。"
+        case .empty:
+            "仓库没有提交。请使用包含 Skill 的仓库。"
+        case .landing(let path):
+            "无法保留检出。请核对位置是否可写或已被占用：\(path)"
+        case .branchNotFound(let branch):
+            "无法在远程仓库找到分支「\(branch)」。请核对分支名（含斜杠的分支名请改用仓库根地址）后重试。"
+        }
+    }
+
+    var recoverySuggestion: String? {
+        switch self {
+        case .httpsAuthenticationRequired:
+            "请先在终端完成系统 Git 凭据登录（如运行 `gh auth login` 或配置 macOS 钥匙串凭据助手），或改用 SSH 地址后重试。"
+        case .sshAuthenticationFailed:
+            "请确认 SSH 密钥已加入 ssh-agent（如运行 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`），并使用 `ssh -T git@github.com` 确认仓库访问权限后重试。"
+        case .sshHostKeyVerificationFailed(let host):
+            if let host, !host.isEmpty {
+                "请先在终端将主机指纹写入 `~/.ssh/known_hosts`（如运行 `ssh-keyscan \(host) >> ~/.ssh/known_hosts` 或手动执行一次 `ssh -T git@\(host)` 确认指纹）后重试。"
+            } else {
+                "请先在终端连接一次目标主机并将公钥指纹写入 `~/.ssh/known_hosts` 后重试。"
+            }
+        default:
+            nil
         }
     }
 }
@@ -285,8 +418,9 @@ struct StagedCheckout: Equatable, Sendable {
     let temporary: URL
     let destination: URL
     let identity: DiskDirectoryIdentity
+    let credentialMode: RemoteCredentialMode
 
-    init(temporary: URL, destination: URL) throws {
+    init(temporary: URL, destination: URL, credentialMode: RemoteCredentialMode = .anonymous) throws {
         let parent = temporary.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         guard Discovery.resolveCanonical(parent.path) == parent.path else { throw PublicCheckoutError.unreachable }
@@ -295,6 +429,28 @@ struct StagedCheckout: Equatable, Sendable {
         self.temporary = temporary
         self.destination = destination
         self.identity = identity
+        self.credentialMode = credentialMode
+    }
+
+    private init(
+        temporary: URL,
+        destination: URL,
+        identity: DiskDirectoryIdentity,
+        credentialMode: RemoteCredentialMode
+    ) {
+        self.temporary = temporary
+        self.destination = destination
+        self.identity = identity
+        self.credentialMode = credentialMode
+    }
+
+    func withCredentialMode(_ mode: RemoteCredentialMode) -> StagedCheckout {
+        StagedCheckout(
+            temporary: temporary,
+            destination: destination,
+            identity: identity,
+            credentialMode: mode
+        )
     }
 
     var stillOwnsTemporary: Bool { DiskDirectoryIdentity(temporary.path) == identity }
@@ -389,56 +545,217 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
     }
 
     func stagePublicRepository(_ address: PublicGitAddress, at directory: URL) async throws -> StagedCheckout {
-        try await Task.detached {
-            let name = UUID().uuidString
-            let previews = directory.appendingPathComponent("SourcePreviews")
-            let checkout: StagedCheckout
-            do {
-                checkout = try StagedCheckout(temporary: previews.appendingPathComponent(name),
-                                              destination: directory.appendingPathComponent("Sources").appendingPathComponent(name))
-            } catch {
-                throw PublicCheckoutError.landing(previews.path)
-            }
-            do {
-                let timeout = networkTimeoutSeconds
-                var cloneArguments = [
-                    "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                    "-c", "credential.helper=", "-c", "http.followRedirects=initial",
-                    "clone", "--template=", "--no-recurse-submodules"
-                ]
-                if let branch = address.branch {
-                    cloneArguments += ["--branch", branch]
-                }
-                cloneArguments += ["--", address.url.absoluteString, checkout.temporary.path]
-                _ = try Self.runGit(
-                    cloneArguments,
-                    at: previews.path, timeoutSeconds: timeout, anonymous: true,
-                    allowedProtocols: ["https"]
+        let localTimeout = timeoutSeconds
+        let remoteTimeout = networkTimeoutSeconds
+        return try await Task.detached {
+            try Self.stagePublicRepository(
+                address,
+                at: directory,
+                timeoutSeconds: localTimeout,
+                networkTimeoutSeconds: remoteTimeout
+            ) { arguments, path, timeout, anonymous, allowedProtocols in
+                try Self.runGit(
+                    arguments,
+                    at: path,
+                    timeoutSeconds: timeout,
+                    anonymous: anonymous,
+                    allowedProtocols: allowedProtocols
                 )
-                do {
-                    _ = try Self.runGit(["rev-parse", "--verify", "HEAD"], at: checkout.temporary.path,
-                                        timeoutSeconds: timeoutSeconds, anonymous: true)
-                } catch {
-                    throw PublicCheckoutError.empty
-                }
-                return checkout
-            } catch let error as PublicCheckoutError {
-                checkout.discard()
-                throw error
-            } catch let error as GitCommandError {
-                checkout.discard()
-                if let branch = address.branch, case .commandFailed(_, let stderr) = error {
-                    let message = stderr.lowercased()
-                    if message.contains("remote branch") && message.contains("not found") {
-                        throw PublicCheckoutError.branchNotFound(branch)
-                    }
-                }
-                throw PublicCheckoutError.unreachable
-            } catch {
-                checkout.discard()
-                throw PublicCheckoutError.unreachable
             }
         }.value
+    }
+
+    static func stagePublicRepository(
+        _ address: PublicGitAddress,
+        at directory: URL,
+        timeoutSeconds: Double,
+        networkTimeoutSeconds: Double,
+        runner: @Sendable ([String], String, Double, Bool, Set<String>) throws -> GitCommandOutput
+    ) throws -> StagedCheckout {
+        let name = UUID().uuidString
+        let previews = directory.appendingPathComponent("SourcePreviews")
+        let checkout: StagedCheckout
+        do {
+            checkout = try StagedCheckout(
+                temporary: previews.appendingPathComponent(name),
+                destination: directory.appendingPathComponent("Sources").appendingPathComponent(name)
+            )
+        } catch {
+            throw PublicCheckoutError.landing(previews.path)
+        }
+        do {
+            let credentialMode: RemoteCredentialMode
+            switch address.transport {
+            case .ssh:
+                let cloneArguments = Self.cloneArguments(
+                    for: address,
+                    destinationPath: checkout.temporary.path,
+                    anonymous: false
+                )
+                _ = try runner(cloneArguments, previews.path, networkTimeoutSeconds, false, ["ssh"])
+                credentialMode = .sshSystemCredentials
+            case .https:
+                let anonymousArguments = Self.cloneArguments(
+                    for: address,
+                    destinationPath: checkout.temporary.path,
+                    anonymous: true
+                )
+                do {
+                    _ = try runner(anonymousArguments, previews.path, networkTimeoutSeconds, true, ["https"])
+                    credentialMode = .anonymous
+                } catch let error as GitCommandError {
+                    guard case .commandFailed(_, let stderr) = error,
+                          Self.shouldRetryHTTPSWithCredentials(stderr: stderr) else {
+                        throw error
+                    }
+                    try Self.clearDirectoryContents(at: checkout.temporary)
+                    let authenticatedArguments = Self.cloneArguments(
+                        for: address,
+                        destinationPath: checkout.temporary.path,
+                        anonymous: false
+                    )
+                    _ = try runner(authenticatedArguments, previews.path, networkTimeoutSeconds, false, ["https"])
+                    credentialMode = .httpsSystemCredentials
+                }
+            }
+            do {
+                _ = try runner(
+                    ["rev-parse", "--verify", "HEAD"],
+                    checkout.temporary.path,
+                    timeoutSeconds,
+                    true,
+                    defaultAllowedProtocols
+                )
+            } catch {
+                throw PublicCheckoutError.empty
+            }
+            return checkout.withCredentialMode(credentialMode)
+        } catch let error as PublicCheckoutError {
+            checkout.discard()
+            throw error
+        } catch let error as GitCommandError {
+            checkout.discard()
+            throw Self.classifyCheckoutError(error, address: address)
+        } catch {
+            checkout.discard()
+            throw PublicCheckoutError.unreachable
+        }
+    }
+
+    static func cloneArguments(
+        for address: PublicGitAddress,
+        destinationPath: String,
+        anonymous: Bool
+    ) -> [String] {
+        var arguments: [String]
+        switch address.transport {
+        case .ssh:
+            arguments = [
+                "-c", "protocol.allow=never",
+                "-c", "protocol.ssh.allow=always",
+                "clone", "--template=", "--no-recurse-submodules"
+            ]
+        case .https:
+            arguments = [
+                "-c", "protocol.allow=never",
+                "-c", "protocol.https.allow=always"
+            ]
+            if anonymous {
+                arguments += ["-c", "credential.helper="]
+            }
+            arguments += [
+                "-c", "http.followRedirects=initial",
+                "clone", "--template=", "--no-recurse-submodules"
+            ]
+        }
+        if let branch = address.branch {
+            arguments += ["--branch", branch]
+        }
+        arguments += ["--", address.cloneTarget, destinationPath]
+        return arguments
+    }
+
+    static func shouldRetryHTTPSWithCredentials(stderr: String) -> Bool {
+        let message = stderr.lowercased()
+        return indicatesHTTPSAuthenticationError(message) || message.contains("repository not found")
+    }
+
+    static func classifyCheckoutError(_ error: GitCommandError, address: PublicGitAddress) -> PublicCheckoutError {
+        guard case .commandFailed(_, let stderr) = error else {
+            return .unreachable
+        }
+        let message = stderr.lowercased()
+        if let branch = address.branch,
+           message.contains("remote branch") && message.contains("not found") {
+            return .branchNotFound(branch)
+        }
+        switch address.transport {
+        case .ssh:
+            if indicatesSSHHostKeyFailure(message) {
+                return .sshHostKeyVerificationFailed(host: address.url.host)
+            }
+            if indicatesSSHAuthenticationFailure(message) {
+                return .sshAuthenticationFailed
+            }
+            return .unreachable
+        case .https:
+            if indicatesHTTPSAuthenticationError(message) {
+                return .httpsAuthenticationRequired
+            }
+            return .unreachable
+        }
+    }
+
+    private static func indicatesHTTPSAuthenticationError(_ lowercasedStderr: String) -> Bool {
+        let indicators = [
+            "could not read username",
+            "could not read password",
+            "terminal prompts disabled",
+            "authentication failed",
+            "http basic: access denied",
+            "returned error: 401",
+            "returned error: 403",
+            "401 unauthorized",
+            "403 forbidden",
+            "authorization failed"
+        ]
+        return indicators.contains { lowercasedStderr.contains($0) }
+    }
+
+    private static func indicatesSSHHostKeyFailure(_ lowercasedStderr: String) -> Bool {
+        if lowercasedStderr.contains("host key verification failed")
+            || lowercasedStderr.contains("remote host identification has changed")
+            || lowercasedStderr.contains("are you sure you want to continue connecting")
+            || lowercasedStderr.contains("host key is known") {
+            return true
+        }
+        return lowercasedStderr.contains("offending") && lowercasedStderr.contains("key in")
+    }
+
+    private static func indicatesSSHAuthenticationFailure(_ lowercasedStderr: String) -> Bool {
+        let indicators = [
+            "permission denied (publickey",
+            "permission denied (",
+            "no more authentication methods to try",
+            "too many authentication failures",
+            "please make sure you have the correct access rights",
+            "access denied",
+            "authentication failed"
+        ]
+        if indicators.contains(where: { lowercasedStderr.contains($0) }) {
+            return true
+        }
+        return lowercasedStderr.contains("publickey") && lowercasedStderr.contains("denied")
+    }
+
+    private static func clearDirectoryContents(at directory: URL) throws {
+        let entries = try FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        )
+        for entry in entries {
+            try FileManager.default.removeItem(at: entry)
+        }
     }
 
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
