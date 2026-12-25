@@ -312,4 +312,230 @@ final class MagpieOneClickTakeoverE2ETests: XCTestCase {
             XCTAssertNil(try sandbox.readManifestAgents(for: "crash-skill"))
         }
     }
+
+    private actor RecordingMagpieCLIExecutor: MagpieCLIExecuting {
+        private(set) var calls: [String] = []
+
+        func setSkillAgents(name: String, agents: [String], homeDirectory: URL) async throws {
+            calls.append("agents:\(name)")
+        }
+
+        func removeSkill(name: String, homeDirectory: URL) async throws {
+            calls.append("rm:\(name)")
+        }
+
+        func takeOverSkill(name: String, homeDirectory: URL) async throws {
+            calls.append("take-over:\(name)")
+        }
+    }
+
+    private static let invalidSkillNames = [
+        "../escape",
+        "a/b",
+        ".",
+        "..",
+        "bad\u{0000}name",
+        "--help"
+    ]
+
+    func testRejectsInvalidSkillNamesInDetect() throws {
+        let sandbox = try IsolatedSandbox(hosts: [.claude])
+        defer { sandbox.cleanup() }
+
+        let escapedDir = sandbox.home.appendingPathComponent(".config/magpie/library/escape", isDirectory: true)
+        try FileManager.default.createDirectory(at: escapedDir, withIntermediateDirectories: true)
+        try "---\nname: escape\ndescription: Escaped\n---\n# Escaped\n".write(
+            to: escapedDir.appendingPathComponent("SKILL.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+        _ = try sandbox.writeLibrarySkill(
+            name: "valid-skill",
+            body: "---\nname: valid-skill\ndescription: Valid\n---\n# Valid\n"
+        )
+
+        var manifestSkills: [(name: String, agents: [String])] = Self.invalidSkillNames.map { ($0, ["claude"]) }
+        manifestSkills.append(("valid-skill", ["claude"]))
+        try sandbox.writeManifest(skills: manifestSkills)
+
+        for name in Self.invalidSkillNames {
+            XCTAssertFalse(MagpieOneClickTakeoverEngine.isValidSkillName(name))
+        }
+        XCTAssertTrue(MagpieOneClickTakeoverEngine.isValidSkillName("valid-skill"))
+
+        let inventory = MagpieOneClickTakeoverEngine.detect(
+            homeDirectory: sandbox.home,
+            installedHosts: [.claude]
+        )
+        XCTAssertEqual(inventory.skills.map(\.name), ["valid-skill"])
+    }
+
+    func testRejectsInvalidSkillNamesInProcessAndJournalLoad() async throws {
+        let sandbox = try IsolatedSandbox(hosts: [.claude])
+        defer { sandbox.cleanup() }
+
+        let fm = FileManager.default
+        let validSource = try sandbox.writeLibrarySkill(
+            name: "valid-source",
+            body: "---\nname: valid-source\ndescription: Source\n---\n# Source\n"
+        )
+        let backupEscapeSentinel = sandbox.appSupport.appendingPathComponent("TakeoverBackups/escape", isDirectory: true)
+        try fm.createDirectory(at: backupEscapeSentinel, withIntermediateDirectories: true)
+        let sentinelFile = backupEscapeSentinel.appendingPathComponent("keep.txt")
+        try "keep".write(to: sentinelFile, atomically: true, encoding: .utf8)
+
+        let cli = RecordingMagpieCLIExecutor()
+        let engine = MagpieOneClickTakeoverEngine(
+            cli: cli,
+            homeDirectory: sandbox.home,
+            appSupportDirectory: sandbox.appSupport
+        )
+
+        let inventory = MagpieDetectedInventory(
+            libraryRoot: MagpieOneClickTakeoverEngine.magpieRoot(homeDirectory: sandbox.home),
+            skills: Self.invalidSkillNames.map { name in
+                MagpieDetectedSkill(
+                    name: name,
+                    originalSourcePath: validSource.path,
+                    isInsideMagpieLibrary: true,
+                    originalAgents: ["claude"],
+                    revokedAgentNames: ["claude"],
+                    revokedHosts: [.claude],
+                    remainingAgents: [],
+                    defaultLevel: .indexed
+                )
+            }
+        )
+
+        let result = try await engine.execute(
+            inventory: inventory,
+            installProjection: { _ in
+                XCTFail("installProjection must not run for invalid skill names")
+                return ("", "")
+            },
+            saveRegistration: { _, _, _ in
+                XCTFail("saveRegistration must not run for invalid skill names")
+            },
+            onProgress: { _ in }
+        )
+
+        XCTAssertEqual(result.completedCount, 0)
+        XCTAssertEqual(result.failedSkills.count, Self.invalidSkillNames.count)
+        for (record, name) in zip(result.skills, Self.invalidSkillNames) {
+            XCTAssertEqual(record.phase, .failed)
+            XCTAssertEqual(record.failureReason, MagpieTakeoverError.invalidSkillName(name).localizedDescription)
+        }
+        let calls = await cli.calls
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(try String(contentsOf: sentinelFile, encoding: .utf8), "keep")
+        XCTAssertFalse(fm.fileExists(atPath: sandbox.appSupport.appendingPathComponent("TakeoverSources").path))
+        XCTAssertNil(engine.loadJournal())
+    }
+
+    func testRejectsInvalidSkillNamesInUndo() async throws {
+        let sandbox = try IsolatedSandbox(hosts: [.claude])
+        defer { sandbox.cleanup() }
+
+        let fm = FileManager.default
+        let backupSource = try sandbox.writeLibrarySkill(
+            name: "backup-source",
+            body: "---\nname: backup-source\ndescription: Backup\n---\n# Backup\n"
+        )
+        let hostEscapeSentinel = sandbox.home.appendingPathComponent(".claude/escape", isDirectory: true)
+        try fm.createDirectory(at: hostEscapeSentinel, withIntermediateDirectories: true)
+        let sentinelFile = hostEscapeSentinel.appendingPathComponent("keep.txt")
+        try "keep".write(to: sentinelFile, atomically: true, encoding: .utf8)
+
+        let cli = RecordingMagpieCLIExecutor()
+        let engine = MagpieOneClickTakeoverEngine(
+            cli: cli,
+            homeDirectory: sandbox.home,
+            appSupportDirectory: sandbox.appSupport
+        )
+
+        for name in Self.invalidSkillNames {
+            let record = TakeoverSkillRecord(
+                skillName: name,
+                phase: .completed,
+                originalSourcePath: backupSource.path,
+                relocatedSourcePath: hostEscapeSentinel.path,
+                backupSourcePath: backupSource.path,
+                originalContentSHA256: nil,
+                originalAgents: ["claude"],
+                revokedAgentNames: ["claude"],
+                revokedHosts: [.claude],
+                remainingAgents: [],
+                wasRemovedFromMagpie: true,
+                defaultLevel: .indexed,
+                managedSourceKey: "local",
+                managedRelativePath: "",
+                failureReason: nil
+            )
+            let journal = TakeoverBatchJournal(
+                batchID: "test-undo-\(UUID().uuidString)",
+                toolName: "Magpie",
+                createdAt: Date(),
+                updatedAt: Date(),
+                backupDirectory: sandbox.appSupport.appendingPathComponent("TakeoverBackups/test").path,
+                status: .completed,
+                skills: [record]
+            )
+            do {
+                _ = try await engine.undo(
+                    journal: journal,
+                    withdrawSkill: { _ in
+                        XCTFail("withdrawSkill must not run for invalid skill name \(name)")
+                    },
+                    onProgress: { _ in }
+                )
+                XCTFail("undo should reject invalid skill name \(name)")
+            } catch let error as MagpieTakeoverError {
+                XCTAssertEqual(error, .invalidSkillName(name))
+            }
+        }
+
+        let calls = await cli.calls
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(try String(contentsOf: sentinelFile, encoding: .utf8), "keep")
+    }
+
+    func testLiveCLIExecutorRejectsInvalidSkillNamesBeforeSpawning() async throws {
+        let sandbox = try IsolatedSandbox(hosts: [.claude])
+        defer { sandbox.cleanup() }
+
+        let markerFile = sandbox.root.appendingPathComponent("cli-invoked.marker")
+        let fakeCLI = sandbox.binDir.appendingPathComponent("fake-magpie")
+        try "#!/bin/sh\ntouch \"\(markerFile.path)\"\nexit 0\n".write(
+            to: fakeCLI,
+            atomically: true,
+            encoding: .utf8
+        )
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeCLI.path)
+
+        let executor = LiveMagpieCLIExecutor(executableOverride: fakeCLI.path)
+        for name in Self.invalidSkillNames {
+            do {
+                try await executor.setSkillAgents(name: name, agents: ["claude"], homeDirectory: sandbox.home)
+                XCTFail("setSkillAgents should reject \(name)")
+            } catch let error as MagpieTakeoverError {
+                XCTAssertEqual(error, .invalidSkillName(name))
+            }
+
+            do {
+                try await executor.removeSkill(name: name, homeDirectory: sandbox.home)
+                XCTFail("removeSkill should reject \(name)")
+            } catch let error as MagpieTakeoverError {
+                XCTAssertEqual(error, .invalidSkillName(name))
+            }
+
+            do {
+                try await executor.takeOverSkill(name: name, homeDirectory: sandbox.home)
+                XCTFail("takeOverSkill should reject \(name)")
+            } catch let error as MagpieTakeoverError {
+                XCTAssertEqual(error, .invalidSkillName(name))
+            }
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markerFile.path))
+    }
 }
