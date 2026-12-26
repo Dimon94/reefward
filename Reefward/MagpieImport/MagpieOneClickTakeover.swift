@@ -9,6 +9,7 @@ enum MagpieTakeoverError: LocalizedError, Equatable, Sendable {
     case legacyEntryRemains(host: AgentHost, path: String)
     case backupMissing(String)
     case interrupted(String, TakeoverCheckpoint)
+    case invalidSkillName(String)
 
     var errorDescription: String? {
         switch self {
@@ -29,6 +30,8 @@ enum MagpieTakeoverError: LocalizedError, Equatable, Sendable {
             return "找不到 \(name) 的备份文件，无法撤销。"
         case .interrupted(let name, let checkpoint):
             return "接管 \(name) 在 \(checkpoint.rawValue) 前中断。"
+        case .invalidSkillName(let name):
+            return "技能名称无效：\(name)"
         }
     }
 }
@@ -55,15 +58,24 @@ struct LiveMagpieCLIExecutor: MagpieCLIExecuting {
     }
 
     func setSkillAgents(name: String, agents: [String], homeDirectory: URL) async throws {
+        guard MagpieOneClickTakeoverEngine.isValidSkillName(name) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
         let arg = agents.isEmpty ? "none" : agents.joined(separator: ",")
         try await run(arguments: ["library", "skill", "agents", name, arg], homeDirectory: homeDirectory)
     }
 
     func removeSkill(name: String, homeDirectory: URL) async throws {
+        guard MagpieOneClickTakeoverEngine.isValidSkillName(name) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
         try await run(arguments: ["library", "skill", "rm", name], homeDirectory: homeDirectory)
     }
 
     func takeOverSkill(name: String, homeDirectory: URL) async throws {
+        guard MagpieOneClickTakeoverEngine.isValidSkillName(name) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
         try await run(arguments: ["library", "skill", "take-over", name], homeDirectory: homeDirectory)
     }
 
@@ -300,19 +312,52 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         }
     }
 
-    static func personalSkillPaths(for host: AgentHost, skillName: String, homeDirectory: URL) -> [URL] {
+    static func isValidSkillName(_ name: String) -> Bool {
+        ProjectionDisk.isValidSlug(name) && !name.hasPrefix("-")
+    }
+
+    static func validatedChildURL(in directory: URL, named name: String) throws -> URL {
+        guard isValidSkillName(name) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
+        let standardizedRoot = directory.standardizedFileURL
+        let child = standardizedRoot.appendingPathComponent(name, isDirectory: true).standardizedFileURL
+        let rootPrefix = standardizedRoot.path.hasSuffix("/") ? standardizedRoot.path : standardizedRoot.path + "/"
+        guard child.deletingLastPathComponent().path == standardizedRoot.path,
+              child.path.hasPrefix(rootPrefix) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
+        let canonicalRoot = Discovery.resolveCanonical(standardizedRoot.path)
+        let canonicalParent = Discovery.resolveCanonical(child.deletingLastPathComponent().path)
+        let canonicalPrefix = canonicalRoot.hasSuffix("/") ? canonicalRoot : canonicalRoot + "/"
+        let canonicalChildPath = (canonicalParent as NSString).appendingPathComponent(child.lastPathComponent)
+        guard canonicalParent == canonicalRoot,
+              canonicalChildPath.hasPrefix(canonicalPrefix) else {
+            throw MagpieTakeoverError.invalidSkillName(name)
+        }
+        return child
+    }
+
+    static func personalSkillDirectories(for host: AgentHost, homeDirectory: URL) -> [URL] {
         switch host {
         case .claude:
-            return [homeDirectory.appendingPathComponent(".claude/skills/\(skillName)")]
+            return [homeDirectory.appendingPathComponent(".claude/skills", isDirectory: true)]
         case .codex:
-            return [homeDirectory.appendingPathComponent(".codex/skills/\(skillName)")]
+            return [homeDirectory.appendingPathComponent(".codex/skills", isDirectory: true)]
         case .pi:
-            return [homeDirectory.appendingPathComponent(".pi/agent/skills/\(skillName)")]
+            return [homeDirectory.appendingPathComponent(".pi/agent/skills", isDirectory: true)]
         case .antigravity:
             return [
-                homeDirectory.appendingPathComponent(".gemini/antigravity/skills/\(skillName)"),
-                homeDirectory.appendingPathComponent(".gemini/config/skills/\(skillName)")
+                homeDirectory.appendingPathComponent(".gemini/antigravity/skills", isDirectory: true),
+                homeDirectory.appendingPathComponent(".gemini/config/skills", isDirectory: true)
             ]
+        }
+    }
+
+    static func personalSkillPaths(for host: AgentHost, skillName: String, homeDirectory: URL) -> [URL] {
+        guard isValidSkillName(skillName) else { return [] }
+        return personalSkillDirectories(for: host, homeDirectory: homeDirectory).compactMap {
+            try? validatedChildURL(in: $0, named: skillName)
         }
     }
 
@@ -337,7 +382,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         let fm = FileManager.default
         var detected: [MagpieDetectedSkill] = []
         for row in manifest.skills ?? [] {
-            guard let skill = row.value else { continue }
+            guard let skill = row.value, isValidSkillName(skill.name) else { continue }
             let agents = skill.agents ?? []
             var revokedAgentNames: [String] = []
             var revokedHostSet: Set<AgentHost> = []
@@ -376,7 +421,9 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         librarySkillsRoot: URL,
         fileManager: FileManager
     ) -> (path: String?, isInsideLibrary: Bool) {
-        let libraryEntry = librarySkillsRoot.appendingPathComponent(skill.name, isDirectory: true)
+        guard let libraryEntry = try? validatedChildURL(in: librarySkillsRoot, named: skill.name) else {
+            return (nil, false)
+        }
         let canonicalLibRoot = Discovery.resolveCanonical(librarySkillsRoot.path)
         var isDir: ObjCBool = false
         if fileManager.fileExists(atPath: libraryEntry.path, isDirectory: &isDir), isDir.boolValue {
@@ -472,6 +519,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard var journal = try? decoder.decode(TakeoverBatchJournal.self, from: data) else { return nil }
+        guard journal.skills.allSatisfy({ Self.isValidSkillName($0.skillName) }) else { return nil }
         if journal.status == .running {
             journal.status = .interrupted
             journal.updatedAt = Date()
@@ -584,6 +632,9 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                 continue
             }
             do {
+                guard Self.isValidSkillName(record.skillName) else {
+                    throw MagpieTakeoverError.invalidSkillName(record.skillName)
+                }
                 if record.phase == .planned {
                     guard let originalPath = record.originalSourcePath,
                           fm.fileExists(atPath: URL(fileURLWithPath: originalPath).appendingPathComponent("SKILL.md").path) else {
@@ -601,7 +652,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     record.originalContentSHA256 = originalHash
 
                     try fm.createDirectory(at: backupRoot, withIntermediateDirectories: true)
-                    let backupDest = backupRoot.appendingPathComponent(record.skillName, isDirectory: true)
+                    let backupDest = try Self.validatedChildURL(in: backupRoot, named: record.skillName)
                     if fm.fileExists(atPath: backupDest.path) {
                         try fm.removeItem(at: backupDest)
                     }
@@ -614,7 +665,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     let needsRelocation = isInsidePath(originalPath, root: canonicalLibSkills) || isInsideAnyPersonalHostRoot(originalPath)
                     if needsRelocation {
                         try fm.createDirectory(at: managedSourcesRoot, withIntermediateDirectories: true)
-                        let target = uniqueDirectoryURL(baseDirectory: managedSourcesRoot, preferredName: record.skillName)
+                        let target = try uniqueDirectoryURL(baseDirectory: managedSourcesRoot, preferredName: record.skillName)
                         try fm.copyItem(at: originalURL, to: target)
                         guard try Self.contentHash(of: target) == originalHash else {
                             try? fm.removeItem(at: target)
@@ -709,10 +760,16 @@ struct MagpieOneClickTakeoverEngine: Sendable {
     ) async throws -> TakeoverBatchJournal {
         var journal = existing
         let fm = FileManager.default
+        let canonicalManagedSourcesRoot = Discovery.resolveCanonical(
+            appSupportDirectory.appendingPathComponent("TakeoverSources", isDirectory: true).path
+        )
         for index in journal.skills.indices {
             var record = journal.skills[index]
             guard record.phase != .planned && record.phase != .failed && record.phase != .undone else {
                 continue
+            }
+            guard Self.isValidSkillName(record.skillName) else {
+                throw MagpieTakeoverError.invalidSkillName(record.skillName)
             }
             if record.phase == .completed || record.phase == .projectionInstalled {
                 try await withdrawSkill(record)
@@ -728,7 +785,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     }
                     let hostDir = Self.primaryHostSkillDirectory(for: anchorHost, homeDirectory: homeDirectory)
                     try fm.createDirectory(at: hostDir, withIntermediateDirectories: true)
-                    let restorePath = hostDir.appendingPathComponent(record.skillName, isDirectory: true)
+                    let restorePath = try Self.validatedChildURL(in: hostDir, named: record.skillName)
                     if fm.fileExists(atPath: restorePath.path) || (try? fm.attributesOfItem(atPath: restorePath.path)) != nil {
                         try fm.removeItem(at: restorePath)
                     }
@@ -739,7 +796,9 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     try await cli.setSkillAgents(name: record.skillName, agents: record.originalAgents, homeDirectory: homeDirectory)
                 }
             }
-            if let relocated = record.relocatedSourcePath, fm.fileExists(atPath: relocated) {
+            if let relocated = record.relocatedSourcePath,
+               isStrictlyInsidePath(relocated, root: canonicalManagedSourcesRoot),
+               fm.fileExists(atPath: relocated) {
                 try? fm.removeItem(atPath: relocated)
             }
             record.phase = .undone
@@ -756,9 +815,13 @@ struct MagpieOneClickTakeoverEngine: Sendable {
     }
 
     private func verifyAndCleanRevokedHostEntries(record: TakeoverSkillRecord) throws {
+        guard Self.isValidSkillName(record.skillName) else {
+            throw MagpieTakeoverError.invalidSkillName(record.skillName)
+        }
         let fm = FileManager.default
         for host in record.revokedHosts {
-            for entry in Self.personalSkillPaths(for: host, skillName: record.skillName, homeDirectory: homeDirectory) {
+            for hostDir in Self.personalSkillDirectories(for: host, homeDirectory: homeDirectory) {
+                let entry = try Self.validatedChildURL(in: hostDir, named: record.skillName)
                 var info = stat()
                 guard lstat(entry.path, &info) == 0 else { continue }
                 let isSymlink = (info.st_mode & S_IFMT) == S_IFLNK
@@ -782,6 +845,12 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         return canonical == root || canonical.hasPrefix(root + "/")
     }
 
+    private func isStrictlyInsidePath(_ path: String, root: String) -> Bool {
+        let canonical = Discovery.resolveCanonical(path)
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        return canonical.hasPrefix(prefix)
+    }
+
     private func isInsideAnyPersonalHostRoot(_ path: String) -> Bool {
         let roots = HostProfiles.personalSkillRoots(homeDirectory: homeDirectory).map {
             Discovery.resolveCanonical($0)
@@ -789,18 +858,18 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         return roots.contains { isInsidePath(path, root: $0) }
     }
 
-    private func uniqueDirectoryURL(baseDirectory: URL, preferredName: String) -> URL {
+    private func uniqueDirectoryURL(baseDirectory: URL, preferredName: String) throws -> URL {
         let fm = FileManager.default
-        let first = baseDirectory.appendingPathComponent(preferredName, isDirectory: true)
+        let first = try Self.validatedChildURL(in: baseDirectory, named: preferredName)
         if !fm.fileExists(atPath: first.path) {
             return first
         }
         for suffix in 2...999 {
-            let candidate = baseDirectory.appendingPathComponent("\(preferredName)-\(suffix)", isDirectory: true)
+            let candidate = try Self.validatedChildURL(in: baseDirectory, named: "\(preferredName)-\(suffix)")
             if !fm.fileExists(atPath: candidate.path) {
                 return candidate
             }
         }
-        return baseDirectory.appendingPathComponent("\(preferredName)-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        return try Self.validatedChildURL(in: baseDirectory, named: "\(preferredName)-\(UUID().uuidString.prefix(8))")
     }
 }
