@@ -330,3 +330,60 @@ func TestS8RestartAndSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestS8MagpieSharedEntry(t *testing.T) {
+	l := testkit.New(t)
+	root := filepath.Join(l.Home, ".config/magpie")
+	original := filepath.Join(root, "library/skills/launch")
+	testkit.Write(t, filepath.Join(original, "SKILL.md"), skill("launch")+"原入口")
+	testkit.Write(t, filepath.Join(root, "library.json"), `{"skills":[{"name":"launch","source":{"kind":"github","repo":"Owner/Repo","path":"launch"}}]}`)
+	shared := filepath.Join(l.Home, ".agents/skills")
+	if err := os.MkdirAll(shared, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(original, filepath.Join(shared, "launch")); err != nil {
+		t.Fatal(err)
+	}
+	a := app.Open(l)
+	a.Search("Owner/Repo")
+	if m := a.Model(); m.Library.Count != 1 || len(m.Catalog.Unattributed) != 1 {
+		t.Errorf("未接管的库入口应能按上游搜索 %+v", m.Library)
+	} else {
+		a.Read(m.Library.Groups[0].Rows[0].RowID, "")
+		r := a.Model().Reader
+		if r.Err != nil || r.ID.Source != "" || r.Text != skill("launch")+"原入口" || r.Repository != "Owner/Repo" || r.Upstream == nil || r.Upstream.File != "launch/SKILL.md" {
+			t.Fatal(r)
+		}
+	}
+	testkit.Repository(t, filepath.Dir(original), "https://github.com/Shared/skills.git")
+	copyDir := filepath.Join(support(l), "Sources/97FC440B-5760-45BC-B13D-EC43B70090B3/launch")
+	testkit.Write(t, filepath.Join(copyDir, "SKILL.md"), skill("launch")+"副本")
+	writeJSON(t, filepath.Join(support(l), "registry.json"), registration(3, copyDir))
+	entry := map[string]string{"phase": "completed", "originalSourcePath": original, "relocatedSourcePath": copyDir, "managedSourceKey": copyDir}
+	writeJSON(t, filepath.Join(support(l), "magpie-takeover-journal.json"), map[string]any{"skills": []map[string]string{entry}})
+	a = app.Open(l)
+	a.Search("launch")
+	m := a.Model()
+	if m.Library.Count != 1 || len(m.Catalog.Checkouts) != 1 || len(m.Catalog.Installations) != 1 {
+		t.Fatalf("接管后应保留一行、原检出与共享入口 %+v", m.Catalog)
+	}
+	a.Read(m.Library.Groups[0].Rows[0].RowID, "")
+	r := a.Model().Reader
+	if r.Err != nil || r.Text != skill("launch")+"副本" || r.Repository != "Owner/Repo" ||
+		!slices.Equal(r.Checkouts, m.Catalog.Checkouts) || len(r.Installations) != 1 || len(r.Installations[0].Hosts) != 3 {
+		t.Fatal(r)
+	}
+	other := filepath.Join(l.Home, ".claude/skills")
+	testkit.Write(t, filepath.Join(other, "launch/SKILL.md"), skill("launch")+"独立检出")
+	testkit.Repository(t, other, "https://github.com/Shared/skills.git")
+	a.CloseReader()
+	a.Rescan()
+	a.Search("Shared/skills")
+	if m := a.Model(); m.Library.Count != 1 || len(m.Catalog.Installations) != 2 || len(m.Catalog.Checkouts) != 2 {
+		t.Fatalf("独立检出被接管记录覆盖 %+v", m.Catalog)
+	}
+	a.Read(a.Model().Library.Groups[0].Rows[0].RowID, "")
+	if r := a.Model().Reader; r.Err != nil || r.Text != skill("launch")+"独立检出" || len(r.Checkouts) != 1 || len(r.Installations) != 1 {
+		t.Fatal(r)
+	}
+}

@@ -106,7 +106,7 @@ func locations(r readmodel.Reading) {
 				if u.Historical {
 					source += " · 历史版本 " + u.Revision
 				}
-				if !u.MatchesContent {
+				if u.Revision != "" && !u.MatchesContent {
 					source += " · 本地内容有差异"
 				}
 				ui.Text("上游　" + source).Selectable()

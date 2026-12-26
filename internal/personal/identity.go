@@ -32,7 +32,6 @@ type Skill struct {
 	Row
 	ID        SkillID
 	Checkouts []Checkout
-	Upstream  *Upstream
 }
 
 // Dir 是本行的实际阅读目标，不能用展示名反查。
@@ -41,6 +40,7 @@ type Row struct {
 	Dir               CanonicalPath
 	DirectoryID       FileID
 	Name, Description string
+	Upstream          *Upstream
 }
 
 type Installation struct {

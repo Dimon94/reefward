@@ -42,8 +42,25 @@ func sourceKey(tree p.Worktree) p.SourceKey {
 	return p.SourceKey(strings.ToLower(u.Host) + "/" + path)
 }
 
-func row(e p.Entry, id p.RowID) p.Row {
-	return p.Row{RowID: id, Dir: e.Dir, DirectoryID: e.DirectoryID, Name: e.Name, Description: e.Description}
+func skillID(e p.Entry, roots map[p.CanonicalPath]p.SourceKey) p.SkillID {
+	root := e.WorktreeRoot
+	if root == "" {
+		return p.SkillID{Source: p.SourceKey(e.Dir)}
+	}
+	id := p.SkillID{Source: roots[root]}
+	if root != e.Dir {
+		rel, _ := filepath.Rel(string(root), string(e.Dir))
+		id.RelativeDir = filepath.ToSlash(rel)
+	}
+	return id
+}
+
+func row(e p.Entry, id p.RowID, evidence p.LocalEvidence) p.Row {
+	r := p.Row{RowID: id, Dir: e.Dir, DirectoryID: e.DirectoryID, Name: e.Name, Description: e.Description}
+	if link, ok := evidence.Associations[e.Dir]; ok {
+		r.Upstream = &link
+	}
+	return r
 }
 
 // Resolve 只按本次扫描建立身份。上游关联和指纹只影响展示。
@@ -63,56 +80,56 @@ func Resolve(scan p.ScanResult, records p.Records, evidence p.LocalEvidence) p.C
 	slices.SortFunc(entries, func(a, b p.Entry) int {
 		return cmp.Or(cmp.Compare(a.Dir, b.Dir), cmp.Compare(a.AsFound, b.AsFound))
 	})
+	originals := make(map[p.CanonicalPath]p.Entry)
+	for _, e := range entries {
+		if e.Original {
+			originals[e.Dir] = e
+		}
+	}
+	taken := make(map[p.CanonicalPath]p.Entry)
+	for _, t := range evidence.Completed {
+		if copy, visible := originals[t.Copy]; visible && skillID(copy, roots) == t.ID {
+			taken[t.Original] = copy
+		}
+	}
 	byDir := make(map[p.CanonicalPath]p.SkillID)
 	index := make(map[p.SkillID]int)
 	for _, e := range entries {
-		if e.Projection != nil || (!e.Original && e.WorktreeRoot == "") {
+		if _, seen := byDir[e.Dir]; seen || e.Projection != nil {
 			continue
 		}
-		if _, seen := byDir[e.Dir]; seen {
+		target, merged := taken[e.Dir]
+		if !merged {
+			target = e
+		}
+		if !target.Original && target.WorktreeRoot == "" {
 			continue
 		}
-		id := p.SkillID{Source: p.SourceKey(e.Dir)}
-		if root := e.WorktreeRoot; root != "" {
-			id.Source = roots[root]
-			if root != e.Dir {
-				rel, _ := filepath.Rel(string(root), string(e.Dir))
-				id.RelativeDir = filepath.ToSlash(rel)
-			}
-		}
+		id := skillID(target, roots)
 		byDir[e.Dir], sources[id.Source] = id, true
 		i, exists := index[id]
 		if !exists {
 			i = len(c.Skills)
 			index[id] = i
 			rowID := p.RowID("skill:" + url.QueryEscape(string(id.Source)) + ":" + url.QueryEscape(id.RelativeDir))
-			c.Skills = append(c.Skills, p.Skill{Row: row(e, rowID), ID: id})
+			c.Skills = append(c.Skills, p.Skill{Row: row(target, rowID, evidence), ID: id})
 		}
 		if e.WorktreeRoot != "" {
 			s := &c.Skills[i]
-			s.Checkouts = append(s.Checkouts, p.Checkout{Source: id.Source, Root: e.WorktreeRoot})
+			s.Checkouts = append(s.Checkouts, p.Checkout{Source: roots[e.WorktreeRoot], Root: e.WorktreeRoot})
 		}
 	}
 	for _, m := range records.Managed {
-		if i, ok := index[m.ID]; ok && m.Upstream != nil {
+		if i, ok := index[m.ID]; ok && m.Upstream != nil && c.Skills[i].Upstream == nil {
 			saved := *m.Upstream
 			c.Skills[i].Upstream = &saved
 		}
 	}
 	for i := range c.Skills {
 		s := &c.Skills[i]
-		if link, ok := evidence.Associations[s.Dir]; ok {
-			s.Upstream = &link
-		} else if candidates := evidence.History[s.Dir]; s.Upstream == nil && len(candidates) == 1 {
+		if candidates := evidence.History[s.Dir]; s.Upstream == nil && len(candidates) == 1 {
 			link := candidates[0]
 			s.Upstream = &link
-		}
-	}
-	for _, takeover := range evidence.Completed {
-		if id, visible := byDir[takeover.Copy]; visible && id == takeover.ID {
-			if _, automatic := byDir[takeover.Original]; !automatic {
-				byDir[takeover.Original] = id
-			}
 		}
 	}
 	c.Mappings = validateMappings(scan, records.Mappings, byDir, sources, index)
@@ -147,7 +164,7 @@ func Resolve(scan p.ScanResult, records p.Records, evidence p.LocalEvidence) p.C
 			}
 			if !groups[rowID] {
 				groups[rowID] = true
-				c.Unattributed = append(c.Unattributed, row(e, rowID))
+				c.Unattributed = append(c.Unattributed, row(e, rowID, evidence))
 			}
 		}
 		c.Installations = append(c.Installations, p.Installation{RowID: rowID, Root: e.Root, AsFound: e.AsFound, Dir: e.Dir, Hosts: e.Hosts})

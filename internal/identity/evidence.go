@@ -73,9 +73,9 @@ func validRepository(name string) bool {
 // ReadEvidence 只读取登记副本的正文。进度和旧库里的路径只用于关联，不能扩大读取范围。
 func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p.LocalEvidence {
 	app := filepath.Join(locations.ConfigDir, "com.dimon.kitmesh")
-	e := p.LocalEvidence{Associations: make(map[p.CanonicalPath]p.Upstream), History: make(map[p.CanonicalPath][]p.Upstream)}
+	e := p.LocalEvidence{History: make(map[p.CanonicalPath][]p.Upstream)}
 	journal := readJSON[struct{ Skills []journalEntry }](filepath.Join(app, "magpie-takeover-journal.json"), &e.Issues)
-	links := magpieAssociations(locations.Home, &e.Issues)
+	e.Associations = magpieAssociations(locations.Home, &e.Issues)
 	copies := make(map[p.CanonicalPath]bool)
 	for _, item := range journal.Skills {
 		copyDir, original := item.RelocatedSourcePath, item.OriginalSourcePath
@@ -88,7 +88,7 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 		}
 		e.Completed = append(e.Completed, p.Takeover{Original: original, Copy: copyDir, ID: id})
 		copies[copyDir] = true
-		link := links[original]
+		link := e.Associations[original]
 		if item.GithubRepository != "" {
 			link = p.Upstream{Repository: item.GithubRepository, File: item.GithubFile}
 		}
