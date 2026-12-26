@@ -1299,9 +1299,10 @@ final class AppModel: ObservableObject {
         let task = Task.detached { () -> LoadReport? in
             do {
                 let history = try LoadHistory.load(from: historyURL)
-                let since = referenceDate.addingTimeInterval(-30 * 86400)
+                let calendar = Calendar.current
+                let since = LoadReport.firstDay(endingAt: referenceDate, calendar: calendar)
                 let startups = StartupScanner.startups(home: home, since: since)
-                return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
+                return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: calendar)
             } catch {
                 return nil
             }

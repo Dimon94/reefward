@@ -218,33 +218,36 @@ struct LoadReport: Equatable, Sendable {
         baselineTokens > 0 || hosts.contains { $0.host == .antigravity }
     }
 
+    private static let dayCount = 30
+
+    static func firstDay(endingAt now: Date, calendar: Calendar) -> Date {
+        let first = calendar.date(byAdding: .day, value: 1 - dayCount, to: now)!
+        return calendar.startOfDay(for: first)
+    }
+
     static func make(
         startups: [StartupRecord],
         history: [LoadSnapshot],
         now: Date,
         calendar: Calendar
     ) -> LoadReport {
-        let since = now.addingTimeInterval(-30 * 86400)
+        let since = firstDay(endingAt: now, calendar: calendar)
+        let currentHistory = history.filter { $0.at >= since && $0.at <= now }
         var baselineTotal = 0
-        var savedTotal = 0
         var savedByDay: [Date: Int] = [:]
         var actualByDay: [Date: Int] = [:]
         var countedByHost: [AgentHost: Int] = [:]
         for startup in startups {
-            guard startup.host != .antigravity, startup.at >= since else { continue }
-            let candidates = history.filter {
-                $0.host == startup.host && $0.at >= since && $0.at <= startup.at
-            }
+            guard startup.host != .antigravity, startup.at >= since, startup.at <= now else { continue }
+            let candidates = currentHistory.filter { $0.host == startup.host && $0.at <= startup.at }
             guard let snapshot = candidates.max(by: { $0.at < $1.at }) else { continue }
             countedByHost[startup.host, default: 0] += 1
             baselineTotal += snapshot.baselineTokens
             let saved = max(0, snapshot.savedTokens)
-            savedTotal += saved
             let day = calendar.startOfDay(for: startup.at)
             savedByDay[day, default: 0] += saved
             actualByDay[day, default: 0] += snapshot.actualTokens
         }
-        let currentHistory = history.filter { $0.at >= since }
         let latestByHost = Dictionary(
             grouping: currentHistory, by: { $0.host }
         ).compactMapValues { $0.max(by: { $0.at < $1.at }) }
@@ -257,12 +260,12 @@ struct LoadReport: Equatable, Sendable {
                 actualPerStartup: snapshot.actualTokens
             )
         }
-        let today = calendar.startOfDay(for: now)
-        let dayCount = 30
         let days = (0 ..< dayCount).compactMap { offset -> Day? in
-            guard let day = calendar.date(byAdding: .day, value: offset - (dayCount - 1), to: today) else { return nil }
+            guard let date = calendar.date(byAdding: .day, value: offset, to: since) else { return nil }
+            let day = calendar.startOfDay(for: date)
             return Day(day: day, savedTokens: savedByDay[day] ?? 0, actualTokens: actualByDay[day] ?? 0)
         }
+        let savedTotal = days.reduce(0) { $0 + $1.savedTokens }
         return LoadReport(savedTokens: savedTotal, baselineTokens: baselineTotal, days: days, hosts: rows)
     }
 }
