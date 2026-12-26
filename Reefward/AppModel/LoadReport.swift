@@ -45,8 +45,18 @@ enum LoadHistory {
         return try decoder.decode([LoadSnapshot].self, from: data)
     }
 
-    static func append(_ snapshots: [LoadSnapshot], to url: URL) throws {
+    @discardableResult
+    static func append(_ snapshots: [LoadSnapshot], to url: URL) throws -> [LoadSnapshot] {
         let existing = try load(from: url)
+        return try append(snapshots, to: url, existing: existing)
+    }
+
+    @discardableResult
+    static func append(
+        _ snapshots: [LoadSnapshot],
+        to url: URL,
+        existing: [LoadSnapshot]
+    ) throws -> [LoadSnapshot] {
         var result = existing
         for snapshot in snapshots {
             let since = LoadReport.firstDay(endingAt: snapshot.at, calendar: .current)
@@ -57,7 +67,7 @@ enum LoadHistory {
             }
             result.append(snapshot)
         }
-        guard result.count != existing.count else { return }
+        guard result.count != existing.count else { return result }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
@@ -65,6 +75,7 @@ enum LoadHistory {
         let parent = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
+        return result
     }
 }
 
@@ -73,119 +84,325 @@ struct StartupRecord: Equatable, Sendable {
     let at: Date
 }
 
-enum StartupScanner {
-    static func startups(home: URL, since: Date) -> [StartupRecord] {
-        scanClaude(home: home, since: since) + scanCodex(home: home, since: since) + scanPi(home: home, since: since)
+final class StartupScanCache: @unchecked Sendable {
+    struct Entry: Sendable {
+        let modifiedAt: Date
+        let fileSize: Int
+        let record: StartupRecord?
     }
 
-    private static func scanClaude(home: URL, since: Date) -> [StartupRecord] {
+    struct Stats: Equatable, Sendable {
+        let hits: Int
+        let misses: Int
+        let entryCount: Int
+    }
+
+    enum LookupResult: Sendable {
+        case miss
+        case hit(StartupRecord?)
+    }
+
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+    private var lastStats = Stats(hits: 0, misses: 0, entryCount: 0)
+
+    var stats: Stats {
+        lock.lock()
+        defer { lock.unlock() }
+        return lastStats
+    }
+
+    var entryCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.count
+    }
+
+    func lookup(path: String, modifiedAt: Date, fileSize: Int) -> LookupResult {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = entries[path],
+              entry.modifiedAt == modifiedAt,
+              entry.fileSize == fileSize else {
+            return .miss
+        }
+        return .hit(entry.record)
+    }
+
+    func store(path: String, modifiedAt: Date, fileSize: Int, record: StartupRecord?) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries[path] = Entry(modifiedAt: modifiedAt, fileSize: fileSize, record: record)
+    }
+
+    func finishScan(activePaths: Set<String>, hits: Int, misses: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries = entries.filter { activePaths.contains($0.key) }
+        lastStats = Stats(hits: hits, misses: misses, entryCount: entries.count)
+    }
+}
+
+enum StartupScanner {
+    private final class TimestampParser {
+        private let withFractional: ISO8601DateFormatter
+        private let standard: ISO8601DateFormatter
+
+        init() {
+            let fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            self.withFractional = fractional
+            self.standard = ISO8601DateFormatter()
+        }
+
+        func parse(_ string: String) -> Date? {
+            withFractional.date(from: string) ?? standard.date(from: string)
+        }
+    }
+
+    private struct ScanContext {
+        let since: Date
+        let cache: StartupScanCache?
+        let timestampParser: TimestampParser
+        var activePaths: Set<String> = []
+        var hits = 0
+        var misses = 0
+
+        mutating func record(
+            for file: URL,
+            modifiedAt: Date,
+            fileSize: Int,
+            parse: (URL, TimestampParser) -> StartupRecord?
+        ) -> StartupRecord? {
+            let path = file.path
+            activePaths.insert(path)
+            if let cache {
+                switch cache.lookup(path: path, modifiedAt: modifiedAt, fileSize: fileSize) {
+                case .hit(let cached):
+                    hits += 1
+                    return cached
+                case .miss:
+                    break
+                }
+            }
+            misses += 1
+            let parsed = parse(file, timestampParser)
+            if !Task.isCancelled {
+                cache?.store(path: path, modifiedAt: modifiedAt, fileSize: fileSize, record: parsed)
+            }
+            return parsed
+        }
+    }
+
+    static func startups(home: URL, since: Date, cache: StartupScanCache? = nil) -> [StartupRecord] {
+        var context = ScanContext(since: since, cache: cache, timestampParser: TimestampParser())
+        var records: [StartupRecord] = []
+        scanClaude(home: home, context: &context, records: &records)
+        if !Task.isCancelled {
+            scanCodex(home: home, context: &context, records: &records)
+        }
+        if !Task.isCancelled {
+            scanPi(home: home, context: &context, records: &records)
+        }
+        if !Task.isCancelled {
+            cache?.finishScan(activePaths: context.activePaths, hits: context.hits, misses: context.misses)
+        }
+        return records
+    }
+
+    private static func scanClaude(
+        home: URL,
+        context: inout ScanContext,
+        records: inout [StartupRecord]
+    ) {
         let root = home.appendingPathComponent(".claude/projects")
         let manager = FileManager.default
         guard let projectDirs = try? manager.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil
-        ) else { return [] }
-        var records: [StartupRecord] = []
+        ) else { return }
         for dir in projectDirs {
+            if Task.isCancelled { return }
             var isDirectory: ObjCBool = false
             guard manager.fileExists(atPath: dir.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
             guard let files = try? manager.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: [.contentModificationDateKey]
+                at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]
             ) else { continue }
             for file in files where file.pathExtension == "jsonl" {
-                guard let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-                      mtime >= since else { continue }
-                guard let lines = readLines(file) else { continue }
-                for line in lines {
-                    guard let object = parseObject(line),
-                          object["type"] as? String == "attachment",
-                          let attachment = object["attachment"] as? [String: Any],
-                          attachment["type"] as? String == "skill_listing",
-                          attachment["isInitial"] as? Bool == true,
-                          let stamp = object["timestamp"] as? String,
-                          let at = parseTimestamp(stamp),
-                          at >= since else { continue }
-                    records.append(StartupRecord(host: .claude, at: at))
-                    break
+                if Task.isCancelled { return }
+                guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                      let mtime = values.contentModificationDate,
+                      let fileSize = values.fileSize,
+                      mtime >= context.since else { continue }
+                if let record = context.record(for: file, modifiedAt: mtime, fileSize: fileSize, parse: parseClaude),
+                   record.at >= context.since {
+                    records.append(record)
                 }
             }
         }
-        return records
     }
 
-    private static func scanCodex(home: URL, since: Date) -> [StartupRecord] {
+    private static func scanCodex(
+        home: URL,
+        context: inout ScanContext,
+        records: inout [StartupRecord]
+    ) {
         let root = home.appendingPathComponent(".codex/sessions")
         let manager = FileManager.default
         guard let enumerator = manager.enumerator(
-            at: root, includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return [] }
-        var records: [StartupRecord] = []
+            at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]
+        ) else { return }
         for case let file as URL in enumerator {
+            if Task.isCancelled { return }
             guard file.pathExtension == "jsonl" else { continue }
-            guard let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-                  mtime >= since else { continue }
-            guard let lines = readLines(file) else { continue }
-            for line in lines {
-                guard let object = parseObject(line),
-                      object["type"] as? String == "session_meta" else { continue }
-                let payload = object["payload"] as? [String: Any]
-                let stamp = (payload?["timestamp"] as? String) ?? (object["timestamp"] as? String)
-                guard let stamp, let at = parseTimestamp(stamp), at >= since else { continue }
-                records.append(StartupRecord(host: .codex, at: at))
-                break
+            guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                  let mtime = values.contentModificationDate,
+                  let fileSize = values.fileSize,
+                  mtime >= context.since else { continue }
+            if let record = context.record(for: file, modifiedAt: mtime, fileSize: fileSize, parse: parseCodex),
+               record.at >= context.since {
+                records.append(record)
             }
         }
-        return records
     }
 
-    private static func scanPi(home: URL, since: Date) -> [StartupRecord] {
+    private static func scanPi(
+        home: URL,
+        context: inout ScanContext,
+        records: inout [StartupRecord]
+    ) {
         let root = home.appendingPathComponent(".pi/agent/sessions")
         let manager = FileManager.default
         guard let sessionDirs = try? manager.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil
-        ) else { return [] }
-        var records: [StartupRecord] = []
+        ) else { return }
         for dir in sessionDirs {
+            if Task.isCancelled { return }
             var isDirectory: ObjCBool = false
             guard manager.fileExists(atPath: dir.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
             guard let files = try? manager.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: [.contentModificationDateKey]
+                at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey]
             ) else { continue }
             for file in files where file.pathExtension == "jsonl" {
-                guard let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-                      mtime >= since else { continue }
-                guard let text = FileManager.default.contents(atPath: file.path).flatMap({ String(data: $0, encoding: .utf8) }),
-                      text.contains("<available_skills>") else { continue }
-                for line in text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init) {
-                    guard let object = parseObject(line),
-                          object["type"] as? String == "session",
-                          let stamp = object["timestamp"] as? String,
-                          let at = parseTimestamp(stamp),
-                          at >= since else { continue }
-                    records.append(StartupRecord(host: .pi, at: at))
-                    break
+                if Task.isCancelled { return }
+                guard let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+                      let mtime = values.contentModificationDate,
+                      let fileSize = values.fileSize,
+                      mtime >= context.since else { continue }
+                if let record = context.record(for: file, modifiedAt: mtime, fileSize: fileSize, parse: parsePi),
+                   record.at >= context.since {
+                    records.append(record)
                 }
             }
         }
-        return records
     }
 
-    private static func readLines(_ url: URL) -> [String]? {
-        guard let data = FileManager.default.contents(atPath: url.path),
-              let text = String(data: data, encoding: .utf8) else { return nil }
-        return text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    private static func parseClaude(
+        file: URL,
+        timestampParser: TimestampParser
+    ) -> StartupRecord? {
+        var result: StartupRecord?
+        streamLines(at: file) { line in
+            guard let object = parseObject(line, requiring: "\"skill_listing\"", "\"isInitial\""),
+                  object["type"] as? String == "attachment",
+                  let attachment = object["attachment"] as? [String: Any],
+                  attachment["type"] as? String == "skill_listing",
+                  attachment["isInitial"] as? Bool == true,
+                  let stamp = object["timestamp"] as? String,
+                  let at = timestampParser.parse(stamp) else {
+                return false
+            }
+            result = StartupRecord(host: .claude, at: at)
+            return true
+        }
+        return result
     }
 
-    private static func parseObject(_ line: String) -> [String: Any]? {
+    private static func parseCodex(
+        file: URL,
+        timestampParser: TimestampParser
+    ) -> StartupRecord? {
+        var result: StartupRecord?
+        streamLines(at: file) { line in
+            guard let object = parseObject(line, requiring: "\"session_meta\"", "\"timestamp\""),
+                  object["type"] as? String == "session_meta" else {
+                return false
+            }
+            let payload = object["payload"] as? [String: Any]
+            let stamp = (payload?["timestamp"] as? String) ?? (object["timestamp"] as? String)
+            guard let stamp, let at = timestampParser.parse(stamp) else {
+                return false
+            }
+            result = StartupRecord(host: .codex, at: at)
+            return true
+        }
+        return result
+    }
+
+    private static func parsePi(
+        file: URL,
+        timestampParser: TimestampParser
+    ) -> StartupRecord? {
+        var sessionAt: Date?
+        var sawAvailableSkills = false
+        streamLines(at: file) { line in
+            if !sawAvailableSkills, line.contains("<available_skills>") {
+                sawAvailableSkills = true
+            }
+            if sessionAt == nil,
+               let object = parseObject(line, requiring: "\"session\"", "\"timestamp\""),
+               object["type"] as? String == "session",
+               let stamp = object["timestamp"] as? String,
+               let at = timestampParser.parse(stamp) {
+                sessionAt = at
+            }
+            return sessionAt != nil && sawAvailableSkills
+        }
+        guard sawAvailableSkills, let sessionAt else { return nil }
+        return StartupRecord(host: .pi, at: sessionAt)
+    }
+
+    private static func streamLines(
+        at url: URL,
+        chunkSize: Int = 64 * 1024,
+        visit: (String) -> Bool
+    ) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        var buffer = Data()
+        buffer.reserveCapacity(chunkSize)
+        while !Task.isCancelled {
+            guard let chunk = try? handle.read(upToCount: chunkSize), !chunk.isEmpty else { break }
+            buffer.append(chunk)
+            var lineStart = buffer.startIndex
+            while let newline = buffer[lineStart...].firstIndex(of: 0x0A) {
+                if newline > lineStart,
+                   let line = String(data: buffer[lineStart..<newline], encoding: .utf8) {
+                    if visit(line) { return }
+                }
+                lineStart = buffer.index(after: newline)
+            }
+            if lineStart == buffer.endIndex {
+                buffer.removeAll(keepingCapacity: true)
+            } else if lineStart > buffer.startIndex {
+                buffer = Data(buffer[lineStart...])
+            }
+        }
+        if !Task.isCancelled, !buffer.isEmpty,
+           let line = String(data: buffer, encoding: .utf8) {
+            _ = visit(line)
+        }
+    }
+
+    private static func parseObject(
+        _ line: String,
+        requiring firstMarker: String,
+        _ secondMarker: String? = nil
+    ) -> [String: Any]? {
+        guard line.contains(firstMarker) else { return nil }
+        if let secondMarker, !line.contains(secondMarker) { return nil }
         guard let data = line.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return object
-    }
-
-    private static func parseTimestamp(_ string: String) -> Date? {
-        let withFractional = ISO8601DateFormatter()
-        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFractional.date(from: string) { return date }
-        return ISO8601DateFormatter().date(from: string)
     }
 }
 
