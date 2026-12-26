@@ -36,9 +36,10 @@ func resolve(t *testing.T, l mcp.Library, kind mcp.ResolutionKind, op mcp.Operat
 func TestS7OccupiedNameCancelAndRetry(t *testing.T) {
 	loc, p := isolated(t), host(t)
 	l := library.New(loc, p)
-	id := save(t, l, add("A", true)).Entries[0].Server.ID
+	a := save(t, l, add("A", true)).Entries[0]
+	id := a.Server.ID
 	p.keys["B"] = mcp.PersonalTarget{Name: "B"}
-	s, err := l.Save(edit(id, "B", "probe"))
+	s, err := l.Save(edit(a, "B", "probe"))
 	failure(t, err, mcp.NameConflict)
 	op := pending(t, s, mcp.NotWritten, mcp.Cancel, mcp.Retry)
 	if s.Entries[0].Server.Name != "A" || p.keys["A"].ServerID != id || p.writes != 1 {
@@ -49,7 +50,7 @@ func TestS7OccupiedNameCancelAndRetry(t *testing.T) {
 	failure(t, err, mcp.NameConflict)
 	resolve(t, l, mcp.Cancel, s.Pending.Change.Operation)
 	save(t, l, add("C", true))
-	s, err = l.Save(edit(id, "B", "probe"))
+	s, err = l.Save(edit(a, "B", "probe"))
 	failure(t, err, mcp.NameConflict)
 	delete(p.keys, "B")
 	s = resolve(t, library.New(loc, p), mcp.Retry, s.Pending.Change.Operation)
@@ -174,7 +175,7 @@ func TestS9RegistrationAndReadbackFailure(t *testing.T) {
 		t.Run(string(code), func(t *testing.T) {
 			loc, p := isolated(t), host(t)
 			l := library.New(loc, p)
-			id := save(t, l, add("A", true)).Entries[0].Server.ID
+			a := save(t, l, add("A", true)).Entries[0]
 			dir := filepath.Join(loc.ConfigDir, "com.dimon.kitmesh", "mcp", "library")
 			if code == mcp.WriteFailed {
 				p.afterWrite = func() {
@@ -185,7 +186,7 @@ func TestS9RegistrationAndReadbackFailure(t *testing.T) {
 			} else {
 				p.interrupted = code
 			}
-			s, err := l.Save(edit(id, "new", "probe green"))
+			s, err := l.Save(edit(a, "new", "probe green"))
 			if e := os.Chmod(dir, 0700); e != nil {
 				t.Fatal(e)
 			}
@@ -218,8 +219,8 @@ func TestS9UnknownNeverClaimsHost(t *testing.T) {
 			c := add("A", true)
 			existing := scenario == "new-file" || scenario == "wrong-target"
 			if existing {
-				id := save(t, l, c).Entries[0].Server.ID
-				c = edit(id, "A", "probe green")
+				a := save(t, l, c).Entries[0]
+				c = edit(a, "A", "probe green")
 			}
 			p.interrupted = mcp.ReceiptFailed
 			if scenario == "external-same-value" {
@@ -269,7 +270,7 @@ func TestS9UnknownNeverClaimsHost(t *testing.T) {
 				if !a.Unverified || !a.Server.Enabled || len(a.Server.Assignments) != 1 || a.Server.Arguments[0] != "blue sky" || a.HostState == mcp.Managed {
 					t.Fatal("未保留原定义和未核实状态")
 				}
-				if _, err := l.Save(action(mcp.Remove, a.Server.ID)); err == nil || p.attempts != count {
+				if _, err := l.Save(remove(a)); err == nil || p.attempts != count {
 					t.Fatal("撤除了争议入口")
 				}
 				delete(p.keys, "A")
@@ -297,20 +298,20 @@ func TestS10RestoreChecksOnlyLinkedRegistration(t *testing.T) {
 			b := save(t, l, add("B", false)).Entries[1]
 			switch scenario {
 			case "removed", "old-name":
-				save(t, l, action(mcp.Remove, id))
+				save(t, l, remove(a))
 				if scenario == "old-name" {
 					save(t, l, add("A", false))
 				}
 			case "originally-missing":
 			case "rename":
-				save(t, l, edit(id, "new", "probe green"))
+				save(t, l, edit(a, "new", "probe green"))
 			default:
-				save(t, l, action(mcp.Pause, id))
+				paused := save(t, l, action(mcp.Pause, id))
 				switch scenario {
 				case "edit-A":
-					save(t, l, edit(id, "A", "updated"))
+					save(t, l, edit(paused.Entries[0], "A", "updated"))
 				case "edit-B":
-					save(t, l, edit(b.Server.ID, "B", "updated"))
+					save(t, l, edit(b, "B", "updated"))
 				case "host-drift":
 					p.reject = mcp.FileChanged
 				case "interrupted":
@@ -386,9 +387,9 @@ func TestS10RestoreChecksOnlyLinkedRegistration(t *testing.T) {
 func TestS9ChangedRegistrationBlocksCompletion(t *testing.T) {
 	loc, p := isolated(t), host(t)
 	l := library.New(loc, p)
-	id := save(t, l, add("A", true)).Entries[0].Server.ID
+	a := save(t, l, add("A", true)).Entries[0]
 	p.interrupted = mcp.ReadbackFailed
-	s, err := l.Save(edit(id, "A", "probe green"))
+	s, err := l.Save(edit(a, "A", "probe green"))
 	failure(t, err, mcp.ReadbackFailed)
 	op := pending(t, s, mcp.Written, mcp.CompleteRegistration)
 	path := filepath.Join(loc.ConfigDir, "com.dimon.kitmesh", "mcp", "library", "registry.json")

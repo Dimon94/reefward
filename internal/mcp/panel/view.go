@@ -27,7 +27,7 @@ type result struct {
 type screen struct {
 	api     mcp.Panel
 	current *ui.Signal[*result]
-	editing *ui.Signal[*mcp.LocalServer]
+	editing *ui.Signal[*mcp.Entry]
 }
 
 // View 在主窗口的 MCP 分区内构建。每次进入都从同一份个人目录重新核对。
@@ -36,7 +36,7 @@ func View(loc personal.Locations) {
 	v := screen{
 		api:     api,
 		current: ui.NewSignal(newResult(api.Reload())),
-		editing: ui.NewSignal[*mcp.LocalServer](nil),
+		editing: ui.NewSignal[*mcp.Entry](nil),
 	}
 	ui.Row().Style(line).Children(func() {
 		ui.Text("资源库中").Style(heading)
@@ -53,7 +53,7 @@ func View(loc personal.Locations) {
 			r := v.current.Get()
 			return r.Pending == nil && (r.problem == nil || len(r.Entries) > 0)
 		}, func() {
-			ui.PrimaryButton("＋ 添加服务器").Label("添加服务器").Key("mcp-create").OnClick(func() { v.editing.Set(&mcp.LocalServer{}) })
+			ui.PrimaryButton("＋ 添加服务器").Label("添加服务器").Key("mcp-create").OnClick(func() { v.editing.Set(&mcp.Entry{}) })
 		})
 	})
 	ui.ScrollView().Style(s.Grow(1), s.Gap(12), s.Padding(3, 3, 24)).Children(func() {
@@ -184,7 +184,7 @@ func (v screen) row(e mcp.Entry, blocked bool) {
 			ui.Text(">_").Style(s.Background(s.Palette.SurfaceHover), s.Padding(10), s.Radius(8), s.FontWeight(s.Bold))
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(4), s.Align(s.Start)).Children(func() {
 				if canEdit {
-					ui.ButtonBase().Label("编辑 " + server.Name).Key("mcp-edit-" + server.ID).OnClick(func() { v.editing.Set(&server) }).Children(func() {
+					ui.ButtonBase().Label("编辑 " + server.Name).Key("mcp-edit-" + server.ID).OnClick(func() { v.editing.Set(&e) }).Children(func() {
 						ui.Text(server.Name).Style(s.FontSize(15), s.FontWeight(s.Semibold), s.BreakAll(true))
 					})
 				} else {

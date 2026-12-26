@@ -25,7 +25,8 @@ func commandLine(server *mcp.LocalServer) string {
 	return strings.Join(words, " ")
 }
 
-func (v screen) editor(server *mcp.LocalServer, dialog ui.Element) {
+func (v screen) editor(entry *mcp.Entry, dialog ui.Element) {
+	server := &entry.Server
 	editing := server.ID != ""
 	title, save, kind := "新的 MCP 服务器", "添加", mcp.Add
 	if editing {
@@ -47,9 +48,16 @@ func (v screen) editor(server *mcp.LocalServer, dialog ui.Element) {
 	}
 	closeEditor := func() { v.editing.Set(nil) }
 	submit := func(change mcp.Change) {
+		if editing {
+			change.Before = entry
+		}
 		snapshot, err := v.api.Submit(mcp.Action{Change: &change})
 		if f, ok := err.(*mcp.Failure); ok && snapshot.Pending == nil {
-			warning.Set(f)
+			message := *f
+			if editing && f.Code == mcp.RegistrationChanged {
+				message.Remedy = "请点「取消」退出编辑，再点「重新核对」，打开最新登记后重新确认。"
+			}
+			warning.Set(&message)
 			return
 		}
 		closeEditor()

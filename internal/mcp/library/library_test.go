@@ -100,8 +100,11 @@ func add(name string, assigned bool) mcp.Change {
 }
 
 func action(kind mcp.ChangeKind, id string) mcp.Change { return mcp.Change{Kind: kind, ServerID: id} }
-func edit(id, name, cmd string) mcp.Change {
-	return mcp.Change{Kind: mcp.Edit, ServerID: id, Draft: mcp.Draft{Name: name, CommandLine: cmd}}
+func remove(e mcp.Entry) mcp.Change {
+	return mcp.Change{Kind: mcp.Remove, ServerID: e.Server.ID, Before: &e}
+}
+func edit(e mcp.Entry, name, cmd string) mcp.Change {
+	return mcp.Change{Kind: mcp.Edit, ServerID: e.Server.ID, Before: &e, Draft: mcp.Draft{Name: name, CommandLine: cmd}}
 }
 
 func TestS2S3S4S6AssignedLifecycle(t *testing.T) {
@@ -113,7 +116,7 @@ func TestS2S3S4S6AssignedLifecycle(t *testing.T) {
 	if len(s.Entries) != 1 || s.Entries[0].Server.ID != id || s.Entries[0].HostState != mcp.Managed || !slices.Equal(s.Entries[0].Server.Arguments, []string{"blue sky", ""}) || s.Entries[0].Server.Environment["MODE"] != "${TEST_MODE}" || len(p.keys) != 1 {
 		t.Fatal("重开后入口、身份或参数不符")
 	}
-	s = save(t, l, edit(id, "renamed", "probe green"))
+	s = save(t, l, edit(s.Entries[0], "renamed", "probe green"))
 	a := s.Entries[0].Server
 	if a.ID != id || len(a.Assignments) != 1 || !slices.Equal(a.Arguments, []string{"green"}) || p.request.Name != "echo" || len(p.keys) != 1 || p.keys["renamed"].ServerID != id {
 		t.Fatal("改名丢失身份、参数或分配")
@@ -124,12 +127,12 @@ func TestS2S3S4S6AssignedLifecycle(t *testing.T) {
 	if a.Enabled || len(a.Assignments) != 1 || len(p.keys) != 0 {
 		t.Fatal("暂停应保留分配并撤除入口")
 	}
-	save(t, l, action(mcp.Resume, id))
+	s = save(t, l, action(mcp.Resume, id))
 	if len(p.keys) != 1 || p.keys["renamed"].ServerID != id {
 		t.Fatal("恢复未重建唯一入口")
 	}
 	save(t, l, add("other", false))
-	c := action(mcp.Remove, id)
+	c := remove(s.Entries[0])
 	c.Draft = mcp.Draft{Name: "other", CommandLine: "invalid '"}
 	save(t, l, c)
 	s = read(t, library.New(loc, p))
@@ -149,7 +152,7 @@ func TestS5AssignmentIndependentOfSwitch(t *testing.T) {
 	}
 	save(t, l, action(mcp.Assign, id))
 	paused := save(t, l, action(mcp.Pause, id))
-	save(t, l, edit(id, "new", "probe green"))
+	save(t, l, edit(paused.Entries[0], "new", "probe green"))
 	save(t, l, action(mcp.Revoke, id))
 	save(t, l, action(mcp.Resume, id))
 	s = read(t, library.New(loc, p))

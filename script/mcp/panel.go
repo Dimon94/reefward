@@ -55,7 +55,20 @@ func main() {
 		}
 		s, err = api.Submit(mcp.Action{Resolution: &mcp.Resolution{Kind: mcp.ResolutionKind(req.Kind), Operation: op}})
 	default:
-		s, err = api.Submit(mcp.Action{Change: &mcp.Change{Kind: mcp.ChangeKind(req.Kind), ServerID: req.ID, Draft: req.Draft}})
+		change := mcp.Change{Kind: mcp.ChangeKind(req.Kind), ServerID: req.ID, Draft: req.Draft}
+		if change.Kind == mcp.Edit || change.Kind == mcp.Remove {
+			s, err = api.Reload()
+			if err != nil {
+				break
+			}
+			for i := range s.Entries {
+				if s.Entries[i].Server.ID == req.ID {
+					change.Before = &s.Entries[i]
+					break
+				}
+			}
+		}
+		s, err = api.Submit(mcp.Action{Change: &change})
 	}
 	out := struct {
 		Entries []mcp.Entry

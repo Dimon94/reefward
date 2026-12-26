@@ -19,6 +19,7 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 	loc := testkit.New(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("HOME", loc.Home)
+	t.Setenv("CFFIXED_USER_HOME", loc.Home)
 	t.Setenv("XDG_CONFIG_HOME", loc.ConfigDir)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(loc.Home, ".claude"))
 	view := ui.NewTester(func() {
@@ -85,9 +86,29 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 	if read().Entries[0].HostState != mcp.Missing || view.Checked("分配给 Claude Code · green") {
 		t.Fatal("恢复错误地重建了已撤回的入口")
 	}
-	click("分配给 Claude Code · green")
 	click("编辑 green")
 	click("移除")
+	if !view.HasText("只移除资源库中的 green") {
+		t.Fatal("未说明只移除登记")
+	}
+	other := library.New(loc, projection.New(loc))
+	if _, err := other.Save(mcp.Change{Kind: mcp.Assign, ServerID: id}); err != nil {
+		t.Fatal(err)
+	}
+	click("确认移除")
+	if state := read(); len(state.Entries) != 1 || state.Entries[0].HostState != mcp.Managed || state.Pending != nil {
+		t.Fatal("旧确认移除了随后分配的个人入口或留下待办")
+	}
+	if !view.HasText("重新确认") {
+		t.Fatal("未提示重新核对并确认")
+	}
+	click("取消")
+	click("重新核对")
+	click("编辑 green")
+	click("移除")
+	if !view.HasText("资源库登记和 Claude Code 个人入口") {
+		t.Fatal("新确认未披露个人入口")
+	}
 	click("确认移除")
 	if len(read().Entries) != 0 {
 		t.Fatal("确认移除后仍有登记")

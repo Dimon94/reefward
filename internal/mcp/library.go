@@ -46,10 +46,12 @@ const (
 	Remove ChangeKind = "remove"
 )
 
-// Add 由 Library 分配 ID。仅 Add、Edit 解析草稿，移除按原登记执行。
+// Add 由 Library 分配 ID。Edit、Remove 必须携带打开编辑页时的 Before。
+// 登记已变化时返回 RegistrationChanged，不写待办或个人入口。
 type Change struct {
 	Kind     ChangeKind
 	ServerID string
+	Before   *Entry
 	Draft    Draft
 }
 

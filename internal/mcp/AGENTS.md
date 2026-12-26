@@ -18,7 +18,7 @@
 
 登记、待办和恢复记录中的服务器都必须有分配表。未分配用空对象表示。分配表缺失或为 null 时，Library 返回带登记路径的 ReadFailed，保留原文件。
 
-1. Panel 把提交交给 Save 或 Resolve，Reload 调用 Read。Library 按条目串行核对版本，先持久化唯一操作 ID、原登记和意图。新增或移除用 nil 表达缺失。Edit 保持 ID、开关与分配。仅启用且分给 `personal.Claude` 才需要入口。无入口变化不写宿主，也不取代上次宿主写入。
+1. Panel 把提交交给 Save 或 Resolve，Reload 调用 Read。Edit 和 Remove 必须携带打开编辑页时的 Before。Library 持锁加载后核对版本、定义与未核实标记。缺少前态或登记不符时返回 RegistrationChanged，不写登记、待办或宿主。通过后才持久化唯一操作 ID、原登记和意图。新增或移除用 nil 表达缺失。Edit 保持 ID、开关与分配。仅启用且分给 `personal.Claude` 才需要入口。无入口变化不写宿主，也不取代上次宿主写入。
 2. 普通 Inspect 不带操作 ID。Apply 带本次 ID、原目标与上次完成登记时保存的 Ownership。新增不带归属。Projection 按文件串行，核实最新目标及提交前整份字节与存在性。S12 允许文件身份改变且目标原样，保留最新邻项。读回返回新目标，撤除返回原名和 Missing。只有 Managed 且无错误才可展示已写入，调用情况另验。
 3. Library 交付前可判定 NotWritten。交付后用原请求目标和操作 ID 调 Inspect。Projection 记录进入替换阶段，只有明确未写才返回 NotWritten。无差异以 NotWritten 和 nil 错误返回。实际替换后回执绑定操作、条目、个人目标、本次提交文件身份和写后摘要。恢复原缺失时记录移除成功并核对仍缺失。严格核对通过才返回 Written 和写后目标。缺证、同值新文件或无法核对均为 WriteUnknown。普通登记的 Ownership 不能替代回执。
 4. Pending 期间隐藏 LastWrite。确认未写允许 Retry、Cancel。Written 且目标及登记前态均匹配才可 CompleteRegistration，零宿主写入。未知时可 Reload 再核对，KeepHost 只结束待办，保留原登记，撤销争议归属并标记 Unverified。新增未完成不入库。争议键不能补记、删改或恢复。
