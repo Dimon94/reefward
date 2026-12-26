@@ -3401,44 +3401,60 @@ final class AppModel: ObservableObject {
                                ruleVerified: ruleVerified, issues: Array(Set(issues)).sorted())
     }
 
-    func addProjectScanRoot(_ url: URL) async {
+    func addProjectScanRoot(
+        _ url: URL,
+        feedbackScope: ActionFeedbackScope = .projectScanRootsSheet,
+        retry: (@MainActor () -> Void)? = nil
+    ) async {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
         do {
             try await registry.addProjectScanRoot(url)
             projectScanRootError = nil
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.projectScanRootErrorKey, in: feedbackScope)
             await publishDiscovery()
         } catch let error as ProjectScanRootError {
-            handleProjectScanRootError(error)
+            handleProjectScanRootError(error, scope: feedbackScope, retry: retry)
         } catch {
             projectScanRootError = .notLoaded
+            feedback.presentProjectScanRootError(.notLoaded, scope: feedbackScope, retry: retry)
         }
     }
 
-    func removeProjectScanRoot(canonicalPath: String) async {
+    func removeProjectScanRoot(
+        canonicalPath: String,
+        feedbackScope: ActionFeedbackScope = .projectScanRootsSheet,
+        retry: (@MainActor () -> Void)? = nil
+    ) async {
         guard activeRun == nil else { return }
         activeRun = .projectionSync
         defer { activeRun = nil }
         do {
             try await registry.removeProjectScanRoot(canonicalPath: canonicalPath)
             projectScanRootError = nil
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.projectScanRootErrorKey, in: feedbackScope)
             await publishDiscovery()
         } catch let error as ProjectScanRootError {
-            handleProjectScanRootError(error)
+            handleProjectScanRootError(error, scope: feedbackScope, retry: retry)
         } catch {
             projectScanRootError = .notLoaded
+            feedback.presentProjectScanRootError(.notLoaded, scope: feedbackScope, retry: retry)
         }
     }
 
     func clearProjectScanRootError() {
         projectScanRootError = nil
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.projectScanRootErrorKey, in: .projectScanRootsSheet)
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.projectScanRootErrorKey, in: .mainWindow)
     }
 
     /// 写前按当前 Installation 事实与目标 Skill 重查；呈现组和内容指纹都不能成为映射键。
     func createSourceMapping(
         installationCanonicalPath: String,
-        targetIdentity: SkillIdentity
+        targetIdentity: SkillIdentity,
+        feedbackScope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
     ) async -> Bool {
         guard activeRun == nil else { return false }
         let installation = readModel.unattributedInstallations
@@ -3448,10 +3464,12 @@ final class AppModel: ObservableObject {
             }
         guard let installation, installation.sourceMapping == nil else {
             sourceMappingError = .installationUnavailable
+            feedback.presentSourceMappingError(.installationUnavailable, scope: feedbackScope, retry: retry)
             return false
         }
         guard readModel.mappingTargets.contains(where: { $0.id == targetIdentity }) else {
             sourceMappingError = .targetUnavailable
+            feedback.presentSourceMappingError(.targetUnavailable, scope: feedbackScope, retry: retry)
             return false
         }
 
@@ -3466,19 +3484,25 @@ final class AppModel: ObservableObject {
                 )
             )
             sourceMappingError = nil
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.sourceMappingErrorKey, in: feedbackScope)
             if changed { await publishDiscovery() }
             if changed { auditHistory = await audit.history() }
             return changed
         } catch let error as SourceMappingError {
-            handleSourceMappingError(error)
+            handleSourceMappingError(error, scope: feedbackScope, retry: retry)
             return false
         } catch {
             sourceMappingError = .notLoaded
+            feedback.presentSourceMappingError(.notLoaded, scope: feedbackScope, retry: retry)
             return false
         }
     }
 
-    func deleteSourceMapping(installationCanonicalPath: String) async -> Bool {
+    func deleteSourceMapping(
+        installationCanonicalPath: String,
+        feedbackScope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
+    ) async -> Bool {
         guard activeRun == nil else { return false }
         activeRun = .projectionSync
         defer { activeRun = nil }
@@ -3487,20 +3511,24 @@ final class AppModel: ObservableObject {
                 installationCanonicalPath: installationCanonicalPath
             )
             sourceMappingError = nil
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.sourceMappingErrorKey, in: feedbackScope)
             if changed { await publishDiscovery() }
             if changed { auditHistory = await audit.history() }
             return changed
         } catch let error as SourceMappingError {
-            handleSourceMappingError(error)
+            handleSourceMappingError(error, scope: feedbackScope, retry: retry)
             return false
         } catch {
             sourceMappingError = .notLoaded
+            feedback.presentSourceMappingError(.notLoaded, scope: feedbackScope, retry: retry)
             return false
         }
     }
 
     func clearSourceMappingError() {
         sourceMappingError = nil
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.sourceMappingErrorKey, in: .skillReader)
+        feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.sourceMappingErrorKey, in: .mainWindow)
     }
 
     /// 显式确认后清空审计集合：只删历史，不动 Registry 与用户仓库，不留墓碑。写失败 fail-open。
@@ -3537,6 +3565,8 @@ final class AppModel: ObservableObject {
             registryReady = true
             projectScanRootError = nil
             sourceMappingError = nil
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.projectScanRootErrorKey, in: .mainWindow)
+            feedback.dismiss(dedupeKey: ActionFeedbackCoordinator.sourceMappingErrorKey, in: .mainWindow)
             registryResetBackupPath = backupURL?.path
             await publishDiscovery()
         } catch let error as ProjectScanRootError
@@ -3550,11 +3580,12 @@ final class AppModel: ObservableObject {
                 readModel = .empty()
                 return
             }
-            handleProjectScanRootError(error)
+            handleProjectScanRootError(error, scope: .mainWindow)
         } catch is CancellationError {
             // 任务取消不冒充 Registry 写失败。保持调用前状态。
         } catch {
             projectScanRootError = .notLoaded
+            feedback.presentProjectScanRootError(.notLoaded, scope: .mainWindow)
         }
     }
 
@@ -3572,8 +3603,13 @@ final class AppModel: ObservableObject {
         Discovery.skillMarkdown(atCanonicalPath: canonicalPath)
     }
 
-    private func handleProjectScanRootError(_ error: ProjectScanRootError) {
+    private func handleProjectScanRootError(
+        _ error: ProjectScanRootError,
+        scope: ActionFeedbackScope = .projectScanRootsSheet,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
         projectScanRootError = error
+        feedback.presentProjectScanRootError(error, scope: scope, retry: retry)
         switch error {
         case .persistence(.externallyModified(let recovery)),
              .persistence(.recoveryRequired(let recovery)):
@@ -3588,8 +3624,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func handleSourceMappingError(_ error: SourceMappingError) {
+    private func handleSourceMappingError(
+        _ error: SourceMappingError,
+        scope: ActionFeedbackScope = .mainWindow,
+        retry: (@MainActor () -> Void)? = nil
+    ) {
         sourceMappingError = error
+        feedback.presentSourceMappingError(error, scope: scope, retry: retry)
         switch error {
         case .persistence(.externallyModified(let recovery)),
              .persistence(.recoveryRequired(let recovery)):

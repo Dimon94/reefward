@@ -928,7 +928,10 @@ struct SkillSourceList<ResultBanner: View>: View {
             VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
                 ForEach(data.invalidMappings) { mapping in
                     InvalidSourceMappingPanel(mapping: mapping) {
-                        _ = await model.deleteSourceMapping(installationCanonicalPath: mapping.installationCanonicalPath)
+                        _ = await model.deleteSourceMapping(
+                            installationCanonicalPath: mapping.installationCanonicalPath,
+                            feedbackScope: .mainWindow
+                        )
                     }
                 }
                 if !data.entryInventory.unidentifiedGaps.isEmpty {

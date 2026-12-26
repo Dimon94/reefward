@@ -155,7 +155,15 @@ struct SkillFileReader: View {
     }
 
     private func deleteMapping(_ path: String) async {
-        _ = await model.deleteSourceMapping(installationCanonicalPath: path)
+        _ = await model.deleteSourceMapping(
+            installationCanonicalPath: path,
+            feedbackScope: .skillReader,
+            retry: {
+                Task {
+                    await deleteMapping(path)
+                }
+            }
+        )
     }
 
     private func select(_ file: SkillFileReadModel) {
