@@ -1,10 +1,10 @@
-# Reefward Glossary
+# KitMesh Glossary
 
-本文件保存 Reefward 的统一语言。代码、测试、issue 和文档使用以下 canonical term。
+本文件保存 KitMesh 的统一语言。代码、测试、issue 和文档使用以下 canonical term。
 
 ## 已确认词汇
 
-**Reefward**
+**KitMesh**
 : 面向 Codex、Claude Code、Antigravity 与 Pi 的本地 macOS Agent Skill 管理、安全同步与调用面调控应用。当前实现状态以 repo://docs/architecture/current-system-map.md 为准。
 
 **Agent Host**
@@ -40,7 +40,7 @@ _Avoid_: 把安装投影反向当成 Skill Source、覆盖同名异源内容。
 _Avoid_: 仅凭 **Skill Source**、**导入来源**或安装位置推断**分发归属**。
 
 **Projection Type**
-: Skill Installation 的形态分类。软链接解析到来源，复制投影由有效来源映射归因，仓库本体的安装路径即工作树，受管投影通过 Reefward 所有权标记和接管记录关联上游。
+: Skill Installation 的形态分类。软链接解析到来源，复制投影由有效来源映射归因，仓库本体的安装路径即工作树，受管投影通过 KitMesh 所有权标记和接管记录关联上游。
 
 **Unattributed Installation**
 : 无法唯一归因到 Skill Source 的 Skill Installation（界面标注「来源不明」）：软链接目标不在任何已发现 Skill Source 内，或复制投影没有有效的来源映射。不可更新，维护有效来源映射后获得身份。内容完全一致的多个复制安装（完整内容指纹相同）自动聚合为一个只读呈现组：一个条目聚合全部安装位置与 Agent Host 槽位；内容不同或读取不完整时各自单列。聚合仅是呈现，不推断 Skill Source 或更新目标。
@@ -51,13 +51,13 @@ _Avoid_: 用内容哈希或相似度启发式把复制投影归因到 Skill Sour
 _Avoid_: 用 frontmatter `name`、安装目录名或安装位置作去重主键。
 
 **Personal Skill Root**
-: Reefward 自动发现个人 Skill Installation 的受支持根目录。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills`，Pi 使用 `~/.pi/agent/skills`，Antigravity 使用 `~/.gemini/config/skills`。Codex、Pi 与 Antigravity 共读 `~/.agents/skills`。
+: KitMesh 自动发现个人 Skill Installation 的受支持根目录。Claude Code 使用 `~/.claude/skills`，Codex 使用 `~/.codex/skills`，Pi 使用 `~/.pi/agent/skills`，Antigravity 使用 `~/.gemini/config/skills`。Codex、Pi 与 Antigravity 共读 `~/.agents/skills`。
 
 **Project Scan Root**
-: 由 Claude Code（`~/.claude.json`）与 Codex（`~/.codex/config.toml`）项目记录自动发现、或由用户在设置页手动添加的项目目录。Reefward 只在这些目录内发现含 SKILL.md 的项目技能并按 Git 仓库归并多个工作树，不遍历整个 Home。保存与自动采纳时均校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
+: 由 Claude Code（`~/.claude.json`）与 Codex（`~/.codex/config.toml`）项目记录自动发现、或由用户在设置页手动添加的项目目录。KitMesh 只在这些目录内发现含 SKILL.md 的项目技能并按 Git 仓库归并多个工作树，不遍历整个 Home。保存与自动采纳时均校验：不得为文件系统根、Home 目录、Personal Skill Root 本身或其祖先。
 
 **Scan Root**
-: Personal Skill Root 与 Project Scan Root 的统称。Reefward 的全部发现动作只发生在 Scan Root 内。
+: Personal Skill Root 与 Project Scan Root 的统称。KitMesh 的全部发现动作只发生在 Scan Root 内。
 
 **Discovery Scan**
 : 遍历全部 Scan Root 发现 Skill 与 Skill Installation 的动作。它跟随软链接并以 Canonical Path 去重，产出 Scan Result。
@@ -83,7 +83,7 @@ _Avoid_: 人工覆盖软链接或仓库本体的归因、把映射指向未发�
 _Avoid_: 静默删除失效记录、用部分或失败 Scan Result 判定失效、引入人工确认复活中间态。
 
 **App Registry**
-: Reefward 在 Application Support 中保存的单个本地 JSON。v3 持有 Project Scan Root、来源映射、逐检出单槽观察、接管记录与已验证宿主的可见性主张。审计证据保存在独立文件。持久合同见 repo://docs/adr/0008-app-registry-persistence-contract.md 与 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md。
+: KitMesh 在 Application Support 中保存的单个本地 JSON。v3 持有 Project Scan Root、来源映射、逐检出单槽观察、接管记录与已验证宿主的可见性主张。审计证据保存在独立文件。持久合同见 repo://docs/adr/0008-app-registry-persistence-contract.md 与 repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md。
 _Avoid_: 把派生状态、运行中状态、调用面文件事实或审计历史当作 Registry 内容；把检查计划当作持久字段。
 
 **Git Fact**
@@ -111,7 +111,7 @@ _Avoid_: 用 Installation 层状态或多检出聚合状态充当更新资格。
 _Avoid_: 持久化 run 记录或更新结果、把上次观察结果当执行许可、自动 reset/force 回滚。
 
 **审计证据（Audit Evidence）**
-: Reefward 为手动检查、更新与来源映射维护保留的最小历史证据整体。它只回答「用户做过什么、结果是什么、下一步怎么办」；永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可或自动恢复依据。
+: KitMesh 为手动检查、更新与来源映射维护保留的最小历史证据整体。它只回答「用户做过什么、结果是什么、下一步怎么办」；永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可或自动恢复依据。
 _Avoid_: 用审计证据推断当前状态或驱动副作用；日志、遥测。
 
 **审计记录（Audit Record）**
@@ -119,7 +119,7 @@ _Avoid_: 用审计证据推断当前状态或驱动副作用；日志、遥测�
 _Avoid_: 记录派生状态变化或原始命令输出；可改写历史。
 
 **Skill Read Model**
-: Reefward 从 Skill Source、Skill Installation 与 Git 状态生成的只读 UI 投影。可更新性在 Skill Source Checkout 层逐检出裁决，Skill Installation 层只有归因状态。它不能反向成为第二真相。
+: KitMesh 从 Skill Source、Skill Installation 与 Git 状态生成的只读 UI 投影。可更新性在 Skill Source Checkout 层逐检出裁决，Skill Installation 层只有归因状态。它不能反向成为第二真相。
 
 **同名共存组（Name Collision Group）**
 : 按归一化 frontmatter `name`（trim 并大小写折叠；缺失或无效时回退安装目录名）聚合的展示与诊断分组。它与 Skill Identity 正交，不参与身份判定。
@@ -150,18 +150,18 @@ _Avoid_: 把某一宿主的规则当作所有宿主的默认。
 _Avoid_: 用**可见性主张**、单个安装位置或一份索引推断全部入口的生效结果。
 
 **控制面 / 数据面（Control Plane / Data Plane）**
-: 架构职责边界：Reefward 作为本地 **控制面** 持有 **Skill Source** 策略与 **可见性主张** 并编译投影产物；各 **Agent Host** 作为 **数据面** 只消费编译后的目录与索引，不反向充当策略真相。
+: 架构职责边界：KitMesh 作为本地 **控制面** 持有 **Skill Source** 策略与 **可见性主张** 并编译投影产物；各 **Agent Host** 作为 **数据面** 只消费编译后的目录与索引，不反向充当策略真相。
 _Avoid_: 把宿主运行时进程或外部配置文件当作策略唯一真相。
 
 **受管投影（Managed Projection）**
-: Reefward 在已验证宿主专属个人根生成的技能安装目录，带有所有权标记并关联只读上游。薄 SKILL.md 与逐技能 openai.yaml 控制调用面，兄弟资源通过软链接访问。
+: KitMesh 在已验证宿主专属个人根生成的技能安装目录，带有所有权标记并关联只读上游。薄 SKILL.md 与逐技能 openai.yaml 控制调用面，兄弟资源通过软链接访问。
 _Avoid_: 直接编辑上游仓库内的 `SKILL.md`、把生成产物反向当成内容真相。
 
-**交给 Reefward 接管（Takeover）**
-: 用户首次在主窗口对未接管 **Skill** 改档或启停宿主，即授权 Reefward 依据已确认的 **Skill Source**，管理该 **Skill** 在所改 **Agent Host** 上的**受管投影**和**技能索引**。遇到与其他工具共用的入口时先在行内询问一次，同意前零写；入口直接链到 Magpie 分发库时改为走交接流程。
+**交给 KitMesh 接管（Takeover）**
+: 用户首次在主窗口对未接管 **Skill** 改档或启停宿主，即授权 KitMesh 依据已确认的 **Skill Source**，管理该 **Skill** 在所改 **Agent Host** 上的**受管投影**和**技能索引**。遇到与其他工具共用的入口时先在行内询问一次，同意前零写；入口直接链到 Magpie 分发库时改为走交接流程。
 
 **调和同步（Reconciliation）**
-: 比较期望状态（**Skill Source** + **可见性主张**）与各 **Agent Host** 磁盘实际状态，产出最小差异补丁并幂等收敛到期望态的过程；只操作 Reefward 声明所有权的 **受管投影**。
+: 比较期望状态（**Skill Source** + **可见性主张**）与各 **Agent Host** 磁盘实际状态，产出最小差异补丁并幂等收敛到期望态的过程；只操作 KitMesh 声明所有权的 **受管投影**。
 _Avoid_: 清空整个宿主目录或非幂等盲目覆写。
 
 **双视图调用面（Split-Horizon Surface）**
@@ -173,11 +173,11 @@ _Avoid_: 仅靠 system prompt 软约束劝阻模型不使用某个 Skill。
 _Avoid_: 启动时把全部 Skill 正文一次性注入系统提示词。
 
 **技能索引（Skill Index）**
-: Reefward 为有「按需搜索」条目的已验证宿主生成的元 Skill。名称与描述固定。默认静态表 `catalog.tsv` 收录该宿主的按需条目。用户可逐宿主选择 CLI Top-5，Agent 以关键词查询并取得最多五个可读的技能路径。
+: KitMesh 为有「按需搜索」条目的已验证宿主生成的元 Skill。名称与描述固定。默认静态表 `catalog.tsv` 收录该宿主的按需条目。用户可逐宿主选择 CLI Top-5，Agent 以关键词查询并取得最多五个可读的技能路径。
 _Avoid_: 在索引中混入业务执行指令或暴露仅人类调用的 Skill。
 
 **少加载**
-: 近 30 天里，AI 每次启动时，Reefward 管理的技能实际加载的 token 与「全部设为常驻自动」时的差额之和。只算启动时那一次技能清单，不算会话内再读；只算 Reefward 管理的技能，不含插件和 AI 自带技能；按每次启动当时的用法计算，没有当时快照的启动不计；token 用字符数除以四的同一估算，界面前缀「约」；Antigravity 读不到启动次数，只显示每次启动的差额，不计入合计。
+: 近 30 天里，AI 每次启动时，KitMesh 管理的技能实际加载的 token 与「全部设为常驻自动」时的差额之和。只算启动时那一次技能清单，不算会话内再读；只算 KitMesh 管理的技能，不含插件和 AI 自带技能；按每次启动当时的用法计算，没有当时快照的启动不计；token 用字符数除以四的同一估算，界面前缀「约」；Antigravity 读不到启动次数，只显示每次启动的差额，不计入合计。
 
 ## 品牌策略词汇
 
@@ -186,7 +186,7 @@ _Avoid_: 在索引中混入业务执行指令或暴露仅人类调用的 Skill�
 _Avoid_: 泛泛的功能清单、脱离使用触发场景的口号。
 
 **Distinctive Brand Assets（DBA，独特品牌资产）**
-: 除产品名称外，能让用户在无文字辅助下识别本品牌的感官识别元素（如极简螺旋壳与双液态玻璃弧带轮廓、App Icon 的深午夜靛紫至暖金琥珀渐变，以及克制的原生黑白 UI 画布）。它可与产品主名解耦留用。
+: 除产品名称外，能让用户在无文字辅助下识别本品牌的感官识别元素（如折带 K 的轮廓与两道斜向留白、群青蓝与米白色的组合，以及克制的原生黑白 UI 画布）。它可与产品主名解耦留用。
 _Avoid_: 把视觉 IP 与产品名称强绑定而限制命名空间。
 
 **Brand Architecture（品牌架构）**

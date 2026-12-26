@@ -1,9 +1,9 @@
 ---
-name: reefward-val01-fixture
-description: 用于重构清单对照验证的 reefward-val01-fixture。资源标识 VAL01-FIXTURE-RESOURCE-ALPHA。命中条件：首轮输入要求把 src/feed.ts 的列表渲染重构成组合式函数并补回归测试，或需要对照重构前后结构差异、核对清单字段完整性。
+name: kitmesh-val01-fixture
+description: 用于重构清单对照验证的 kitmesh-val01-fixture。资源标识 VAL01-FIXTURE-RESOURCE-ALPHA。命中条件：首轮输入要求把 src/feed.ts 的列表渲染重构成组合式函数并补回归测试，或需要对照重构前后结构差异、核对清单字段完整性。
 ---
 
-# Reefward VAL-01 对照 Fixture
+# KitMesh VAL-01 对照 Fixture
 
 本技能仅服务 VAL-01 验证：作为被索引、被曝光或被显式调用的对照对象，核对宿主调用面行为。它不是生产业务技能，不处理真实重构。
 

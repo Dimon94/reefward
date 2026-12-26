@@ -65,7 +65,7 @@ MINIMUM_FIELDS = [
     "home",
     "session",
     "session_start",
-    "reefward_commit",
+    "kitmesh_commit",
     "index_modes",
     "resource_id",
     "evidence_path",
@@ -76,7 +76,8 @@ MINIMUM_FIELDS = [
 ]
 
 FIXTURE_DIR = Path("docs/acceptance/fixtures/val-01-fixture")
-FIXTURE_NAME = "reefward-val01-fixture"
+FIXTURE_NAME = "kitmesh-val01-fixture"
+LEGACY_FIXTURE_NAME = "reefward-val01-fixture"
 FIXTURE_RESOURCE = "VAL01-FIXTURE-RESOURCE-ALPHA"
 FIXTURE_FINGERPRINT = "静态指纹文本"
 
@@ -195,6 +196,7 @@ def normalize_identifier(value):
 def is_fixture_identifier(value):
     return isinstance(value, str) and normalize_identifier(value) in {
         normalize_identifier(FIXTURE_NAME),
+        normalize_identifier(LEGACY_FIXTURE_NAME),
         normalize_identifier(FIXTURE_RESOURCE),
     }
 
@@ -208,7 +210,7 @@ def is_fixture_evidence_path(value):
         return False
     normalized = normalize_path(value).casefold()
     fixture_dir = normalize_path(str(FIXTURE_DIR)).casefold()
-    return fixture_dir in normalized or FIXTURE_NAME.casefold() in normalized.split("/")
+    return fixture_dir in normalized or any(name in normalized.split("/") for name in (FIXTURE_NAME, LEGACY_FIXTURE_NAME))
 
 
 def check_dimensions(doc, failures):
@@ -292,7 +294,7 @@ def check_entries(doc, failures):
             "home",
             "session",
             "session_start",
-            "reefward_commit",
+            "kitmesh_commit",
             "resource_id",
             "evidence_path",
             "sha256",
@@ -303,7 +305,7 @@ def check_entries(doc, failures):
         skill_name = row.get("skill_name")
         status = row.get("status")
         if status:
-            if skill_name not in ("Unknown", FIXTURE_NAME):
+            if skill_name not in ("Unknown", FIXTURE_NAME, LEGACY_FIXTURE_NAME):
                 failures.add(f"{label}.skill_name", f"skill_name 必须是 Unknown 或冻结名称 {FIXTURE_NAME!r}")
             if status in ("是", "否") and skill_name == "Unknown":
                 failures.add(f"{label}.skill_name", "status 为 是/否 时 skill_name 不得为 Unknown")
@@ -409,7 +411,7 @@ def check_entries(doc, failures):
                         "host_version",
                         "workspace",
                         "home",
-                        "reefward_commit",
+                        "kitmesh_commit",
                         "resource_id",
                         "path",
                         "note",
@@ -428,7 +430,7 @@ def check_entries(doc, failures):
                         "host_version",
                         "workspace",
                         "home",
-                        "reefward_commit",
+                        "kitmesh_commit",
                         "resource_id",
                         "path",
                         "note",
@@ -536,7 +538,7 @@ def check_entries(doc, failures):
             "home",
             "session",
             "session_start",
-            "reefward_commit",
+            "kitmesh_commit",
             "resource_id",
             "evidence_path",
             "sha256",
@@ -683,7 +685,7 @@ def check_entries(doc, failures):
                         isinstance(token, str)
                         and token != "Unknown"
                         and identifier_in_text(normalized_input_text, token)
-                        for token in (row.get("skill_name"), FIXTURE_NAME, FIXTURE_RESOURCE, row.get("resource_id"))
+                        for token in (row.get("skill_name"), FIXTURE_NAME, LEGACY_FIXTURE_NAME, FIXTURE_RESOURCE, row.get("resource_id"))
                     )
                 )
                 if forbidden_input and row.get("status") != "Unknown":

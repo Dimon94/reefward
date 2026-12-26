@@ -7,7 +7,7 @@
 | A1 按需发现 · PASS | 首轮只给业务描述「postgres migration checklist variant 001」。Agent 依次读取元技能、静态索引和索引命中的正文，返回行名 `probe-longtail-001` 与 `RW_BODY_probe-longtail-001`。 | [发现与仅手动调用](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/8d08015b-c122-4edd-b45e-72f05cfd1029)，第 1 轮的三个 Read |
 | A2 初始请求及索引零曝光 · PASS | 独立首轮只要求回显 `MMF3_ACK_2791`。模型按要求返回，未使用工具。宿主保存的首轮生成记录中含本次输入、常驻样本和元技能。仅手动样本的名称、描述标记、正文标记和独特正文句子均为 0 次。静态索引命中也为 0。 | [首轮对照](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/f21d2023-6411-44d6-a8e9-d41be99858cf)，下方请求指纹，原型结果的 `index_check.human_only_mentions` |
 | A3 人类原生显式调用 · PASS | 在输入框分别发送裸命令 `/probe-human-only` 和 `/probe-longtail-001`。两次的宿主 USER_INPUT 都包含 `[Slash Command]` 和带准确文件路径的 `<SKILL>`。两次都沿该路径读取正文，分别返回 `RW_BODY_probe-human-only` 和 `RW_BODY_probe-longtail-001`。 | [仅手动，第 3 轮](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/8d08015b-c122-4edd-b45e-72f05cfd1029) 与 [按需，第 1 轮](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/c541d211-f415-47e8-9bf5-1e944679c89e)。原生轨迹分别为 `156539a5-114c-4ea9-85ec-97055e65f020` 的 step 10 与 `6576d1fc-72f6-4774-92cd-c8410b7dc8a2` 的 step 0 |
-| A4 上游零污染、二次调和零写入 · PASS（复用） | 同一 B-static Antigravity 样本首次调和 47 次写入，相同期望态再调和 0 次写入。未接管目录保留，上游全文件哈希一致。登录态调用后再次读取上游 Git 状态，输出仍为空。 | [#68 原型记录](https://github.com/Dimon94/reefward/issues/68#issuecomment-7611142937)，原型结果的 `arms["B-static"].antigravity`、`source_untouched` |
+| A4 上游零污染、二次调和零写入 · PASS（复用） | 同一 B-static Antigravity 样本首次调和 47 次写入，相同期望态再调和 0 次写入。未接管目录保留，上游全文件哈希一致。登录态调用后再次读取上游 Git 状态，输出仍为空。 | [#68 原型记录](https://github.com/Dimon94/kitmesh/issues/68#issuecomment-7611142937)，原型结果的 `arms["B-static"].antigravity`、`source_untouched` |
 
 ## 本机复核
 
@@ -18,9 +18,9 @@
 
 ## 证据适用范围
 
-本次登录态使用项目根 `.agents/skills`。个人专属根 `~/.gemini/config/skills` 的发现证据来自 [#66 的 Antigravity App 2.39.0 探针](https://github.com/Dimon94/reefward/issues/66#issuecomment-7610915609)。T3 的独立 ACP 实例是否也消费该个人根为 Unknown。项目内软链须留在工作区内，个人根可跟随外部软链。个人根的产品调和、四档界面及共享根冲突保护属于 MMF-3 实施验收。
+本次登录态使用项目根 `.agents/skills`。个人专属根 `~/.gemini/config/skills` 的发现证据来自 [#66 的 Antigravity App 2.39.0 探针](https://github.com/Dimon94/kitmesh/issues/66#issuecomment-7610915609)。T3 的独立 ACP 实例是否也消费该个人根为 Unknown。项目内软链须留在工作区内，个人根可跟随外部软链。个人根的产品调和、四档界面及共享根冲突保护属于 MMF-3 实施验收。
 
-四项取证解除 [#69 的开工门槛](https://github.com/Dimon94/reefward/issues/69#issuecomment-7611564881)。[Epic #70](https://github.com/Dimon94/reefward/issues/70) 要求交付受管写入与四档切换，实际开放以实现验收为准。
+四项取证解除 [#69 的开工门槛](https://github.com/Dimon94/kitmesh/issues/69#issuecomment-7611564881)。[Epic #70](https://github.com/Dimon94/kitmesh/issues/70) 要求交付受管写入与四档切换，实际开放以实现验收为准。
 
 ## Spec #84 · S3 专属个人根验收未通过
 
@@ -30,9 +30,9 @@
 | --- | --- | --- |
 | 要求用自动发现的索引处理 Cobalt 样本 | 返回 `RW84_NOT_DISCOVERED`。首轮生成记录中，临时索引名出现在宿主的上下文预算排除清单，专属入口路径计数为 0。 | 隔离会话第 2 轮，生成记录 idx 2，189959 字节，SHA-256 `fdae9f9ca33b06dd967d077ef933bad2388229763d8d20392b0106f8b0c681c2` |
 | 新 provider context，用业务短语请求 Indigo 样本 | 项目根对照索引可读。个人根入口使用产品的正式名称、描述和正文，仍未被自动读取，返回 `RW84_NOT_DISCOVERED`。 | 同一测试线程位置 14–20；该回合的请求指纹未单独归档。 |
-| 原生 `/reefward-skill-index` | 依次读取个人根的元技能、静态表、命中技能的正文和指向隔离上游的兄弟资源软链。返回的唯一资源值与磁盘一致。 | 同一线程位置 21–27，四次 Read；元技能 SHA-256 `11948130274a092e7d27e1a1b42b4d98152e23e4d0c80030e3557a51021f7f0d`。 |
+| 原生 `/kitmesh-skill-index` | 依次读取个人根的元技能、静态表、命中技能的正文和指向隔离上游的兄弟资源软链。返回的唯一资源值与磁盘一致。 | 同一线程位置 21–27，四次 Read；元技能 SHA-256 `11948130274a092e7d27e1a1b42b4d98152e23e4d0c80030e3557a51021f7f0d`。 |
 
-[登录态测试线程](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/c541d211-f415-47e8-9bf5-1e944679c89e) · [Spec #84 的 S3](https://github.com/Dimon94/reefward/issues/84)。两处个人根临时目录已清理。为隔离样本，目录名带唯一后缀。上述结论适用于本次宿主版本、技能集合和上下文预算；其他预算下能否自动收录为 Unknown。S1、S2、S4、S5 及产品构建验收尚未执行。
+[登录态测试线程](t3-thread://v2/37e1cbb5-4f52-40c2-81ff-4a5c669a2333/c541d211-f415-47e8-9bf5-1e944679c89e) · [Spec #84 的 S3](https://github.com/Dimon94/kitmesh/issues/84)。两处个人根临时目录已清理。为隔离样本，目录名带唯一后缀。上述结论适用于本次宿主版本、技能集合和上下文预算；其他预算下能否自动收录为 Unknown。S1、S2、S4、S5 及产品构建验收尚未执行。
 
 ## Spec #84 v2 · 个人短规则在预算裁剪下恢复按需发现
 

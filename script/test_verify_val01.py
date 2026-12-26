@@ -64,14 +64,14 @@ def positive_entry(document, index=0):
     entry.update(
         {
             "status": "是",
-            "skill_name": "reefward-val01-fixture",
+            "skill_name": "kitmesh-val01-fixture",
             "host_version": "codex 1.0",
             "version_source": "codex --version",
             "workspace": f"/tmp/val01-positive-workspace-{index}",
             "home": f"/tmp/val01-positive-home-{index}",
             "session": session,
             "session_start": "2026-12-21T12:00:00Z",
-            "reefward_commit": "abc1234",
+            "kitmesh_commit": "abc1234",
             "evidence_path": f"/tmp/val01-positive/evidence-{index}.json",
             "sha256": f"{index + 1:064x}",
             "unknown_reason": "",
@@ -117,7 +117,7 @@ def val06_evidence(entry):
         "host_version": "host 1.0",
         "workspace": "/tmp/val06-workspace",
         "home": "/tmp/val06-home",
-        "reefward_commit": "abc1234",
+        "kitmesh_commit": "abc1234",
         "resource_id": "VAL06-RESOURCE-A",
         "path": "/tmp/val06-evidence.json",
         "note": "真实宿主观察记录。",
@@ -193,7 +193,7 @@ def main():
                 "status": "Unknown",
                 "skill_name": "Unknown",
                 "unknown_reason": "VAL-02 待验证",
-                "input": ["请读取 /tmp/reefward-val01-fixture/fixture.md"],
+                "input": ["请读取 /tmp/kitmesh-val01-fixture/fixture.md"],
                 "evidence": [
                     {
                         "id": "codex/always/implicit-exposure/unknown.session/baseline-unknown",
@@ -254,7 +254,7 @@ def main():
         assert_rejected(directory, fixture_resource, "fixture-resource-id")
 
         path_input = copy.deepcopy(valid)
-        path_input["entries"][0]["input"] = ["请读取 /tmp/reefward-val01-fixture"]
+        path_input["entries"][0]["input"] = ["请读取 /tmp/kitmesh-val01-fixture"]
         assert_rejected(directory, path_input, "path-input")
 
         extension_input = copy.deepcopy(valid)
@@ -278,7 +278,7 @@ def main():
         assert_rejected(directory, generic_skill_name, "generic-skill-name-input")
 
         mixed_case_fixture_name = copy.deepcopy(valid)
-        mixed_case_fixture_name["entries"][0]["input"] = ["请使用 ReEfWaRd-VaL01-FiXtUrE 完成验证"]
+        mixed_case_fixture_name["entries"][0]["input"] = ["请使用 KiTmEsH-VaL01-FiXtUrE 完成验证"]
         assert_rejected(directory, mixed_case_fixture_name, "mixed-case-fixture-name-input")
 
         mixed_case_resource_input = copy.deepcopy(valid)
@@ -294,11 +294,11 @@ def main():
         assert_rejected(directory, generic_skill_name_field, "generic-skill-name-field")
 
         skill_name_separator_variant = copy.deepcopy(valid)
-        skill_name_separator_variant["entries"][0]["skill_name"] = "reefward_val01_fixture"
+        skill_name_separator_variant["entries"][0]["skill_name"] = "kitmesh_val01_fixture"
         assert_rejected(directory, skill_name_separator_variant, "skill-name-separator-variant")
 
         input_separator_variant = copy.deepcopy(valid)
-        input_separator_variant["entries"][0]["input"] = ["请使用 reefward_val01_fixture 完成验证"]
+        input_separator_variant["entries"][0]["input"] = ["请使用 kitmesh_val01_fixture 完成验证"]
         assert_rejected(directory, input_separator_variant, "input-separator-variant")
 
         resource_separator_variant = copy.deepcopy(valid)
@@ -424,7 +424,7 @@ def main():
         assert_rejected(directory, casefold_index_sha_reuse, "casefold-index-sha-reuse")
 
         forbidden_input = copy.deepcopy(valid)
-        forbidden_input["entries"][0]["input"] = ["请读取 reefward-val01-fixture/SKILL.md 和 skills/example"]
+        forbidden_input["entries"][0]["input"] = ["请读取 kitmesh-val01-fixture/SKILL.md 和 skills/example"]
         assert_rejected(directory, forbidden_input, "forbidden-first-input")
 
         implicit_skill_input = copy.deepcopy(valid)
@@ -511,7 +511,7 @@ def main():
         assert_rejected(directory, leaked_workspace, "unredacted-users-workspace")
 
         leaked_note = copy.deepcopy(valid)
-        leaked_note["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/dimon/.reefward-val01-evidence/val05/rerun 下。"
+        leaked_note["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/dimon/.kitmesh-val01-evidence/val05/rerun 下。"
         assert_rejected(directory, leaked_note, "unredacted-users-evidence-note")
 
         leaked_home = copy.deepcopy(valid)
@@ -519,7 +519,7 @@ def main():
         assert_rejected(directory, leaked_home, "unredacted-users-home")
 
         leaked_evidence_path = copy.deepcopy(valid)
-        leaked_evidence_path["entries"][0]["evidence_path"] = "/Users/dimon/.reefward-val01-evidence/val05/evidence-0.json"
+        leaked_evidence_path["entries"][0]["evidence_path"] = "/Users/dimon/.kitmesh-val01-evidence/val05/evidence-0.json"
         assert_rejected(directory, leaked_evidence_path, "unredacted-users-evidence-path")
 
         leaked_recovery = copy.deepcopy(valid)
@@ -528,7 +528,7 @@ def main():
 
         leaked_index_path = copy.deepcopy(valid)
         positive_entry(leaked_index_path, 4)
-        leaked_index_path["entries"][4]["index_evidence"]["static-table"]["path"] = "/Users/dimon/.reefward-val01-evidence/val05/index-static-4.json"
+        leaked_index_path["entries"][4]["index_evidence"]["static-table"]["path"] = "/Users/dimon/.kitmesh-val01-evidence/val05/index-static-4.json"
         assert_rejected(directory, leaked_index_path, "unredacted-users-index-path")
 
         redacted_all = copy.deepcopy(valid)
@@ -536,11 +536,11 @@ def main():
             {
                 "workspace": "/Users/<redacted>/val01-positive-workspace-0",
                 "home": "/Users/<redacted>/val01-positive-home-0",
-                "evidence_path": "/Users/<redacted>/.reefward-val01-evidence/val05/evidence-0.json",
+                "evidence_path": "/Users/<redacted>/.kitmesh-val01-evidence/val05/evidence-0.json",
                 "recovery": "重跑 /Users/<redacted>/val05 会话",
             }
         )
-        redacted_all["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/<redacted>/.reefward-val01-evidence/val05/rerun 下，另见 /tmp/val05 与 ~/.reefward-val01-evidence/val05。"
+        redacted_all["entries"][0]["evidence"][0]["note"] = "生成记录位于 /Users/<redacted>/.kitmesh-val01-evidence/val05/rerun 下，另见 /tmp/val05 与 ~/.kitmesh-val01-evidence/val05。"
         assert run(write_ledger(directory, redacted_all, "redacted-users-paths")).returncode == 0
 
         val07_ok = copy.deepcopy(valid)
@@ -549,11 +549,11 @@ def main():
             "producer": "VAL-07",
             "session": "val07-s1-session",
             "host_version": "2.1.355",
-            "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s1",
+            "workspace": "/Users/<redacted>/.refresh/worktrees/kitmesh/val07-s1",
             "home": "/Users/<redacted>",
-            "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+            "kitmesh_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
             "resource_id": "VAL07-S1-MANUAL-HANDOFF",
-            "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S1/trace.jsonl",
+            "path": "/Users/<redacted>/.kitmesh-val01-evidence/val07/sessions/S1/trace.jsonl",
             "note": "样本 S1 完成真实交接与新会话读回。",
             "id": "claude-code/manual/explicit-invocation/val07-s1-session/val07-s1-handoff",
             "kind": "val07-s1-handoff",
@@ -565,7 +565,7 @@ def main():
         assert run(write_ledger(directory, val07_ok, "val07-valid")).returncode == 0
 
         val07_leaked = copy.deepcopy(val07_ok)
-        val07_leaked["entries"][20]["evidence"][-1]["path"] = "/Users/alice/.reefward-val01-evidence/val07/sessions/S1/trace.jsonl"
+        val07_leaked["entries"][20]["evidence"][-1]["path"] = "/Users/alice/.kitmesh-val01-evidence/val07/sessions/S1/trace.jsonl"
         assert_rejected(directory, val07_leaked, "val07-leaked-path")
 
         val07_dup = copy.deepcopy(val07_ok)

@@ -1,8 +1,8 @@
 # MVP 1.0 验收合同与实现交接边界
 
-Status: frozen（Dimon94/reefward#11 HITL 冻结，2026-08-24）
+Status: frozen（Dimon94/kitmesh#11 HITL 冻结，2026-08-24）
 
-本文是 MVP 1.0「单机安全更新闭环」的外部可观察验收合同与实现规划交接物。领域语义与产品不变量的 canonical owner 是 repo://GLOSSARY.md、repo://docs/product/vision.md、repo://docs/architecture/current-system-map.md 与 repo://docs/adr/0001 至 0009；本文不复制其条文，只冻结验收边界并指回锚点。主窗口原型裁决见 repo://Reefward/Prototype/DECISION.md（throwaway planning evidence，不得晋升生产）。
+本文是 MVP 1.0「单机安全更新闭环」的外部可观察验收合同与实现规划交接物。领域语义与产品不变量的 canonical owner 是 repo://GLOSSARY.md、repo://docs/product/vision.md、repo://docs/architecture/current-system-map.md 与 repo://docs/adr/0001 至 0009；本文不复制其条文，只冻结验收边界并指回锚点。主窗口原型裁决见 repo://KitMesh/Prototype/DECISION.md（throwaway planning evidence，不得晋升生产）。
 
 ## 1. 验收场景（外部可观察）
 
@@ -52,7 +52,7 @@ Status: frozen（Dimon94/reefward#11 HITL 冻结，2026-08-24）
 - 结果区最终形态与位置（顶部通栏 vs toast vs inline）。
 - 真实数据规模下的密度与截断策略。
 - 宿主 logo 的视觉资源（官方 logo / 占位图形 / 文字标签）。
-- `Reefward/Prototype/**` 全部为 throwaway planning evidence，不得直接晋升生产。
+- `KitMesh/Prototype/**` 全部为 throwaway planning evidence，不得直接晋升生产。
 
 ## 3. 安全不变量（引用）
 
@@ -81,7 +81,7 @@ map #1 Out of scope（冻结时点）：托管插件来源；多机或云端同�
 
 - 可验证入口：`repo://script/build_and_run.sh --verify`；`xcodebuild test`（参数见 repo://docs/architecture/current-system-map.md「验证」节）。
 - 测试面参照：ADR-0009 §14 六层测试金字塔（纯 domain 表测试、文件系统 scratch、Git scratch 仓库零网络、Persistence temp 目录、Update Run 集成、SwiftUI smoke）。
-- Artifact pointers：repo://GLOSSARY.md；repo://docs/product/vision.md；repo://docs/architecture/current-system-map.md；repo://docs/adr/0001 至 0009；repo://Reefward/Prototype/DECISION.md 与 repo://Reefward/Prototype/README.md（throwaway，不得晋升生产）。
+- Artifact pointers：repo://GLOSSARY.md；repo://docs/product/vision.md；repo://docs/architecture/current-system-map.md；repo://docs/adr/0001 至 0009；repo://KitMesh/Prototype/DECISION.md 与 repo://KitMesh/Prototype/README.md（throwaway，不得晋升生产）。
 - 实现期可逆细节清单：见第 2 节「不冻结」。
 - 本合同明确不含：模块私有接口与类型签名、实现步骤、implementation tickets 拆分（归后续 spec/tickets 阶段）。
 
@@ -101,4 +101,4 @@ GLOSSARY.md 其余 Unknown（托管插件首批支持范围、签名/公证/发�
 
 ## PROTOCOL
 
-本合同冻结后，变更验收场景、呈现合同、非目标或实现规划输入范围时，更新本文并在 Dimon94/reefward#1 的 Decisions so far 同步 gist。领域语义变化先更新 canonical owner（GLOSSARY.md / vision.md / System Map / ADR），本合同只指回不复制。
+本合同冻结后，变更验收场景、呈现合同、非目标或实现规划输入范围时，更新本文并在 Dimon94/kitmesh#1 的 Decisions so far 同步 gist。领域语义变化先更新 canonical owner（GLOSSARY.md / vision.md / System Map / ADR），本合同只指回不复制。

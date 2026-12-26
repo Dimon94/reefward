@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#8、Dimon94/reefward#9、Dimon94/reefward#10、Dimon94/reefward#53、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md、repo://docs/adr/0010-invocation-surface-write-channel-and-host-config-ownership.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#8、Dimon94/kitmesh#9、Dimon94/kitmesh#10、Dimon94/kitmesh#53、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md、repo://docs/adr/0010-invocation-surface-write-channel-and-host-config-ownership.md、repo://GLOSSARY.md
 
 ## Context
 
@@ -14,7 +14,7 @@ Foundation/macOS 事实锚点：`Data.write(.atomic)` 是同目录临时文件�
 
 ### 1. 物理位置与文件权限
 
-App Registry 是单个本地 JSON：`~/Library/Application Support/com.dimon.reefward/registry.json`，目录按需创建，文件权限 0600、目录权限 0700。被否决：自建隐藏目录（非原生约定）；按主张类型拆多个文件（扩大写面与并发面，无 MVP 需求）。
+App Registry 是单个本地 JSON：`~/Library/Application Support/com.dimon.kitmesh/registry.json`，目录按需创建，文件权限 0600、目录权限 0700。被否决：自建隐藏目录（非原生约定）；按主张类型拆多个文件（扩大写面与并发面，无 MVP 需求）。
 
 ### 2. owns 清单恰好四类
 
@@ -108,7 +108,7 @@ Registry 当前主张/观察 durable success 在先，Audit append best-effort �
 
 ### 14. 审计集合的物理布局与格式
 
-审计集合是同目录独立文件 `~/Library/Application Support/com.dimon.reefward/audit-history.json`，权限 0600。不放入 registry.json 内独立顶层：Registry owns 清单不扩大（ADR-0007 §6）；损坏域互相隔离——审计损坏 fail-open 不影响 Registry，Registry quarantine 与重置不动审计文件。格式为单一 JSON 文档 `{ "schemaVersion": 1, "records": [ … ] }`，records 按追加顺序排列；append = 读 → 校验 → 追加 → 超 200 条淘汰最旧 → 整体原子重写（与 §10 同一写路径）。被否决：JSONL 追加加压实——200 条上限下整体重写成本可忽略，且无部分行与压实窗口等额外损坏模式，写路径与 Registry 零差异复用。版本兼容策略与 §7 相同；损坏即丢弃重建为空并呈现「历史不可用」（ADR-0007 §6）；清空 = 原子重写为空 records、无墓碑；记录写入后永不更新、合并或改写。
+审计集合是同目录独立文件 `~/Library/Application Support/com.dimon.kitmesh/audit-history.json`，权限 0600。不放入 registry.json 内独立顶层：Registry owns 清单不扩大（ADR-0007 §6）；损坏域互相隔离——审计损坏 fail-open 不影响 Registry，Registry quarantine 与重置不动审计文件。格式为单一 JSON 文档 `{ "schemaVersion": 1, "records": [ … ] }`，records 按追加顺序排列；append = 读 → 校验 → 追加 → 超 200 条淘汰最旧 → 整体原子重写（与 §10 同一写路径）。被否决：JSONL 追加加压实——200 条上限下整体重写成本可忽略，且无部分行与压实窗口等额外损坏模式，写路径与 Registry 零差异复用。版本兼容策略与 §7 相同；损坏即丢弃重建为空并呈现「历史不可用」（ADR-0007 §6）；清空 = 原子重写为空 records、无墓碑；记录写入后永不更新、合并或改写。
 
 ### 15. 删除与重置语义
 
@@ -148,4 +148,4 @@ Registry 当前主张/观察 durable success 在先，Audit append best-effort �
 
 ### 边界
 
-本 ADR 冻结 App Registry 的物理位置、四类 owns 清单、Registry v2 记录形状、顶层 schema、版本兼容矩阵、v1→v2 迁移、损坏恢复、原子写与 durable 条件、单写者与并发检测、写失败语义、Registry/Audit 提交顺序、审计物理布局与格式、删除与重置语义、敏感边界、格式演进不变量，以及对 #9/#10 的输出。不裁决：模块清单、公开 interface 与依赖图（归 Dimon94/reefward#9）；布局、组件、文案与完整交互原型（归 Dimon94/reefward#10）；检查、观察、更新与审计的领域语义（ADR-0002/0005/0006/0007 已冻结，本 ADR 只做物理落地）；宿主配置写入与分歧语义（归 ADR-0010）。若未来引入 security-scoped bookmark、每日检查计划字段、TTL、sticky 检出偏好、通用 migration framework、文件锁或 watcher、观察历史槽、第五类 Registry owns 或把审计并入 Registry owns，需立新 ADR supersede 本记录相应小节。
+本 ADR 冻结 App Registry 的物理位置、四类 owns 清单、Registry v2 记录形状、顶层 schema、版本兼容矩阵、v1→v2 迁移、损坏恢复、原子写与 durable 条件、单写者与并发检测、写失败语义、Registry/Audit 提交顺序、审计物理布局与格式、删除与重置语义、敏感边界、格式演进不变量，以及对 #9/#10 的输出。不裁决：模块清单、公开 interface 与依赖图（归 Dimon94/kitmesh#9）；布局、组件、文案与完整交互原型（归 Dimon94/kitmesh#10）；检查、观察、更新与审计的领域语义（ADR-0002/0005/0006/0007 已冻结，本 ADR 只做物理落地）；宿主配置写入与分歧语义（归 ADR-0010）。若未来引入 security-scoped bookmark、每日检查计划字段、TTL、sticky 检出偏好、通用 migration framework、文件锁或 watcher、观察历史槽、第五类 Registry owns 或把审计并入 Registry owns，需立新 ADR supersede 本记录相应小节。

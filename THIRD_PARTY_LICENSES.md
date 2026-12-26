@@ -2,7 +2,7 @@
 
 ## Host Logos (Magpie)
 
-The four host logo assets bundled in `Reefward/Assets.xcassets/`:
+The four host logo assets bundled in `KitMesh/Assets.xcassets/`:
 
 - `HostLogo-claude.imageset/claude.svg`
 - `HostLogo-codex.imageset/codex.svg`

@@ -1,12 +1,12 @@
 # Issue tracker
 
-Reefward 使用 GitHub Issues、代码托管与 GitHub Actions，项目坐标为 `Dimon94/reefward`：
+KitMesh 使用 GitHub Issues、代码托管与 GitHub Actions，项目坐标为 `Dimon94/kitmesh`：
 
 ```text
-https://github.com/Dimon94/reefward
+https://github.com/Dimon94/kitmesh
 ```
 
-公开远程仓库 `Dimon94/reefward` 托管默认分支 `main`、Issues、Wayfinder labels、PR 与 GitHub Actions。
+公开远程仓库 `Dimon94/kitmesh` 托管默认分支 `main`、Issues、Wayfinder labels、PR 与 GitHub Actions。
 
 ## 约定
 
@@ -23,7 +23,7 @@ https://github.com/Dimon94/reefward
 
 当 skill 说 `publish to the issue tracker`，当前任务已授权 issue 写入时，在本仓 GitHub Issues 创建 issue；否则先给可审阅正文。Skill 的发布步骤本身不授予写入权限。
 
-当 skill 说 `fetch the relevant ticket`，使用 `gh issue view <number> --repo Dimon94/reefward --comments` 读取标题、body、labels、状态与评论。
+当 skill 说 `fetch the relevant ticket`，使用 `gh issue view <number> --repo Dimon94/kitmesh --comments` 读取标题、body、labels、状态与评论。
 
 ## 阻断与依赖
 

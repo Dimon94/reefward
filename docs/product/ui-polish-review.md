@@ -30,7 +30,7 @@ HIGH 视觉发现已清零。打磨过程中已处理：逐组件手写字号/�
 | `Radius.card` vs `Radius.inset` | 强迫 `card = inset + padding` 或落地未消费的 `concentric` helper | 两枚半径用于兄弟表面（卡片 vs SKILL.md 块），并非嵌套；better-ui 允许独立表面自选半径。嵌套圆角出现时再按 outer = inner + padding 计算 |
 | `Size.disclosureHotspot` 18pt | 一律抬到 24×24 或 44×44 | 票排除完整可及性审计；18pt 独立热区来自冻结原型，抬升会改目录密度 |
 | `MarkdownSourceBlock` | 长文 `65ch` 行宽帽 | SKILL.md 是只读证据，不是正文阅读面；截断或窄列会藏合同文本 |
-| 成功/失败色 | 按中文金融习惯对调绿/红 | Reefward 不是涨跌界面；绿=通路/成功、红=失败与现有中文文案一致 |
+| 成功/失败色 | 按中文金融习惯对调绿/红 | KitMesh 不是涨跌界面；绿=通路/成功、红=失败与现有中文文案一致 |
 
 ## Verification
 
@@ -39,14 +39,14 @@ HIGH 视觉发现已清零。打磨过程中已处理：逐组件手写字号/�
 - 基线：`f8603555d25ec690bd92dc4477bb0479183db204`；macOS 26.5.1（25F80）、arm64、3024×1964 Retina 显示器。
 - App 通过 `CFFIXED_USER_HOME=/tmp/reefward-issue34-evidence/home` 使用隔离 Registry；没有读写用户的真实 Application Support。fixture 包含：空 Registry、来源不明复制 Installation、一个可更新 `file://` scratch remote、一个 Project `.codex/skills` 反例、一个含 1000 个合法 Skill 的本地 Git 来源。
 - 人工路径：真实 App 窗口 + macOS Accessibility action。截图位于 `/tmp/reefward-issue34-evidence/screens/`；16 张明暗截图的 SHA-256 清单位于 `/tmp/reefward-issue34-evidence/logs/screens.sha256`。这些是一次性运行证据，不进入仓库。
-- 自动验证：`xcodebuild test -project Reefward.xcodeproj -scheme Reefward -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO`：142 tests passed。`script/build_and_run.sh --verify`：build succeeded，进程存活。
+- 自动验证：`xcodebuild test -project KitMesh.xcodeproj -scheme KitMesh -destination 'platform=macOS,arch=arm64' -derivedDataPath .build/DerivedData CODE_SIGNING_ALLOWED=NO`：142 tests passed。`script/build_and_run.sh --verify`：build succeeded，进程存活。
 - 源码核对：目录、详情、结果区和 sheet 的视觉常量均指向 `DesignTokens`；高频路径无自定义 enter/stagger；状态变化均有颜色+图标或文案。
 
 复跑步骤（一次性文件可删除；命令会重建隔离数据）：
 
 ```bash
 E=/tmp/reefward-issue34-evidence
-APP="$PWD/.build/DerivedData/Build/Products/Debug/Reefward.app/Contents/MacOS/Reefward"
+APP="$PWD/.build/DerivedData/Build/Products/Debug/KitMesh.app/Contents/MacOS/KitMesh"
 rm -rf "$E" && mkdir -p "$E/home/.claude/skills/copied-skill" "$E/projects/large-source/skills" "$E/screens" "$E/logs"
 printf '%s\n' '---' 'name: copied-skill' 'description: copied fixture' '---' > "$E/home/.claude/skills/copied-skill/SKILL.md"
 git -C "$E/projects/large-source" init -q
@@ -58,13 +58,13 @@ mkdir -p "$E/projects/project-codex/.codex/skills/project-only"
 printf '%s\n' '---' 'name: project-codex-unknown-host' 'description: host fixture' '---' > "$E/projects/project-codex/.codex/skills/project-only/SKILL.md"
 git -C "$E/projects/large-source" -c user.name=Evidence -c user.email=evidence@example.invalid add skills
 git -C "$E/projects/large-source" -c user.name=Evidence -c user.email=evidence@example.invalid commit -qm fixture
-D="$E/home/Library/Application Support/com.dimon.reefward"; mkdir -p "$D"
+D="$E/home/Library/Application Support/com.dimon.kitmesh"; mkdir -p "$D"
 python3 - <<'PY'
 from pathlib import Path
 import json
 root = '/tmp/reefward-issue34-evidence/projects'
 doc = {'schemaVersion': 1, 'projectScanRoots': [{'canonicalPath': root, 'asFoundPath': root}], 'sourceMappings': {}, 'checkoutObservations': {}}
-Path('/tmp/reefward-issue34-evidence/home/Library/Application Support/com.dimon.reefward/registry.json').write_text(json.dumps(doc))
+Path('/tmp/reefward-issue34-evidence/home/Library/Application Support/com.dimon.kitmesh/registry.json').write_text(json.dumps(doc))
 PY
 CFFIXED_USER_HOME="$E/home" "$APP" > "$E/logs/app.log" 2>&1 &
 find "$E/projects/large-source/skills" -name SKILL.md | wc -l
@@ -87,7 +87,7 @@ find "$E/projects/large-source/skills" -name SKILL.md | wc -l
 | S9 | Pass | 真实来源映射 sheet 显示筛选、按来源分组、名称差异警告、显式关闭；映射创建、失效、复活与删除测试通过。 |
 | S10 | Fail | 损坏 Registry 实测进入全窗口受限恢复，显示 quarantine 路径、重置与退出；兼容矩阵、last-good、确认重置测试通过。但 schema 边界仍宽松，且重置会吞未分类错误。精确修复票：#31、#32。 |
 | S11 | Fail | 真实最近活动 sheet 显示检查与取消记录、完整历史 SHA、「当时记录」、清空与显式关闭；但已存在且不可读的审计文件可能伪装为空历史，未知失败 reason 可能静默消失。精确修复票：#40、#41。 |
-| S12 | Pass | 真实 MenuBarExtra AX 树只有「打开 Reefward」与「退出 Reefward」两个 MenuItem；`MenuBarView` 未承载检查、更新或映射工作流。 |
+| S12 | Pass | 真实 MenuBarExtra AX 树只有「打开 KitMesh」与「退出 KitMesh」两个 MenuItem；`MenuBarView` 未承载检查、更新或映射工作流。 |
 
 ### 明暗两态逐屏像素核对
 

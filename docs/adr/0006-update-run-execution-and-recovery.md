@@ -4,7 +4,7 @@ Status: superseded
 
 Superseded by: repo://docs/adr/0013-batch-update-confirmation-and-reconciliation.md
 
-Related: Dimon94/reefward#7、Dimon94/reefward#5、Dimon94/reefward#6、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#7、Dimon94/kitmesh#5、Dimon94/kitmesh#6、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://GLOSSARY.md
 
 ## Context
 
@@ -40,7 +40,7 @@ Git 行为事实已在一次性 scratch 仓库实测（git 2.52.0，命令可复
 
 ### 6. 非交互执行边界，hook 必须屏蔽
 
-全部 Git 子进程非交互运行：`GIT_TERMINAL_PROMPT=0`、置空 `GIT_ASKPASS`、`SSH_ASKPASS_REQUIRE=never` 或等价 BatchMode；任何交互需求（凭证、passphrase、host key 确认）一律表现为失败而非挂起，恢复方向是用户在终端修复。merge 附加 `-c core.hooksPath=/dev/null` 屏蔽 post-merge hook（实测 ff 会触发）。被否决：允许 post-merge hook 运行——hook 可写任意文件，违反 ADR-0003 §6 副作用边界。Reefward 不改用户任何 Git 配置、不写 credential。
+全部 Git 子进程非交互运行：`GIT_TERMINAL_PROMPT=0`、置空 `GIT_ASKPASS`、`SSH_ASKPASS_REQUIRE=never` 或等价 BatchMode；任何交互需求（凭证、passphrase、host key 确认）一律表现为失败而非挂起，恢复方向是用户在终端修复。merge 附加 `-c core.hooksPath=/dev/null` 屏蔽 post-merge hook（实测 ff 会触发）。被否决：允许 post-merge hook 运行——hook 可写任意文件，违反 ADR-0003 §6 副作用边界。KitMesh 不改用户任何 Git 配置、不写 credential。
 
 ### 7. 并发保护：App 级单一互斥，锁不是真相
 
@@ -99,7 +99,7 @@ Update Run 退出即中断，尽力终止进行中的 Git 子进程。重启后�
 - 取消确认后检出无条件回 check-unknown；即使旧观察仍满足 freshness，也需一次重新检查才恢复更新判断（可解释、fail closed）。
 - 零自动重试把瞬时网络抖动留给用户重新发起。
 - 成功后完整 Discovery Scan 比局部重读贵；本地操作，成本可接受。
-- post-merge hook 被屏蔽：依赖该 hook 的工作流在 Reefward 发起的更新中不触发；是否需要记录归审计证据 follow-up 票。
+- post-merge hook 被屏蔽：依赖该 hook 的工作流在 KitMesh 发起的更新中不触发；是否需要记录归审计证据 follow-up 票。
 
 ### 边界
 

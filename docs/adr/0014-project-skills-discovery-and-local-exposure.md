@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Related: [Spec #143](https://github.com/Dimon94/reefward/issues/143)、repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md、repo://docs/adr/0008-app-registry-persistence-contract.md
+Related: [Spec #143](https://github.com/Dimon94/kitmesh/issues/143)、repo://docs/adr/0012-unified-managed-projection-and-static-skill-index.md、repo://docs/adr/0008-app-registry-persistence-contract.md
 
 ## Context
 
@@ -12,7 +12,7 @@ Related: [Spec #143](https://github.com/Dimon94/reefward/issues/143)、repo://do
 2. 个人和项目两层各自保留原有层级，同名技能不合并；
 3. 项目技能的文件必须留在项目目录内，任何档位调整都不得修改项目目录中的文件或污染 Git 状态，也不得串扰其他项目或个人技能。
 
-2026-12-22 对本机四个目标宿主执行了隔离 HOME + 本地 mock endpoint 的可复跑实测（证据见 [Issue #143 评论](https://github.com/Dimon94/reefward/issues/143#issuecomment-7973456625)），得出逐宿主能力事实：
+2026-12-22 对本机四个目标宿主执行了隔离 HOME + 本地 mock endpoint 的可复跑实测（证据见 [Issue #143 评论](https://github.com/Dimon94/kitmesh/issues/143#issuecomment-7973456625)），得出逐宿主能力事实：
 
 - **Pi (`1.11.0`)**：支持全部 4 档（`direct` / `indexed` / `manualOnly` / `disabled`）。
 - **Codex (`0.179.0`)**：支持 2 档（`direct` / `disabled`）；`[[skills.config]]` 仅支持 `enabled` 布尔值，不支持 `allow_implicit_invocation`，也不支持按项目挂载独立索引或仅手动投影。
@@ -36,8 +36,8 @@ Related: [Spec #143](https://github.com/Dimon94/reefward/issues/143)、repo://do
 
 - `AppRegistry` 新增 `projectVisibilityClaims`（以 `canonicalSkillPath × AgentHost` 为键，向后兼容既有 v3 缺字段文档），仅记录非默认或受控的项目技能主张，零时间戳。
 - `ProjectExposureReconciler` 封装双真实 Adapter，全部写入严格位于用户目录与 Application Support，项目目录零写入：
-  - **Pi (`PiProjectExtensionAdapter`)**：维护用户级 Reefward 独占扩展（`~/.pi/agent/extensions/reefward-project-skills/index.ts`）、独占 JSON 配置（`~/.pi/agent/reefward-project-skills.json`）及位于 Application Support 的按项目静态索引（`project-indexes/pi/<hash>/`）。`before_agent_start` 按绝对路径过滤 `systemPromptOptions.skills` 并仅在 `cwd` 命中该项目时注入项目索引；`input` 按项目与名称拦截 `disabled` 项的 `/skill:<name>`。
-  - **Codex (`CodexProjectConfigAdapter`)**：对 `~/.codex/config.toml` 执行结构化 `[[skills.config]]` 合并（按绝对 `path` 写 `enabled = false` 停用，恢复 `direct` 时只移除与 Reefward 写入内容一致的条目，其余条目只改 `enabled`），保留其余全部用户配置；新增条目的表头带 `# reefward-project-skills` 标记，旧版残留检查据此跳过；首次写入前落盘单槽备份（`.reefward-project-backup` / `.reefward-project-backup-missing`，与旧版备份区分），原子替换前校验原字节未漂移，漂移即 fail-close。
+  - **Pi (`PiProjectExtensionAdapter`)**：维护用户级 KitMesh 独占扩展（`~/.pi/agent/extensions/kitmesh-project-skills/index.ts`）、独占 JSON 配置（`~/.pi/agent/kitmesh-project-skills.json`）及位于 Application Support 的按项目静态索引（`project-indexes/pi/<hash>/`）。`before_agent_start` 按绝对路径过滤 `systemPromptOptions.skills` 并仅在 `cwd` 命中该项目时注入项目索引；`input` 按项目与名称拦截 `disabled` 项的 `/skill:<name>`。
+  - **Codex (`CodexProjectConfigAdapter`)**：对 `~/.codex/config.toml` 执行结构化 `[[skills.config]]` 合并（按绝对 `path` 写 `enabled = false` 停用，恢复 `direct` 时只移除与 KitMesh 写入内容一致的条目，其余条目只改 `enabled`），保留其余全部用户配置；新增条目的表头带 `# kitmesh-project-skills` 标记，旧版残留检查据此跳过；首次写入前落盘单槽备份（`.kitmesh-project-backup` / `.kitmesh-project-backup-missing`，与旧版备份区分），原子替换前校验原字节未漂移，漂移即 fail-close。
 
 ## Consequences
 

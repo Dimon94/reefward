@@ -2,11 +2,11 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#12、Dimon94/reefward#2、Dimon94/reefward#3、Dimon94/reefward#4、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#12、Dimon94/kitmesh#2、Dimon94/kitmesh#3、Dimon94/kitmesh#4、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://GLOSSARY.md
 
 ## Context
 
-MVP 1.0 中，同一个 Skill Source Key 可以通过多个独立 clone、Git worktree 链接工作树或重叠 Scan Root 被同时发现。已锁定的事实锚点：Skill Identity =（Skill Source Key，仓内相对路径）（ADR-0001）；扫描以 Canonical Path 去重、as-found 路径只用于展示（Dimon94/reefward#3）；更新永远只作用于所有权明确的 Skill Source 工作树，永不写 Skill Installation 路径（ADR-0001 第 6 节）；来源映射键是 Installation Canonical Path → Skill Identity，不可改写为检出选择器（ADR-0002）。同一 Source Key 的多物理检出不得被身份去重静默隐藏。更新目标合同进入 Skill Read Model 与更新确认流程，后续状态枚举、持久 schema 与执行流程全部建立在本合同上，改向成本高。
+MVP 1.0 中，同一个 Skill Source Key 可以通过多个独立 clone、Git worktree 链接工作树或重叠 Scan Root 被同时发现。已锁定的事实锚点：Skill Identity =（Skill Source Key，仓内相对路径）（ADR-0001）；扫描以 Canonical Path 去重、as-found 路径只用于展示（Dimon94/kitmesh#3）；更新永远只作用于所有权明确的 Skill Source 工作树，永不写 Skill Installation 路径（ADR-0001 第 6 节）；来源映射键是 Installation Canonical Path → Skill Identity，不可改写为检出选择器（ADR-0002）。同一 Source Key 的多物理检出不得被身份去重静默隐藏。更新目标合同进入 Skill Read Model 与更新确认流程，后续状态枚举、持久 schema 与执行流程全部建立在本合同上，改向成本高。
 
 ## Decision
 
@@ -16,7 +16,7 @@ MVP 1.0 中，同一个 Skill Source Key 可以通过多个独立 clone、Git wo
 
 ### 2. 聚合不吞检出
 
-列表条目仍是 Skill（ADR-0001 第 3 节不变）；条目下全量保留该 Source Key 全部已发现检出与各自状态。任何层级禁止把多检出压成单一虚假聚合状态；每个检出的 branch、dirty、diverged、behind 等 Git 事实是独立事实，分别保留、分别呈现。状态枚举与详情字段的组合归 Dimon94/reefward#5。
+列表条目仍是 Skill（ADR-0001 第 3 节不变）；条目下全量保留该 Source Key 全部已发现检出与各自状态。任何层级禁止把多检出压成单一虚假聚合状态；每个检出的 branch、dirty、diverged、behind 等 Git 事实是独立事实，分别保留、分别呈现。状态枚举与详情字段的组合归 Dimon94/kitmesh#5。
 
 ### 3. Eligible Update 按检出裁决，更新目标按可判定性选择
 
@@ -24,7 +24,7 @@ Eligible Update 的裁决单元是单个 Skill Source Checkout。恰好一个检
 
 ### 4. 人工选择不持久化
 
-人工选择只发生在当次更新动作的确认环节；App Registry 不新增更新目标记录，无失效、复活、删除语义需要定义。确认环节的呈现与流程归 Dimon94/reefward#7。
+人工选择只发生在当次更新动作的确认环节；App Registry 不新增更新目标记录，无失效、复活、删除语义需要定义。确认环节的呈现与流程归 Dimon94/kitmesh#7。
 
 ### 5. 非目标检出零影响
 
@@ -32,7 +32,7 @@ Eligible Update 的裁决单元是单个 Skill Source Checkout。恰好一个检
 
 ### 6. 共享 Git 仓库的副作用边界
 
-更新只允许两类副作用：对共享仓库的 fetch（只移动 remote-tracking refs，对兄弟 worktree 的工作树零影响）；在被选检出自己的工作树内执行 fast-forward only 合并。任何会移动「当前 checkout 在另一个 linked worktree 上的分支 ref」的操作一律 fail closed，并给出人工恢复动作。具体命令序列、锁与失败恢复归 Dimon94/reefward#7。
+更新只允许两类副作用：对共享仓库的 fetch（只移动 remote-tracking refs，对兄弟 worktree 的工作树零影响）；在被选检出自己的工作树内执行 fast-forward only 合并。任何会移动「当前 checkout 在另一个 linked worktree 上的分支 ref」的操作一律 fail closed，并给出人工恢复动作。具体命令序列、锁与失败恢复归 Dimon94/kitmesh#7。
 
 ### 7. 单工作树更新不变量
 
@@ -62,4 +62,4 @@ Eligible Update 的裁决单元是单个 Skill Source Checkout。恰好一个检
 
 ### 边界
 
-本 ADR 冻结 Skill Source Checkout 概念、更新目标选择规则、副作用边界与无虚假聚合原则。不裁决：Git 状态枚举与 Eligible Update 真值表（归 Dimon94/reefward#5）；App Registry 持久 schema、迁移与原子写入（归 #8）；更新确认、执行锁、fetch/pull 命令序列与失败恢复流程（归 #7）；多检出的列表分组与详情字段呈现（归 #5 与后续界面票）。若 MVP 后引入 sticky 更新目标偏好或自动同步多检出，需立新 ADR supersede 本记录的第 3、4、7 节。
+本 ADR 冻结 Skill Source Checkout 概念、更新目标选择规则、副作用边界与无虚假聚合原则。不裁决：Git 状态枚举与 Eligible Update 真值表（归 Dimon94/kitmesh#5）；App Registry 持久 schema、迁移与原子写入（归 #8）；更新确认、执行锁、fetch/pull 命令序列与失败恢复流程（归 #7）；多检出的列表分组与详情字段呈现（归 #5 与后续界面票）。若 MVP 后引入 sticky 更新目标偏好或自动同步多检出，需立新 ADR supersede 本记录的第 3、4、7 节。

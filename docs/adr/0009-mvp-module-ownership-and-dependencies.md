@@ -2,11 +2,11 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#9、Dimon94/reefward#10、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md、repo://docs/adr/0008-app-registry-persistence-contract.md、repo://GLOSSARY.md、repo://docs/agents/architecture-standards.md
+Related: Dimon94/kitmesh#9、Dimon94/kitmesh#10、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://docs/adr/0007-audit-evidence-and-recovery-presentation.md、repo://docs/adr/0008-app-registry-persistence-contract.md、repo://GLOSSARY.md、repo://docs/agents/architecture-standards.md
 
 ## Context
 
-MVP 1.0 需要把 ADR-0001 至 0008 冻结的领域合同落成模块结构：哪些模块分别拥有发现、身份归因、Git 事实与执行、状态裁决、检查与更新编排、持久状态、审计与 UI 投影；公开 interface、依赖方向、外部 seam、并发隔离与测试面如何划分。已锁定的事实锚点：全部状态 owner 与第二真相禁区（ADR-0001 至 0008）；一个物理持久 owner 服务 Registry/Audit 两个语义 owner、审计窄 append 入口 fail-open（ADR-0007 §8、ADR-0008 §18）；Check Run 与 Update Run 瞬态不持久（ADR-0005 §1、ADR-0006 §1）；三层单向真相链（ADR-0004 §1）；检查/更新互斥粒度为 App 级单一互斥（ADR-0005 §9、ADR-0006 §7）；当前基线是单 Xcode app target（Reefward/App、Support、Views），无 Services 层、无持久化代码。模块边界将被 #10 原型与后续实现票并行消费，改向成本高。
+MVP 1.0 需要把 ADR-0001 至 0008 冻结的领域合同落成模块结构：哪些模块分别拥有发现、身份归因、Git 事实与执行、状态裁决、检查与更新编排、持久状态、审计与 UI 投影；公开 interface、依赖方向、外部 seam、并发隔离与测试面如何划分。已锁定的事实锚点：全部状态 owner 与第二真相禁区（ADR-0001 至 0008）；一个物理持久 owner 服务 Registry/Audit 两个语义 owner、审计窄 append 入口 fail-open（ADR-0007 §8、ADR-0008 §18）；Check Run 与 Update Run 瞬态不持久（ADR-0005 §1、ADR-0006 §1）；三层单向真相链（ADR-0004 §1）；检查/更新互斥粒度为 App 级单一互斥（ADR-0005 §9、ADR-0006 §7）；当前基线是单 Xcode app target（KitMesh/App、Support、Views），无 Services 层、无持久化代码。模块边界将被 #10 原型与后续实现票并行消费，改向成本高。
 
 ## Decision
 
@@ -77,8 +77,8 @@ AppModel 与全部 UI 状态 @MainActor；Persistence 为 actor；Git runner 非
 ### 12. 目录落点：单 app target + 每模块文件夹
 
 ```text
-Reefward/
-  App/          ReefwardApp、AppDelegate（现有）
+KitMesh/
+  App/          KitMeshApp、AppDelegate（现有）
   Views/        SwiftUI（现有）
   Support/      AppIdentity（现有）
   AppModel/     composition root、Read Model、intents
@@ -90,7 +90,7 @@ Reefward/
   Registry/     主张语义
   Audit/        审计语义
   Persistence/  actor、schema、原子写、quarantine
-ReefwardTests/    按模块分测试文件
+KitMeshTests/    按模块分测试文件
 ```
 
 被否决：Swift Package 编译器强制边界——无第二消费方与跨仓复用，只增构建与迭代摩擦；边界由本 ADR、实现期 L2 AGENTS.md 与 review 承载，未来约定守不住时再拆（纯目录移动）。本票只冻结清单，不创建空文件夹；实现票各自落地并补 L2。

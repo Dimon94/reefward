@@ -2,17 +2,17 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#4、Dimon94/reefward#2、repo://docs/adr/0001-skill-identity.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#4、Dimon94/kitmesh#2、repo://docs/adr/0001-skill-identity.md、repo://GLOSSARY.md
 
 ## Context
 
-MVP 1.0 中，复制投影自身不带来源信息，需要人工来源映射获得身份。已锁定的事实锚点：Skill Identity =（Skill Source Key，仓内相对路径）；软链接完全解析归因、复制不做启发式自动归因（ADR-0001）；扫描保留 as-found 路径与 Canonical Path，归因与去重使用 Canonical Path（Dimon94/reefward#3）；App Registry 不回写身份或状态，Skill Read Model 只读派生。映射一旦进入 App Registry 持久数据，其键与生命周期语义即成为难回退合同。
+MVP 1.0 中，复制投影自身不带来源信息，需要人工来源映射获得身份。已锁定的事实锚点：Skill Identity =（Skill Source Key，仓内相对路径）；软链接完全解析归因、复制不做启发式自动归因（ADR-0001）；扫描保留 as-found 路径与 Canonical Path，归因与去重使用 Canonical Path（Dimon94/kitmesh#3）；App Registry 不回写身份或状态，Skill Read Model 只读派生。映射一旦进入 App Registry 持久数据，其键与生命周期语义即成为难回退合同。
 
 ## Decision
 
 ### 1. 人工映射只对 Unattributed Installation 开放
 
-软链接与仓库本体的归因是文件系统事实，每次扫描即时推导，不接受人工覆盖。不认同自动归因的修复动作在文件系统层（改软链接、移目录），不在 Reefward 内写与磁盘矛盾的记录。被否决：人工映射可覆盖自动归因——App Registry 会成为身份的第二真相，覆盖与磁盘事实冲突时没有裁决依据，违反来源优先与操作克制。
+软链接与仓库本体的归因是文件系统事实，每次扫描即时推导，不接受人工覆盖。不认同自动归因的修复动作在文件系统层（改软链接、移目录），不在 KitMesh 内写与磁盘矛盾的记录。被否决：人工映射可覆盖自动归因——App Registry 会成为身份的第二真相，覆盖与磁盘事实冲突时没有裁决依据，违反来源优先与操作克制。
 
 ### 2. 映射键：Installation Canonical Path → Skill Identity
 
@@ -58,9 +58,9 @@ frontmatter `name` 与目标不匹配时给非阻断提示，不比较文件内�
 ### 负面 / 成本
 
 - 无远程 Source 移动目录后，用户需承担人工重新映射成本；MVP 1.0 没有建议候选提示。
-- 失效映射长期保留，需要界面呈现失效原因与删除动作（呈现归 Dimon94/reefward#5）。
+- 失效映射长期保留，需要界面呈现失效原因与删除动作（呈现归 Dimon94/kitmesh#5）。
 - 映射到未发现来源必须先把目录加入 Project Scan Root，多一步显式动作。
 
 ### 边界
 
-本 ADR 冻结来源映射的作用域、映射键、建立校验、事实优先级、失效/复活/删除语义与无远程 Skill Source 的身份连续性。不裁决：App Registry 的持久 schema、迁移与原子写入（归 Dimon94/reefward#8）；同一 Skill Source Key 的多 clone/worktree 与 canonical 更新目标（归 Dimon94/reefward#12）；失效在 Skill 状态枚举与详情字段中的呈现（归 Dimon94/reefward#5）；映射历史与审计证据（归地图 Not yet specified）。若 MVP 后引入启发式自动归因或自动身份连续性，需立新 ADR supersede 本记录的第 4、9 节。
+本 ADR 冻结来源映射的作用域、映射键、建立校验、事实优先级、失效/复活/删除语义与无远程 Skill Source 的身份连续性。不裁决：App Registry 的持久 schema、迁移与原子写入（归 Dimon94/kitmesh#8）；同一 Skill Source Key 的多 clone/worktree 与 canonical 更新目标（归 Dimon94/kitmesh#12）；失效在 Skill 状态枚举与详情字段中的呈现（归 Dimon94/kitmesh#5）；映射历史与审计证据（归地图 Not yet specified）。若 MVP 后引入启发式自动归因或自动身份连续性，需立新 ADR supersede 本记录的第 4、9 节。

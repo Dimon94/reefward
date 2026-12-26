@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#2、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#2、repo://GLOSSARY.md
 
 ## Context
 
@@ -48,10 +48,10 @@ Eligible Update 的阻断条件为：脏、分叉、无远程的 Skill Source，
 
 ### 负面 / 成本
 
-- 无远程 Skill Source 移动目录会改变降级键，表现为旧条目消失、新条目出现；身份连续性策略仍为 Unknown，归 Dimon94/reefward#4。
+- 无远程 Skill Source 移动目录会改变降级键，表现为旧条目消失、新条目出现；身份连续性策略仍为 Unknown，归 Dimon94/kitmesh#4。
 - 复制投影在维护映射前不可用，用户需承担一次人工映射成本。
 - fork 判为异源，内容相同的多 fork 不合并展示。
 
 ### 边界
 
-本 ADR 冻结 Skill 身份键、归因规则与裁决所有权。不裁决：状态枚举与详情字段（归 Dimon94/reefward#5）、检查与观察结果语义（归 #6）、来源映射的冲突处理细节（归 #4）、筛选组合（目录 IA 由 #11 冻结，复制投影呈现聚合见 §4）。若未来引入托管插件来源或复制启发式归因，需立新 ADR supersede 本记录的相关小节。
+本 ADR 冻结 Skill 身份键、归因规则与裁决所有权。不裁决：状态枚举与详情字段（归 Dimon94/kitmesh#5）、检查与观察结果语义（归 #6）、来源映射的冲突处理细节（归 #4）、筛选组合（目录 IA 由 #11 冻结，复制投影呈现聚合见 §4）。若未来引入托管插件来源或复制启发式归因，需立新 ADR supersede 本记录的相关小节。

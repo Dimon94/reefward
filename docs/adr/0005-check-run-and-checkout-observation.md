@@ -2,11 +2,11 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#6、Dimon94/reefward#5、Dimon94/reefward#7、Dimon94/reefward#8、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#6、Dimon94/kitmesh#5、Dimon94/kitmesh#7、Dimon94/kitmesh#8、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://GLOSSARY.md
 
 ## Context
 
-MVP 1.0 需要把「用户何时触发检查、检查中与已检查如何表示、结果何时过期、部分失败与重新检查如何处理、上次观察结果如何持久」落成稳定合同。已锁定的事实锚点：三层单向真相链与检查结果三态输入（ADR-0004 §1、§5）；Eligible Update 充要条件与执行前重查快照（ADR-0004 §8、§9）；fetch 只移动 remote-tracking refs、对兄弟 worktree 工作树零影响（ADR-0003 §6，ADR-0004 Context 实测）；部分或失败 Scan Result 不得参与更新资格裁决（Dimon94/reefward#3）；每日后台检查、系统通知与批量更新在地图 Out of scope。远端变化本地无感，只能 fetch 获知；观察结果一旦持久化并被界面消费，「观察冒充 Git 真相」是最难回退的失败模式。本合同被更新执行（#7）、持久 schema（#8）与后续界面票消费，改向成本高。
+MVP 1.0 需要把「用户何时触发检查、检查中与已检查如何表示、结果何时过期、部分失败与重新检查如何处理、上次观察结果如何持久」落成稳定合同。已锁定的事实锚点：三层单向真相链与检查结果三态输入（ADR-0004 §1、§5）；Eligible Update 充要条件与执行前重查快照（ADR-0004 §8、§9）；fetch 只移动 remote-tracking refs、对兄弟 worktree 工作树零影响（ADR-0003 §6，ADR-0004 Context 实测）；部分或失败 Scan Result 不得参与更新资格裁决（Dimon94/kitmesh#3）；每日后台检查、系统通知与批量更新在地图 Out of scope。远端变化本地无感，只能 fetch 获知；观察结果一旦持久化并被界面消费，「观察冒充 Git 真相」是最难回退的失败模式。本合同被更新执行（#7）、持久 schema（#8）与后续界面票消费，改向成本高。
 
 ## Decision
 

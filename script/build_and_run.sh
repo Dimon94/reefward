@@ -2,22 +2,22 @@
 set -euo pipefail
 
 MODE="${1:-run}"
-APP_NAME="Reefward"
-BUNDLE_ID="com.dimon.reefward"
+APP_NAME="KitMesh"
+BUNDLE_ID="com.dimon.kitmesh"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DERIVED_DATA="$ROOT_DIR/.build/DerivedData"
 APP_BUNDLE="$DERIVED_DATA/Build/Products/Debug/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-VERIFY_HOME="${REEFWARD_VERIFY_HOME:-}"
+VERIFY_HOME="${KITMESH_VERIFY_HOME:-}"
 if [[ "$MODE" != --verify || -z "$VERIFY_HOME" ]]; then
     pkill -x "$APP_NAME" >/dev/null 2>&1 || true
 fi
 
 build_app() {
     xcodebuild \
-        -project "$ROOT_DIR/Reefward.xcodeproj" \
+        -project "$ROOT_DIR/KitMesh.xcodeproj" \
         -scheme "$APP_NAME" \
         -configuration Debug \
         -destination "platform=macOS,arch=arm64" \

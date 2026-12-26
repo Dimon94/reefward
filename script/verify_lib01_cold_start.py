@@ -27,7 +27,7 @@ def load_rows(path, mode):
 
 
 def start_and_read(app, home, log, index, mode, witness):
-    binary = str(app / "Contents/MacOS/Reefward")
+    binary = str(app / "Contents/MacOS/KitMesh")
     proc = subprocess.Popen([
         "/usr/bin/open", "-n", "-W", "--env", f"HOME={home}", "--env", f"CFFIXED_USER_HOME={home}",
         "--stdout", str(log), "--stderr", str(log), app,
@@ -48,7 +48,7 @@ def start_and_read(app, home, log, index, mode, witness):
                 if rows.get("startup-witness", {}).get("description") == witness:
                     return pid, rows
             time.sleep(0.05)
-        raise RuntimeError(f"Reefward 启动证据未出现：{log}")
+        raise RuntimeError(f"KitMesh 启动证据未出现：{log}")
     finally:
         if proc.poll() is None:
             if pid is not None:
@@ -61,7 +61,7 @@ def start_and_read(app, home, log, index, mode, witness):
 def run_case(app, home, mode, install_a):
     originals = home / "originals"
     originals.mkdir(parents=True)
-    registry = home / "Library/Application Support/com.dimon.reefward/registry.json"
+    registry = home / "Library/Application Support/com.dimon.kitmesh/registry.json"
     registry.parent.mkdir(parents=True)
     git_env = {
         **os.environ,
@@ -97,10 +97,10 @@ def run_case(app, home, mode, install_a):
         "indexModes": {"codex": mode},
     }), encoding="utf-8")
     host = home / ".codex/skills"
-    index = host / "reefward-skill-index" / ("catalog.tsv" if mode == "catalog" else "index.json")
+    index = host / "kitmesh-skill-index" / ("catalog.tsv" if mode == "catalog" else "index.json")
     first_pid, before = start_and_read(app, home, home / "initial.log", index, mode, "before startup")
     body = host / "b/SKILL.md"
-    marker = host / "b/.reefward-managed.json"
+    marker = host / "b/.kitmesh-managed.json"
     body.write_bytes(body.read_bytes() + b"\nmanual edit\n")
     expected_body, expected_marker = body.read_bytes(), marker.read_bytes()
     original_b = (originals / "b/SKILL.md").read_bytes()
@@ -136,13 +136,13 @@ def run_case(app, home, mode, install_a):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="用独立 Reefward 进程重开隔离 S10 家目录。")
+    parser = argparse.ArgumentParser(description="用独立 KitMesh 进程重开隔离 S10 家目录。")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True)
-    built = Path(".build/DerivedData/Build/Products/Debug/Reefward.app").resolve(strict=True)
-    bundle = output / "Reefward.app"
+    built = Path(".build/DerivedData/Build/Products/Debug/KitMesh.app").resolve(strict=True)
+    bundle = output / "KitMesh.app"
     shutil.copytree(built, bundle, symlinks=True)
     results = [
         run_case(bundle, output / f"{mode}-A-{install}", mode, install)

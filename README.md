@@ -1,12 +1,16 @@
-# Reefward
+# KitMesh
 
-![Reefward Logo](docs/product/assets/brand/reefward-logo-rounded.png)
+**One toolkit. Every agent.**
 
-Reefward 是一个面向 Codex 与 Claude Code 的本地 macOS Agent Skill 管理与安全同步应用。
+![KitMesh Logo](docs/product/assets/brand/kitmesh-logo-rounded.png)
 
-当前仓库只包含可运行的技术基线：SwiftUI 主窗口、状态栏入口、构建脚本和工程治理文档。Skill 扫描、状态检查、每日检查与 Git 更新尚未实现。
+KitMesh 在 Mac 上统一管理 Codex、Claude Code、Pi 和 Antigravity 的 Skill。你可以查看来源、控制各宿主的可见性，并在更新前核对本地修改。MCP 和 CLI 管理仍在规划中。
 
-计划中的内容真相由 Git 源仓库拥有，Agent 安装目录只作为投影。Reefward 只会自动更新干净且可 fast-forward 的已识别源仓库。
+## 从旧版迁移
+
+首次启动 KitMesh 前，退出 Reefward 和 KitMesh，先运行 `python3 script/migrate_to_kitmesh.py` 查看受影响的文件和链接。确认后执行 `python3 script/migrate_to_kitmesh.py --apply`。如果目标已存在，脚本会停止，不会合并两套数据。
+
+迁移会移动应用支持目录，更新受管技能的标记、资源软链和宿主索引。使用 CLI 索引时，请将 KitMesh.app 放在旧应用所在目录，或在迁移后从应用内修复索引。迁移完成后只启动 KitMesh。
 
 ## 产品与架构
 
@@ -26,8 +30,8 @@ Reefward 是一个面向 Codex 与 Claude Code 的本地 macOS Agent Skill 管�
 
 ```bash
 xcodebuild test \
-  -project Reefward.xcodeproj \
-  -scheme Reefward \
+  -project KitMesh.xcodeproj \
+  -scheme KitMesh \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath .build/DerivedData \
   CODE_SIGNING_ALLOWED=NO
@@ -60,4 +64,4 @@ MIT
 
 ## 远程状态
 
-代码、Issues 与 GitHub Actions（`.github/workflows/ci.yml`、`.github/workflows/comment-lint.yml`、`.github/workflows/hygiene.yml`）托管于公开仓库 `Dimon94/reefward`。
+代码、Issues 与 GitHub Actions（`.github/workflows/ci.yml`、`.github/workflows/comment-lint.yml`、`.github/workflows/hygiene.yml`）托管于公开仓库 `Dimon94/kitmesh`。

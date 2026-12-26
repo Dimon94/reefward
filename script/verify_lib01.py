@@ -11,9 +11,9 @@ from verify_lib09 import test_cases
 
 SCENARIOS = [f"S{number}" for number in range(1, 15)]
 TEST_FILES = [
-    "ReefwardTests/SourceInstallationTests.swift",
-    "ReefwardTests/ControlPlaneE2ETests.swift",
-    "ReefwardTests/MagpiePreviewFixtures.swift",
+    "KitMeshTests/SourceInstallationTests.swift",
+    "KitMeshTests/ControlPlaneE2ETests.swift",
+    "KitMeshTests/MagpiePreviewFixtures.swift",
     "script/verify_lib01.py",
 ]
 
@@ -57,15 +57,15 @@ def main():
         "CFFIXED_USER_HOME": str(host_home),
         "TEST_RUNNER_HOME": str(host_home),
         "TEST_RUNNER_CFFIXED_USER_HOME": str(host_home),
-        "TEST_RUNNER_REEFWARD_LIB01_PUBLIC": "1" if args.public else "0",
+        "TEST_RUNNER_KITMESH_LIB01_PUBLIC": "1" if args.public else "0",
     }
     identifiers = {s: f"ControlPlaneE2ETests/testLIB01{s}" for s in args.scenarios}
     bundle = output / "Test.xcresult"
     command = [
-        "xcodebuild", "test", "-quiet", "-project", "Reefward.xcodeproj", "-scheme", "Reefward",
+        "xcodebuild", "test", "-quiet", "-project", "KitMesh.xcodeproj", "-scheme", "KitMesh",
         "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", ".build/DerivedData",
         "CODE_SIGNING_ALLOWED=NO", "-parallel-testing-enabled", "NO", "-resultBundlePath", str(bundle),
-        *(f"-only-testing:ReefwardTests/{identifier}" for identifier in identifiers.values()),
+        *(f"-only-testing:KitMeshTests/{identifier}" for identifier in identifiers.values()),
     ]
     report = {
         "public": args.public,

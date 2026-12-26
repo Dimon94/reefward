@@ -135,7 +135,7 @@ DRY、SOLID、KISS 和 YAGNI 用来减少重复意义、特殊情况和无效间
 - SwiftUI View 只负责渲染和动作路由。未来文件系统扫描、Git `Process` 调用和 JSON 持久化分别进入明确的 Services/Stores owner。
 - UI 状态和 AppKit 生命周期在主 actor 上执行。不要用 `nonisolated(unsafe)` 或 `@unchecked Sendable` 绕过 Swift 6 并发检查。
 - 优先使用 SwiftUI 原生 scene、Button 和系统语义样式。只有 SwiftUI 无法表达已确认的 macOS 行为时才引入 AppKit seam。
-- `Reefward.xcodeproj`、`script/build_and_run.sh` 与 `.github/workflows/ci.yml` 是构建入口真相；文档不复制可从这些配置读取的完整参数。
+- `KitMesh.xcodeproj`、`script/build_and_run.sh` 与 `.github/workflows/ci.yml` 是构建入口真相；文档不复制可从这些配置读取的完整参数。
 
 ## 11. 坏味道
 

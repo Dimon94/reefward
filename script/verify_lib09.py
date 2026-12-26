@@ -17,7 +17,7 @@ def test_cases(nodes):
 
 def read_scenario(scenario, directory):
     test_id = f"ControlPlaneE2ETests/testLIB09{scenario}"
-    selector = f"ReefwardTests/{test_id}"
+    selector = f"KitMeshTests/{test_id}"
     bundle = directory / "Test.xcresult"
     host_home = directory / "HostHome"
     host_home.mkdir()
@@ -29,7 +29,7 @@ def read_scenario(scenario, directory):
         "TEST_RUNNER_CFFIXED_USER_HOME": str(host_home),
     }
     build = subprocess.run([
-        "xcodebuild", "test", "-quiet", "-project", "Reefward.xcodeproj", "-scheme", "Reefward",
+        "xcodebuild", "test", "-quiet", "-project", "KitMesh.xcodeproj", "-scheme", "KitMesh",
         "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", str(directory / "DerivedData"),
         "CODE_SIGNING_ALLOWED=NO", "-parallel-testing-enabled", "NO", "-resultBundlePath", str(bundle),
         f"-only-testing:{selector}",
@@ -69,7 +69,7 @@ def main():
     parser.add_argument("scenario", choices=[f"S{number}" for number in range(1, 14)])
     scenario = parser.parse_args().scenario
     try:
-        with tempfile.TemporaryDirectory(prefix="reefward-lib09-") as directory:
+        with tempfile.TemporaryDirectory(prefix="kitmesh-lib09-") as directory:
             cases = read_scenario(scenario, Path(directory))
     except (subprocess.CalledProcessError, OSError, ValueError) as error:
         print(f"无法读回 {scenario} 的 XCTest 结果。{error}", file=sys.stderr)

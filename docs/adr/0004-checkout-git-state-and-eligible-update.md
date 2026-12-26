@@ -2,11 +2,11 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#5、Dimon94/reefward#6、Dimon94/reefward#7、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#5、Dimon94/kitmesh#6、Dimon94/kitmesh#7、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0003-skill-source-checkout-update-target.md、repo://GLOSSARY.md
 
 ## Context
 
-MVP 1.0 需要把「本地是否安全可更新」落成稳定、互斥、可解释的合同。已锁定的事实锚点：Eligible Update 按单个 Skill Source Checkout 裁决，多检出不做虚假聚合（ADR-0003）；状态裁决与更新目标单一真相，Skill Read Model 只读派生（ADR-0001 第 6 节）；部分或失败 Scan Result 不得参与更新资格裁决（Dimon94/reefward#3）；批量更新与自动推送 Skill Source 在地图 Out of scope。本合同将被检查生命周期（#6）、更新执行（#7）、App Registry schema（#8）与后续界面票消费，改向成本高。
+MVP 1.0 需要把「本地是否安全可更新」落成稳定、互斥、可解释的合同。已锁定的事实锚点：Eligible Update 按单个 Skill Source Checkout 裁决，多检出不做虚假聚合（ADR-0003）；状态裁决与更新目标单一真相，Skill Read Model 只读派生（ADR-0001 第 6 节）；部分或失败 Scan Result 不得参与更新资格裁决（Dimon94/kitmesh#3）；批量更新与自动推送 Skill Source 在地图 Out of scope。本合同将被检查生命周期（#6）、更新执行（#7）、App Registry schema（#8）与后续界面票消费，改向成本高。
 
 Git 行为事实已在一次性 scratch 仓库实测（git 2.52.0，命令可复现）：porcelain 报告 staged/unstaged/untracked（非 ignored）/unmerged/submodule 任意变化，不报告 ignored 文件；ff-only merge 只在触碰到脏 tracked 文件或覆盖 untracked 文件时中止，无关 untracked/ignored 文件放行；`git worktree add -f` 可把同一 branch 强制检出到第二个 linked worktree，之后任一侧的 ff-only merge 静默移动共享 branch ref，另一 worktree 呈现假脏，git 运行时不拦截。
 
@@ -26,11 +26,11 @@ Git 事实层对单个 Skill Source Checkout 做实时只读检查，产出 Git 
 
 ### 4. 更新目标 = 当前 branch 的 upstream
 
-ahead/behind 只对 upstream 度量。裁决前校验：upstream 所属 remote 的规范化 URL 必须等于该检出的 Skill Source Key，不一致即阻断（upstream-mismatch），防止从身份之外的 remote 拉取。无 origin 的 path-key 来源判 no-remote，永不可更新（ADR-0001 第 2 节）。当前 branch 无 upstream 判 no-upstream，恢复是用户自行配置，Reefward 不代设。被否决：代设 upstream 或以 origin 默认分支为更新目标——写用户 git 配置违反操作克制，默认分支猜测会制造错误更新目标。
+ahead/behind 只对 upstream 度量。裁决前校验：upstream 所属 remote 的规范化 URL 必须等于该检出的 Skill Source Key，不一致即阻断（upstream-mismatch），防止从身份之外的 remote 拉取。无 origin 的 path-key 来源判 no-remote，永不可更新（ADR-0001 第 2 节）。当前 branch 无 upstream 判 no-upstream，恢复是用户自行配置，KitMesh 不代设。被否决：代设 upstream 或以 origin 默认分支为更新目标——写用户 git 配置违反操作克制，默认分支猜测会制造错误更新目标。
 
 ### 5. 检查结果三态输入
 
-裁决消费的检查结果只有三态：成功（含远端 tip commit 证据）、失败、从未检查。Eligible Update 要求存在成功结果；失败或缺失时相对位置判 Unknown，fail closed 不可更新。结果是否过期、何时重查与 freshness 呈现全部归 Dimon94/reefward#6，本合同不定义「过期」。
+裁决消费的检查结果只有三态：成功（含远端 tip commit 证据）、失败、从未检查。Eligible Update 要求存在成功结果；失败或缺失时相对位置判 Unknown，fail closed 不可更新。结果是否过期、何时重查与 freshness 呈现全部归 Dimon94/kitmesh#6，本合同不定义「过期」。
 
 ### 6. 互斥主状态与 precedence
 
@@ -38,7 +38,7 @@ Checkout Git State 共 12 态，precedence 从高到低：`inspection-failed`（
 
 ### 7. 兄弟 worktree 冲突 proactive 检测
 
-裁决输入事实：本检出的当前 branch 是否同时被同一 Git 仓库（`git rev-parse --git-common-dir` 解析后相同）的另一个 linked worktree checkout（经 `git worktree list --porcelain` 枚举）。是即判 sibling-conflict 并 fail closed，恢复方向是用户自行处理另一 worktree。检测必须在裁决期 proactive 完成，不能依赖 git 运行时拦截——实测 git 不拦截强制双检出后的 ref 移动（见 Context）。具体命令、锁与执行前重查时序归 Dimon94/reefward#7。
+裁决输入事实：本检出的当前 branch 是否同时被同一 Git 仓库（`git rev-parse --git-common-dir` 解析后相同）的另一个 linked worktree checkout（经 `git worktree list --porcelain` 枚举）。是即判 sibling-conflict 并 fail closed，恢复方向是用户自行处理另一 worktree。检测必须在裁决期 proactive 完成，不能依赖 git 运行时拦截——实测 git 不拦截强制双检出后的 ref 移动（见 Context）。具体命令、锁与执行前重查时序归 Dimon94/kitmesh#7。
 
 ### 8. Eligible Update 充要条件
 
@@ -46,7 +46,7 @@ Checkout Git State 共 12 态，precedence 从高到低：`inspection-failed`（
 
 ### 9. 输出边界
 
-对 UI 与后续票：每个 Checkout Git State 对应一个稳定英文 reason code（即第 6 节 12 个 code，机器可读、永久稳定）、中文显示名与一句人工恢复方向；正交 Git Fact 全量供详情层逐检出呈现；不定义字段名、schema、列表分组与布局（归 Dimon94/reefward#8 与界面票）。对 #7：执行目标是主状态为 update-available 的检出；裁决与执行之间事实可变，执行时必须以满足同一合同的重查快照为准；副作用边界沿用 ADR-0003 第 6 节不变。对 #6：裁决输入即第 5 节三态，检查生命周期由 #6 完整拥有。
+对 UI 与后续票：每个 Checkout Git State 对应一个稳定英文 reason code（即第 6 节 12 个 code，机器可读、永久稳定）、中文显示名与一句人工恢复方向；正交 Git Fact 全量供详情层逐检出呈现；不定义字段名、schema、列表分组与布局（归 Dimon94/kitmesh#8 与界面票）。对 #7：执行目标是主状态为 update-available 的检出；裁决与执行之间事实可变，执行时必须以满足同一合同的重查快照为准；副作用边界沿用 ADR-0003 第 6 节不变。对 #6：裁决输入即第 5 节三态，检查生命周期由 #6 完整拥有。
 
 ## Consequences
 

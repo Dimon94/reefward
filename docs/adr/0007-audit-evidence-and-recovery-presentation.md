@@ -2,7 +2,7 @@
 
 Status: accepted
 
-Related: Dimon94/reefward#13、Dimon94/reefward#8、Dimon94/reefward#9、Dimon94/reefward#10、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://GLOSSARY.md
+Related: Dimon94/kitmesh#13、Dimon94/kitmesh#8、Dimon94/kitmesh#9、Dimon94/kitmesh#10、repo://docs/adr/0001-skill-identity.md、repo://docs/adr/0002-skill-source-mapping.md、repo://docs/adr/0004-checkout-git-state-and-eligible-update.md、repo://docs/adr/0005-check-run-and-checkout-observation.md、repo://docs/adr/0006-update-run-execution-and-recovery.md、repo://GLOSSARY.md
 
 ## Context
 
@@ -12,7 +12,7 @@ MVP 1.0 需要为用户保留最小运行证据，支撑「我做过什么、结
 
 ### 1. 定位与术语
 
-审计证据（Audit Evidence）是 Reefward 保留的最小历史证据整体；审计记录（Audit Record）是其中单条。它只回答三类用户问题：我做过什么、结果是什么、下一步怎么办。它永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可、当前运行态、自动恢复、自动重试或回滚的依据。被否决：把审计当作运行日志或恢复队列——历史证据一旦参与裁决即成为第二真相入口，违反三层单向真相链（ADR-0004 §1）。
+审计证据（Audit Evidence）是 KitMesh 保留的最小历史证据整体；审计记录（Audit Record）是其中单条。它只回答三类用户问题：我做过什么、结果是什么、下一步怎么办。它永不充当当前 Git 状态、Eligible Update、Checkout Observation freshness、执行许可、当前运行态、自动恢复、自动重试或回滚的依据。被否决：把审计当作运行日志或恢复队列——历史证据一旦参与裁决即成为第二真相入口，违反三层单向真相链（ADR-0004 §1）。
 
 ### 2. 记录范围
 

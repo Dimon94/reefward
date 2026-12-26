@@ -10,7 +10,7 @@
 | session_start |  |
 | session_end |  |
 | build_id |  |
-| reefward_commit |  |
+| kitmesh_commit |  |
 | observer_code |  |
 
 会话 ID 只用于关联本次任务段和证据引用。

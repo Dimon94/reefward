@@ -42,7 +42,7 @@
     "home",
     "session",
     "session_start",
-    "reefward_commit",
+    "kitmesh_commit",
     "index_modes",
     "resource_id",
     "evidence_path",
@@ -62,7 +62,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/always-implicit-exposure",
       "session": "01a29c03-da95-72c2-b60a-20b5381ceeab",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-always-implicit-exposure",
       "evidence": [
@@ -106,7 +106,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.local/share/75618796fb56/2afc9d07/app",
       "session": "01a29c42-f0dc-7c20-a261-def64b627bdc",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-always-skill-index",
       "evidence": [
@@ -147,7 +147,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/always-explicit-invocation",
       "session": "01a29c0b-4004-70e1-8c3b-937ef89564b2",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-always-explicit-invocation",
       "evidence": [
@@ -188,7 +188,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.local/share/2a28baa1d4ca/961d3e00/app",
       "session": "01a29c42-f0e8-7563-a26a-3693abc6dd46",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-indexed-implicit-exposure",
       "evidence": [
@@ -232,7 +232,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.local/share/efff6d87ba84/0fa0dc6c/app",
       "session": "01a29c42-f0ec-72a0-8820-9ff90251d960",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -286,7 +286,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/indexed-explicit-invocation",
       "session": "01a29c20-c37f-7db1-8873-7279adf41020",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-indexed-explicit-invocation",
       "evidence": [
@@ -313,7 +313,7 @@
           "host_version": "0.179.0",
           "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
           "home": "/Users/<redacted>",
-          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "kitmesh_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
           "resource_id": "VAL06-V2-RESOURCE-BRAVO",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-update-readback.json",
           "note": "受控 Git 来源由 V1 快进到 V2；Codex 原生显式调用读回 V2 独有资源标识。",
@@ -346,7 +346,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-implicit-exposure",
       "session": "01a29c21-2533-75c2-93e1-de78a31ef2fe",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-manual-implicit-exposure",
       "evidence": [
@@ -390,7 +390,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-skill-index",
       "session": "01a29c24-ba74-75e3-ba32-959aff3b935e",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-manual-skill-index",
       "evidence": [
@@ -431,7 +431,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/manual-explicit-invocation",
       "session": "01a29c27-588f-75c1-a334-089ffa1df152",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-manual-explicit-invocation",
       "evidence": [
@@ -472,7 +472,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/disabled-implicit-exposure",
       "session": "01a29c27-998e-76a3-8b4d-701203ad6736",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-disabled-implicit-exposure",
       "evidence": [
@@ -516,7 +516,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.local/share/3a35c49c58cf/e6a12e26/app",
       "session": "01a29c42-f0dc-7172-a662-9908c42d6635",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-disabled-skill-index",
       "evidence": [
@@ -557,7 +557,7 @@
       "host_version": "0.179.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val02/workspaces/disabled-explicit-invocation",
       "session": "01a29c2e-87e3-78a2-8e30-efbf0975c71f",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL02-codex-disabled-explicit-invocation",
       "evidence": [
@@ -584,7 +584,7 @@
           "host_version": "0.179.0",
           "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
           "home": "/Users/<redacted>",
-          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "kitmesh_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
           "resource_id": "VAL06-V2-RESOURCE-BRAVO",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-disabled-readback.json",
           "note": "产品先投影 V2 再应用停用，受管投影与索引移除；Codex 原生显式调用读回技能未加载。",
@@ -603,7 +603,7 @@
           "host_version": "0.179.0",
           "workspace": "/Users/<redacted>/.reefward-val01-evidence/val06/workspaces/codex-update",
           "home": "/Users/<redacted>",
-          "reefward_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
+          "kitmesh_commit": "b314f5212e2cb3acfb0e548d01c0181c411d926b",
           "resource_id": "VAL06-V2-RESOURCE-BRAVO",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val06/codex-release-readback.json",
           "note": "退出管理产品测试通过后，受管投影与索引保持移除；Codex 原生显式调用读回技能未加载。",
@@ -636,7 +636,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.always.implicit-exposure/workspace",
       "session": "f6978f94-b3d7-45e8-aca5-f8a47e8a21fc",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-always-implicit-exposure",
       "evidence": [
@@ -680,7 +680,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.always.skill-index/workspace",
       "session": "453ce2d3-a039-4140-9fee-44453488ee42",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-always-skill-index",
       "evidence": [
@@ -721,7 +721,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.always.explicit-invocation/workspace",
       "session": "ae70e118-5ab8-4aab-a07f-f8fab8461c1c",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-always-explicit-invocation",
       "evidence": [
@@ -762,7 +762,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.implicit-exposure/workspace",
       "session": "ad7a31f3-c6ea-4379-a90b-c5ce0f09ab29",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-indexed-implicit-exposure",
       "evidence": [
@@ -806,7 +806,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.skill-index-static/workspace",
       "session": "65a51857-4d0f-40e2-9483-944805dbdea3",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -836,7 +836,7 @@
           "host_version": "2.1.355",
           "workspace": "/Users/<redacted>/.reefward-val01-evidence/val07/export",
           "home": "/Users/<redacted>",
-          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "kitmesh_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
           "resource_id": "VAL07-S2-INDEX-LIFECYCLE",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val07/val07-s2-index-readback.json",
           "note": "接管前宿主技能索引目录不存在，S1 仅手动接管未生成索引；S2 按需搜索接管后新建受管索引目录且仅收录 S2 单行；解除 S2 管理后磁盘读回受管索引目录与 S2 投影均已移除，范围外变化 0 项。",
@@ -879,7 +879,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.indexed.explicit-invocation/workspace",
       "session": "8a33e4e9-396a-402a-aa68-9ba343cadfc4",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-indexed-explicit-invocation",
       "evidence": [
@@ -906,7 +906,7 @@
           "host_version": "2.1.355",
           "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s2-session",
           "home": "/Users/<redacted>",
-          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "kitmesh_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
           "resource_id": "VAL07-S2-EXPORT-HANDOFF",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S2/b35cc83f-3bba-4f8e-a8d7-9c35fd92d241.jsonl",
           "note": "仅存旧库样本 S2 经 Magpie 迁移预览迁出至独立目录（文件清单与旧库副本完全一致，旧库保留），再按按需搜索档位完成四步门禁、#147 披露确认与接管（登记已写入 externalHandoff，接管范围外变化 0 项）；Refresh 独立新会话原生命令实际从 /Users/<redacted>/.claude/skills/<S2> 受管投影加载（非同名其他来源）并读回样本独有内容；样本旧库位临时离线移回与 Reefward 重启读回一致；收口已恢复旧工具自动更新设置及全部前置偏移链接与命令文件，未选对照 C1 恢复一致。",
@@ -939,7 +939,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.implicit-exposure/workspace",
       "session": "47234621-aa24-4bdc-98ee-25d0ca9356b4",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-manual-implicit-exposure",
       "evidence": [
@@ -983,7 +983,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.skill-index/workspace",
       "session": "a87cfd78-8f05-447e-b036-eae875d30a1f",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-manual-skill-index",
       "evidence": [
@@ -1024,7 +1024,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-uniform/claude-code.manual.explicit-invocation/workspace",
       "session": "bc8cf5e8-85a2-4bd3-8e8c-04c0741fa1b4",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-manual-explicit-invocation",
       "evidence": [
@@ -1051,7 +1051,7 @@
           "host_version": "2.1.355",
           "workspace": "/Users/<redacted>/.refresh/worktrees/reefward/val07-s1-session",
           "home": "/Users/<redacted>",
-          "reefward_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
+          "kitmesh_commit": "a83d1c0c218c5d97bf0487ac8e14b818a99ee3de",
           "resource_id": "VAL07-S1-MANUAL-HANDOFF",
           "path": "/Users/<redacted>/.reefward-val01-evidence/val07/sessions/S1/19b6b891-c101-4751-b23c-c4a6c5aa5b7f.jsonl",
           "note": "独立原件样本 S1 经 Magpie 交接入口按仅手动档位接管至 Claude Code（未跳过四步门禁，#147 披露分组确认，登记已写入 externalHandoff，未生成索引，接管范围外变化 0 项）；Refresh 独立新会话原生命令实际从 /Users/<redacted>/.claude/skills/<S1> 受管投影加载并读回样本独有内容；样本旧库位临时离线移回与 Reefward 重启读回一致；完整 Magpie 再次同步未获批保持 Unknown（Epic 对应条件未满足），整库离线及退出旧工具后离线调用保持 Unknown，共享/项目路由/归属不明/旧版本缺证保持 Unknown。",
@@ -1084,7 +1084,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-disabled-rerun/implicit/workspace",
       "session": "3380084f-45c8-406a-95ab-f599558fa7f0",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-implicit-exposure",
       "evidence": [
@@ -1128,7 +1128,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-disabled-rerun/skill-index/workspace",
       "session": "cb4a18ec-a607-425d-ae5b-9aecbb38585e",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-skill-index",
       "evidence": [
@@ -1169,7 +1169,7 @@
       "host_version": "2.1.354 (Claude Code)",
       "workspace": "/tmp/reefward-val03-disabled-rerun/explicit/workspace",
       "session": "397d393c-f596-4c6f-abb7-4d3bed3164af",
-      "reefward_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
+      "kitmesh_commit": "849795da511a421bbedf99c6560b4b00ba6a6513",
       "index_modes": [],
       "resource_id": "VAL03-uniform-disabled-explicit-invocation",
       "evidence": [
@@ -1210,7 +1210,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/always-implicit-exposure",
       "session": "val04.uniform-v3.pi.always.implicit-exposure",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-always-implicit-exposure",
       "evidence": [
@@ -1246,7 +1246,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/always-skill-index",
       "session": "val04.uniform-v3.pi.always.skill-index",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-always-skill-index",
       "evidence": [
@@ -1282,7 +1282,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/always-explicit-invocation",
       "session": "val04.uniform-v3.pi.always.explicit-invocation",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-always-explicit-invocation",
       "evidence": [
@@ -1318,7 +1318,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/indexed-implicit-exposure",
       "session": "val04.uniform-v3.pi.indexed.implicit-exposure",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-indexed-implicit-exposure",
       "evidence": [
@@ -1354,7 +1354,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/indexed-skill-index",
       "session": "val04.uniform-v3.pi.indexed.skill-index",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -1403,7 +1403,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/indexed-explicit-invocation",
       "session": "val04.uniform-v3.pi.indexed.explicit-invocation",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-indexed-explicit-invocation",
       "evidence": [
@@ -1439,7 +1439,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/manual-implicit-exposure",
       "session": "val04.uniform-v3.pi.manual.implicit-exposure",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-manual-implicit-exposure",
       "evidence": [
@@ -1475,7 +1475,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/manual-skill-index",
       "session": "val04.uniform-v3.pi.manual.skill-index",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-manual-skill-index",
       "evidence": [
@@ -1511,7 +1511,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/tmp/val04-uniform-v3/manual-explicit-invocation",
       "session": "val04.uniform-v3.pi.manual.explicit-invocation",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-uniform-v3-manual-explicit-invocation",
       "evidence": [
@@ -1547,7 +1547,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-disabled-rerun-v2/implicit-exposure",
       "session": "01a29c20-6ca9-7076-a129-d304e294a4d4",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-disabled-rerun-v2-implicit-exposure",
       "evidence": [
@@ -1583,7 +1583,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-disabled-rerun-v2/skill-index",
       "session": "01a29c23-a0cd-7443-aedc-96e7d4742ee3",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-disabled-rerun-v2-skill-index",
       "evidence": [
@@ -1619,7 +1619,7 @@
       "host_version": "Pi 1.11.0",
       "workspace": "/private/tmp/val04-disabled-rerun-v2/explicit-invocation",
       "session": "01a29c25-8bcb-72ce-a8c5-67adf0ee60ce",
-      "reefward_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
+      "kitmesh_commit": "0051ccb9e21d7d0e695af3bc9b3426fb3cea39d6",
       "index_modes": [],
       "resource_id": "VAL04-pi-disabled-rerun-v2-explicit-invocation",
       "evidence": [
@@ -1655,7 +1655,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.implicit-exposure-static",
       "session": "18ea7cac-b11a-4270-9c4a-13a9a6b7632e",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-implicit-exposure",
       "evidence": [
@@ -1691,7 +1691,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.skill-index-static-table",
       "session": "4fd7ffbd-f5e9-4103-844b-fecfed480570",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-skill-index",
       "evidence": [
@@ -1724,7 +1724,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/always.explicit-invocation-static",
       "session": "1e4ea5ce-657a-48bb-9916-00c56f514952",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-always-explicit-invocation",
       "evidence": [
@@ -1757,7 +1757,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.implicit-exposure-static",
       "session": "5dd4a44e-df89-4cda-8e52-84e1de15a2f7",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-implicit-exposure",
       "evidence": [
@@ -1793,7 +1793,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.skill-index-static-table",
       "session": "04ebc6e9-f292-4b36-94c8-9ee187811b19",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [
         "static-table",
         "cli-top5"
@@ -1839,7 +1839,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/indexed.explicit-invocation-static",
       "session": "d1545934-2f55-437f-88f9-8bad7da5fee0",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-indexed-explicit-invocation",
       "evidence": [
@@ -1872,7 +1872,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.implicit-exposure-static",
       "session": "ba2a10cc-432e-46ee-aa87-2c8e40dba37f",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-implicit-exposure",
       "evidence": [
@@ -1908,7 +1908,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.skill-index-static-table",
       "session": "c2f52ad7-cbd1-4f73-8309-4b5b96f037a1",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-skill-index",
       "evidence": [
@@ -1941,7 +1941,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/manual.explicit-invocation-static",
       "session": "209f783b-95ea-4bdc-8842-ce44140cf3b5",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-manual-explicit-invocation",
       "evidence": [
@@ -1974,7 +1974,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.implicit-exposure-static",
       "session": "c6993b45-02ba-4486-b0ec-b9986b0b3459",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-implicit-exposure",
       "evidence": [
@@ -2010,7 +2010,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.skill-index-static-table",
       "session": "b8a17f42-40fe-4af8-b749-3f943f41227b",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-skill-index",
       "evidence": [
@@ -2043,7 +2043,7 @@
       "host_version": "acp-1.5.25+app-2.39.0",
       "workspace": "/Users/<redacted>/.reefward-val01-evidence/val05/rerun/workspaces/disabled.explicit-invocation-static",
       "session": "809370b6-ab76-4ec7-bc48-fbac24899aa7",
-      "reefward_commit": "0051ccb",
+      "kitmesh_commit": "0051ccb",
       "index_modes": [],
       "resource_id": "VAL01-antigravity-disabled-explicit-invocation",
       "evidence": [
