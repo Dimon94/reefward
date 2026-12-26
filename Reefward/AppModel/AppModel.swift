@@ -3991,7 +3991,10 @@ final class AppModel: ObservableObject {
             ProjectVisibilityClaim(canonicalSkillPath: $0.canonicalSkillPath, host: $0.host, exposureLevel: level)
         }
         let newUpdates = level == .direct ? [] : requested
-        let nextClaims = existingClaims.filter { !keysToReplace.contains(ProjectVisibilityClaimKey($0)) } + requested
+        let affectedHosts = Set(keysToReplace.map(\.host))
+        let nextClaims = existingClaims.filter {
+            affectedHosts.contains($0.host) && !keysToReplace.contains(ProjectVisibilityClaimKey($0))
+        } + requested
 
         do {
             _ = try await projectExposureReconciler.reconcile(

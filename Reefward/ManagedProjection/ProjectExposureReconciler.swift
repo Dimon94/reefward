@@ -68,21 +68,23 @@ struct FileSystemProjectExposureReconciler: ProjectExposureReconciling {
         let warnings: [String] = []
 
         let piClaims = claims.filter { $0.host == .pi }
-        let piWrites = try PiProjectExtensionAdapter.reconcile(
-            claims: piClaims,
-            skillsByPath: skillsByPath,
-            homeDirectory: homeDirectory,
-            supportDirectory: supportDirectory
-        )
-        totalWrites += piWrites
+        if !piClaims.isEmpty {
+            totalWrites += try PiProjectExtensionAdapter.reconcile(
+                claims: piClaims,
+                skillsByPath: skillsByPath,
+                homeDirectory: homeDirectory,
+                supportDirectory: supportDirectory
+            )
+        }
 
         let codexClaims = claims.filter { $0.host == .codex }
-        let codexWrites = try CodexProjectConfigAdapter.reconcile(
-            claims: codexClaims,
-            skillsByPath: skillsByPath,
-            homeDirectory: homeDirectory
-        )
-        totalWrites += codexWrites
+        if !codexClaims.isEmpty {
+            totalWrites += try CodexProjectConfigAdapter.reconcile(
+                claims: codexClaims,
+                skillsByPath: skillsByPath,
+                homeDirectory: homeDirectory
+            )
+        }
 
         return ProjectReconcileReport(writeOperationsCount: totalWrites, warnings: warnings)
     }

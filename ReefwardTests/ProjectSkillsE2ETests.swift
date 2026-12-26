@@ -222,6 +222,60 @@ final class ProjectSkillsE2ETests: XCTestCase {
     }
 
     @MainActor
+    func testS3_PiExposureIgnoresInvalidCodexConfigAndKeepsHostClaims() async throws {
+        let home = try makeIsolatedHome("pi-only-home")
+        let project = try makeProjectDir("pi-only", skills: [
+            (".agents/skills/single", "single", "SINGLE_DESC"),
+            (".agents/skills/shared", "shared", "SHARED_DESC"),
+        ])
+        try writeClaudeProjects(home: home, paths: [project.path])
+        try writeCodexConfig(home: home, projectPaths: [project.path])
+        let model = makeAppModel(home: home)
+        await model.start()
+        let group = try XCTUnwrap(model.readModel.projectSkillGroups.first)
+        let single = try XCTUnwrap(group.skills.first { $0.displayName == "single" })
+        let shared = try XCTUnwrap(group.skills.first { $0.displayName == "shared" })
+        let codexError = await model.setProjectExposure(
+            skillCanonicalPaths: [shared.canonicalPath], hosts: [.codex], level: .disabled
+        )
+        XCTAssertNil(codexError)
+        let codexConfig = home.appendingPathComponent(".codex/config.toml")
+        let invalidConfig = Data([0x23, 0xFF, 0xFE, 0x0A])
+        try invalidConfig.write(to: codexConfig)
+
+        struct PiConfig: Decodable {
+            let skills: [String: String]
+        }
+        let piConfig = home.appendingPathComponent(".pi/agent/reefward-project-skills.json")
+        let support = home.appendingPathComponent("Library/Application Support/com.dimon.reefward")
+        let piGroupError = await model.setProjectExposure(
+            skillCanonicalPaths: group.skills.map(\.canonicalPath), hosts: [.pi], level: .indexed
+        )
+        XCTAssertNil(piGroupError)
+        XCTAssertEqual(try Data(contentsOf: codexConfig), invalidConfig)
+        for level: ExposureLevel in [.manualOnly, .direct] {
+            let error = await model.setProjectExposure(
+                skillCanonicalPaths: [single.canonicalPath], hosts: [.pi], level: level
+            )
+            XCTAssertNil(error)
+            XCTAssertEqual(try Data(contentsOf: codexConfig), invalidConfig)
+
+            let config = try JSONDecoder().decode(PiConfig.self, from: Data(contentsOf: piConfig))
+            XCTAssertEqual(config.skills[single.skillMarkdownPath], level == .direct ? nil : level.rawValue)
+            XCTAssertEqual(config.skills[shared.skillMarkdownPath], ExposureLevel.indexed.rawValue)
+            let persistence = Persistence(directoryURL: support)
+            guard case .ready(let document) = await persistence.loadRegistry() else {
+                return XCTFail("无法读取项目技能登记")
+            }
+            let claims = document.projectVisibilityClaims
+            XCTAssertEqual(claims.first { $0.host == .pi && $0.canonicalSkillPath == single.canonicalPath }?.exposureLevel,
+                           level == .direct ? nil : level)
+            XCTAssertEqual(claims.first { $0.host == .pi && $0.canonicalSkillPath == shared.canonicalPath }?.exposureLevel, .indexed)
+            XCTAssertEqual(claims.first { $0.host == .codex && $0.canonicalSkillPath == shared.canonicalPath }?.exposureLevel, .disabled)
+        }
+    }
+
+    @MainActor
     func testS3_CodexRestoreKeepsUserWrittenEntriesAndComments() async throws {
         let home = try makeIsolatedHome("codex-user-entries-home")
         let project = try makeProjectDir("codex-user-entries", skills: [
@@ -539,11 +593,15 @@ final class ProjectSkillsE2ETests: XCTestCase {
     }
 }
 
+private var nodeBins: [String] {
+    let nodeVersions = "\(NSHomeDirectory())/.nvm/versions/node"
+    return ((try? FileManager.default.contentsOfDirectory(atPath: nodeVersions)) ?? [])
+        .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        .map { "\(nodeVersions)/\($0)/bin" }
+}
+
 private func resolveExecutable(_ name: String) -> String? {
     let home = NSHomeDirectory()
-    let nodeVersions = "\(home)/.nvm/versions/node"
-    let nodeBins = ((try? FileManager.default.contentsOfDirectory(atPath: nodeVersions)) ?? [])
-        .map { "\(nodeVersions)/\($0)/bin" }
     return (["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"] + nodeBins)
         .map { "\($0)/\(name)" }
         .first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -618,13 +676,14 @@ private final class PiReadback {
     func request(in cwd: URL, _ prompt: String) throws -> String {
         try Data().write(to: capture)
         let binDirectory = URL(fileURLWithPath: binary).deletingLastPathComponent().path
+        let searchPaths = nodeBins + [binDirectory, "/usr/bin", "/bin"]
         _ = try runProcess(
             binary, args: ["-p", "--no-session", "--provider", "mock", "--model", "mock-1", prompt],
             cwd: cwd, env: [
                 "HOME": home.path,
                 "PI_CODING_AGENT_DIR": home.appendingPathComponent(".pi/agent").path,
                 "MOCK_KEY": "test-key",
-                "PATH": "\(binDirectory):/usr/bin:/bin",
+                "PATH": searchPaths.joined(separator: ":"),
             ]
         )
         return String(decoding: try Data(contentsOf: capture), as: UTF8.self)
