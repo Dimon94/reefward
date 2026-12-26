@@ -44,6 +44,7 @@ func TestS1ReadAndRejectInvalidDrafts(t *testing.T) {
 	for _, bad := range []struct{ name, cmd, env, field string }{
 		{"", "probe", "", "Name"}, {"中文", "probe", "", "Name"}, {"a.b", "probe", "", "Name"}, {"a b", "probe", "", "Name"},
 		{"a", "  ", "", "CommandLine"}, {"a", `"" arg`, "", "CommandLine"}, {"a", `probe "open`, "", "CommandLine"},
+		{"a", `"C:\Program Files\echo.exe`, "", "CommandLine"},
 		{"a", "probe", "KEY=secret", "Environment"}, {"a", "probe", "1K=${KEY}", "Environment"}, {"a", "probe", "A=${K}\nB=${x y}", "Environment"},
 	} {
 		s, err := lib.Save(mcp.Change{Kind: mcp.Add, Draft: mcp.Draft{Name: bad.name, CommandLine: bad.cmd, Environment: bad.env, Assigned: true}})

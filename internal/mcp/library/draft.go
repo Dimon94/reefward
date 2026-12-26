@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -49,12 +50,14 @@ func splitCommand(line string) ([]string, bool) {
 	var word strings.Builder
 	var quote rune
 	started, escaped := false, false
-	for _, r := range line {
+	for i, r := range line {
 		switch {
 		case escaped:
 			word.WriteRune(r)
 			escaped = false
-		case r == '\\' && quote != '\'':
+		case runtime.GOOS != "windows" && r == '\\' && quote != '\'':
+			escaped = true
+		case runtime.GOOS == "windows" && quote == '"' && r == '"' && strings.HasPrefix(line[i+1:], `"`):
 			escaped = true
 		case quote != 0:
 			if r == quote {

@@ -1,9 +1,11 @@
 package panel_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -17,6 +19,26 @@ import (
 )
 
 func TestViewManagesPersonalEntry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Run("WindowsDrive", func(t *testing.T) {
+			managePersonalEntry(t, `C:\tools\echo.exe D:\data\file ""`, `C:\tools\echo.exe`, []string{`D:\data\file`, ""})
+		})
+		t.Run("WindowsSpaces", func(t *testing.T) {
+			managePersonalEntry(t, `"C:\Program Files\echo.exe" "D:\blue sky\" "say ""hi""" ""`,
+				`C:\Program Files\echo.exe`, []string{`D:\blue sky\`, `say "hi"`, ""})
+		})
+		t.Run("WindowsUNC", func(t *testing.T) {
+			managePersonalEntry(t, `\\host\share\echo.exe \\host\data\ ""`, `\\host\share\echo.exe`, []string{`\\host\data\`, ""})
+		})
+	} else {
+		t.Run("Escapes", func(t *testing.T) {
+			managePersonalEntry(t, `sample "a\\b\"c" ""`, "sample", []string{`a\b"c`, ""})
+		})
+	}
+	managePersonalEntry(t, `sample "blue sky" ""`, "sample", []string{"blue sky", ""})
+}
+
+func managePersonalEntry(t *testing.T, line, command string, args []string) {
 	loc := testkit.New(t)
 	t.Chdir(t.TempDir())
 	t.Setenv("HOME", loc.Home)
@@ -52,19 +74,48 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 		t.Fatal("缺少命令错误提示")
 	}
 	click("命令")
-	view.Type(`sample "blue sky" ""`)
+	view.SetClipboard(line)
+	view.Key(ui.Cmd, ui.KeyV)
 	click("环境变量引用")
 	view.Type("MODE=${TEST_MODE}")
 	if _, err := os.Stat(filepath.Join(loc.Home, ".claude.json")); !os.IsNotExist(err) || len(read().Entries) != 0 {
 		t.Fatal("提交前已有写入")
 	}
 	click("添加")
-	state := read()
-	if len(state.Entries) != 1 || state.Entries[0].HostState != mcp.Managed {
-		t.Fatal("未读回受管个人入口")
+	check := func(name string) mcp.LocalServer {
+		t.Helper()
+		state := read()
+		if len(state.Entries) != 1 || state.Entries[0].HostState != mcp.Managed {
+			t.Fatal("未读回受管个人入口")
+		}
+		server := state.Entries[0].Server
+		if server.Command != command || !slices.Equal(server.Arguments, args) {
+			t.Errorf("%s 资源库中的命令或参数与输入不符", name)
+		}
+		data, err := os.ReadFile(filepath.Join(loc.Home, ".claude.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var host struct {
+			MCPServers map[string]struct {
+				Command string
+				Args    []string
+			}
+		}
+		if err := json.Unmarshal(data, &host); err != nil {
+			t.Fatal(err)
+		}
+		entry := host.MCPServers[name]
+		if entry.Command != command || !slices.Equal(entry.Args, args) {
+			t.Errorf("%s 个人入口中的命令或参数与输入不符", name)
+		}
+		return server
 	}
-	id := state.Entries[0].Server.ID
+	id := check("echo").ID
 	click("编辑 echo")
+	if field, ok := view.AccessByRole(ui.RoleTextField, "命令"); !ok || field.Value != line {
+		t.Error("编辑回填改变了命令或参数的写法")
+	}
 	click("名称")
 	view.Key(ui.Cmd, ui.KeyA)
 	view.Type("green")
@@ -74,8 +125,8 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 		t.Fatal("取消移除改变了原登记")
 	}
 	click("保存")
-	server := read().Entries[0].Server
-	if server.ID != id || server.Name != "green" || !slices.Equal(server.Arguments, []string{"blue sky", ""}) || server.Environment["MODE"] != "${TEST_MODE}" {
+	server := check("green")
+	if server.ID != id || server.Name != "green" || server.Environment["MODE"] != "${TEST_MODE}" {
 		t.Fatal("编辑丢失草稿、身份、参数边界或引用")
 	}
 	click("启用 green")
