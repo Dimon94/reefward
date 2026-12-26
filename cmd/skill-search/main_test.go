@@ -145,6 +145,20 @@ func TestS1(t *testing.T) {
 			t.Errorf("正文为空 %q", path)
 		}
 	}
+	t.Run("Unicode", func(t *testing.T) {
+		dir := t.TempDir()
+		exact := filepath.Join(dir, "z-exact")
+		name := filepath.Join(dir, "b-name")
+		description := filepath.Join(dir, "a-description")
+		writeIndex(t, dir, skill("myStraße", "", name), skill("Straße", "", exact), skill("", "myStraße", description))
+		query(t, dir, dir, []string{"STRASSE"}, 0, exact+"\n"+name+"\n"+description+"\n", "")
+		query(t, dir, dir, []string{"se"}, 0, "", "")
+		writeIndex(t, dir, skill("ΟΣ", "", exact), skill("", "ﬃ", description), skill("İ", "", name))
+		query(t, dir, dir, []string{"ος"}, 0, exact+"\n", "")
+		query(t, dir, dir, []string{"ffi"}, 0, description+"\n", "")
+		query(t, dir, dir, []string{"i"}, 0, "", "")
+		query(t, dir, dir, []string{"i\u0307"}, 0, name+"\n", "")
+	})
 }
 
 func TestS2(t *testing.T) {
@@ -163,8 +177,15 @@ func TestS3(t *testing.T) {
 	dir := t.TempDir()
 	query(t, dir, dir, []string{"probe"}, 1, "", indexError)
 	index := filepath.Join(dir, "index.json")
-	must(t, os.WriteFile(index, []byte("[]"), 0600))
-	query(t, dir, dir, []string{"probe"}, 0, "", "")
+	for _, empty := range []string{"[]", "\ufeff[]"} {
+		must(t, os.WriteFile(index, []byte(empty), 0600))
+		query(t, dir, dir, []string{"probe"}, 0, "", "")
+	}
+	path := filepath.Join(dir, "SKILL.md")
+	hit := skill("probe", "", path)
+	hit["extra"] = json.Number("1e400")
+	writeIndex(t, dir, hit)
+	query(t, dir, dir, []string{"probe"}, 0, path+"\n", "")
 	for _, invalid := range []string{"[", "null", "[] []"} {
 		t.Run(invalid, func(t *testing.T) {
 			must(t, os.WriteFile(index, []byte(invalid), 0600))
@@ -183,6 +204,20 @@ func TestS4(t *testing.T) {
 		query(t, dir, dir, []string{"probe"}, 1, "", indexError)
 	}
 	reject(t, skill("other", "", "relative/SKILL.md"))
+	t.Run("UTF16", func(t *testing.T) {
+		quoted, err := json.Marshal(path)
+		must(t, err)
+		withSuffix := func(name, suffix string) row {
+			r := skill(name, "", path)
+			r["skill_md_path"] = json.RawMessage(string(quoted[:len(quoted)-1]) + suffix + `"`)
+			return r
+		}
+		for _, suffix := range []string{`\ud800`, `\uDC00`, `\ud800\u0041`} {
+			reject(t, withSuffix("other", suffix))
+		}
+		writeIndex(t, dir, withSuffix("probe", `\ud83d\ude00\ufffd�\\ud800`))
+		query(t, dir, dir, []string{"probe"}, 0, path+"😀\ufffd\ufffd\\ud800\n", "")
+	})
 	for _, sep := range "\r\n\v\f\u0085\u2028\u2029" {
 		t.Run(fmt.Sprintf("%U", sep), func(t *testing.T) {
 			reject(t, skill("other", "", path+string(sep)+"extra"))

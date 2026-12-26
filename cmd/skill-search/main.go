@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -53,15 +56,16 @@ func readIndex() ([]indexRow, bool) {
 	if err != nil || !utf8.Valid(data) {
 		return nil, false
 	}
-	var objects []map[string]any
+	data = bytes.TrimPrefix(data, []byte("\ufeff"))
+	var objects []map[string]json.RawMessage
 	if json.Unmarshal(data, &objects) != nil || objects == nil {
 		return nil, false
 	}
 	rows := make([]indexRow, len(objects))
 	for i, object := range objects {
-		name, hasName := object["name"].(string)
-		description, hasDescription := object["description"].(string)
-		path, hasPath := object["skill_md_path"].(string)
+		name, hasName := indexString(object["name"])
+		description, hasDescription := indexString(object["description"])
+		path, hasPath := indexString(object["skill_md_path"])
 		if !hasName || !hasDescription || !hasPath || !filepath.IsAbs(path) || strings.ContainsAny(path, "\r\n\v\f\u0085\u2028\u2029") {
 			return nil, false
 		}
@@ -70,17 +74,51 @@ func readIndex() ([]indexRow, bool) {
 	return rows, true
 }
 
+func indexString(raw json.RawMessage) (string, bool) {
+	var value string
+	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &value) != nil {
+		return "", false
+	}
+	// encoding/json 会把孤立代理码替换成 U+FFFD，须从原始转义区分合法的 U+FFFD。
+	if !strings.ContainsRune(value, utf8.RuneError) {
+		return value, true
+	}
+	for {
+		_, escape, found := bytes.Cut(raw, []byte{'\\'})
+		if !found {
+			return value, true
+		}
+		raw = escape[1:]
+		if escape[0] != 'u' {
+			continue
+		}
+		first, _ := strconv.ParseUint(string(raw[:4]), 16, 16)
+		raw = raw[4:]
+		if !utf16.IsSurrogate(rune(first)) {
+			continue
+		}
+		if !bytes.HasPrefix(raw, []byte(`\u`)) {
+			return "", false
+		}
+		second, _ := strconv.ParseUint(string(raw[2:6]), 16, 16)
+		if utf16.DecodeRune(rune(first), rune(second)) == utf8.RuneError {
+			return "", false
+		}
+		raw = raw[6:]
+	}
+}
+
 func search(rows []indexRow, query string) []string {
-	query = strings.ToLower(query)
+	query = fold(query).text
 	var exact, names, descriptions []string
 	for _, row := range rows {
-		name := strings.ToLower(row.name)
+		name := fold(row.name)
 		switch {
-		case name == query:
+		case name.text == query:
 			exact = append(exact, row.path)
-		case strings.Contains(name, query):
+		case name.contains(query):
 			names = append(names, row.path)
-		case strings.Contains(strings.ToLower(row.description), query):
+		case fold(row.description).contains(query):
 			descriptions = append(descriptions, row.path)
 		}
 	}
