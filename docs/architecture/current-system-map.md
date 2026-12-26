@@ -16,6 +16,14 @@ Status: 主窗口采用按来源分组的极简单一列表，支持顶部「个
 
 - 旧版迁移：首次启动前使用 repo://script/migrate_to_kitmesh.py，默认只读，显式传入 `--apply` 后迁移旧登记库、接管目录和受管宿主入口。常规启动只读取 KitMesh 数据目录。
 
+## Go 桌面 MCP 个人配置
+
+主窗口在 MCP 分区调用 repo://internal/mcp/panel/view.go 的 `View(loc)`。该入口复用窗口传入的个人目录，独立于技能搜索和扫描。面板、公共窗口接线与 Claude Code 新会话调用分别验收。
+
+- repo://internal/mcp/panel/ 通过 Signals 展示读回、草稿和确认。提交只走 `Panel.Submit`，重新核对走 `Reload`。
+- repo://internal/mcp/library/ 保存定义、分配、版本、待办和关联登记，决定可用动作。技能登记保持独立。
+- repo://internal/mcp/projection/ 独占 Claude Code 个人配置中受管入口的写入、回执和恢复。归属不明时保留现场。范围与检查见 repo://internal/mcp/AGENTS.md。
+
 ## Go 桌面读合同
 
 `go.mod` 和 `go.sum` 锁定共享模块和 MyGo 依赖。跨包签名与隔离样本见 repo://internal/AGENTS.md。运行 `go version`、`go list -m github.com/egoist/mygo` 和 `go test ./...` 核对版本与样本。样本通过只证明隔离目录和本地 Git 历史可用。
