@@ -502,6 +502,18 @@ final class ProjectSkillsE2ETests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testProjectEmptyViewOpensSettingsSheet() async throws {
+        let home = try makeIsolatedHome("empty-project-home")
+        let model = makeAppModel(home: home)
+        let driver = SkillSurfaceWindowDriver(model: model, animated: false)
+        defer { driver.close() }
+
+        try await driver.press("项目")
+        try await driver.press("打开设置")
+        _ = try await driver.element("添加项目文件夹…")
+    }
+
     private func makeIsolatedHome(_ name: String) throws -> URL {
         let dir = temporaryRoot.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

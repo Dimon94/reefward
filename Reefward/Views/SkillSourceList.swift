@@ -6,6 +6,7 @@ struct SkillSourceList<ResultBanner: View>: View {
     var open: (SkillDirectoryNode, String) -> Void = { _, _ in }
     var addSource: () -> Void = {}
     var openSkillIndex: () -> Void = {}
+    var openSettings: () -> Void = {}
     @ViewBuilder var resultBanner: () -> ResultBanner
 
     init(
@@ -14,6 +15,7 @@ struct SkillSourceList<ResultBanner: View>: View {
         open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
         addSource: @escaping () -> Void = {},
         openSkillIndex: @escaping () -> Void = {},
+        openSettings: @escaping () -> Void = {},
         @ViewBuilder resultBanner: @escaping () -> ResultBanner
     ) {
         self.model = model
@@ -21,6 +23,7 @@ struct SkillSourceList<ResultBanner: View>: View {
         self.open = open
         self.addSource = addSource
         self.openSkillIndex = openSkillIndex
+        self.openSettings = openSettings
         self.resultBanner = resultBanner
     }
 
@@ -29,7 +32,8 @@ struct SkillSourceList<ResultBanner: View>: View {
         titleBarLeadingInset: CGFloat = 0,
         open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
         addSource: @escaping () -> Void = {},
-        openSkillIndex: @escaping () -> Void = {}
+        openSkillIndex: @escaping () -> Void = {},
+        openSettings: @escaping () -> Void = {}
     ) where ResultBanner == EmptyView {
         self.init(
             model: model,
@@ -37,6 +41,7 @@ struct SkillSourceList<ResultBanner: View>: View {
             open: open,
             addSource: addSource,
             openSkillIndex: openSkillIndex,
+            openSettings: openSettings,
             resultBanner: { EmptyView() }
         )
     }
@@ -79,9 +84,18 @@ struct SkillSourceList<ResultBanner: View>: View {
         }
     }
 
-    private enum ScopeLayer: Hashable {
+    private enum ScopeLayer: String, CaseIterable, Identifiable {
         case personal
         case project
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .personal: "个人"
+            case .project: "项目"
+            }
+        }
     }
 
     private enum RowFocusTarget: Hashable {
@@ -733,30 +747,26 @@ struct SkillSourceList<ResultBanner: View>: View {
         }
     }
 
+    private var scopeSelection: Binding<ScopeLayer> {
+        Binding(
+            get: { activeLayer },
+            set: { layer in
+                userSelectedScope = true
+                scopeLayer = layer
+                if layer == .project { statusChoice = .all }
+            }
+        )
+    }
+
     private var scopeSegmentControl: some View {
-        HStack(spacing: 2) {
-            ForEach([(ScopeLayer.personal, "个人"), (ScopeLayer.project, "项目")], id: \.0) { layer, title in
-                let selected = activeLayer == layer
-                Button(title) {
-                    userSelectedScope = true
-                    scopeLayer = layer
-                    if layer == .project { statusChoice = .all }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? .primary : .secondary)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(
-                    selected ? DesignTokens.Surface.pop : .clear,
-                    in: .rect(cornerRadius: 5)
-                )
-                .accessibilityAddTraits(selected ? .isSelected : [])
+        Picker("技能范围", selection: scopeSelection) {
+            ForEach(ScopeLayer.allCases) { layer in
+                Text(layer.title).tag(layer)
             }
         }
-        .padding(2)
-        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
-        .accessibilityElement(children: .contain)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
         .accessibilityLabel("技能范围")
     }
 
@@ -771,21 +781,26 @@ struct SkillSourceList<ResultBanner: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignTokens.Space.cardPadding)
-        .prototypeCardSurface()
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     private var projectEmptyView: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("还没有找到项目技能")
-                .font(.system(size: 15, weight: .semibold))
-            Text("用 Claude Code 或 Codex 打开过且包含技能的项目会自动列出；其余项目可在设置页手动添加。")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: DesignTokens.Space.section) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("还没有找到项目技能")
+                    .font(.system(size: 15, weight: .semibold))
+                Text("用 Claude Code 或 Codex 打开过且包含技能的项目会自动列出；其余项目可在设置页手动添加。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button("打开设置", action: openSettings)
+                .buttonStyle(.prototypeSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignTokens.Space.cardPadding)
-        .prototypeCardSurface()
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     private func projectCard(_ group: ProjectSkillGroup, hosts: [AgentHost]) -> some View {

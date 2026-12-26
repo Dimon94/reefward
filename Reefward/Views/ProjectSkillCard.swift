@@ -43,7 +43,7 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
                 .padding(.vertical, 8)
             }
         }
-        .prototypeCardSurface()
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .padding(.bottom, DesignTokens.Space.block)
     }
 
@@ -77,13 +77,15 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
             if let single { moreMenu(single) }
             exposureControls(subject: group.title, issueID: group.id, items: group.skills)
 
-            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 22, height: 22)
-                .contentShape(.rect)
-                .onTapGesture(perform: toggleGroup)
-                .accessibilityHidden(true)
+            Button(action: toggleGroup) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(isExpanded ? "收起" : "展开") \(group.title)")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -97,21 +99,36 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
         PrototypeHairline()
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                    Text(item.displayName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !item.summary.isEmpty {
-                        Text(item.summary)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                Button {
+                    openSkill(item.node, item.displayName)
+                } label: {
+                    VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
+                        Text(item.displayName)
+                            .font(.system(size: 13, weight: .semibold))
                             .lineLimit(1)
+                            .truncationMode(.middle)
+                        if !item.summary.isEmpty {
+                            Text(item.summary)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-                .onTapGesture { openSkill(item.node, item.displayName) }
+                .buttonStyle(.plain)
+                .focusable(true, interactions: .automatic)
+                .onKeyPress(.return) {
+                    openSkill(item.node, item.displayName)
+                    return .handled
+                }
+                .onKeyPress(.space) {
+                    openSkill(item.node, item.displayName)
+                    return .handled
+                }
+                .accessibilityLabel("查看 \(item.displayName) 内容")
+                .accessibilityHint("打开技能文档")
 
                 moreMenu(item)
                 exposureControls(subject: "\(group.title) · \(item.displayName)", issueID: item.id, items: [item])
@@ -188,59 +205,43 @@ struct ProjectSkillCard<FocusTarget: Hashable>: View {
         }
         HStack(spacing: DesignTokens.Space.inline) {
             ForEach(hosts, id: \.self) { host in
-                hostChip(host, subject: subject, issueID: issueID, items: items, isWaiting: isWaiting)
-            }
-        }
-    }
+                let support = HostProfiles.profile(for: host).projectExposureSupport
+                let readable = items.filter { $0.hosts.contains(host) }
+                let disabledItems = readable.filter { $0.level(for: host) == .disabled }
+                let present = !readable.isEmpty
+                let enabled = readable.count > disabledItems.count
+                let isPartial = enabled && !disabledItems.isEmpty
+                let isSupported = support.supports(.disabled) && support.supports(.direct)
+                let stateText: String = {
+                    if !present { return "未关联" }
+                    if !support.isAnySupported { return "不支持控制" }
+                    if isPartial { return "部分启用" }
+                    return aggregatedLevel(for: readable, hosts: [host])?.displayName ?? "各不相同"
+                }()
+                let helpText: String = {
+                    if !present { return "\(host.displayName) 不读取该项目的此技能目录。" }
+                    if let reason = support.hostUnsupportedReason { return reason }
+                    return "\(host.displayName)：\(stateText)（点击切换停用/常驻自动）"
+                }()
 
-    private func hostChip(
-        _ host: AgentHost, subject: String, issueID: String, items: [ProjectSkillItem], isWaiting: Bool
-    ) -> some View {
-        let support = HostProfiles.profile(for: host).projectExposureSupport
-        let readable = items.filter { $0.hosts.contains(host) }
-        let disabledItems = readable.filter { $0.level(for: host) == .disabled }
-        let present = !readable.isEmpty
-        let enabled = readable.count > disabledItems.count
-        let isPartial = enabled && !disabledItems.isEmpty
-        let canToggle = present && support.supports(.disabled) && support.supports(.direct) && !isWaiting
-        let stateText: String = {
-            if !present { return "未关联" }
-            if !support.isAnySupported { return "不支持控制" }
-            if isPartial { return "部分启用" }
-            return aggregatedLevel(for: readable, hosts: [host])?.displayName ?? "各不相同"
-        }()
-        let helpText: String = {
-            if !present { return "\(host.displayName) 不读取该项目的此技能目录。" }
-            if let reason = support.hostUnsupportedReason { return reason }
-            return "\(host.displayName)：\(stateText)（点击切换停用/常驻自动）"
-        }()
-
-        return Button {
-            guard canToggle else { return }
-            if disabledItems.isEmpty {
-                setExposure(issueID, readable, [host], .disabled)
-            } else {
-                setExposure(issueID, disabledItems, [host], .direct)
-            }
-        } label: {
-            HostLogo(host: host)
-                .grayscale(enabled ? 0 : 1)
-                .opacity(present ? (support.isAnySupported ? (enabled ? 1 : 0.35) : 0.45) : 0.2)
-                .frame(width: 30, height: 30)
-                .background(enabled ? DesignTokens.Surface.pop : .clear, in: .rect(cornerRadius: DesignTokens.Radius.host))
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.host)
-                        .strokeBorder(
-                            isPartial ? Color.secondary : enabled ? DesignTokens.Surface.hostBorder : .clear,
-                            style: StrokeStyle(lineWidth: 1, dash: isPartial ? [3, 2] : [])
-                        )
+                HostToggle(
+                    subject: subject,
+                    host: host,
+                    isOn: isPartial ? nil : enabled,
+                    isWaiting: isWaiting,
+                    isPresent: present,
+                    isSupported: isSupported,
+                    stateTextOverride: stateText,
+                    helpTextOverride: helpText
+                ) {
+                    if disabledItems.isEmpty {
+                        setExposure(issueID, readable, [host], .disabled)
+                    } else {
+                        setExposure(issueID, disabledItems, [host], .direct)
+                    }
                 }
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(!canToggle)
-        .help(helpText)
-        .accessibilityLabel("\(subject)，\(host.displayName)")
-        .accessibilityValue(stateText)
     }
 
     @ViewBuilder

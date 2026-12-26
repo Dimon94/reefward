@@ -150,6 +150,7 @@ struct ContentView: View {
                 open: { reader = SkillReaderSelection(node: $0, name: $1) },
                 addSource: { sourceSheet = .publicGit },
                 openSkillIndex: { showsSkillIndex = true },
+                openSettings: { showsProjectScanRoots = true },
                 resultBanner: {
                     VStack(spacing: 0) {
                         if let report = model.loadReport, report.hasData {

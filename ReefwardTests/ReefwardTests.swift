@@ -460,6 +460,22 @@ final class ReefwardTests: XCTestCase {
             sourceList.components(separatedBy: ".sheet(").count - 1,
             sourceList.components(separatedBy: ".reefwardGlassSurface(.modal").count - 1
         )
+        XCTAssertGreaterThanOrEqual(
+            sourceList.components(separatedBy: ".pickerStyle(.segmented)").count - 1,
+            2
+        )
+        XCTAssertTrue(sourceList.contains("Button(\"打开设置\", action: openSettings)"))
+        XCTAssertGreaterThanOrEqual(
+            sourceList.components(separatedBy: ".reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))").count - 1,
+            2
+        )
+
+        let projectCard = try String(contentsOf: viewsURL.appendingPathComponent("ProjectSkillCard.swift"), encoding: .utf8)
+        XCTAssertTrue(projectCard.contains(".reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))"))
+        XCTAssertFalse(projectCard.contains(".prototypeCardSurface()"))
+        XCTAssertFalse(projectCard.contains(".onTapGesture"))
+        XCTAssertTrue(projectCard.contains("HostToggle("))
+        XCTAssertFalse(projectCard.contains("private func hostChip("))
     }
 
     func testFourHundredSkillsScanAndReadModelPerformance() throws {

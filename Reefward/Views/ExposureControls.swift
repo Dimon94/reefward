@@ -229,30 +229,44 @@ struct HostToggle: View {
     let host: AgentHost
     let isOn: Bool?
     let isWaiting: Bool
+    var isPresent: Bool = true
+    var isSupported: Bool = true
+    var stateTextOverride: String? = nil
+    var helpTextOverride: String? = nil
     let toggle: () -> Void
     @State private var isHovered = false
 
+    private var isInteractive: Bool { isPresent && isSupported && !isWaiting }
+
     private var fillColor: Color {
-        if isHovered { return DesignTokens.Surface.inset }
+        if !isPresent { return .clear }
+        if isHovered && isInteractive { return DesignTokens.Surface.inset }
         return isOn == false ? .clear : DesignTokens.Surface.pop
     }
 
     private var borderColor: Color {
+        if !isPresent { return .clear }
         switch isOn {
-        case true?: DesignTokens.Surface.hostBorder
-        case nil: Color.secondary
-        case false?: .clear
+        case true?: return DesignTokens.Surface.hostBorder
+        case nil: return Color.secondary
+        case false?: return .clear
         }
+    }
+
+    private var logoOpacity: Double {
+        if !isPresent { return 0.2 }
+        if !isSupported { return 0.45 }
+        return isOn == false ? 0.3 : isOn == nil ? 0.7 : 1
     }
 
     var body: some View {
         Button {
-            guard !isWaiting else { return }
+            guard isInteractive else { return }
             toggle()
         } label: {
             HostLogo(host: host)
-                .grayscale(isOn == false ? 1 : 0)
-                .opacity(isOn == false ? 0.3 : isOn == nil ? 0.7 : 1)
+                .grayscale(!isPresent || isOn == false ? 1 : 0)
+                .opacity(logoOpacity)
                 .frame(width: 30, height: 30)
                 .background(fillColor, in: .rect(cornerRadius: DesignTokens.Radius.host))
                 .overlay {
@@ -266,28 +280,29 @@ struct HostToggle: View {
         }
         .buttonStyle(.pressFeedback)
         .onHover { isHovered = $0 }
-        .disabled(isWaiting)
+        .disabled(!isInteractive)
         .focusable(true, interactions: .automatic)
         .onKeyPress(.return) {
-            guard !isWaiting else { return .ignored }
+            guard isInteractive else { return .ignored }
             toggle()
             return .handled
         }
         .onKeyPress(.space) {
-            guard !isWaiting else { return .ignored }
+            guard isInteractive else { return .ignored }
             toggle()
             return .handled
         }
-        .help("\(host.displayName)：\(stateText)")
+        .help(helpTextOverride ?? "\(host.displayName)：\(stateText)")
         .accessibilityLabel("\(subject)，\(host.displayName)")
         .accessibilityValue(stateText)
     }
 
     private var stateText: String {
+        if let stateTextOverride { return stateTextOverride }
         switch isOn {
-        case true?: "已启用"
-        case false?: "已停用"
-        case nil: "部分启用"
+        case true?: return "已启用"
+        case false?: return "已停用"
+        case nil: return "部分启用"
         }
     }
 }
