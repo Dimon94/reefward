@@ -460,4 +460,355 @@ final class DiscoveryIOCoordinatorTests: XCTestCase {
             "MainActor stalled for \(checkMetrics.maxStallSeconds)s during checkNow"
         )
     }
+
+    private func makeLinkedGitWorkTree(at dir: URL) throws {
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "gitdir: /tmp/reefward-placeholder-gitdir\n".write(
+            to: dir.appendingPathComponent(".git"),
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
+    private func writeClaudeProjects(home: URL, paths: [String]) throws {
+        var projects: [String: [String: Any]] = [:]
+        for path in paths { projects[path] = [:] }
+        let data = try JSONSerialization.data(withJSONObject: ["projects": projects], options: [.prettyPrinted])
+        try data.write(to: home.appendingPathComponent(".claude.json"))
+    }
+
+    private func writeCodexConfig(home: URL, projectPaths: [String]) throws {
+        let codexDir = home.appendingPathComponent(".codex", isDirectory: true)
+        try fm.createDirectory(at: codexDir, withIntermediateDirectories: true)
+        let lines = projectPaths.map { "[projects.\"\($0)\"]\ntrust_level = \"trusted\"\n" }.joined(separator: "\n")
+        try lines.write(to: codexDir.appendingPathComponent("config.toml"), atomically: true, encoding: .utf8)
+    }
+
+    private static func isRunningOnMainThread() -> Bool {
+        Thread.isMainThread
+    }
+
+    private struct WorktreeTrackingGitClient: GitInspecting, GitExecuting {
+        struct State: Sendable {
+            var commonGitDirCalls: [String] = []
+            var mainThreadViolations: [String] = []
+        }
+
+        let commonDirByPath: [String: String]
+        let state = OSAllocatedUnfairLock(initialState: State())
+
+        func fetch(remote: String, upstreamRef: String, at checkoutPath: String) async throws {}
+
+        func fastForward(to targetSHA: String, at checkoutPath: String) async throws {}
+
+        func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+            let sha = "1111111111111111111111111111111111111111"
+            return CheckoutGitFacts(
+                checkoutPath: checkoutPath,
+                gitCommonDirectory: (checkoutPath as NSString).appendingPathComponent(".git"),
+                head: .branch(name: "main", sha: sha),
+                originRemoteURL: "https://example.com/team/skills.git",
+                upstream: nil,
+                dirty: .clean,
+                relativePosition: .unknown,
+                worktrees: [GitWorktree(path: checkoutPath, branch: "main")],
+                siblingBranchConflict: false,
+                inspectionFailure: nil
+            )
+        }
+
+        func commonGitDir(at path: String) async -> String? {
+            let isMain = DiscoveryIOCoordinatorTests.isRunningOnMainThread()
+            state.withLock {
+                $0.commonGitDirCalls.append(path)
+                if isMain { $0.mainThreadViolations.append(path) }
+            }
+            return commonDirByPath[path]
+        }
+    }
+
+    func testDeduplicateWorktreesCapsConcurrencyAtSix() async throws {
+        var paths: [String] = []
+        var expectedCommonByCanonical: [String: String] = [:]
+        for index in 0..<12 {
+            let dir = tmp.appendingPathComponent("wt-\(index)", isDirectory: true)
+            try makeLinkedGitWorkTree(at: dir)
+            let canonical = Discovery.resolveCanonical(dir.path)
+            paths.append(dir.path)
+            expectedCommonByCanonical[canonical] = tmp.appendingPathComponent("common-\(index)/.git").path
+        }
+
+        struct CounterState: Sendable {
+            var inFlight = 0
+            var maxInFlight = 0
+            var totalCalls = 0
+        }
+        let counter = OSAllocatedUnfairLock(initialState: CounterState())
+        let commonByCanonical = expectedCommonByCanonical
+
+        let deduplicated = await HostProjectRecordReader.deduplicateWorktrees(paths) { canonical in
+            counter.withLock {
+                $0.inFlight += 1
+                $0.totalCalls += 1
+                if $0.inFlight > $0.maxInFlight {
+                    $0.maxInFlight = $0.inFlight
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            counter.withLock { $0.inFlight -= 1 }
+            return commonByCanonical[canonical]
+        }
+
+        let metrics = counter.withLock { $0 }
+        XCTAssertEqual(metrics.totalCalls, 12)
+        XCTAssertGreaterThan(metrics.maxInFlight, 1)
+        XCTAssertLessThanOrEqual(metrics.maxInFlight, HostProjectRecordReader.maxConcurrentWorktreeLookups)
+        XCTAssertEqual(deduplicated, paths.map(Discovery.resolveCanonical))
+    }
+
+    func testDeduplicateWorktreesStopsLaunchingTasksOnCancellation() async throws {
+        var paths: [String] = []
+        for index in 0..<16 {
+            let dir = tmp.appendingPathComponent("cancel-wt-\(index)", isDirectory: true)
+            try makeLinkedGitWorkTree(at: dir)
+            paths.append(dir.path)
+        }
+
+        let startedCount = OSAllocatedUnfairLock(initialState: 0)
+        let capturedPaths = paths
+        let task = Task {
+            await HostProjectRecordReader.deduplicateWorktrees(capturedPaths) { _ in
+                startedCount.withLock { $0 += 1 }
+                try? await Task.sleep(for: .milliseconds(250))
+                return "/tmp/common/.git"
+            }
+        }
+
+        while startedCount.withLock({ $0 }) < HostProjectRecordReader.maxConcurrentWorktreeLookups {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        task.cancel()
+        let result = await task.value
+
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertLessThanOrEqual(startedCount.withLock { $0 }, HostProjectRecordReader.maxConcurrentWorktreeLookups)
+    }
+
+    func testDeduplicateWorktreesPreservesOrderMainPrioritySubdirectoriesAndNonGitFallback() async throws {
+        let repoA = tmp.appendingPathComponent("repoA", isDirectory: true)
+        let repoASub = repoA.appendingPathComponent("packages/web", isDirectory: true)
+        let repoAWt1 = tmp.appendingPathComponent("repoA-wt1", isDirectory: true)
+        let repoAWt1Sub = repoAWt1.appendingPathComponent("packages/web", isDirectory: true)
+        let repoAWt2 = tmp.appendingPathComponent("repoA-wt2", isDirectory: true)
+        let repoBWtB = tmp.appendingPathComponent("repoB-wt-b", isDirectory: true)
+        let repoBWtA = tmp.appendingPathComponent("repoB-wt-a", isDirectory: true)
+        let repoCBroken = tmp.appendingPathComponent("repoC-broken", isDirectory: true)
+        let plainDir = tmp.appendingPathComponent("plain-dir", isDirectory: true)
+
+        try makeGitWorkTree(at: repoA)
+        try fm.createDirectory(at: repoASub, withIntermediateDirectories: true)
+        try makeLinkedGitWorkTree(at: repoAWt1)
+        try fm.createDirectory(at: repoAWt1Sub, withIntermediateDirectories: true)
+        try makeLinkedGitWorkTree(at: repoAWt2)
+        try makeLinkedGitWorkTree(at: repoBWtB)
+        try makeLinkedGitWorkTree(at: repoBWtA)
+        try makeLinkedGitWorkTree(at: repoCBroken)
+        try fm.createDirectory(at: plainDir, withIntermediateDirectories: true)
+
+        let repoACommon = Discovery.resolveCanonical(repoA.appendingPathComponent(".git").path)
+        let repoBCommon = tmp.appendingPathComponent("repoB-common/.git").path
+
+        let canonicalAWt1Sub = Discovery.resolveCanonical(repoAWt1Sub.path)
+        let canonicalAWt2 = Discovery.resolveCanonical(repoAWt2.path)
+        let canonicalBWtB = Discovery.resolveCanonical(repoBWtB.path)
+        let canonicalBWtA = Discovery.resolveCanonical(repoBWtA.path)
+        let canonicalCBroken = Discovery.resolveCanonical(repoCBroken.path)
+
+        let delaysMs: [String: Int] = [
+            canonicalAWt2: 60,
+            canonicalAWt1Sub: 45,
+            canonicalBWtB: 30,
+            canonicalBWtA: 10,
+            canonicalCBroken: 5,
+        ]
+        let commonByCanonical: [String: String] = [
+            canonicalAWt2: repoACommon,
+            canonicalAWt1Sub: repoACommon,
+            canonicalBWtB: repoBCommon,
+            canonicalBWtA: repoBCommon,
+        ]
+
+        let input = [
+            repoAWt2.path,
+            repoAWt1Sub.path,
+            repoBWtB.path,
+            plainDir.path,
+            repoA.path,
+            repoASub.path,
+            repoBWtA.path,
+            repoCBroken.path,
+        ]
+
+        let deduplicated = await HostProjectRecordReader.deduplicateWorktrees(input) { canonical in
+            if let delay = delaysMs[canonical] {
+                try? await Task.sleep(for: .milliseconds(delay))
+            }
+            return commonByCanonical[canonical]
+        }
+
+        XCTAssertEqual(deduplicated, [
+            Discovery.resolveCanonical(repoA.path),
+            Discovery.resolveCanonical(repoASub.path),
+            canonicalBWtA,
+            Discovery.resolveCanonical(plainDir.path),
+            canonicalCBroken,
+        ])
+    }
+
+    @MainActor
+    func testDiscoverHostProjectsRunsOffMainThreadWithSinglePassSkillRootLookup() async throws {
+        let home = tmp.appendingPathComponent("host-discovery-home", isDirectory: true)
+        let personalRoot = home.appendingPathComponent(".agents/skills", isDirectory: true)
+        try fm.createDirectory(at: personalRoot, withIntermediateDirectories: true)
+
+        let mainRepo = tmp.appendingPathComponent("shared-main", isDirectory: true)
+        let linkedWt = tmp.appendingPathComponent("shared-wt", isDirectory: true)
+        let standalone = tmp.appendingPathComponent("standalone-proj", isDirectory: true)
+        let emptyProj = tmp.appendingPathComponent("empty-proj", isDirectory: true)
+
+        try makeGitWorkTree(at: mainRepo)
+        try writeSkill(at: mainRepo.appendingPathComponent(".agents/skills/main-skill"), name: "main-skill")
+        try makeLinkedGitWorkTree(at: linkedWt)
+        try writeSkill(at: linkedWt.appendingPathComponent(".agents/skills/main-skill"), name: "main-skill")
+        try writeSkill(at: standalone.appendingPathComponent(".claude/skills/solo-skill"), name: "solo-skill")
+        try fm.createDirectory(at: emptyProj, withIntermediateDirectories: true)
+
+        try writeClaudeProjects(home: home, paths: [linkedWt.path, standalone.path, emptyProj.path])
+        try writeCodexConfig(home: home, projectPaths: [mainRepo.path, standalone.path])
+
+        let mainCanonical = Discovery.resolveCanonical(mainRepo.path)
+        let linkedCanonical = Discovery.resolveCanonical(linkedWt.path)
+        let standaloneCanonical = Discovery.resolveCanonical(standalone.path)
+        let emptyCanonical = Discovery.resolveCanonical(emptyProj.path)
+        let mainGitDir = Discovery.resolveCanonical(mainRepo.appendingPathComponent(".git").path)
+
+        let coordinator = DiscoveryIOCoordinator(
+            projectionReconciler: ThreadRecordingReconciler(),
+            legacyResidue: ThreadRecordingLegacyResidue(),
+            personalRoots: [personalRoot.path],
+            homeDirectory: home
+        )
+
+        struct LookupState: Sendable {
+            var skillRootCounts: [String: Int] = [:]
+            var mainThreadViolations: [String] = []
+        }
+        let lookupState = OSAllocatedUnfairLock(initialState: LookupState())
+
+        let discovery = await coordinator.discoverHostProjects(
+            commonGitDir: { path in
+                if Self.isRunningOnMainThread() {
+                    lookupState.withLock { $0.mainThreadViolations.append("commonGitDir:\(path)") }
+                }
+                return path == linkedCanonical ? mainGitDir : nil
+            },
+            skillRoots: { projectPath in
+                let isMain = Self.isRunningOnMainThread()
+                lookupState.withLock {
+                    $0.skillRootCounts[projectPath, default: 0] += 1
+                    if isMain { $0.mainThreadViolations.append("skillRoots:\(projectPath)") }
+                }
+                return HostProjectRecordReader.existingSkillRoots(in: projectPath)
+            }
+        )
+
+        let recorded = lookupState.withLock { $0 }
+        XCTAssertTrue(recorded.mainThreadViolations.isEmpty, "Off-MainActor violation: \(recorded.mainThreadViolations)")
+        XCTAssertEqual(recorded.skillRootCounts[mainCanonical], 1)
+        XCTAssertEqual(recorded.skillRootCounts[linkedCanonical], 1)
+        XCTAssertEqual(recorded.skillRootCounts[standaloneCanonical], 1)
+        XCTAssertEqual(recorded.skillRootCounts[emptyCanonical], 1)
+        XCTAssertEqual(discovery.deduplicatedProjectPaths, [mainCanonical, standaloneCanonical])
+        XCTAssertEqual(
+            discovery.skillRoots,
+            [
+                "\(mainCanonical)/.agents/skills",
+                "\(standaloneCanonical)/.claude/skills",
+            ]
+        )
+        XCTAssertEqual(
+            Set(discovery.recordScan.projectPaths),
+            Set([mainCanonical, linkedCanonical, standaloneCanonical])
+        )
+        XCTAssertEqual(
+            discovery.recordScan.skillRootsByProject[mainCanonical],
+            ["\(mainCanonical)/.agents/skills"]
+        )
+
+        let trackingGit = WorktreeTrackingGitClient(commonDirByPath: [linkedCanonical: mainGitDir])
+        let model = AppModel(
+            personalRoots: [personalRoot.path],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: tmp.appendingPathComponent("host-discovery-data")),
+            gitInspector: trackingGit,
+            gitExecutor: trackingGit,
+            projectionReconciler: ThreadRecordingReconciler(),
+            legacyResidue: ThreadRecordingLegacyResidue()
+        )
+        await model.start()
+
+        let gitState = trackingGit.state.withLock { $0 }
+        XCTAssertEqual(gitState.commonGitDirCalls, [linkedCanonical])
+        XCTAssertTrue(gitState.mainThreadViolations.isEmpty)
+        XCTAssertTrue(model.readModel.projectRecordWarnings.isEmpty)
+        XCTAssertEqual(
+            model.readModel.automaticProjectRoots,
+            Set([mainCanonical, linkedCanonical, standaloneCanonical])
+        )
+        XCTAssertEqual(
+            Set(model.readModel.projectSkillGroups.map(\.rootPath)),
+            Set([mainCanonical, standaloneCanonical])
+        )
+    }
+
+    func testDeduplicateWorktreesParallelBenchmarkReducesWallTime() async throws {
+        var paths: [String] = []
+        var commonByCanonical: [String: String] = [:]
+        for index in 0..<12 {
+            let dir = tmp.appendingPathComponent("bench-wt-\(index)", isDirectory: true)
+            try makeLinkedGitWorkTree(at: dir)
+            let canonical = Discovery.resolveCanonical(dir.path)
+            paths.append(dir.path)
+            commonByCanonical[canonical] = tmp.appendingPathComponent("bench-common-\(index % 4)/.git").path
+        }
+
+        let lookupTable = commonByCanonical
+        let clock = ContinuousClock()
+
+        let serialStart = clock.now
+        let serialResult = await HostProjectRecordReader.deduplicateWorktrees(paths, maxConcurrency: 1) { canonical in
+            try? await Task.sleep(for: .milliseconds(40))
+            return lookupTable[canonical]
+        }
+        let serialElapsed = serialStart.duration(to: clock.now)
+
+        let parallelStart = clock.now
+        let parallelResult = await HostProjectRecordReader.deduplicateWorktrees(paths) { canonical in
+            try? await Task.sleep(for: .milliseconds(40))
+            return lookupTable[canonical]
+        }
+        let parallelElapsed = parallelStart.duration(to: clock.now)
+
+        let serialSeconds = Double(serialElapsed.components.seconds) +
+            Double(serialElapsed.components.attoseconds) / 1_000_000_000_000_000_000.0
+        let parallelSeconds = Double(parallelElapsed.components.seconds) +
+            Double(parallelElapsed.components.attoseconds) / 1_000_000_000_000_000_000.0
+
+        XCTAssertEqual(parallelResult, serialResult)
+        XCTAssertLessThan(
+            parallelSeconds,
+            serialSeconds * 0.6,
+            "Parallel deduplication (\(parallelSeconds)s) was not significantly faster than serial (\(serialSeconds)s)"
+        )
+    }
 }

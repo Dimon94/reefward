@@ -2,12 +2,25 @@ import Foundation
 
 struct HostProjectRecordScan: Equatable, Sendable {
     let projectPaths: [String]
+    let skillRootsByProject: [String: [String]]
     let warnings: [String]
 
-    static let empty = HostProjectRecordScan(projectPaths: [], warnings: [])
+    init(
+        projectPaths: [String],
+        skillRootsByProject: [String: [String]] = [:],
+        warnings: [String]
+    ) {
+        self.projectPaths = projectPaths
+        self.skillRootsByProject = skillRootsByProject
+        self.warnings = warnings
+    }
+
+    static let empty = HostProjectRecordScan(projectPaths: [], skillRootsByProject: [:], warnings: [])
 }
 
 enum HostProjectRecordReader {
+    static let maxConcurrentWorktreeLookups = 6
+
     static let projectSkillRootRelativePaths: [String] = [
         ".claude/skills",
         ".agents/skills",
@@ -31,7 +44,8 @@ enum HostProjectRecordReader {
 
     static func read(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        personalRoots: [String]? = nil
+        personalRoots: [String]? = nil,
+        skillRoots: (String) -> [String] = { HostProjectRecordReader.existingSkillRoots(in: $0) }
     ) -> HostProjectRecordScan {
         let disk = FileManager.default
         let homeCanonical = Discovery.resolveCanonical(homeDirectory.path)
@@ -70,47 +84,121 @@ enum HostProjectRecordReader {
 
         var seen = Set<String>()
         var validPaths: [String] = []
+        var skillRootsByProject: [String: [String]] = [:]
         for raw in rawPaths {
             guard raw.hasPrefix("/") else { continue }
             var isDir: ObjCBool = false
             guard disk.fileExists(atPath: raw, isDirectory: &isDir), isDir.boolValue else { continue }
             let canonical = Discovery.resolveCanonical(raw)
+            guard seen.insert(canonical).inserted else { continue }
             guard passesProjectGuardrails(canonical, homeCanonical: homeCanonical, personalRoots: resolvedPersonalRoots) else {
                 continue
             }
-            guard !existingSkillRoots(in: canonical).isEmpty else {
+            let foundSkillRoots = skillRoots(canonical)
+            guard !foundSkillRoots.isEmpty else {
                 continue
             }
-            if seen.insert(canonical).inserted {
-                validPaths.append(canonical)
-            }
+            validPaths.append(canonical)
+            skillRootsByProject[canonical] = foundSkillRoots
         }
-        return HostProjectRecordScan(projectPaths: validPaths, warnings: warnings)
+        return HostProjectRecordScan(
+            projectPaths: validPaths,
+            skillRootsByProject: skillRootsByProject,
+            warnings: warnings
+        )
     }
 
     static func deduplicateWorktrees(
         _ paths: [String],
-        commonGitDir: @Sendable (String) async -> String?
+        maxConcurrency: Int = maxConcurrentWorktreeLookups,
+        commonGitDir: @escaping @Sendable (String) async -> String?
     ) async -> [String] {
+        guard !paths.isEmpty, !Task.isCancelled else { return [] }
+
         struct ProjectKey: Hashable {
             let commonDir: String
             let relativePath: String
         }
+        struct ClassifiedPath {
+            let canonical: String
+            let checkout: (root: String, isMain: Bool)?
+        }
+
+        let classified: [ClassifiedPath] = paths.map { path in
+            let canonical = Discovery.resolveCanonical(path)
+            return ClassifiedPath(canonical: canonical, checkout: enclosingCheckout(of: canonical))
+        }
+
+        var linkedPaths: [String] = []
+        var seenLinked = Set<String>()
+        for item in classified {
+            if let checkout = item.checkout, !checkout.isMain, seenLinked.insert(item.canonical).inserted {
+                linkedPaths.append(item.canonical)
+            }
+        }
+
+        let resolvedCommonDirs: [String: String]
+        if linkedPaths.isEmpty {
+            resolvedCommonDirs = [:]
+        } else {
+            let limit = max(1, min(maxConcurrency, linkedPaths.count))
+            resolvedCommonDirs = await withTaskGroup(of: (String, String?).self) { group in
+                var results: [String: String] = [:]
+                results.reserveCapacity(linkedPaths.count)
+                var nextIndex = 0
+
+                while nextIndex < limit {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        return results
+                    }
+                    let canonical = linkedPaths[nextIndex]
+                    nextIndex += 1
+                    group.addTask {
+                        guard !Task.isCancelled else { return (canonical, nil) }
+                        return (canonical, await commonGitDir(canonical))
+                    }
+                }
+
+                for await (canonical, resolved) in group {
+                    if Task.isCancelled {
+                        group.cancelAll()
+                        break
+                    }
+                    if let resolved {
+                        results[canonical] = Discovery.resolveCanonical(resolved)
+                    }
+                    if nextIndex < linkedPaths.count {
+                        let nextCanonical = linkedPaths[nextIndex]
+                        nextIndex += 1
+                        group.addTask {
+                            guard !Task.isCancelled else { return (nextCanonical, nil) }
+                            return (nextCanonical, await commonGitDir(nextCanonical))
+                        }
+                    }
+                }
+
+                return results
+            }
+        }
+
+        guard !Task.isCancelled else { return [] }
+
         var order: [ProjectKey] = []
         var groups: [ProjectKey: [(path: String, isMain: Bool)]] = [:]
         var nonGit: [String] = []
 
-        for path in paths {
-            let canonical = Discovery.resolveCanonical(path)
-            guard let checkout = enclosingCheckout(of: canonical) else {
+        for item in classified {
+            let canonical = item.canonical
+            guard let checkout = item.checkout else {
                 nonGit.append(canonical)
                 continue
             }
             let commonDir: String
             if checkout.isMain {
                 commonDir = Discovery.resolveCanonical(checkout.root + "/.git")
-            } else if let resolved = await commonGitDir(canonical) {
-                commonDir = Discovery.resolveCanonical(resolved)
+            } else if let resolved = resolvedCommonDirs[canonical] {
+                commonDir = resolved
             } else {
                 nonGit.append(canonical)
                 continue

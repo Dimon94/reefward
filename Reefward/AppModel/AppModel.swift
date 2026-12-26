@@ -741,23 +741,24 @@ final class AppModel: ObservableObject {
         let localOnlyPaths = projectScanRoots.filter {
             $0.passesGuardrails && $0.localSkillDirectory != nil && $0.isAvailable
         }.map(\.canonicalPath)
-        let recordScan = autoDiscoverHostProjects
-            ? HostProjectRecordReader.read(homeDirectory: homeDirectory, personalRoots: personalRoots)
-            : .empty
         let inspector = gitInspector
-        let deduplicatedAutoProjects = await HostProjectRecordReader.deduplicateWorktrees(
-            recordScan.projectPaths,
-            commonGitDir: { await inspector.commonGitDir(at: $0) }
-        )
+        let hostProjectDiscovery: HostProjectDiscoveryResult
+        if autoDiscoverHostProjects {
+            hostProjectDiscovery = await ioCoordinator.discoverHostProjects(
+                commonGitDir: { await inspector.commonGitDir(at: $0) }
+            )
+            if cancelled { return nil }
+        } else {
+            hostProjectDiscovery = .empty
+        }
+        let recordScan = hostProjectDiscovery.recordScan
         var projectPaths: [String] = []
         var seenProjectPaths = Set<String>()
         for manual in manualProjectRoots where seenProjectPaths.insert(manual).inserted {
             projectPaths.append(manual)
         }
-        for autoProject in deduplicatedAutoProjects {
-            for skillRoot in HostProjectRecordReader.existingSkillRoots(in: autoProject) {
-                if seenProjectPaths.insert(skillRoot).inserted { projectPaths.append(skillRoot) }
-            }
+        for skillRoot in hostProjectDiscovery.skillRoots where seenProjectPaths.insert(skillRoot).inserted {
+            projectPaths.append(skillRoot)
         }
         for localPath in localOnlyPaths where seenProjectPaths.insert(localPath).inserted {
             projectPaths.append(localPath)
