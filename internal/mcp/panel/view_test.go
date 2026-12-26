@@ -3,6 +3,7 @@ package panel_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -92,7 +93,7 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 		t.Fatal("未说明只移除登记")
 	}
 	other := library.New(loc, projection.New(loc))
-	if _, err := other.Save(mcp.Change{Kind: mcp.Assign, ServerID: id}); err != nil {
+	if _, err := other.Save(mcp.Change{Kind: mcp.Assign, ServerID: id, Before: &read().Entries[0]}); err != nil {
 		t.Fatal(err)
 	}
 	click("确认移除")
@@ -117,5 +118,62 @@ func TestViewManagesPersonalEntry(t *testing.T) {
 	click("确认恢复")
 	if state := read(); len(state.Entries) != 1 || state.Entries[0].Server.ID != id || state.Entries[0].HostState != mcp.Managed {
 		t.Fatal("未恢复关联的登记和个人入口")
+	}
+}
+
+func TestStaleRow(t *testing.T) {
+	for _, kind := range []mcp.ChangeKind{mcp.Assign, mcp.Resume, mcp.Revoke, mcp.Pause} {
+		t.Run(string(kind), func(t *testing.T) {
+			loc := testkit.New(t)
+			t.Chdir(t.TempDir())
+			other := library.New(loc, projection.New(loc))
+			save := func(c mcp.Change) mcp.Snapshot {
+				t.Helper()
+				snapshot, err := other.Save(c)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return snapshot
+			}
+			old := save(mcp.Change{Kind: mcp.Add, Draft: mcp.Draft{Name: "demo", CommandLine: "echo old", Assigned: kind != mcp.Assign}}).Entries[0]
+			if kind == mcp.Resume {
+				old = save(mcp.Change{Kind: mcp.Pause, ServerID: old.Server.ID, Before: &old}).Entries[0]
+			}
+			view := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { panel.View(loc) })
+			}, 860, 620)
+			defer view.Close()
+			save(mcp.Change{Kind: mcp.Edit, ServerID: old.Server.ID, Before: &old, Draft: mcp.Draft{Name: "other", CommandLine: "printf new"}})
+			before := save(mcp.Change{Kind: mcp.Add, Draft: mcp.Draft{Name: "demo", CommandLine: "echo replacement"}})
+			label := "分配给 Claude Code · "
+			if kind == mcp.Pause || kind == mcp.Resume {
+				label = "启用 "
+			}
+			if err := view.Click(label + "demo"); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := other.Read(); err != nil || !reflect.DeepEqual(got, before) {
+				t.Fatal("旧行操作改变了最新登记、个人入口或待办")
+			}
+			if !view.HasText("登记或操作已改变") || !view.HasText("请点「重新核对」") {
+				t.Fatal("缺少登记变化原因或重新核对提示")
+			}
+			if err := view.Click("重新核对"); err != nil {
+				t.Fatal(err)
+			}
+			if err := view.Click(label + "other"); err != nil {
+				t.Fatal(err)
+			}
+			got, err := other.Read()
+			if err != nil || got.Pending != nil || len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[1], before.Entries[1]) {
+				t.Fatal("重新核对后操作失败或改变了同名新条目")
+			}
+			row := got.Entries[0]
+			if row.Server.ID != old.Server.ID || row.Server.Enabled != (kind != mcp.Pause) ||
+				(len(row.Server.Assignments) == 1) != (kind != mcp.Revoke) ||
+				(row.HostState == mcp.Managed) != (kind == mcp.Assign || kind == mcp.Resume) {
+				t.Fatal("重新核对后的操作未正确更新原条目和个人入口")
+			}
+		})
 	}
 }

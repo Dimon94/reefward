@@ -11,7 +11,7 @@ import (
 )
 
 func registrationChanged() *mcp.Failure {
-	return &mcp.Failure{Code: mcp.RegistrationChanged, Reason: "关联的服务器登记或操作已改变。", Remedy: "请重新加载资源库并核对当前登记。"}
+	return &mcp.Failure{Code: mcp.RegistrationChanged, Reason: "关联的服务器登记或操作已改变。", Remedy: "请点「重新核对」，确认最新登记后再操作。"}
 }
 
 func unverified() *mcp.Failure {

@@ -95,16 +95,11 @@ func (db *registry) plan(c mcp.Change, added mcp.LocalServer) (mcp.RegistrationC
 		}
 	} else {
 		old := db.find(c.ServerID)
-		if old == nil {
+		// 恢复会重用版本号。核对用户所见的登记，排除读回时才生成的宿主状态和提示。
+		seen := c.Before
+		if old == nil || seen == nil || old.Version != seen.Version || old.Unverified != seen.Unverified ||
+			!reflect.DeepEqual(old.Server, seen.Server) {
 			return change, registrationChanged()
-		}
-		if c.Kind == mcp.Edit || c.Kind == mcp.Remove {
-			// 恢复会重用版本号。核对用户所见的登记，排除读回时才生成的宿主状态和提示。
-			seen := c.Before
-			if seen == nil || old.Version != seen.Version || old.Unverified != seen.Unverified ||
-				!reflect.DeepEqual(old.Server, seen.Server) {
-				return change, registrationChanged()
-			}
 		}
 		before := old.Entry
 		change.Before = &before

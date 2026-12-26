@@ -177,7 +177,7 @@ func (v screen) row(e mcp.Entry, blocked bool) {
 	_, assigned := server.Assignments[personal.Claude]
 	canEdit := !blocked && e.Problem == nil && !e.Unverified
 	apply := func(kind mcp.ChangeKind) {
-		v.show(v.api.Submit(mcp.Action{Change: &mcp.Change{Kind: kind, ServerID: server.ID}}))
+		v.show(v.api.Submit(mcp.Action{Change: &mcp.Change{Kind: kind, ServerID: server.ID, Before: &e}}))
 	}
 	ui.Column().Style(s.Padding(14), s.Gap(8)).Children(func() {
 		ui.Row().Role(ui.RoleListItem).Style(line).Children(func() {

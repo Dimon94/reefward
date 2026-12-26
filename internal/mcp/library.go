@@ -46,7 +46,7 @@ const (
 	Remove ChangeKind = "remove"
 )
 
-// Add 由 Library 分配 ID。Edit、Remove 必须携带打开编辑页时的 Before。
+// Add 由 Library 分配 ID。其余操作必须携带列表行或编辑页打开时所见的 Before。
 // 登记已变化时返回 RegistrationChanged，不写待办或个人入口。
 type Change struct {
 	Kind     ChangeKind

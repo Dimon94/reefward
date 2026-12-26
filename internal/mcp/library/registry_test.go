@@ -101,8 +101,14 @@ func TestStaleEditorAfterRestore(t *testing.T) {
 		return info
 	}
 	before, personalFile := stat(registry), stat(host)
-	for _, change := range []mcp.Change{edit(stale, "demo", "echo overwrite"), remove(stale)} {
-		for _, seen := range []*mcp.Entry{&stale, nil} {
+	wrongVersion, wrongStatus := current, current
+	wrongVersion.Version--
+	wrongStatus.Unverified = true
+	for _, change := range []mcp.Change{
+		edit(stale, "demo", "echo overwrite"), remove(stale),
+		action(mcp.Assign, stale), action(mcp.Revoke, stale), action(mcp.Pause, stale), action(mcp.Resume, stale),
+	} {
+		for _, seen := range []*mcp.Entry{&stale, nil, &wrongVersion, &wrongStatus} {
 			change.Before = seen
 			got, err := a.Save(change)
 			failure(t, err, mcp.RegistrationChanged)
@@ -148,7 +154,7 @@ func TestNullAssignments(t *testing.T) {
 		testkit.Write(t, path, raw)
 		l := library.New(loc, nil)
 		_, readErr := l.Read()
-		_, saveErr := l.Save(action(mcp.Assign, "x"))
+		_, saveErr := l.Save(mcp.Change{Kind: mcp.Assign, ServerID: "x"})
 		for _, err := range []error{readErr, saveErr} {
 			if failure(t, err, mcp.ReadFailed).Path != path {
 				t.Fatal("未指出分配表损坏的登记文件")

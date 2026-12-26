@@ -99,9 +99,11 @@ func add(name string, assigned bool) mcp.Change {
 	return mcp.Change{Kind: mcp.Add, Draft: mcp.Draft{Name: name, Assigned: assigned, CommandLine: `probe "blue sky" ""`, Environment: "MODE=${TEST_MODE}"}}
 }
 
-func action(kind mcp.ChangeKind, id string) mcp.Change { return mcp.Change{Kind: kind, ServerID: id} }
+func action(kind mcp.ChangeKind, e mcp.Entry) mcp.Change {
+	return mcp.Change{Kind: kind, ServerID: e.Server.ID, Before: &e}
+}
 func remove(e mcp.Entry) mcp.Change {
-	return mcp.Change{Kind: mcp.Remove, ServerID: e.Server.ID, Before: &e}
+	return action(mcp.Remove, e)
 }
 func edit(e mcp.Entry, name, cmd string) mcp.Change {
 	return mcp.Change{Kind: mcp.Edit, ServerID: e.Server.ID, Before: &e, Draft: mcp.Draft{Name: name, CommandLine: cmd}}
@@ -121,13 +123,14 @@ func TestS2S3S4S6AssignedLifecycle(t *testing.T) {
 	if a.ID != id || len(a.Assignments) != 1 || !slices.Equal(a.Arguments, []string{"green"}) || p.request.Name != "echo" || len(p.keys) != 1 || p.keys["renamed"].ServerID != id {
 		t.Fatal("改名丢失身份、参数或分配")
 	}
-	save(t, l, action(mcp.Pause, id))
+	save(t, l, action(mcp.Pause, s.Entries[0]))
 	l = library.New(loc, p)
-	a = read(t, l).Entries[0].Server
+	s = read(t, l)
+	a = s.Entries[0].Server
 	if a.Enabled || len(a.Assignments) != 1 || len(p.keys) != 0 {
 		t.Fatal("暂停应保留分配并撤除入口")
 	}
-	s = save(t, l, action(mcp.Resume, id))
+	s = save(t, l, action(mcp.Resume, s.Entries[0]))
 	if len(p.keys) != 1 || p.keys["renamed"].ServerID != id {
 		t.Fatal("恢复未重建唯一入口")
 	}
@@ -144,17 +147,17 @@ func TestS2S3S4S6AssignedLifecycle(t *testing.T) {
 func TestS5AssignmentIndependentOfSwitch(t *testing.T) {
 	loc, p := isolated(t), host(t)
 	l := library.New(loc, p)
-	id := save(t, l, add("A", false)).Entries[0].Server.ID
-	save(t, l, action(mcp.Assign, id))
-	s := save(t, l, action(mcp.Revoke, id))
+	s := save(t, l, add("A", false))
+	s = save(t, l, action(mcp.Assign, s.Entries[0]))
+	s = save(t, l, action(mcp.Revoke, s.Entries[0]))
 	if len(s.Entries[0].Server.Assignments) != 0 || len(p.keys) != 0 || p.writes != 2 {
 		t.Fatal("撤回应保留定义")
 	}
-	save(t, l, action(mcp.Assign, id))
-	paused := save(t, l, action(mcp.Pause, id))
-	save(t, l, edit(paused.Entries[0], "new", "probe green"))
-	save(t, l, action(mcp.Revoke, id))
-	save(t, l, action(mcp.Resume, id))
+	s = save(t, l, action(mcp.Assign, s.Entries[0]))
+	paused := save(t, l, action(mcp.Pause, s.Entries[0]))
+	s = save(t, l, edit(paused.Entries[0], "new", "probe green"))
+	s = save(t, l, action(mcp.Revoke, s.Entries[0]))
+	save(t, l, action(mcp.Resume, s.Entries[0]))
 	s = read(t, library.New(loc, p))
 	a := s.Entries[0].Server
 	if !a.Enabled || len(a.Assignments) != 0 || a.Name != "new" || len(p.keys) != 0 || p.attempts != 4 || s.LastWrite.Operation != paused.LastWrite.Operation {

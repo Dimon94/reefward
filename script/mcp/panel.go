@@ -56,9 +56,10 @@ func main() {
 		s, err = api.Submit(mcp.Action{Resolution: &mcp.Resolution{Kind: mcp.ResolutionKind(req.Kind), Operation: op}})
 	default:
 		change := mcp.Change{Kind: mcp.ChangeKind(req.Kind), ServerID: req.ID, Draft: req.Draft}
-		if change.Kind == mcp.Edit || change.Kind == mcp.Remove {
+		if change.Kind != mcp.Add {
 			s, err = api.Reload()
-			if err != nil {
+			// 宿主漂移时仍有登记，提交后由 Library 核对并记录未写原因。
+			if err != nil && len(s.Entries) == 0 {
 				break
 			}
 			for i := range s.Entries {

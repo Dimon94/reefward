@@ -83,7 +83,7 @@ func TestS8S12HostChanges(t *testing.T) {
 						t.Fatal("重开未报告宿主问题")
 					}
 				}
-				s, err := l.Save(action(kind, a.Server.ID))
+				s, err := l.Save(action(kind, a))
 				if code != "" {
 					failure(t, err, code)
 					if s.Entries[0].Version != a.Version || !s.Entries[0].Server.Enabled || p.writes != 1 {
@@ -143,7 +143,7 @@ func TestS9PauseWithoutStageRecord(t *testing.T) {
 	a := save(t, open(), add("A", true)).Entries[0]
 	p.reject = mcp.BackupFailed
 	for _, kind := range []mcp.ResolutionKind{mcp.Cancel, mcp.Retry} {
-		s, err := open().Save(action(mcp.Pause, a.Server.ID))
+		s, err := open().Save(action(mcp.Pause, a))
 		cause := failure(t, err, mcp.BackupFailed)
 		op := pending(t, s, mcp.NotWritten, mcp.Cancel, mcp.Retry)
 		reopened := read(t, open())
@@ -274,7 +274,7 @@ func TestS9UnknownNeverClaimsHost(t *testing.T) {
 					t.Fatal("撤除了争议入口")
 				}
 				delete(p.keys, "A")
-				s = save(t, l, action(mcp.Assign, a.Server.ID))
+				s = save(t, l, action(mcp.Assign, a))
 				if s.Entries[0].Unverified || s.Entries[0].HostState != mcp.Managed || p.request.Ownership != "" {
 					t.Fatal("空位未重新获得归属")
 				}
@@ -306,7 +306,7 @@ func TestS10RestoreChecksOnlyLinkedRegistration(t *testing.T) {
 			case "rename":
 				save(t, l, edit(a, "new", "probe green"))
 			default:
-				paused := save(t, l, action(mcp.Pause, id))
+				paused := save(t, l, action(mcp.Pause, a))
 				switch scenario {
 				case "edit-A":
 					save(t, l, edit(paused.Entries[0], "A", "updated"))
@@ -412,16 +412,16 @@ func TestS9ChangedRegistrationBlocksCompletion(t *testing.T) {
 func TestS9ReassignAfterInterruptedResume(t *testing.T) {
 	loc, p := isolated(t), host(t)
 	l := library.New(loc, p)
-	id := save(t, l, add("A", true)).Entries[0].Server.ID
-	save(t, l, action(mcp.Pause, id))
+	s := save(t, l, add("A", true))
+	s = save(t, l, action(mcp.Pause, s.Entries[0]))
 	p.interrupted = mcp.ReceiptFailed
-	s, err := l.Save(action(mcp.Resume, id))
+	s, err := l.Save(action(mcp.Resume, s.Entries[0]))
 	failure(t, err, mcp.ReceiptFailed)
-	resolve(t, l, mcp.KeepHost, s.Pending.Change.Operation)
+	s = resolve(t, l, mcp.KeepHost, s.Pending.Change.Operation)
 	delete(p.keys, "A")
 	p.interrupted = ""
-	save(t, l, action(mcp.Assign, id))
-	s = save(t, l, action(mcp.Resume, id))
+	s = save(t, l, action(mcp.Assign, s.Entries[0]))
+	s = save(t, l, action(mcp.Resume, s.Entries[0]))
 	if s.Entries[0].Unverified || p.request.Ownership != "" || s.Entries[0].HostState != mcp.Managed {
 		t.Fatal("暂停中的未核实条目无法重新分配空位")
 	}
