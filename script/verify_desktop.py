@@ -1,6 +1,7 @@
 """用 MyGo 的原生窗口自动化协议复跑 #193 的主窗场景。"""
 
 import base64
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -131,11 +132,18 @@ def exercise(stream, home, config, output):
         press("scan")
         blocked = expect(reason + "文件位置为 " + str(registry))
         assert "我的技能" not in blocked and registry.read_text() == data
-    if os.name == "posix":
+    if os.name == "nt":
+        subprocess.run(["icacls", registry, "/deny", "*S-1-1-0:(RD)"], check=True)
+    else:
         registry.chmod(0)
+    try:
         press("scan")
         expect("无法读取登记，请检查文件和读取权限后重新扫描。文件位置为 " + str(registry))
-        registry.chmod(0o600)
+    finally:
+        if os.name == "nt":
+            subprocess.run(["icacls", registry, "/remove:d", "*S-1-1-0"], check=True)
+        else:
+            registry.chmod(0o600)
     registry.write_text('{"schemaVersion":1,"projectScanRoots":[],"sourceMappings":{},"checkoutObservations":{}}')
     press("scan")
     expect("个人 · 5 个技能", owner)
@@ -148,32 +156,50 @@ def exercise(stream, home, config, output):
     expect("扫描失败。请检查目录和读取权限后重新扫描。", "个人 · 0 个技能")
 
 
+@contextmanager
+def automation_stream(process, address):
+    family = socket.AF_INET if isinstance(address, tuple) else socket.AF_UNIX
+    deadline = time.monotonic() + 15
+    while process.poll() is None and time.monotonic() < deadline:
+        with socket.socket(family) as conn:
+            conn.settimeout(15)
+            try:
+                conn.connect(address)
+            except (FileNotFoundError, ConnectionRefusedError):
+                try:
+                    process.wait(timeout=0.02)
+                except subprocess.TimeoutExpired:
+                    pass
+                continue
+            with conn.makefile("rwb", buffering=0) as stream:
+                yield stream
+            return
+    raise RuntimeError(f"无法连接原生窗口 {address}，请检查启动日志和 --automation 构建。")
+
+
 def main():
     binary, output = (Path(arg).resolve() for arg in sys.argv[1:])
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         home = Path(temp).resolve()
         config = home / ("Library/Application Support" if sys.platform == "darwin" else ".config")
-        address = str(home / "app.sock")
         env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home), USERPROFILE=str(home),
-                   APPDATA=str(config), XDG_CONFIG_HOME=str(config), MYGO_AUTOMATION=address,
+                   APPDATA=str(config), LOCALAPPDATA=str(home / "Local"), XDG_CONFIG_HOME=str(config),
+                   XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
                    LANG="zh_CN.UTF-8", TZ="Asia/Shanghai")
         fixture(home, env)
+        if os.name == "nt":
+            with socket.socket() as port:
+                port.bind(("127.0.0.1", 0))
+                address = port.getsockname()
+            env["MYGO_AUTOMATION"] = f"tcp:{address[0]}:{address[1]}"
+        else:
+            address = env["MYGO_AUTOMATION"] = str(home / "app.sock")
+        print("启动", binary, env["MYGO_AUTOMATION"], flush=True)
         with subprocess.Popen([binary], env=env, cwd=home) as process:
             try:
-                deadline = time.monotonic() + 15
-                while not Path(address).exists():
-                    if process.poll() is not None or time.monotonic() >= deadline:
-                        raise RuntimeError("未找到原生窗口自动化套接字，请用 --automation 构建。")
-                    try:
-                        process.wait(timeout=0.02)
-                    except subprocess.TimeoutExpired:
-                        pass
-                with socket.socket(socket.AF_UNIX) as conn:
-                    conn.settimeout(15)
-                    conn.connect(address)
-                    with conn.makefile("rwb", buffering=0) as stream:
-                        exercise(stream, home, config, output)
+                with automation_stream(process, address) as stream:
+                    exercise(stream, home, config, output)
             finally:
                 process.terminate()
 
