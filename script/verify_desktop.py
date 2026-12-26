@@ -1,7 +1,7 @@
 """用 MyGo 的原生窗口自动化协议复跑 #193 的主窗场景。"""
 
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
 import os
 from pathlib import Path
@@ -230,44 +230,40 @@ def exercise(stream, home, config, output):
         press("scan")
         blocked = expect(reason + "文件位置为 " + str(registry))
         assert "我的技能" not in blocked and registry.read_text() == data
-    if os.name == "nt":
-        import _winapi
-
-        original_registry = registry.read_bytes()
-        exclusive = _winapi.CreateFile(
-            str(registry), _winapi.GENERIC_READ, 0, 0, _winapi.OPEN_EXISTING, 0, 0
-        )
-    else:
-        registry.chmod(0)
-    try:
+    with ExitStack() as cleanup:
         if os.name == "nt":
+            import _winapi
+            import msvcrt
+
+            original_registry = registry.read_bytes()
+            locked = cleanup.enter_context(registry.open("rb"))
+            msvcrt.locking(locked.fileno(), msvcrt.LK_NBLCK, 1)
+            cleanup.callback(msvcrt.locking, locked.fileno(), msvcrt.LK_UNLCK, 1)
             share_read_write = 0x1 | 0x2
             backup_semantics = 0x02000000
+            probe = _winapi.CreateFile(
+                str(registry), _winapi.GENERIC_READ, share_read_write, 0,
+                _winapi.OPEN_EXISTING, backup_semantics, 0
+            )
+            cleanup.callback(_winapi.CloseHandle, probe)
             try:
-                probe = _winapi.CreateFile(
-                    str(registry), _winapi.GENERIC_READ, share_read_write, 0,
-                    _winapi.OPEN_EXISTING, backup_semantics, 0
-                )
+                first_byte, status = _winapi.ReadFile(probe, 1)
             except OSError as error:
-                if error.winerror != 32:
+                if error.winerror != 33:
                     raise
-                print(f"S3 独占期间拒绝读取登记 WinError={error.winerror}", registry, flush=True)
+                print(f"S3 登记首字节拒读 WinError={error.winerror}", registry, flush=True)
             else:
-                try:
-                    _winapi.ReadFile(probe, 1)
-                finally:
-                    _winapi.CloseHandle(probe)
-                raise AssertionError(f"S3 独占期间仍能读取登记，请检查共享模式。文件位置为 {registry}")
+                raise AssertionError(
+                    f"S3 登记首字节读取返回 {first_byte!r}，WinError={status}。请检查文件锁。文件位置为 {registry}"
+                )
+        else:
+            registry.chmod(0)
+            cleanup.callback(registry.chmod, 0o600)
         press("scan")
         expect("无法读取登记，请检查文件和读取权限后重新扫描。文件位置为 " + str(registry))
-    finally:
-        if os.name == "nt":
-            _winapi.CloseHandle(exclusive)
-        else:
-            registry.chmod(0o600)
     if os.name == "nt":
         assert registry.read_bytes() == original_registry, registry
-        print("S3 释放独占后读回登记，原件未变", registry, flush=True)
+        print("S3 解锁后读回登记，原件未变", registry, flush=True)
     registry.write_text('{"schemaVersion":1,"projectScanRoots":[],"sourceMappings":{},"checkoutObservations":{}}')
     press("scan")
     expect("个人 · 5 个技能", owner)
