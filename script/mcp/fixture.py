@@ -1,9 +1,11 @@
 import hashlib
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 import secrets
 import shutil
 import subprocess
+import sys
 
 from .session import session
 
@@ -35,31 +37,68 @@ def unique(pairs):
 
 
 def stdio(first=BLUE):
-    return dict(type="stdio", command="@/missing" if first == "failed" else "@/echo",
+    command = "@/missing" if first == "failed" else "@/echo"
+    return dict(type="stdio", command=command + (".exe" if os.name == "nt" else ""),
                 args=[first, ""], env={"MODE": "${TEST_MODE}"})
 
 
 def draft(name="demo", first=BLUE, assigned=True):
-    return dict(Name=name, CommandLine=f'{stdio(first)["command"]} "{first}" ""', Environment=REF, Assigned=assigned)
+    return dict(Name=name, CommandLine=f'"{stdio(first)["command"]}" "{first}" ""', Environment=REF, Assigned=assigned)
+
+
+def strings(value, transform):
+    if isinstance(value, str):
+        return transform(value)
+    if isinstance(value, list):
+        return [strings(item, transform) for item in value]
+    if isinstance(value, dict):
+        return {transform(key): strings(item, transform) for key, item in value.items()}
+    return value
+
+
+def command_text(path):
+    return path.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def prefix(home):
+    return str(home) + ("\\" if isinstance(home, PureWindowsPath) else "/")
+
+
+def environment(home, config):
+    env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), USERPROFILE=str(home),
+               APPDATA=str(config), LOCALAPPDATA=str(home / "Local"), XDG_CONFIG_HOME=str(config),
+               XDG_DATA_HOME=str(home / ".local/share"), XDG_CACHE_HOME=str(home / ".cache"),
+               XDG_STATE_HOME=str(home / ".local/state"), TMPDIR=str(home), TEMP=str(home), TMP=str(home),
+               LANG="zh_CN.UTF-8", TZ="Asia/Shanghai", TEST_MODE=secrets.token_hex(24))
+    if os.name == "nt":
+        system = Path(os.environ["SystemRoot"])
+        env.update(SystemRoot=str(system), WINDIR=str(system), HOMEDRIVE=home.drive, HOMEPATH=str(home)[2:],
+                   PATH=os.pathsep.join(map(str, [system / "System32", system, Path(sys.executable).parent])))
+    else:
+        env["PATH"] = os.defpath
+    return env
 
 
 class Fixture:
     def __init__(self, home, panel):
         self.home, self.panel = home, panel
-        self.root = panel.parent / "src"
+        self.root = ROOT
+        home.mkdir(mode=0o700)
         self.work = home / "work"
-        self.work.mkdir(parents=True)
+        self.work.mkdir()
+        self.starts = home / "starts"
         self.host = home / ".claude.json"
-        self.config = home / "Library/Application Support"
+        self.config = home / ("Library/Application Support" if sys.platform == "darwin" else ".config")
         self.private = self.config / "com.dimon.kitmesh/mcp"
         self.registry = self.private / "library/registry.json"
-        self.env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), PATH="/usr/bin:/bin",
-                        XDG_CONFIG_HOME=str(self.config), LANG="zh_CN.UTF-8", TZ="Asia/Shanghai",
-                        TEST_MODE=secrets.token_hex(24), TMPDIR=str(home))
-        echo = home / "echo"
+        self.env = environment(home, self.config)
+        echo = home / ("echo.py" if os.name == "nt" else "echo")
         shutil.copyfile(ROOT / "script/mcp/echo.py", echo)
-        echo.chmod(0o700)
         self.samples = [echo]
+        if os.name == "nt":
+            self.samples.append(home / "echo.exe")
+        else:
+            echo.chmod(0o700)
         for path, content in {
             ".codex/config.toml": 'model = "fixture"',
             ".pi/agent/settings.json": "{}",
@@ -70,7 +109,7 @@ class Fixture:
         }.items():
             file = home / path
             file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(content)
+            file.write_text(content, encoding="utf-8")
             self.samples.append(file)
         self.replace({"projects": {str(home / "other"): {"allowedTools": ["Read"]}},
                       "unknown": {"nested": [True, 7]}, "mcpServers": {"manual": {"command": "/usr/bin/false"}}})
@@ -120,18 +159,32 @@ class Fixture:
             self.replace(doc)
         return self.disk()
 
-    def redact(self, raw):
-        require(self.env["TEST_MODE"] not in raw, "输出含展开值，已停止取证")
-        return raw.replace(str(self.home), "@")
+    def expand(self, value):
+        directory = prefix(self.home)
+
+        def replace(text):
+            return text.replace('"@/', '"' + command_text(directory)).replace("@/", directory)
+
+        return strings(value, replace)
+
+    def redact(self, value):
+        directory = prefix(self.home)
+
+        def replace(text):
+            require(self.env["TEST_MODE"] not in text, "输出含展开值，已停止取证")
+            return (text.replace(command_text(directory), "@/").replace(directory, "@/")
+                    .replace(command_text(str(self.home)), "@")
+                    .replace(str(self.home), "@").replace(self.home.as_posix(), "@"))
+
+        return strings(value, replace)
 
     def disk(self):
-        starts = self.home / "starts"
         facts = dict(host=stamp(self.host), registry=stamp(self.registry),
-                     starts=len(starts.read_text().splitlines()) if starts.exists() else 0,
+                     starts=len(self.starts.read_text().splitlines()) if self.starts.exists() else 0,
                      samples=[stamp(p) for p in self.samples])
         if self.host.exists():
             try:
-                doc = json.loads(self.redact(self.host.read_text()), object_pairs_hook=unique)
+                doc = self.redact(json.loads(self.host.read_bytes(), object_pairs_hook=unique))
             except json.JSONDecodeError:
                 return dict(facts, damaged=True)
             servers = doc["mcpServers"]
@@ -140,16 +193,16 @@ class Fixture:
         return facts
 
     def submit(self, request):
-        raw = json.dumps(request).replace("@/", str(self.home) + "/")
+        raw = json.dumps(self.expand(request))
         proc = subprocess.run([self.panel], cwd=self.work, env=self.env, input=raw,
-                              text=True, capture_output=True, timeout=10)
+                              encoding="utf-8", capture_output=True, timeout=10)
         if request.get("Interrupt"):
             require(proc.returncode == 73, "未在真实替换后中断")
             return {"interrupted": proc.returncode}
         require(proc.returncode == 0, "Panel 调用失败")
-        return json.loads(self.redact(proc.stdout))
+        return self.redact(json.loads(proc.stdout))
 
     def call(self, name, first):
-        answer = session(shutil.which("claude"), self.work, self.env, name, first)
-        self.redact(json.dumps(answer))
-        return answer
+        cli = shutil.which("claude")
+        require(cli, "未找到 Claude Code，完整调用验收需要安装 Claude Code")
+        return self.redact(session(cli, self.work, self.env, name, first))

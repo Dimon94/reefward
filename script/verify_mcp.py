@@ -1,13 +1,18 @@
-"""python3 -BS script/verify_mcp.py run|readback S编号 外部证据目录。窗口运行另传 --wiring 接线目录。"""
+"""python3 -BS script/verify_mcp.py run|readback S编号 外部证据目录 [--binary 自动化主窗口] [--window-only]。
+S8–S10 只用当前源码。窗口场景的运行与回查都需要同一份 --automation 构建。
+--window-only 仅验证窗口和配置，证据单独存放，Claude Code 调用仍为 Unknown。
+Linux 运行时用 xvfb-run -a dbus-run-session -- 启动。离线编译复用 GOMODCACHE 和 GOCACHE。
+"""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
 from mcp import faults
-from mcp.build import build, sources, MCP, WINDOW, PATCH
+from mcp.build import build, sources, window
 from mcp.fixture import BLUE, ROOT, Fixture, digest, draft, require, stdio
 
 
@@ -84,6 +89,8 @@ class Journey:
         return disk
 
     def call(self, first=BLUE, name="demo"):
+        if self.record["scope"] == "window-only":
+            return
         before = self.disk()
         seen = self.take(["session", name, first], lambda: self.fixture.call(name, first))
         after = self.disk()
@@ -121,24 +128,36 @@ class Journey:
         require(self.index == len(self.record["events"]), "读回有多余步骤")
 
 
-def execute(args, path):
-    record = dict(scenario=args.scenario, base=MCP, window=WINDOW, patch=PATCH, events=[])
-    if args.mode == "readback":
-        record = json.loads(path.read_bytes())
-        require(record["source"] == sources(ROOT) and record["base"] == MCP and record["window"] == WINDOW
-                and record["patch"] == PATCH and record["scenario"] == args.scenario, "当前代码或取证入口不匹配")
-        Journey(args.scenario, path.parent, record, None).run()
-        return record
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="km-") as temp:
+def execute(args, path, scope):
+    identity = dict(scenario=args.scenario, scope=scope, source=sources())
+    with tempfile.TemporaryDirectory(dir=args.scratch, prefix="km-") as temp:
         root = Path(temp).resolve()
-        fixture = Fixture(root / "home", root / "panel")
-        wiring = None if args.scenario in FAULTS else args.wiring.resolve()
-        record["source"] = build(fixture, wiring)
+        if args.binary:
+            binary = args.binary.resolve()
+            env = dict(HOME=str(root), USERPROFILE=str(root), PATH=os.environ["PATH"], GOENV="off")
+            if os.name == "nt":
+                env["SystemRoot"] = os.environ["SystemRoot"]
+            identity["window"] = window(binary, env)
+        if args.mode == "readback":
+            record = json.loads(path.read_bytes())
+            require(record["complete"] and all(record[k] == v for k, v in identity.items()),
+                    "证据不完整，或当前源码、窗口、场景、验收范围不匹配")
+            Journey(args.scenario, path.parent, record, None).run()
+            return record
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if args.binary:
+            require(not root.is_relative_to(Path.home().resolve()),
+                    "临时目录会在窗口显示个人路径，请用 --scratch 指定用户目录外的临时目录")
+        fixture = Fixture(root / "MCP Home", root / ("panel.exe" if os.name == "nt" else "panel"))
+        if args.binary:
+            fixture.binary = binary
+        build(fixture)
+        record = dict(identity, complete=False, events=[])
         try:
             Journey(args.scenario, path.parent, record, fixture).run()
+            record["complete"] = True
         finally:
-            path.write_text(fixture.redact(json.dumps(record, ensure_ascii=False, indent=2)))
+            path.write_text(json.dumps(fixture.redact(record), ensure_ascii=False, indent=2), encoding="utf-8")
     return record
 
 
@@ -147,13 +166,24 @@ def main():
     parser.add_argument("mode", choices=["run", "readback"])
     parser.add_argument("scenario", choices=[f"S{i}" for i in range(1, 13)])
     parser.add_argument("output", type=Path)
-    parser.add_argument("--wiring", type=Path)
+    parser.add_argument("--binary", type=Path, help="当前检出的 --automation 主窗口")
+    parser.add_argument("--window-only", action="store_true", help="跳过新会话调用，仅验窗口和配置")
+    parser.add_argument("--scratch", type=Path, help="用户目录外的临时目录，默认使用系统临时目录")
     args = parser.parse_args()
-    if args.mode == "run" and args.scenario not in FAULTS and not args.wiring:
-        parser.error("窗口验收需要 --wiring 指向 #193 接线目录")
-    path = args.output.resolve() / f"{args.scenario}.json"
+    if args.scenario in FAULTS:
+        if args.binary or args.window_only:
+            parser.error("S8–S10 只用 Panel 和 Go 故障检查，请移除窗口参数")
+        scope = "faults"
+    else:
+        if not args.binary:
+            parser.error("窗口场景需要 --binary 指向当前 --automation 构建")
+        scope = "window-only" if args.window_only else "full"
+    output = args.output.resolve()
+    if args.window_only:
+        output /= "window-only"
+    path = output / f"{args.scenario}.json"
     try:
-        record = execute(args, path)
+        record = execute(args, path, scope)
         events = record["events"]
         sessions = [e["value"] for e in events if isinstance(e["input"], list) and e["input"][0] == "session"]
         summary = dict(steps=len(events), sha256=digest(path.read_bytes()),
@@ -164,7 +194,10 @@ def main():
     except (OSError, ValueError, IndexError, KeyError, TypeError, subprocess.SubprocessError) as err:
         summary = {"failed": str(err) if type(err) is ValueError else type(err).__name__}
         ok = False
-    seen = dict(locator=str(path), observed=json.dumps(summary, ensure_ascii=False, sort_keys=True))
+    summary["scope"] = scope
+    if args.window_only:
+        summary["claude"] = "Unknown"
+    seen = dict(locator=str(path.relative_to(args.output.resolve())), observed=json.dumps(summary, ensure_ascii=False, sort_keys=True))
     print(json.dumps(dict(scenario=args.scenario, cases=[dict(input=args.scenario, seen=seen, ok=ok)]),
                      ensure_ascii=False))
     return 0 if ok else 1

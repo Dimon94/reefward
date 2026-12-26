@@ -32,7 +32,7 @@ def tests(scenario, fixture):
     packages = ["./internal/mcp/panel"] if scenario == "S6" else ["./internal/mcp/library", "./internal/mcp/projection"]
     cmd = ["go", "test", "-json", "-run", f"^({pattern})$", *packages]
     proc = subprocess.run(cmd, cwd=fixture.root, env=fixture.build_env,
-                          capture_output=True, text=True, timeout=120)
+                          capture_output=True, encoding="utf-8", timeout=120)
     events = [json.loads(line) for line in proc.stdout.splitlines()]
     return dict(cmd=cmd, exit=proc.returncode, passed=[e["Test"] for e in events if "Test" in e and e["Action"] == "pass"])
 

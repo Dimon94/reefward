@@ -8,7 +8,7 @@ def invalid(t, baseline):
     for title, name, command, env, error in [
         ("非法名称", "bad name", "", "", "服务器名称无效。请使用英文字母、数字、下划线或连字符。"),
         ("空命令", "demo", "", "", "命令为空或引号未闭合。请填写命令并补齐引号。"),
-        ("引号", "demo", '@/echo "', "", "命令为空或引号未闭合。请填写命令并补齐引号。"),
+        ("引号", "demo", draft()["CommandLine"] + ' "', "", "命令为空或引号未闭合。请填写命令并补齐引号。"),
         ("错误引用", "demo", draft()["CommandLine"], "MODE=literal", "环境变量引用格式有误。请每行填写一个 NAME=${VAR}。"),
     ]:
         ui.fill(name=name, command=command, env=env)

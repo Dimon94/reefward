@@ -1,43 +1,44 @@
-"""窗口和 MCP 分别取指定归档。只在临时目录构建和应用外部接线。"""
+"""在当前检出构建 Panel，用同一次 CI 构建的自动化主窗口取证。"""
 import json
 import os
-import shutil
 import subprocess
 
 from .fixture import ROOT, digest, require
 
 
-WINDOW = "ef66cd58171b1dce24d3351a6e3204e22766dd2b"
-MCP = "5f0e3ea81cc69d1a81c2464a44efcf16705a10f2"
-PATCH = "87d3a5dcbceeaad4a5884d99d544a77a38f961993ca990f030946d13582cf884"
+def sources():
+    files = [ROOT / name for name in ("go.mod", "go.sum", "script/verify_mcp.py", "script/build_desktop.sh")]
+    for directory in ("cmd", "internal", "script/mcp"):
+        files.extend(p for p in (ROOT / directory).rglob("*") if p.suffix in (".go", ".py", ".png"))
+    return digest(json.dumps({p.relative_to(ROOT).as_posix(): digest(p.read_bytes()) for p in sorted(files)}).encode())
 
 
-def sources(root):
-    files = [root / "go.mod", root / "go.sum"]
-    for directory in ["internal/mcp", "internal/personal"]:
-        files.extend((root / directory).rglob("*.go"))
-    return digest(json.dumps({str(p.relative_to(root)): digest(p.read_bytes()) for p in sorted(files)}).encode())
+def window(binary, env):
+    require(binary.is_file(), "找不到主窗口，请传入当前 checkout 的 --automation 构建")
+    info = json.loads(subprocess.check_output(["go", "version", "-m", "-json", binary], cwd=ROOT, env=env,
+                                              stderr=subprocess.PIPE))
+    settings = {s["Key"]: s["Value"] for s in info["Settings"]}
+    require(info["Path"] == "github.com/Dimon94/kitmesh/cmd/kitmesh" and
+            "kitmesh_automation" in settings.get("-tags", "").split(","), "请用 --automation 构建 KitMesh 主窗口")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, env=env, text=True).strip()
+    changes = subprocess.check_output(["git", "status", "--porcelain", "--", "cmd", "internal", "go.mod", "go.sum"],
+                                      cwd=ROOT, env=env, stderr=subprocess.PIPE)
+    require(not changes and settings.get("vcs.revision") == head and settings.get("vcs.modified") == "false",
+            "窗口构建与当前提交不符，请在干净检出重新构建")
+    return dict(sha256=digest(binary.read_bytes()), revision=head, target=settings["GOOS"] + "/" + settings["GOARCH"])
 
 
-def build(fixture, wiring):
-    root = fixture.root
-    root.mkdir()
-    for source in [[WINDOW], [MCP, "internal/mcp"]]:
-        with subprocess.Popen(["git", "archive", *source], cwd=ROOT, stdout=subprocess.PIPE) as archive:
-            subprocess.run(["tar", "-xf", "-"], cwd=root, stdin=archive.stdout, check=True)
-            require(archive.wait() == 0, "导出指定提交失败")
-    shutil.copytree(ROOT / "script/mcp", root / "script/mcp")
+def build(fixture):
     env = {k: v for k, v in fixture.env.items() if k != "TEST_MODE"}
-    env.update({key: os.environ[key] for key in ("PATH", "GOMODCACHE", "GOCACHE")})
-    env.update(GOENV="off", GOPROXY="off", CGO_ENABLED="0")
+    env.update({k: os.environ[k] for k in ("PATH", "GOMODCACHE", "GOCACHE") if k in os.environ})
+    env.update(GOENV="off", GOPROXY="off", CGO_ENABLED="0", GOFLAGS="-tags=mygo_nowebview -mod=readonly")
     fixture.build_env = env
-    subprocess.run(["go", "build", "-mod=readonly", "-o", fixture.panel, "./script/mcp"], env=env, cwd=root, check=True)
-    if wiring:
-        patch = wiring / "mcp-window.patch"
-        require((wiring / "mcp-window.base").read_text().strip() == WINDOW and digest(patch.read_bytes()) == PATCH,
-                "#193 窗口基线或补丁不匹配")
-        subprocess.run(["git", "apply", "--whitespace=error", patch], cwd=root, check=True)
-        binary = subprocess.check_output(["script/build_desktop.sh", "darwin/arm64", "--automation"],
-                                         cwd=root, env=env, text=True).strip()
-        fixture.binary = root / binary
-    return sources(root)
+
+    def compile_tool(output, package):
+        proc = subprocess.run(["go", "build", "-buildvcs=false", "-o", output, package],
+                              env=env, cwd=ROOT, capture_output=True)
+        require(proc.returncode == 0, f"{package} 构建失败，请检查 Go 工具链和 GOMODCACHE 中的项目依赖")
+
+    compile_tool(fixture.panel, "./script/mcp")
+    if os.name == "nt":
+        compile_tool(fixture.home / "echo.exe", "./script/mcp/echo")

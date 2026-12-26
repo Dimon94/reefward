@@ -1,11 +1,42 @@
 """MyGo 原生窗口自动化。回查只读取脱敏的可访问树字段和对应截图。"""
 import base64
+from contextlib import ExitStack
 import json
+import os
 import socket
 import subprocess
+import sys
 import time
 
-from .fixture import digest, require
+from .fixture import digest, draft, require
+
+
+def endpoint(home, number):
+    if os.name == "nt":
+        with socket.socket() as port:
+            port.bind(("127.0.0.1", 0))
+            address = port.getsockname()
+        return address, f"tcp:{address[0]}:{address[1]}"
+    address = str(home / f"w{number}.sock")
+    return address, address
+
+
+def connect(process, address):
+    family = socket.AF_INET if isinstance(address, tuple) else socket.AF_UNIX
+    deadline = time.monotonic() + 15
+    while process.poll() is None and time.monotonic() < deadline:
+        conn = socket.socket(family)
+        conn.settimeout(15)
+        try:
+            conn.connect(address)
+            return conn
+        except (FileNotFoundError, ConnectionRefusedError):
+            conn.close()
+            try:
+                process.wait(timeout=0.02)
+            except subprocess.TimeoutExpired:
+                pass
+    raise ValueError("无法连接主窗口，请检查 --automation 构建和桌面会话")
 
 
 class Desktop:
@@ -13,43 +44,41 @@ class Desktop:
         self.t = journey
         self.f = journey.fixture
         self.process = None
+        self.connections = ExitStack()
         self.number = 0
 
     def request(self, method, **params):
         self.stream.write((json.dumps(dict(id=1, method=method, params=params)) + "\n").encode())
         reply = json.loads(self.stream.readline())
-        require("result" in reply, f"MyGo {method} 失败")
+        target = params.get("key", method)
+        require("result" in reply, f"MyGo {target} 失败，请检查窗口接线和自动化能力")
         return reply["result"]
 
     def start(self):
         if self.f:
-            address = self.f.home / f"window-{self.number}.sock"
-            env = dict(self.f.env, MYGO_AUTOMATION=str(address))
+            address, endpoint_name = endpoint(self.f.home, self.number)
+            env = dict(self.f.env, MYGO_AUTOMATION=endpoint_name)
+            if sys.platform == "linux":
+                require(os.getenv("DISPLAY") and os.getenv("DBUS_SESSION_BUS_ADDRESS"),
+                        "缺少显示或会话总线，请通过 xvfb-run -a dbus-run-session -- 启动")
+                env.update({k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
+                            if k in os.environ})
+                env["XDG_RUNTIME_DIR"] = str(self.f.home)
             self.process = subprocess.Popen([self.f.binary], cwd=self.f.work, env=env,
                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            deadline = time.monotonic() + 15
-            while not address.exists():
-                require(time.monotonic() < deadline and self.process.poll() is None, "原生窗口未就绪")
-                try:
-                    self.process.wait(timeout=0.02)
-                except subprocess.TimeoutExpired:
-                    pass
-            self.sock = socket.socket(socket.AF_UNIX)
-            self.sock.settimeout(15)
-            self.sock.connect(str(address))
-            self.stream = self.sock.makefile("rwb", buffering=0)
+            sock = self.connections.enter_context(connect(self.process, address))
+            self.stream = self.connections.enter_context(sock.makefile("rwb", buffering=0))
         self.screen("技能", "个人 · 1 个技能")
         self.press("nav-mcp")
         self.screen("资源库", "资源库中", "添加服务器")
 
     def close(self):
         if self.process:
-            self.stream.close()
-            self.sock.close()
+            self.connections.close()
             self.process.terminate()
             logs = self.process.communicate(timeout=10)[0]
-            self.f.redact(logs.decode(errors="replace"))
             self.process = None
+            self.f.redact(logs.decode(errors="replace"))
 
     def reopen(self):
         self.close()
@@ -68,10 +97,13 @@ class Desktop:
                                     checked="checked" in n.get("states", [])) for n in visible if n.get("key")}
         windows = self.request("windows")["windows"]
         require(len(windows) == 1 and windows[0]["visible"] and windows[0]["kind"] == "content", "不是单个可见主窗口")
-        summary = self.f.redact(json.dumps(dict(labels=shown, controls=controls), ensure_ascii=False))
+        summary = self.f.redact(dict(labels=shown, controls=controls))
+        if "mcp-command" in controls:
+            value = summary["controls"]["mcp-command"]["value"]
+            require(self.f.expand(value) == controls["mcp-command"]["value"], "命令路径转义不一致")
         png = base64.b64decode(self.request("capture")["png"])
         path.write_bytes(png)
-        return dict(json.loads(summary), image=digest(png))
+        return dict(summary, image=digest(png))
 
     def screen(self, title, *labels):
         self.number += 1
@@ -92,11 +124,14 @@ class Desktop:
         if self.f:
             for field, value in values.items():
                 self.request("idle")
-                self.request("act", key="mcp-" + field, action="setValue", text=value.replace("@/", str(self.f.home) + "/"))
+                self.request("act", key="mcp-" + field, action="setValue", text=self.f.expand(value))
 
     def form(self, data, edit=False):
         self.press("mcp-edit-" + self.t.identity if edit else "mcp-create")
-        if not edit:
+        if edit:
+            controls = self.screen("编辑", "保存")
+            require(controls["mcp-command"]["value"] == draft()["CommandLine"], "编辑回填丢失命令路径或参数")
+        else:
             controls = self.screen("新建", "新的 MCP 服务器", "Claude Code · 个人",
                                    "分配并启用后，Claude Code 会在新会话中运行此命令。请只添加可信命令。")
             require(controls["mcp-assigned"]["checked"], "默认分配未选中")

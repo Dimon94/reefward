@@ -53,15 +53,18 @@ def session(cli, work, environment, name, expected):
         env = dict(environment, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                    ANTHROPIC_API_KEY=key, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
                    DISABLE_AUTOUPDATER="1", ENABLE_TOOL_SEARCH="false", EXPECTED_FIRST=expected)
-        version = subprocess.check_output([cli, "--version"], cwd=work, env=env, text=True).strip()
+        version = subprocess.check_output([cli, "--version"], cwd=work, env=env, encoding="utf-8",
+                                          stderr=subprocess.PIPE).strip()
         proc = subprocess.run([cli, "-p", "Call echo", "--output-format", "stream-json", "--verbose",
                                "--no-session-persistence", "--allowedTools", tool],
-                              cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                              cwd=work, env=env, capture_output=True, encoding="utf-8", timeout=60)
         server.shutdown()
     if any(v in proc.stdout + proc.stderr + version for v in [key, env["TEST_MODE"]]):
         raise ValueError("Claude Code 输出含测试密值，已停止取证")
     events = [json.loads(line) for line in proc.stdout.splitlines()]
-    init = next(e for e in events if e.get("subtype") == "init")
+    init = next((e for e in events if e.get("subtype") == "init"), None)
+    if not init:
+        raise ValueError("Claude Code 未建立新会话，请检查隔离环境的 CLI 启动条件")
     uses = [b["id"] for e in events if e["type"] == "assistant" for b in e["message"]["content"]
             if b["type"] == "tool_use" and b["name"] == tool and b["input"] == {"challenge": challenge}]
     results = [b for e in events if e["type"] == "user" for b in e["message"]["content"]
