@@ -137,7 +137,10 @@ func TestS1(t *testing.T) {
 	for _, slug := range []string{"z-exact", "z-name", "ß-name", "a-description", "b-description"} {
 		paths = append(paths, filepath.Join(codex, slug, "SKILL.md"))
 	}
-	query(t, home, codex, []string{" \t PROBE \n"}, 0, strings.Join(paths, "\n")+"\n", "")
+	for _, keyword := range []string{" \t PROBE \n", "\u200bprobe\u200b"} {
+		query(t, home, codex, []string{keyword}, 0, strings.Join(paths, "\n")+"\n", "")
+	}
+	query(t, home, codex, []string{"pro\u200bbe"}, 0, "", "")
 	for _, path := range paths {
 		body, err := os.ReadFile(path)
 		must(t, err)
@@ -158,6 +161,14 @@ func TestS1(t *testing.T) {
 		query(t, dir, dir, []string{"ffi"}, 0, description+"\n", "")
 		query(t, dir, dir, []string{"i"}, 0, "", "")
 		query(t, dir, dir, []string{"i\u0307"}, 0, name+"\n", "")
+		for _, pair := range []struct{ keyword, target string }{
+			{"\ua7cb", "\u0264"},
+			{"\u1c8a\ua7cd\ua7db\u019b", "\u1c89\ua7cc\ua7da\ua7dc"},
+			{"\U00010d50\U00010d65", "\U00010d70\U00010d85"},
+		} {
+			writeIndex(t, dir, skill("X"+pair.target, "", name), skill(pair.target, "", exact), skill("", "X"+pair.target, description))
+			query(t, dir, dir, []string{pair.keyword}, 0, exact+"\n"+name+"\n"+description+"\n", "")
+		}
 	})
 }
 
@@ -254,7 +265,7 @@ func TestS5(t *testing.T) {
 func TestS6(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "index.json"), []byte("["), 0600))
-	for _, args := range [][]string{nil, {" \t\n"}, {"probe", "extra"}} {
+	for _, args := range [][]string{nil, {" \t\n"}, {"\u200b"}, {"probe", "extra"}} {
 		query(t, dir, dir, args, 2, "", "请在技能索引目录使用 ./search '关键词'，传入一个非空关键词。\n")
 	}
 }

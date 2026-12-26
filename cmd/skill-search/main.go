@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -21,7 +22,9 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	var query string
 	if len(args) == 1 {
-		query = strings.TrimSpace(args[0])
+		query = strings.TrimFunc(args[0], func(r rune) bool {
+			return unicode.IsSpace(r) || r == '\u200b'
+		})
 	}
 	if query == "" {
 		fmt.Fprintln(stderr, "请在技能索引目录使用 ./search '关键词'，传入一个非空关键词。")

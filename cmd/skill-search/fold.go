@@ -33,6 +33,18 @@ func fold(s string) foldedText {
 }
 
 func foldRune(r rune) rune {
+	// Go 1.26 的 SimpleFold 使用 Unicode 15。补齐旧版 CLI 支持的 Unicode 16 新增 C 映射。
+	// https://www.unicode.org/Public/16.0.0/ucd/CaseFolding.txt，许可见 LICENSE-Unicode。
+	switch {
+	case r == '\u1c89' || r == '\ua7cc' || r == '\ua7da':
+		r++
+	case r == '\ua7cb':
+		r = '\u0264'
+	case r == '\ua7dc':
+		r = '\u019b'
+	case r >= '\U00010d50' && r <= '\U00010d65':
+		r += 0x20
+	}
 	for {
 		next := unicode.SimpleFold(r)
 		if next <= r {
