@@ -1,0 +1,23 @@
+# 桌面个人目录读合同
+
+`personal` 只定义跨包值和函数签名，不持有运行状态，不导入业务包或 MyGo。各实现包以编译期赋值核对签名，例如 `var _ personal.Scan = Scan`。测试才可导入 `testkit`。
+
+## 按 #193 场景定位实现和检查
+
+下表分配写入范围，检查在对应实现落地后运行。每票的测试与实现同目录。#200、#201、#202 独立依赖 `personal`，互不导入。各票先在仓库根运行 `go test ./...`。
+
+| 票与写入目录 | 入口和结果 | 场景 | 检查 |
+| --- | --- | --- | --- |
+| #200 `internal/registry` | `registry.New(locations).Load()` 实现 `personal.Registry`，返回 `Records` 或带登记路径和原因的错误 | S1、S2、S3、S8、S10 | `go test ./internal/registry` |
+| #201 `internal/discovery` | `Roots(home)`、`Scan(roots, records.Originals)`、`ReadText(dir, name)` | S1、S4、S5、S7、S10 | `go test ./internal/discovery` |
+| #202 `internal/identity` | `ReadEvidence(locations, scan, records)` 读取本地证据，`Resolve(scan, records, evidence)` 纯计算得到 `Catalog` | S2、S5、S6、S7、S8 | `go test ./internal/identity` |
+| #203 `internal/app`、`internal/readmodel`、`cmd/kitmesh` | `Open`、`Rescan`、`Model`、`Toggle`、`Search`、`Browse` 和原生主窗口 | S1–S4、S8、S9、S12 | `go test ./internal/app ./internal/readmodel ./cmd/kitmesh`，另验窗口 |
+| #204 接续 #203 的目录 | `Read`、`CloseReader`、`Reader` 和原生阅读器 | S9–S12 | 同 #203，另验三端阅读交互 |
+
+## 共享文件与边界
+
+- `personal/registry.go` 定义 `Locations`、`Records`、`SkillID` 和 `Checkout`。生产入口提供用户 Home 和系统用户配置目录。Registry 从配置目录下的 `com.dimon.kitmesh/registry.json` 只读加载。项目根与个人原件分列，原件保留已有物理锚点。
+- `personal/discovery.go` 定义 `ScanResult` 和 `Document`。保留原见入口和宿主。规范路径用于归因。工作树另列，保留无技能的来源根。读取器按所选目录和直接文件名取正文，`Document.Files` 列出可选文本文件名。
+- `personal/identity.go` 定义 `LocalEvidence` 和 `Catalog`。明确关联及历史候选按本地原件规范路径索引。登记副本可见时才能合并已完成交接的原入口。安装按 `RowID` 关联展示行。来源不明组没有 `SkillID`。
+- `personal/reader.go` 固定 `Open`、`Browse` 和 `Reader` 的参数。App 和读模型各自定义返回类型。
+- `testkit/fixture.go` 提供 `New(t)` 创建隔离目录，`Write(t, path, text)` 写入样本，`Repository(t, root, origin)` 提交本地目录，`Git(t, root, args...)` 操作样本历史。只传测试目录。用 `go test -v ./internal/testkit -run TestIsolatedCheckout` 复跑 `fixture_test.go` 的磁盘与 Git 读回。

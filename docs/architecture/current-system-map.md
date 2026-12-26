@@ -16,6 +16,18 @@ Status: 主窗口采用按来源分组的极简单一列表，支持顶部「个
 
 - 旧版迁移：首次启动前使用 repo://script/migrate_to_kitmesh.py，默认只读，显式传入 `--apply` 后迁移旧登记库、接管目录和受管宿主入口。常规启动只读取 KitMesh 数据目录。
 
+## Go 桌面读合同
+
+`go.mod` 和 `go.sum` 锁定共享模块和 MyGo 依赖。跨包签名与隔离样本见 repo://internal/AGENTS.md。运行 `go version`、`go list -m github.com/egoist/mygo` 和 `go test ./...` 核对版本与样本。样本通过只证明隔离目录和本地 Git 历史可用。
+
+repo://script/build_desktop.sh 以 `cmd/kitmesh` 为正式主窗口入口。以下命令在该入口落地后生成 `.build/desktop/<目标>/kitmesh`，Windows 文件带 `.exe`。每条命令追加 `--deps` 可单独编译共享合同和 MyGo Native UI 依赖。交叉构建、实机启动和窗口交互分别取证。
+
+```sh
+script/build_desktop.sh darwin/arm64
+script/build_desktop.sh windows/amd64
+script/build_desktop.sh linux/amd64
+```
+
 ## 当前链路
 
     Codex Run / shell
