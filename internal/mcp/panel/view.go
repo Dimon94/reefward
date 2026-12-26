@@ -32,12 +32,12 @@ type screen struct {
 
 // View 在主窗口的 MCP 分区内构建。每次进入都从同一份个人目录重新核对。
 func View(loc personal.Locations) {
+	api := New(library.New(loc, projection.New(loc)))
 	v := screen{
-		api:     New(library.New(loc, projection.New(loc))),
-		current: ui.NewSignal[*result](nil),
+		api:     api,
+		current: ui.NewSignal(newResult(api.Reload())),
 		editing: ui.NewSignal[*mcp.LocalServer](nil),
 	}
-	v.reload()
 	ui.Row().Style(line).Children(func() {
 		ui.Text("资源库中").Style(heading)
 		ui.Text(func() string {
@@ -63,9 +63,13 @@ func View(loc personal.Locations) {
 	ui.DialogFor(v.editing, v.editor)
 }
 
-func (v screen) show(snapshot mcp.Snapshot, err error) {
+func newResult(snapshot mcp.Snapshot, err error) *result {
 	f, _ := err.(*mcp.Failure)
-	v.current.Set(&result{snapshot, f})
+	return &result{snapshot, f}
+}
+
+func (v screen) show(snapshot mcp.Snapshot, err error) {
+	v.current.Set(newResult(snapshot, err))
 }
 
 func (v screen) reload() { v.show(v.api.Reload()) }
