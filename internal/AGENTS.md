@@ -11,7 +11,7 @@
 | #200 `internal/registry` | `registry.New(locations).Load()` 实现 `personal.Registry`，返回 `Records` 或带登记路径和原因的错误 | S1、S2、S3、S8、S10 | `go test ./internal/registry` |
 | #201 `internal/discovery` | `Roots(home)`、`Scan(roots, records.Originals)`、`ReadText(dir, name)` | S1、S4、S5、S7、S10 | `go test ./internal/discovery` |
 | #202 `internal/identity` | `ReadEvidence(locations, scan, records)` 读取本地证据，`Resolve(scan, records, evidence)` 纯计算得到 `Catalog` | S2、S5、S6、S7、S8 | `go test ./internal/identity` |
-| #203 `internal/app`、`internal/readmodel`、`cmd/kitmesh` | `Open`、`Rescan`、`Model`、`Toggle`、`Search`、`Browse` 和原生主窗口 | S1–S4、S8、S9、S12 | `go test ./internal/app ./internal/readmodel ./cmd/kitmesh`，另验窗口 |
+| #203 `internal/app`、`internal/readmodel`、`cmd/kitmesh` | `Open`、`Rescan`、`Model`、`Toggle`、`Search`、`Browse` 和原生主窗口 | S1–S4、S8、S9、S12 | `go test ./internal/app ./internal/readmodel ./cmd/kitmesh`，另用 repo://script/verify_desktop.py 复跑原生窗口 |
 | #204 接续 #203 的目录 | `Read`、`CloseReader`、`Reader` 和原生阅读器 | S9–S12 | 同 #203，另验三端阅读交互 |
 
 ## 共享文件与边界
@@ -21,3 +21,9 @@
 - `personal/identity.go` 定义 `LocalEvidence` 和 `Catalog`。明确关联及历史候选按本地原件规范路径索引。登记副本可见时才能合并已完成交接的原入口。安装按 `RowID` 关联展示行。来源不明组没有 `SkillID`。
 - `personal/reader.go` 固定 `Open`、`Browse` 和 `Reader` 的参数。App 和读模型各自定义返回类型。
 - `testkit/fixture.go` 提供 `New(t)` 创建隔离目录，`Write(t, path, text)` 写入样本，`Repository(t, root, origin)` 提交本地目录，`Git(t, root, args...)` 操作样本历史。只传测试目录。用 `go test -v ./internal/testkit -run TestIsolatedCheckout` 复跑 `fixture_test.go` 的磁盘与 Git 读回。
+
+## 主窗口与读模型
+
+- repo://internal/app/app.go 的 `Open` 和 `Rescan` 在桌面事件循环中异步读取，`Model` 订阅同一份 Signal。无事件循环时同步返回。repo://internal/app/app_test.go 从隔离目录核对 S1–S4、S8 的文件、链接、检出和来源。
+- repo://internal/readmodel/browse.go 的 `Browse` 按完整目录确定账号层级，按命中行计数。搜索期间忽略折叠，清空后恢复。repo://internal/readmodel/browse_test.go 核对 S9。
+- repo://cmd/kitmesh/window.go 的 `sourceGroup` 按 `GroupID` 保留焦点，`skillRow` 使用 `RowID` 区分同名结果。构建与窗口检查见 repo://docs/architecture/current-system-map.md 的「Go 桌面读合同」。

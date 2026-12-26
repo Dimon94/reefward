@@ -16,5 +16,10 @@ if [ "${2-}" = "--deps" ]; then
 fi
 
 output=".build/desktop/$1/$name"
-go build -mod=readonly -o "$output" ./cmd/kitmesh
+tags=mygo_nowebview
+if [ "${2-}" = "--automation" ]; then
+    tags="$tags,kitmesh_automation"
+    output=".build/desktop/$1/automation/$name"
+fi
+go build -mod=readonly -tags "$tags" -o "$output" ./cmd/kitmesh
 printf '%s\n' "$output"
