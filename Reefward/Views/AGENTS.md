@@ -4,7 +4,7 @@
 
 ## `ContentView.swift` 文件合同（L3）
 
-主窗口承载分组卡片、阅读器、扫描范围/设置页（含「接管其他工具的技能」与「项目里的技能」）、技能索引、来源绑定、更新和操作记录（含一键接管备份位置）。CC Switch 完成前设置页不显示其接管按钮。更新 sheet 绑定 AppModel 当前确认。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
+主窗口承载分组卡片、阅读器、扫描范围/设置页（含「接管其他工具的技能」Magpie 与 CC Switch 双行及「项目里的技能」）、技能索引、来源绑定、更新和操作记录（含一键接管备份位置）。设置页仅在工具无待接管技能且无活跃账本时隐藏对应操作按钮。更新 sheet 绑定 AppModel 当前确认。受限恢复占据全窗口，退出交给 `AppModel.requestQuit()`。
 
 ## `AntigravityRequestObserverView.swift` 文件合同（L3）
 
@@ -12,7 +12,7 @@
 
 ## `SkillSourceList.swift` 文件合同（L3）
 
-按来源分组列出技能，在行内改档。来源行显示公开 GitHub 所有者头像或首字母徽章。只渲染 AppModel 投影，不另存档位。未接管技能按发现到的入口显示，被宿主读取即「常驻自动」。启用的宿主档位不一致时显示「不一致」，停用的宿主不计入。共用入口先在行内问一次。由 Magpie 分发的技能在列表顶部和设置页提供「一键接管」（含进度、中断恢复「继续接管 / 撤销」与完成后的「撤销」toast）。缺少 Apple 命令行工具或已安装宿主技能索引异常时在顶部提示并提供安装或修复。本机个人技能目录中的无来源技能自动列出，支持绑定来源；每行次级菜单（`⋯`）提供查看内容、使用位置（打开 `SkillSurfaceSheet`，关闭后恢复原行焦点）与移除。失效映射、无身份入口缺口、读取问题与旧版残留仅在非空时收于底部「需要处理」折叠区。
+按来源分组列出技能，在行内改档。来源行显示公开 GitHub 所有者头像或首字母徽章。只渲染 AppModel 投影，不另存档位。未接管技能按发现到的入口显示，被宿主读取即「常驻自动」。启用的宿主档位不一致时显示「不一致」，停用的宿主不计入。共用入口先在行内问一次。由 Magpie 或 CC Switch 分发的技能在列表顶部和设置页按工具提供「一键接管」（含进度、中断恢复「继续接管 / 撤销」与完成后的「撤销」toast）。缺少 Apple 命令行工具或已安装宿主技能索引异常时在顶部提示并提供安装或修复。本机个人技能目录中的无来源技能自动列出，支持绑定来源；每行次级菜单（`⋯`）提供查看内容、使用位置（打开 `SkillSurfaceSheet`，关闭后恢复原行焦点）与移除。失效映射、无身份入口缺口、读取问题与旧版残留仅在非空时收于底部「需要处理」折叠区。
 
 ## `LoadReportViews.swift` 文件合同（L3）
 
@@ -48,7 +48,7 @@ Antigravity 的项目与个人范围都含个人盘点。存在未覆盖个人�
 
 状态栏提供打开主窗口和退出动作。
 
-实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。一键接管验收见 repo://ReefwardTests/MagpieOneClickTakeoverE2ETests.swift。主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。
+实际窗口验收见 repo://ReefwardTests/ControlPlaneE2ETests.swift 的 `testMainWindowSharedTakeoverAndHostControls` 与 repo://ReefwardTests/SkillSurfaceWindowE2ETests.swift。改档同步期间打开调用面和登记原件索引行的窗口验收见 repo://ReefwardTests/SkillSurfaceInspectionWindowE2ETests.swift。阅读器跨工作区同名诊断、未接管分组及来源筛选见 repo://ReefwardTests/SkillSurfaceRepairWindowE2ETests.swift。主题与恢复入口见 repo://ReefwardTests/ReefwardTests.swift。一键接管验收见 repo://ReefwardTests/MagpieOneClickTakeoverE2ETests.swift 与 repo://ReefwardTests/CCSwitchOneClickTakeoverE2ETests.swift。主窗退出验收见 repo://ReefwardTests/ExitWindowTests.swift 的 `testLIB09Window`。
 
 ## 公开 Git 首装
 

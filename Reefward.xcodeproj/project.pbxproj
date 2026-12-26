@@ -18,6 +18,8 @@
 		D14300000000000000000003 /* ProjectExposureReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000004 /* ProjectExposureReconciler.swift */; };
 		D14300000000000000000005 /* ProjectSkillCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14300000000000000000006 /* ProjectSkillCard.swift */; };
 		D13900000000000000000051 /* MagpieOneClickTakeover.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13900000000000000000052 /* MagpieOneClickTakeover.swift */; };
+		E11700000000000000000001 /* TakeoverEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11700000000000000000002 /* TakeoverEngine.swift */; };
+		E11700000000000000000003 /* CCSwitchTakeoverProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11700000000000000000004 /* CCSwitchTakeoverProvider.swift */; };
 		B10000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* Assets.xcassets */; };
 		D17000000000000000000003 /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000004 /* Persistence.swift */; };
 		D17000000000000000000001 /* PersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17000000000000000000002 /* PersistenceTests.swift */; };
@@ -103,6 +105,7 @@
 		D10500000000000000000001 /* SourceInstallationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10500000000000000000002 /* SourceInstallationTests.swift */; };
 		D10700000000000000000001 /* LibraryManagementE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10700000000000000000002 /* LibraryManagementE2ETests.swift */; };
 		E11400000000000000000001 /* MagpieOneClickTakeoverE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11400000000000000000002 /* MagpieOneClickTakeoverE2ETests.swift */; };
+		E11700000000000000000005 /* CCSwitchOneClickTakeoverE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11700000000000000000006 /* CCSwitchOneClickTakeoverE2ETests.swift */; };
 		E11500000000000000000001 /* MagpieExportE2ETests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11500000000000000000002 /* MagpieExportE2ETests.swift */; };
 		E11600000000000000000001 /* DiscoveryIOCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11600000000000000000002 /* DiscoveryIOCoordinator.swift */; };
 		E11600000000000000000003 /* DiscoveryIOCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */; };
@@ -173,6 +176,8 @@
 		D14300000000000000000004 /* ProjectExposureReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProjectExposureReconciler.swift; path = ManagedProjection/ProjectExposureReconciler.swift; sourceTree = "<group>"; };
 		D14300000000000000000006 /* ProjectSkillCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProjectSkillCard.swift; path = Views/ProjectSkillCard.swift; sourceTree = "<group>"; };
 		D13900000000000000000052 /* MagpieOneClickTakeover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MagpieOneClickTakeover.swift; path = MagpieImport/MagpieOneClickTakeover.swift; sourceTree = "<group>"; };
+		E11700000000000000000002 /* TakeoverEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TakeoverEngine.swift; path = Takeover/TakeoverEngine.swift; sourceTree = "<group>"; };
+		E11700000000000000000004 /* CCSwitchTakeoverProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CCSwitchTakeoverProvider.swift; path = Takeover/CCSwitchTakeoverProvider.swift; sourceTree = "<group>"; };
 		B10000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D17000000000000000000004 /* Persistence.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Persistence.swift; path = Persistence/Persistence.swift; sourceTree = "<group>"; };
 		D17000000000000000000002 /* PersistenceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PersistenceTests.swift; sourceTree = "<group>"; };
@@ -270,6 +275,7 @@
 		D10500000000000000000002 /* SourceInstallationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SourceInstallationTests.swift; sourceTree = "<group>"; };
 		D10700000000000000000002 /* LibraryManagementE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibraryManagementE2ETests.swift; sourceTree = "<group>"; };
 		E11400000000000000000002 /* MagpieOneClickTakeoverE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MagpieOneClickTakeoverE2ETests.swift; sourceTree = "<group>"; };
+		E11700000000000000000006 /* CCSwitchOneClickTakeoverE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CCSwitchOneClickTakeoverE2ETests.swift; sourceTree = "<group>"; };
 		E11500000000000000000002 /* MagpieExportE2ETests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MagpieExportE2ETests.swift; sourceTree = "<group>"; };
 		E11600000000000000000002 /* DiscoveryIOCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscoveryIOCoordinator.swift; path = AppModel/DiscoveryIOCoordinator.swift; sourceTree = "<group>"; };
 		E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiscoveryIOCoordinatorTests.swift; sourceTree = "<group>"; };
@@ -367,6 +373,8 @@
 				D14600000000000000000004 /* LoadReportViews.swift */,
 				D14300000000000000000006 /* ProjectSkillCard.swift */,
 				D13900000000000000000052 /* MagpieOneClickTakeover.swift */,
+				E11700000000000000000002 /* TakeoverEngine.swift */,
+				E11700000000000000000004 /* CCSwitchTakeoverProvider.swift */,
 				D10300000000000000000002 /* ExitDisclosure.swift */,
 				A1B2C3D4E5F60718293A4B5D /* SkillSurfaceSheet.swift */,
 				9D78EECFAFBC40119A2C4973 /* SkillSurfaceResults.swift */,
@@ -451,6 +459,7 @@
 				D10500000000000000000002 /* SourceInstallationTests.swift */,
 				D10700000000000000000002 /* LibraryManagementE2ETests.swift */,
 				E11400000000000000000002 /* MagpieOneClickTakeoverE2ETests.swift */,
+				E11700000000000000000006 /* CCSwitchOneClickTakeoverE2ETests.swift */,
 				E11500000000000000000002 /* MagpieExportE2ETests.swift */,
 				E11600000000000000000004 /* DiscoveryIOCoordinatorTests.swift */,
 				D10300000000000000000004 /* ExitWindowTests.swift */,
@@ -614,6 +623,8 @@
 				D14300000000000000000003 /* ProjectExposureReconciler.swift in Sources */,
 				D14300000000000000000005 /* ProjectSkillCard.swift in Sources */,
 				D13900000000000000000051 /* MagpieOneClickTakeover.swift in Sources */,
+				E11700000000000000000001 /* TakeoverEngine.swift in Sources */,
+				E11700000000000000000003 /* CCSwitchTakeoverProvider.swift in Sources */,
 				D10300000000000000000001 /* ExitDisclosure.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* SkillSurfaceSheet.swift in Sources */,
 				E8E84E94130F4F30A263AF64 /* SkillSurfaceResults.swift in Sources */,
@@ -685,6 +696,7 @@
 				D10500000000000000000001 /* SourceInstallationTests.swift in Sources */,
 				D10700000000000000000001 /* LibraryManagementE2ETests.swift in Sources */,
 				E11400000000000000000001 /* MagpieOneClickTakeoverE2ETests.swift in Sources */,
+				E11700000000000000000005 /* CCSwitchOneClickTakeoverE2ETests.swift in Sources */,
 				E11500000000000000000001 /* MagpieExportE2ETests.swift in Sources */,
 				E11600000000000000000003 /* DiscoveryIOCoordinatorTests.swift in Sources */,
 				D10300000000000000000003 /* ExitWindowTests.swift in Sources */,
