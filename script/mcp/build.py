@@ -8,7 +8,7 @@ from .fixture import ROOT, digest, require
 
 
 WINDOW = "ef66cd58171b1dce24d3351a6e3204e22766dd2b"
-MCP = "a4784e04b730205ff4bdbf6535bc4c24d5cd89ea"
+MCP = "7d6cb7b6aada2bcb016d404f113ae964e5637913"
 PATCH = "87d3a5dcbceeaad4a5884d99d544a77a38f961993ca990f030946d13582cf884"
 
 
