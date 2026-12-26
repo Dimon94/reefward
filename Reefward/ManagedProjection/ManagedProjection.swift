@@ -64,18 +64,21 @@ struct InstallationImpact: Equatable, Sendable {
 enum ProjectionPurpose: Equatable, Sendable {
     case install(InstallationImpact)
     case change([InstallationImpact])
+    case stageProjection([InstallationImpact])
     case refreshExisting
 }
 
 enum ProjectionScope: Equatable, Sendable {
     case all
     case host(AgentHost)
+    case syncIndexes(Set<AgentHost>)
     case authorized(Set<ProjectionTarget>, purpose: ProjectionPurpose)
 
     func includes(_ host: AgentHost) -> Bool {
         switch self {
         case .all: true
         case .host(let selected): host == selected
+        case .syncIndexes(let hosts): hosts.contains(host)
         case .authorized(let targets, _): targets.contains { $0.host == host }
         }
     }

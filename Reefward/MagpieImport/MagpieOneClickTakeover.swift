@@ -244,6 +244,59 @@ struct TakeoverBatchJournal: Codable, Equatable, Sendable {
     }
 }
 
+struct TakeoverResolvedIdentity: Equatable, Sendable {
+    let sourceKey: String
+    let checkoutPath: String
+    let relativePath: String
+    let localDirectory: DiskDirectoryIdentity?
+}
+
+struct TakeoverJournalLogEntry: Codable, Equatable, Sendable {
+    let batchID: String
+    let updatedAt: Date
+    let status: TakeoverBatchStatus?
+    let skillIndex: Int?
+    let skillName: String?
+    let phase: TakeoverSkillPhase?
+    let relocatedSourcePath: String?
+    let backupSourcePath: String?
+    let originalContentSHA256: String?
+    let wasRemovedFromMagpie: Bool?
+    let managedSourceKey: String?
+    let managedRelativePath: String?
+    let failureReason: String?
+
+    init(
+        batchID: String,
+        updatedAt: Date,
+        status: TakeoverBatchStatus? = nil,
+        skillIndex: Int? = nil,
+        skillName: String? = nil,
+        phase: TakeoverSkillPhase? = nil,
+        relocatedSourcePath: String? = nil,
+        backupSourcePath: String? = nil,
+        originalContentSHA256: String? = nil,
+        wasRemovedFromMagpie: Bool? = nil,
+        managedSourceKey: String? = nil,
+        managedRelativePath: String? = nil,
+        failureReason: String? = nil
+    ) {
+        self.batchID = batchID
+        self.updatedAt = updatedAt
+        self.status = status
+        self.skillIndex = skillIndex
+        self.skillName = skillName
+        self.phase = phase
+        self.relocatedSourcePath = relocatedSourcePath
+        self.backupSourcePath = backupSourcePath
+        self.originalContentSHA256 = originalContentSHA256
+        self.wasRemovedFromMagpie = wasRemovedFromMagpie
+        self.managedSourceKey = managedSourceKey
+        self.managedRelativePath = managedRelativePath
+        self.failureReason = failureReason
+    }
+}
+
 struct MagpieDetectedSkill: Identifiable, Equatable, Sendable {
     var id: String { name }
     let name: String
@@ -284,6 +337,10 @@ struct MagpieOneClickTakeoverEngine: Sendable {
 
     var journalURL: URL {
         appSupportDirectory.appendingPathComponent("magpie-takeover-journal.json")
+    }
+
+    var journalLogURL: URL {
+        appSupportDirectory.appendingPathComponent("magpie-takeover-journal.jsonl")
     }
 
     static func magpieRoot(homeDirectory: URL) -> URL {
@@ -472,9 +529,56 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard var journal = try? decoder.decode(TakeoverBatchJournal.self, from: data) else { return nil }
+        var needsCompaction = false
+        if FileManager.default.fileExists(atPath: journalLogURL.path) {
+            needsCompaction = true
+            if let logData = try? Data(contentsOf: journalLogURL) {
+                for rawLine in logData.split(separator: 0x0A, omittingEmptySubsequences: true) {
+                    guard let entry = try? decoder.decode(TakeoverJournalLogEntry.self, from: Data(rawLine)),
+                          entry.batchID == journal.batchID else {
+                        continue
+                    }
+                    journal.updatedAt = entry.updatedAt
+                    if let status = entry.status {
+                        journal.status = status
+                    }
+                    if let index = entry.skillIndex,
+                       journal.skills.indices.contains(index),
+                       entry.skillName == nil || journal.skills[index].skillName == entry.skillName {
+                        if let phase = entry.phase {
+                            journal.skills[index].phase = phase
+                        }
+                        if let relocated = entry.relocatedSourcePath {
+                            journal.skills[index].relocatedSourcePath = relocated
+                        }
+                        if let backup = entry.backupSourcePath {
+                            journal.skills[index].backupSourcePath = backup
+                        }
+                        if let sha = entry.originalContentSHA256 {
+                            journal.skills[index].originalContentSHA256 = sha
+                        }
+                        if let removed = entry.wasRemovedFromMagpie {
+                            journal.skills[index].wasRemovedFromMagpie = removed
+                        }
+                        if let sourceKey = entry.managedSourceKey {
+                            journal.skills[index].managedSourceKey = sourceKey
+                        }
+                        if let relativePath = entry.managedRelativePath {
+                            journal.skills[index].managedRelativePath = relativePath
+                        }
+                        if let failureReason = entry.failureReason {
+                            journal.skills[index].failureReason = failureReason
+                        }
+                    }
+                }
+            }
+        }
         if journal.status == .running {
             journal.status = .interrupted
             journal.updatedAt = Date()
+            needsCompaction = true
+        }
+        if needsCompaction {
             try? saveJournal(journal)
         }
         return journal
@@ -494,12 +598,32 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         } else {
             try fm.moveItem(at: tempURL, to: journalURL)
         }
+        if fm.fileExists(atPath: journalLogURL.path) {
+            try? fm.removeItem(at: journalLogURL)
+        }
+    }
+
+    func appendJournalLog(_ entry: TakeoverJournalLogEntry) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        var line = try encoder.encode(entry)
+        line.append(0x0A)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: journalLogURL.path) {
+            try fm.createDirectory(at: appSupportDirectory, withIntermediateDirectories: true)
+            fm.createFile(atPath: journalLogURL.path, contents: nil)
+        }
+        let handle = try FileHandle(forWritingTo: journalLogURL)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: line)
     }
 
     func execute(
         inventory: MagpieDetectedInventory,
-        installProjection: @Sendable (TakeoverSkillRecord) async throws -> (sourceKey: String, relativePath: String),
-        saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
+        installProjection: @Sendable (TakeoverSkillRecord) async throws -> TakeoverResolvedIdentity,
+        saveRegistration: @Sendable (TakeoverSkillRecord, String, String, TakeoverResolvedIdentity?) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
         let batchID = UUID().uuidString.lowercased()
@@ -547,8 +671,8 @@ struct MagpieOneClickTakeoverEngine: Sendable {
 
     func resume(
         journal existing: TakeoverBatchJournal,
-        installProjection: @Sendable (TakeoverSkillRecord) async throws -> (sourceKey: String, relativePath: String),
-        saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
+        installProjection: @Sendable (TakeoverSkillRecord) async throws -> TakeoverResolvedIdentity,
+        saveRegistration: @Sendable (TakeoverSkillRecord, String, String, TakeoverResolvedIdentity?) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
         var journal = existing
@@ -566,8 +690,8 @@ struct MagpieOneClickTakeoverEngine: Sendable {
 
     private func process(
         journal initial: TakeoverBatchJournal,
-        installProjection: @Sendable (TakeoverSkillRecord) async throws -> (sourceKey: String, relativePath: String),
-        saveRegistration: @Sendable (TakeoverSkillRecord, String, String) async throws -> Void,
+        installProjection: @Sendable (TakeoverSkillRecord) async throws -> TakeoverResolvedIdentity,
+        saveRegistration: @Sendable (TakeoverSkillRecord, String, String, TakeoverResolvedIdentity?) async throws -> Void,
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
         var journal = initial
@@ -583,6 +707,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
             if record.phase == .completed || record.phase == .failed || record.phase == .undone {
                 continue
             }
+            var resolvedIdentity: TakeoverResolvedIdentity?
             do {
                 if record.phase == .planned {
                     guard let originalPath = record.originalSourcePath,
@@ -591,7 +716,14 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                         record.failureReason = "找不到原文件"
                         journal.skills[index] = record
                         journal.updatedAt = Date()
-                        try saveJournal(journal)
+                        try appendJournalLog(TakeoverJournalLogEntry(
+                            batchID: journal.batchID,
+                            updatedAt: journal.updatedAt,
+                            skillIndex: index,
+                            skillName: record.skillName,
+                            phase: record.phase,
+                            failureReason: record.failureReason
+                        ))
                         await onProgress(journal)
                         continue
                     }
@@ -626,7 +758,16 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     record.phase = .originalSecured
                     journal.skills[index] = record
                     journal.updatedAt = Date()
-                    try saveJournal(journal)
+                    try appendJournalLog(TakeoverJournalLogEntry(
+                        batchID: journal.batchID,
+                        updatedAt: journal.updatedAt,
+                        skillIndex: index,
+                        skillName: record.skillName,
+                        phase: record.phase,
+                        relocatedSourcePath: record.relocatedSourcePath,
+                        backupSourcePath: record.backupSourcePath,
+                        originalContentSHA256: record.originalContentSHA256
+                    ))
                     await onProgress(journal)
                 }
 
@@ -643,19 +784,35 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     record.phase = .legacyRevoked
                     journal.skills[index] = record
                     journal.updatedAt = Date()
-                    try saveJournal(journal)
+                    try appendJournalLog(TakeoverJournalLogEntry(
+                        batchID: journal.batchID,
+                        updatedAt: journal.updatedAt,
+                        skillIndex: index,
+                        skillName: record.skillName,
+                        phase: record.phase,
+                        wasRemovedFromMagpie: record.wasRemovedFromMagpie
+                    ))
                     await onProgress(journal)
                 }
 
                 if record.phase == .legacyRevoked {
                     try faultInjector?(record.skillName, .beforeProjectionInstall)
                     let installed = try await installProjection(record)
+                    resolvedIdentity = installed
                     record.managedSourceKey = installed.sourceKey
                     record.managedRelativePath = installed.relativePath
                     record.phase = .projectionInstalled
                     journal.skills[index] = record
                     journal.updatedAt = Date()
-                    try saveJournal(journal)
+                    try appendJournalLog(TakeoverJournalLogEntry(
+                        batchID: journal.batchID,
+                        updatedAt: journal.updatedAt,
+                        skillIndex: index,
+                        skillName: record.skillName,
+                        phase: record.phase,
+                        managedSourceKey: record.managedSourceKey,
+                        managedRelativePath: record.managedRelativePath
+                    ))
                     await onProgress(journal)
                 }
 
@@ -664,18 +821,28 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                     guard let sourceKey = record.managedSourceKey, let relativePath = record.managedRelativePath else {
                         throw MagpieTakeoverError.originalMissing(record.skillName)
                     }
-                    try await saveRegistration(record, sourceKey, relativePath)
+                    try await saveRegistration(record, sourceKey, relativePath, resolvedIdentity)
                     record.phase = .completed
                     journal.skills[index] = record
                     journal.updatedAt = Date()
-                    try saveJournal(journal)
+                    try appendJournalLog(TakeoverJournalLogEntry(
+                        batchID: journal.batchID,
+                        updatedAt: journal.updatedAt,
+                        skillIndex: index,
+                        skillName: record.skillName,
+                        phase: record.phase
+                    ))
                     await onProgress(journal)
                 }
             } catch let error as MagpieTakeoverError {
                 if case .interrupted = error {
                     journal.status = .interrupted
                     journal.updatedAt = Date()
-                    try? saveJournal(journal)
+                    try? appendJournalLog(TakeoverJournalLogEntry(
+                        batchID: journal.batchID,
+                        updatedAt: journal.updatedAt,
+                        status: .interrupted
+                    ))
                     await onProgress(journal)
                     throw error
                 }
@@ -683,14 +850,28 @@ struct MagpieOneClickTakeoverEngine: Sendable {
                 record.failureReason = error.localizedDescription
                 journal.skills[index] = record
                 journal.updatedAt = Date()
-                try? saveJournal(journal)
+                try? appendJournalLog(TakeoverJournalLogEntry(
+                    batchID: journal.batchID,
+                    updatedAt: journal.updatedAt,
+                    skillIndex: index,
+                    skillName: record.skillName,
+                    phase: record.phase,
+                    failureReason: record.failureReason
+                ))
                 await onProgress(journal)
             } catch {
                 record.phase = .failed
                 record.failureReason = error.localizedDescription
                 journal.skills[index] = record
                 journal.updatedAt = Date()
-                try? saveJournal(journal)
+                try? appendJournalLog(TakeoverJournalLogEntry(
+                    batchID: journal.batchID,
+                    updatedAt: journal.updatedAt,
+                    skillIndex: index,
+                    skillName: record.skillName,
+                    phase: record.phase,
+                    failureReason: record.failureReason
+                ))
                 await onProgress(journal)
             }
         }
@@ -708,6 +889,7 @@ struct MagpieOneClickTakeoverEngine: Sendable {
         onProgress: @Sendable (TakeoverBatchJournal) async -> Void
     ) async throws -> TakeoverBatchJournal {
         var journal = existing
+        try saveJournal(journal)
         let fm = FileManager.default
         for index in journal.skills.indices {
             var record = journal.skills[index]
@@ -745,7 +927,13 @@ struct MagpieOneClickTakeoverEngine: Sendable {
             record.phase = .undone
             journal.skills[index] = record
             journal.updatedAt = Date()
-            try saveJournal(journal)
+            try appendJournalLog(TakeoverJournalLogEntry(
+                batchID: journal.batchID,
+                updatedAt: journal.updatedAt,
+                skillIndex: index,
+                skillName: record.skillName,
+                phase: record.phase
+            ))
             await onProgress(journal)
         }
         journal.status = .undone

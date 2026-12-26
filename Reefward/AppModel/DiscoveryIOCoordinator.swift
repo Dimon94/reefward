@@ -10,6 +10,17 @@ struct CheckoutBasisRequest: Sendable {
     let registeredLocalDirectory: DiskDirectoryIdentity?
 }
 
+struct MagpieTakeoverStateSnapshot: Sendable {
+    let inventory: MagpieDetectedInventory
+    let journal: TakeoverBatchJournal?
+}
+
+struct TakeoverPathProbe: Sendable {
+    let canonicalPath: String
+    let canonicalRepoRoot: String?
+    let localDirectory: DiskDirectoryIdentity?
+}
+
 actor DiscoveryIOCoordinator {
     private let projectionReconciler: any ProjectionReconciling
     private let legacyResidue: any LegacyResidueHandling
@@ -212,6 +223,13 @@ actor DiscoveryIOCoordinator {
                 homeDirectory: homeDirectory,
                 scope: .authorized([impact.target], purpose: .install(impact))
             )
+        case .syncIndexes(let hosts):
+            return try projectionReconciler.reconcile(
+                desiredSkills: desiredSkills,
+                indexModes: indexModes,
+                homeDirectory: homeDirectory,
+                scope: .syncIndexes(hosts)
+            )
         }
     }
 
@@ -295,5 +313,80 @@ actor DiscoveryIOCoordinator {
 
     func uninstallLegacyPiArtifacts() throws -> LegacyResidueReport {
         try legacyResidue.uninstallLegacyPiArtifacts(homeDirectory: homeDirectory)
+    }
+
+    func detectMagpieTakeoverState(
+        installedHosts: [AgentHost],
+        engine: MagpieOneClickTakeoverEngine
+    ) -> MagpieTakeoverStateSnapshot {
+        let inventory = MagpieOneClickTakeoverEngine.detect(
+            homeDirectory: homeDirectory,
+            installedHosts: installedHosts
+        )
+        let journal = engine.loadJournal()
+        return MagpieTakeoverStateSnapshot(inventory: inventory, journal: journal)
+    }
+
+    func loadMagpieTakeoverJournal(
+        engine: MagpieOneClickTakeoverEngine
+    ) -> TakeoverBatchJournal? {
+        engine.loadJournal()
+    }
+
+    func probeTakeoverPath(_ effectivePath: String) -> TakeoverPathProbe {
+        let canonical = Discovery.resolveCanonical(effectivePath)
+        let canonicalRepoRoot = Discovery.enclosingWorkTreeRoot(of: canonical).map {
+            Discovery.resolveCanonical($0)
+        }
+        let localDirectory = DiskDirectoryIdentity(canonical)
+        return TakeoverPathProbe(
+            canonicalPath: canonical,
+            canonicalRepoRoot: canonicalRepoRoot,
+            localDirectory: localDirectory
+        )
+    }
+
+    func stageTakeoverProjection(
+        _ skill: DesiredManagedSkill,
+        hosts: [AgentHost],
+        indexModes: [AgentHost: SkillIndexMode]
+    ) throws {
+        var impacts: [InstallationImpact] = []
+        var targets: Set<ProjectionTarget> = []
+        for host in hosts {
+            let mode = indexModes[host] ?? .catalog
+            let impact = try projectionReconciler.previewInstallation(
+                skill,
+                host: host,
+                mode: mode,
+                preserves: [],
+                maintainsRule: skill.levelsByHost[host] == .indexed,
+                homeDirectory: homeDirectory
+            )
+            impacts.append(impact)
+            targets.insert(impact.target)
+        }
+        let report = try projectionReconciler.reconcile(
+            desiredSkills: [skill],
+            indexModes: indexModes,
+            homeDirectory: homeDirectory,
+            scope: .authorized(targets, purpose: .stageProjection(impacts))
+        )
+        if let first = report.conflicts.first(where: { hosts.contains($0.host) }) {
+            throw first
+        }
+    }
+
+    func removeTakeoverProjectionDirectories(skillName: String, hosts: [AgentHost]) {
+        let fm = FileManager.default
+        let disk = ProjectionDisk(home: homeDirectory)
+        for host in hosts {
+            guard let hostRoot = disk.roots[host] else { continue }
+            let projectionDir = hostRoot.appendingPathComponent(skillName, isDirectory: true)
+            let markerPath = projectionDir.appendingPathComponent(ManagedOwnershipMarker.fileName).path
+            if fm.fileExists(atPath: markerPath) {
+                try? fm.removeItem(at: projectionDir)
+            }
+        }
     }
 }

@@ -416,6 +416,23 @@ final class AppModel: ObservableObject {
     private var exitInspectionID: UUID?
     private var unverifiedExit: ExitReport?
     private var feedbackCancellable: AnyCancellable?
+    private var activeTakeoverBatch: TakeoverBatchState?
+    private var activeUndoBatch: TakeoverUndoBatchState?
+
+    private struct TakeoverBatchState {
+        var desiredByIdentity: [SkillIdentity: DesiredManagedSkill]
+        let indexModes: [AgentHost: SkillIndexMode]
+        var gitOriginCache: [String: String?] = [:]
+        var touchedHosts: Set<AgentHost> = []
+    }
+
+    private struct TakeoverUndoBatchState {
+        var managedByKey: [String: ManagedSkillRecord]
+        var claimsByKey: [String: [VisibilityClaim]]
+        var desiredByIdentity: [SkillIdentity: DesiredManagedSkill]
+        let indexModes: [AgentHost: SkillIndexMode]
+        var didWithdraw = false
+    }
 
     init(
         personalRoots: [String]? = nil,
@@ -538,7 +555,7 @@ final class AppModel: ObservableObject {
             selectedUpdatePaths = []
         }
         auditHistory = await audit.history()
-        refreshMagpieTakeoverState()
+        await refreshMagpieTakeoverState()
         await refreshLoadReport()
     }
 
@@ -548,6 +565,7 @@ final class AppModel: ObservableObject {
         case index(AgentHost)
         case installation(InstallationImpact)
         case batch([InstallationImpact])
+        case syncIndexes(Set<AgentHost>)
     }
 
     private static let maxConcurrentDiscoveryInspections = 6
@@ -3508,7 +3526,7 @@ final class AppModel: ObservableObject {
         guard confirmed else { return }
         await audit.clearHistory()
         auditHistory = await audit.history()
-        refreshMagpieTakeoverState()
+        await refreshMagpieTakeoverState()
     }
 
     /// 「最近活动」失败详情只提供导航：按身份快照解析当前已发现 Skill。
@@ -3626,12 +3644,16 @@ final class AppModel: ObservableObject {
         return !magpieTakeoverBannerDismissed && !magpieTakeoverInventory.isEmpty
     }
 
-    func refreshMagpieTakeoverState() {
-        magpieTakeoverInventory = MagpieOneClickTakeoverEngine.detect(
-            homeDirectory: homeDirectory,
-            installedHosts: cachedInstalledHosts
+    func refreshMagpieTakeoverState() async {
+        let hosts = cachedInstalledHosts
+        let engine = takeoverEngine
+        let snapshot = await ioCoordinator.detectMagpieTakeoverState(
+            installedHosts: hosts,
+            engine: engine
         )
-        magpieTakeoverJournal = takeoverEngine.loadJournal()
+        guard !isTerminating else { return }
+        magpieTakeoverInventory = snapshot.inventory
+        magpieTakeoverJournal = snapshot.journal
     }
 
     func dismissMagpieTakeoverBanner() {
@@ -3643,15 +3665,76 @@ final class AppModel: ObservableObject {
         magpieTakeoverToast = nil
     }
 
+    private func beginTakeoverBatch() async -> TakeoverBatchState {
+        let existingDesired = await currentDesiredSkillsForTakeover()
+        let desiredByIdentity = Dictionary(
+            existingDesired.map { ($0.identity, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let modes = await registry.indexModes()
+        return TakeoverBatchState(desiredByIdentity: desiredByIdentity, indexModes: modes)
+    }
+
+    private func beginTakeoverUndoBatch() async -> TakeoverUndoBatchState {
+        let managedRecords = await registry.managedSkills()
+        let allClaims = await registry.visibilityClaims()
+        let scanRoots = await registry.projectScanRoots()
+        let modes = await registry.indexModes()
+        let managedByKey = Dictionary(
+            managedRecords.map { ("\($0.skillSourceKey)|\($0.repositoryRelativePath)", $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let claimsByKey = Dictionary(grouping: allClaims) {
+            "\($0.skillSourceKey)|\($0.repositoryRelativePath)"
+        }
+        let desired = Self.desiredSkillsForTakeover(
+            records: managedRecords,
+            claimsBySkill: claimsByKey,
+            roots: scanRoots
+        )
+        let desiredByIdentity = Dictionary(
+            desired.map { ($0.identity, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        return TakeoverUndoBatchState(
+            managedByKey: managedByKey,
+            claimsByKey: claimsByKey,
+            desiredByIdentity: desiredByIdentity,
+            indexModes: modes
+        )
+    }
+
+    private func syncTouchedTakeoverIndexes() async {
+        guard let batch = activeTakeoverBatch, !batch.touchedHosts.isEmpty else { return }
+        _ = try? await ioCoordinator.reconcile(
+            desiredSkills: Array(batch.desiredByIdentity.values),
+            indexModes: batch.indexModes,
+            refresh: .syncIndexes(batch.touchedHosts)
+        )
+    }
+
+    private func reconcileAfterTakeoverUndo() async {
+        guard let batch = activeUndoBatch, batch.didWithdraw else { return }
+        _ = try? await ioCoordinator.reconcile(
+            desiredSkills: Array(batch.desiredByIdentity.values),
+            indexModes: batch.indexModes,
+            refresh: .reconcile
+        )
+    }
+
     @discardableResult
     func startMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
         guard registryReady, !isMagpieTakeoverRunning else { return nil }
-        refreshMagpieTakeoverState()
+        await refreshMagpieTakeoverState()
         guard !magpieTakeoverInventory.isEmpty else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
         magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+        activeTakeoverBatch = await beginTakeoverBatch()
+        defer {
+            activeTakeoverBatch = nil
+            isMagpieTakeoverRunning = false
+        }
         do {
             let result = try await takeoverEngine.execute(
                 inventory: magpieTakeoverInventory,
@@ -3659,18 +3742,25 @@ final class AppModel: ObservableObject {
                     guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
                     return try await self.installTakeoverProjection(for: record)
                 },
-                saveRegistration: { [weak self] record, sourceKey, relativePath in
+                saveRegistration: { [weak self] record, sourceKey, relativePath, resolved in
                     guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
-                    try await self.saveTakeoverRegistration(for: record, sourceKey: sourceKey, relativePath: relativePath)
+                    try await self.saveTakeoverRegistration(
+                        for: record,
+                        sourceKey: sourceKey,
+                        relativePath: relativePath,
+                        resolved: resolved
+                    )
                 },
                 onProgress: { [weak self] journal in
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
+            await syncTouchedTakeoverIndexes()
             await finishTakeoverBatch(result, isUndo: false)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
+            await syncTouchedTakeoverIndexes()
+            magpieTakeoverJournal = await ioCoordinator.loadMagpieTakeoverJournal(engine: takeoverEngine)
             magpieTakeoverError = error.localizedDescription
             return magpieTakeoverJournal
         }
@@ -3678,13 +3768,21 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func resumeMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
-        guard registryReady, !isMagpieTakeoverRunning,
-              let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
-              existing.status == .interrupted else { return nil }
+        guard registryReady, !isMagpieTakeoverRunning else { return nil }
+        let loadedJournal: TakeoverBatchJournal? = if let magpieTakeoverJournal {
+            magpieTakeoverJournal
+        } else {
+            await ioCoordinator.loadMagpieTakeoverJournal(engine: takeoverEngine)
+        }
+        guard let existing = loadedJournal, existing.status == .interrupted else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
         magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+        activeTakeoverBatch = await beginTakeoverBatch()
+        defer {
+            activeTakeoverBatch = nil
+            isMagpieTakeoverRunning = false
+        }
         do {
             let result = try await takeoverEngine.resume(
                 journal: existing,
@@ -3692,18 +3790,25 @@ final class AppModel: ObservableObject {
                     guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
                     return try await self.installTakeoverProjection(for: record)
                 },
-                saveRegistration: { [weak self] record, sourceKey, relativePath in
+                saveRegistration: { [weak self] record, sourceKey, relativePath, resolved in
                     guard let self else { throw MagpieTakeoverError.originalMissing(record.skillName) }
-                    try await self.saveTakeoverRegistration(for: record, sourceKey: sourceKey, relativePath: relativePath)
+                    try await self.saveTakeoverRegistration(
+                        for: record,
+                        sourceKey: sourceKey,
+                        relativePath: relativePath,
+                        resolved: resolved
+                    )
                 },
                 onProgress: { [weak self] journal in
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
+            await syncTouchedTakeoverIndexes()
             await finishTakeoverBatch(result, isUndo: false)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
+            await syncTouchedTakeoverIndexes()
+            magpieTakeoverJournal = await ioCoordinator.loadMagpieTakeoverJournal(engine: takeoverEngine)
             magpieTakeoverError = error.localizedDescription
             return magpieTakeoverJournal
         }
@@ -3711,13 +3816,21 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func undoMagpieOneClickTakeover() async -> TakeoverBatchJournal? {
-        guard registryReady, !isMagpieTakeoverRunning,
-              let existing = magpieTakeoverJournal ?? takeoverEngine.loadJournal(),
-              existing.canUndo else { return nil }
+        guard registryReady, !isMagpieTakeoverRunning else { return nil }
+        let loadedJournal: TakeoverBatchJournal? = if let magpieTakeoverJournal {
+            magpieTakeoverJournal
+        } else {
+            await ioCoordinator.loadMagpieTakeoverJournal(engine: takeoverEngine)
+        }
+        guard let existing = loadedJournal, existing.canUndo else { return nil }
         isMagpieTakeoverRunning = true
         magpieTakeoverError = nil
         magpieTakeoverToast = nil
-        defer { isMagpieTakeoverRunning = false }
+        activeUndoBatch = await beginTakeoverUndoBatch()
+        defer {
+            activeUndoBatch = nil
+            isMagpieTakeoverRunning = false
+        }
         do {
             let result = try await takeoverEngine.undo(
                 journal: existing,
@@ -3729,10 +3842,12 @@ final class AppModel: ObservableObject {
                     await MainActor.run { self?.magpieTakeoverJournal = journal }
                 }
             )
+            await reconcileAfterTakeoverUndo()
             await finishTakeoverBatch(result, isUndo: true)
             return result
         } catch {
-            magpieTakeoverJournal = takeoverEngine.loadJournal()
+            await reconcileAfterTakeoverUndo()
+            magpieTakeoverJournal = await ioCoordinator.loadMagpieTakeoverJournal(engine: takeoverEngine)
             magpieTakeoverError = error.localizedDescription
             return magpieTakeoverJournal
         }
@@ -3762,7 +3877,7 @@ final class AppModel: ObservableObject {
         )
         auditHistory = await audit.history()
         await publishDiscovery(projectionRefresh: nil)
-        refreshMagpieTakeoverState()
+        await refreshMagpieTakeoverState()
         if isUndo {
             magpieTakeoverToast = "已撤销接管，恢复 \(succeeded) 个技能"
         } else if failed == 0 {
@@ -3783,24 +3898,31 @@ final class AppModel: ObservableObject {
         guard let effectivePath = record.effectiveSourcePath else {
             throw MagpieTakeoverError.originalMissing(record.skillName)
         }
-        let canonical = Discovery.resolveCanonical(effectivePath)
-        if let repoRoot = Discovery.enclosingWorkTreeRoot(of: canonical) {
-            let canonicalRoot = Discovery.resolveCanonical(repoRoot)
-            let facts = await gitInspector.inspectCheckout(at: canonicalRoot, scope: .localOnly)
-            if let remoteURL = facts.originRemoteURL,
+        let probe = await ioCoordinator.probeTakeoverPath(effectivePath)
+        let canonical = probe.canonicalPath
+        if let canonicalRoot = probe.canonicalRepoRoot {
+            let remoteURL: String?
+            if let cached = activeTakeoverBatch?.gitOriginCache[canonicalRoot] {
+                remoteURL = cached
+            } else {
+                let facts = await gitInspector.inspectCheckout(at: canonicalRoot, scope: .localOnly)
+                activeTakeoverBatch?.gitOriginCache[canonicalRoot] = facts.originRemoteURL
+                remoteURL = facts.originRemoteURL
+            }
+            if let remoteURL,
                let sourceKey = SkillSourceKey.normalize(remoteURL: remoteURL) {
                 let prefix = canonicalRoot.hasSuffix("/") ? canonicalRoot : canonicalRoot + "/"
                 let relative = canonical == canonicalRoot ? "" : String(canonical.dropFirst(prefix.count))
                 return (sourceKey, canonicalRoot, relative, nil)
             }
         }
-        guard let dirID = DiskDirectoryIdentity(canonical) else {
+        guard let dirID = probe.localDirectory else {
             throw MagpieTakeoverError.originalMissing(record.skillName)
         }
         return (.localPath(canonical), canonical, "", dirID)
     }
 
-    private func installTakeoverProjection(for record: TakeoverSkillRecord) async throws -> (sourceKey: String, relativePath: String) {
+    private func installTakeoverProjection(for record: TakeoverSkillRecord) async throws -> TakeoverResolvedIdentity {
         let resolved = try await resolveTakeoverIdentity(for: record)
         let identity = SkillIdentity(sourceKey: resolved.sourceKey, repositoryRelativePath: resolved.relativePath)
         let upstreamSkillPath = resolved.relativePath.isEmpty
@@ -3817,50 +3939,44 @@ final class AppModel: ObservableObject {
             confirmedSharedLinks: [],
             localDirectory: resolved.localDirectory
         )
-        let existingDesired = await currentDesiredSkillsForTakeover()
-            .filter { $0.identity != identity }
-        let allDesired = existingDesired + [newDesired]
-        let modes = await registry.indexModes()
-        var impacts: [InstallationImpact] = []
-        var targets: Set<ProjectionTarget> = []
-        for host in record.revokedHosts {
-            let mode = modes[host] ?? .catalog
-            let impact = try projectionReconciler.previewInstallation(
-                newDesired,
-                host: host,
-                mode: mode,
-                preserves: [],
-                maintainsRule: record.defaultLevel == .indexed,
-                homeDirectory: homeDirectory
-            )
-            impacts.append(impact)
-            targets.insert(impact.target)
+        let modes: [AgentHost: SkillIndexMode] = if let batchModes = activeTakeoverBatch?.indexModes {
+            batchModes
+        } else {
+            await registry.indexModes()
         }
-        let report = try projectionReconciler.reconcile(
-            desiredSkills: allDesired,
-            indexModes: modes,
-            homeDirectory: homeDirectory,
-            scope: .authorized(targets, purpose: .change(impacts))
+        try await ioCoordinator.stageTakeoverProjection(
+            newDesired,
+            hosts: record.revokedHosts,
+            indexModes: modes
         )
-        let blockingConflicts = report.conflicts.filter { conflict in
-            record.revokedHosts.contains(conflict.host)
-        }
-        if let first = blockingConflicts.first {
-            throw first
-        }
-        return (resolved.sourceKey.registryValue, resolved.relativePath)
+        return TakeoverResolvedIdentity(
+            sourceKey: resolved.sourceKey.registryValue,
+            checkoutPath: resolved.checkoutPath,
+            relativePath: resolved.relativePath,
+            localDirectory: resolved.localDirectory
+        )
     }
 
     private func saveTakeoverRegistration(
         for record: TakeoverSkillRecord,
         sourceKey: String,
-        relativePath: String
+        relativePath: String,
+        resolved: TakeoverResolvedIdentity?
     ) async throws {
-        let resolved = try await resolveTakeoverIdentity(for: record)
+        let checkoutPath: String
+        let localDirectory: DiskDirectoryIdentity?
+        if let resolved {
+            checkoutPath = resolved.checkoutPath
+            localDirectory = resolved.localDirectory
+        } else {
+            let fallback = try await resolveTakeoverIdentity(for: record)
+            checkoutPath = fallback.checkoutPath
+            localDirectory = fallback.localDirectory
+        }
         let managed = ManagedSkillRecord(
             skillSourceKey: sourceKey,
             repositoryRelativePath: relativePath,
-            upstreamCheckoutCanonicalPath: resolved.checkoutPath,
+            upstreamCheckoutCanonicalPath: checkoutPath,
             directorySlug: record.skillName,
             confirmedSharedLinks: []
         )
@@ -3872,62 +3988,91 @@ final class AppModel: ObservableObject {
                 exposureLevel: record.defaultLevel
             )
         }
-        if let localDir = resolved.localDirectory {
+        if let localDir = localDirectory {
             try await registry.register(
-                skillRoot: URL(fileURLWithPath: resolved.checkoutPath, isDirectory: true),
+                skillRoot: URL(fileURLWithPath: checkoutPath, isDirectory: true),
                 as: .managed(managed, claims),
                 localDirectory: localDir
             )
         } else {
             try await registry.upsertManagedSkill(managed, initialClaims: claims)
         }
+        if let parsedKey = SkillSourceKey(registryValue: sourceKey) {
+            let identity = SkillIdentity(sourceKey: parsedKey, repositoryRelativePath: relativePath)
+            let upstreamSkillPath = relativePath.isEmpty
+                ? checkoutPath
+                : (checkoutPath as NSString).appendingPathComponent(relativePath)
+            let levels = Dictionary(uniqueKeysWithValues: record.revokedHosts.map { ($0, record.defaultLevel) })
+            activeTakeoverBatch?.desiredByIdentity[identity] = DesiredManagedSkill(
+                identity: identity,
+                upstreamCheckoutCanonicalPath: checkoutPath,
+                upstreamSkillCanonicalPath: upstreamSkillPath,
+                directorySlug: record.skillName,
+                levelsByHost: levels,
+                actualSourceKey: parsedKey,
+                confirmedSharedLinks: [],
+                localDirectory: localDirectory
+            )
+            activeTakeoverBatch?.touchedHosts.formUnion(record.revokedHosts)
+        }
     }
 
     private func withdrawTakeoverSkill(_ record: TakeoverSkillRecord) async throws {
-        let managedRecords = await registry.managedSkills()
-        let allClaims = await registry.visibilityClaims()
         if let sourceKey = record.managedSourceKey,
-           let relativePath = record.managedRelativePath,
-           let managed = managedRecords.first(where: {
-               $0.skillSourceKey == sourceKey && $0.repositoryRelativePath == relativePath
-           }) {
-            let skillClaims = allClaims.filter {
-                $0.skillSourceKey == sourceKey && $0.repositoryRelativePath == relativePath
+           let relativePath = record.managedRelativePath {
+            let lookupKey = "\(sourceKey)|\(relativePath)"
+            let managed: ManagedSkillRecord?
+            let skillClaims: [VisibilityClaim]
+            if let batch = activeUndoBatch {
+                managed = batch.managedByKey[lookupKey]
+                skillClaims = batch.claimsByKey[lookupKey] ?? []
+            } else {
+                let managedRecords = await registry.managedSkills()
+                let allClaims = await registry.visibilityClaims()
+                managed = managedRecords.first(where: {
+                    $0.skillSourceKey == sourceKey && $0.repositoryRelativePath == relativePath
+                })
+                skillClaims = allClaims.filter {
+                    $0.skillSourceKey == sourceKey && $0.repositoryRelativePath == relativePath
+                }
             }
-            try await registry.commitExit(for: managed, claims: skillClaims, change: .release)
-            if managed.skillSourceKey.hasPrefix("local:") {
-                try? await registry.removeProjectScanRoot(canonicalPath: managed.upstreamCheckoutCanonicalPath)
+            if let managed {
+                try await registry.commitExit(for: managed, claims: skillClaims, change: .release)
+                if managed.skillSourceKey.hasPrefix("local:") {
+                    try? await registry.removeProjectScanRoot(canonicalPath: managed.upstreamCheckoutCanonicalPath)
+                }
+                activeUndoBatch?.managedByKey.removeValue(forKey: lookupKey)
+                activeUndoBatch?.claimsByKey.removeValue(forKey: lookupKey)
+                if let parsedKey = SkillSourceKey(registryValue: sourceKey) {
+                    let identity = SkillIdentity(sourceKey: parsedKey, repositoryRelativePath: relativePath)
+                    activeUndoBatch?.desiredByIdentity.removeValue(forKey: identity)
+                }
             }
         }
-        let fm = FileManager.default
-        let disk = ProjectionDisk(home: homeDirectory)
-        for host in record.revokedHosts {
-            guard let hostRoot = disk.roots[host] else { continue }
-            let projectionDir = hostRoot.appendingPathComponent(record.skillName, isDirectory: true)
-            let markerPath = projectionDir.appendingPathComponent(ManagedOwnershipMarker.fileName).path
-            if fm.fileExists(atPath: markerPath) {
-                try? fm.removeItem(at: projectionDir)
-            }
-        }
-        let remainingDesired = await currentDesiredSkillsForTakeover()
-        let modes = await registry.indexModes()
-        _ = try? projectionReconciler.reconcile(
-            desiredSkills: remainingDesired,
-            indexModes: modes,
-            homeDirectory: homeDirectory,
-            scope: .all
+        await ioCoordinator.removeTakeoverProjectionDirectories(
+            skillName: record.skillName,
+            hosts: record.revokedHosts
         )
+        activeUndoBatch?.didWithdraw = true
     }
 
     private func currentDesiredSkillsForTakeover() async -> [DesiredManagedSkill] {
         let records = await registry.managedSkills()
         let claims = await registry.visibilityClaims()
         let roots = await registry.projectScanRoots()
+        let claimsBySkill = Dictionary(grouping: claims) { "\($0.skillSourceKey)|\($0.repositoryRelativePath)" }
+        return Self.desiredSkillsForTakeover(records: records, claimsBySkill: claimsBySkill, roots: roots)
+    }
+
+    private static func desiredSkillsForTakeover(
+        records: [ManagedSkillRecord],
+        claimsBySkill: [String: [VisibilityClaim]],
+        roots: [ProjectScanRoot]
+    ) -> [DesiredManagedSkill] {
         let localDirs = Dictionary(uniqueKeysWithValues: roots.compactMap { root -> (String, DiskDirectoryIdentity)? in
             guard let dir = root.localSkillDirectory else { return nil }
             return (root.canonicalPath, dir)
         })
-        let claimsBySkill = Dictionary(grouping: claims) { "\($0.skillSourceKey)|\($0.repositoryRelativePath)" }
         return records.compactMap { record in
             guard let key = SkillSourceKey(registryValue: record.skillSourceKey) else { return nil }
             let skillClaims = claimsBySkill["\(record.skillSourceKey)|\(record.repositoryRelativePath)"] ?? []

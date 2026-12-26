@@ -101,8 +101,80 @@ struct ProjectionDisk {
             let hostSkills = ordered.filter { $0.levelsByHost[host] != nil }
             let index = root.appendingPathComponent(Self.indexName)
             let mode = indexModes[host, default: .catalog]
+            if case .syncIndexes = scope {
+                do {
+                    try checkDirectoryPath(root)
+                } catch {
+                    counts[host] = 0
+                    conflicts.append(contentsOf: hostSkills.map { conflict($0, host, root.appendingPathComponent($0.directorySlug), error) })
+                    continue
+                }
+                var indexed: [(DesiredManagedSkill, SkillIndexRow)] = []
+                var preserveIndexed: [DesiredManagedSkill] = []
+                for skill in hostSkills where skill.levelsByHost[host] == .indexed {
+                    let target = root.appendingPathComponent(skill.directorySlug)
+                    let skillMD = target.appendingPathComponent("SKILL.md")
+                    do {
+                        guard try rowBelongs(to: skill, host: host, at: target) else {
+                            preserveIndexed.append(skill)
+                            continue
+                        }
+                        guard SkillIndexArtifact.canRepresentPath(skillMD.path) else {
+                            throw Blocked(reason: .invalidIndexPath)
+                        }
+                        let markdown = try SkillMarkdown(at: skillMD)
+                        indexed.append((skill, SkillIndexRow(
+                            name: markdown.name ?? skill.directorySlug,
+                            description: markdown.description,
+                            skill_md_path: skillMD.path
+                        )))
+                    } catch {
+                        conflicts.append(conflict(skill, host, target, error))
+                        preserveIndexed.append(skill)
+                    }
+                }
+                let replacedRows = hostSkills.filter { !preserveIndexed.contains($0) }
+                do {
+                    let result = try syncIndex(
+                        host: host, target: index, mode: mode,
+                        indexed: indexed, preserving: preserveIndexed, updated: replacedRows, scoped: false,
+                        existingOnly: false, bundle: bundle
+                    )
+                    counts[host] = result.count
+                    if let issue = result.issue {
+                        let affected = indexed.map(\.0) + preserveIndexed
+                        conflicts.append(contentsOf: affected.map {
+                            conflict($0, host, index, Blocked(reason: .indexUnavailable(issue)))
+                        })
+                    }
+                    let wantsRule = result.count > 0 || !preserveIndexed.isEmpty || hostSkills.contains { $0.levelsByHost[host] == .indexed }
+                    if let profile = HostProfiles.all.first(where: { $0.host == host }),
+                       let impact = DiscoveryRuleImpact(profile: profile, home: home),
+                       !hostSkills.isEmpty,
+                       !wantsRule || (result.count > 0 && result.issue == nil) {
+                        do {
+                            try checkDirectoryPath(impact.file.deletingLastPathComponent())
+                            try checkOutsideCheckouts(impact.file)
+                            if try DiscoveryRule.reconcile(impact, wantsRule: wantsRule) { writes += 1 }
+                        } catch {
+                            let ruleError: Error = if error is DiscoveryRule.Conflict {
+                                Blocked(reason: .discoveryRuleConflict)
+                            } else { error }
+                            let affected = wantsRule ? hostSkills.filter { $0.levelsByHost[host] == .indexed } : hostSkills
+                            conflicts.append(contentsOf: affected.map { conflict($0, host, impact.file, ruleError) })
+                        }
+                    }
+                } catch {
+                    counts[host] = 0
+                    let affected = indexed.isEmpty ? Array(hostSkills.prefix(1)) : indexed.map(\.0)
+                    if affected.isEmpty { throw error }
+                    conflicts.append(contentsOf: affected.map { conflict($0, host, index, error) })
+                }
+                continue
+            }
             var writesFor = hostSkills
             var strictIndex = false
+            var skipIndexSync = false
             var permitsRule = true
             var installImpacts: [InstallationImpact] = []
             if case .authorized(let targets, let purpose) = scope {
@@ -112,9 +184,12 @@ struct ProjectionDisk {
                 switch purpose {
                 case .install(let impact): installImpacts = [impact]
                 case .change(let impacts): installImpacts = impacts.filter { $0.target.host == host }
+                case .stageProjection(let impacts):
+                    installImpacts = impacts.filter { $0.target.host == host }
+                    skipIndexSync = true
                 case .refreshExisting: break
                 }
-                permitsRule = installImpacts.contains { $0.rule != nil }
+                permitsRule = !skipIndexSync && installImpacts.contains { $0.rule != nil }
                 guard hostTargets == Set(writesFor.map({ Self.target(for: $0, host: host, root: root) })),
                       installImpacts.isEmpty || (Set(installImpacts.map(\.target)) == hostTargets &&
                                                 installImpacts.allSatisfy({ $0.indexMode == mode })) else {
@@ -168,6 +243,7 @@ struct ProjectionDisk {
                     }
                 }
             }
+            if skipIndexSync { continue }
             if strictIndex && projected.isEmpty { continue }
             let replacedRows = strictIndex ? projected : projected + hostSkills.filter {
                 $0.levelsByHost[host] == .direct || $0.levelsByHost[host] == .manualOnly
