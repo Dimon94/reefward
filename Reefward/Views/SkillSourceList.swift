@@ -1445,64 +1445,56 @@ struct RowMoreMenu<Target: Hashable>: View {
         .accessibilityLabel("更多操作 \(name)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                Button("查看内容") {
+                PopoverMenuItem(showsKeyboardFocus: $showsKeyboardFocus) {
                     isOpen = false
                     openContent()
+                } label: {
+                    Text("查看内容")
                 }
-                .buttonStyle(.plain)
-                .padding(DesignTokens.Space.row)
-                Button("使用位置") {
+                PopoverMenuItem(showsKeyboardFocus: $showsKeyboardFocus) {
                     isOpen = false
                     openSurface()
+                } label: {
+                    Text("使用位置")
                 }
-                .buttonStyle(.plain)
-                .padding(DesignTokens.Space.row)
                 .accessibilityLabel("调用面 \(name)")
                 if bindableCopies.count == 1, let copy = bindableCopies.first {
-                    Button("绑定来源…") {
+                    PopoverMenuItem(showsKeyboardFocus: $showsKeyboardFocus) {
                         isOpen = false
                         bindSource(copy)
+                    } label: {
+                        Text("绑定来源…")
                     }
-                    .buttonStyle(.plain)
-                    .padding(DesignTokens.Space.row)
                 } else if !bindableCopies.isEmpty {
                     ForEach(bindableCopies, id: \.canonicalPath) { copy in
-                        Button("绑定来源 · \(copy.asFoundPath)") {
+                        PopoverMenuItem(showsKeyboardFocus: $showsKeyboardFocus) {
                             isOpen = false
                             bindSource(copy)
+                        } label: {
+                            Text("绑定来源 · \(copy.asFoundPath)")
                         }
-                        .buttonStyle(.plain)
-                        .padding(DesignTokens.Space.row)
                     }
                 }
                 if canRemove {
-                    Divider()
-                    Button("移除") {
-                        guard !removeDisabled else { return }
+                    PrototypeHairline()
+                        .padding(.vertical, 3)
+                    PopoverMenuItem(
+                        isDisabled: removeDisabled,
+                        showsKeyboardFocus: $showsKeyboardFocus
+                    ) {
                         isOpen = false
                         remove()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(DesignTokens.Status.warning)
-                    .disabled(removeDisabled)
-                    .padding(DesignTokens.Space.row)
-                    .popoverItemFocus(showsKeyboardFocus: $showsKeyboardFocus)
-                    .onKeyPress(.return) {
-                        guard !removeDisabled else { return .ignored }
-                        isOpen = false
-                        remove()
-                        return .handled
-                    }
-                    .onKeyPress(.space) {
-                        guard !removeDisabled else { return .ignored }
-                        isOpen = false
-                        remove()
-                        return .handled
+                    } label: {
+                        Text("移除")
+                            .foregroundStyle(DesignTokens.Status.warning)
+                            .opacity(removeDisabled ? 0.55 : 1)
                     }
                     .accessibilityLabel("移除 \(name)")
                 }
             }
             .padding(DesignTokens.Space.inline)
+            .frame(minWidth: 168)
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 }

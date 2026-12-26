@@ -462,6 +462,162 @@ final class ReefwardTests: XCTestCase {
         )
     }
 
+    func testPopoverItemFocusResolutionInStandardMode() {
+        let idle = PopoverItemFocusResolution.resolve(
+            isHovered: false,
+            isKeyboardFocused: false,
+            isDisabled: false,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertEqual(idle.fill, .none)
+        XCTAssertEqual(idle.border, .none)
+        XCTAssertEqual(idle.borderWidth, 0)
+        XCTAssertFalse(idle.usesSolidFallback)
+
+        let hovered = PopoverItemFocusResolution.resolve(
+            isHovered: true,
+            isKeyboardFocused: false,
+            isDisabled: false,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertEqual(hovered.fill, .hover)
+        XCTAssertEqual(hovered.border, .none)
+        XCTAssertEqual(hovered.borderWidth, 0)
+        XCTAssertFalse(hovered.usesSolidFallback)
+
+        let focused = PopoverItemFocusResolution.resolve(
+            isHovered: false,
+            isKeyboardFocused: true,
+            isDisabled: false,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertEqual(focused.fill, .focus)
+        XCTAssertEqual(focused.border, .accentFocus)
+        XCTAssertEqual(focused.borderWidth, 1.5)
+        XCTAssertEqual(focused.borderColor, DesignTokens.Brand.accent)
+        XCTAssertFalse(focused.usesSolidFallback)
+
+        let disabledHovered = PopoverItemFocusResolution.resolve(
+            isHovered: true,
+            isKeyboardFocused: false,
+            isDisabled: true,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertEqual(disabledHovered.fill, .none)
+        XCTAssertEqual(disabledHovered.border, .none)
+        XCTAssertEqual(disabledHovered.borderWidth, 0)
+
+        let disabledFocused = PopoverItemFocusResolution.resolve(
+            isHovered: false,
+            isKeyboardFocused: true,
+            isDisabled: true,
+            reduceTransparency: false,
+            colorSchemeContrast: .standard
+        )
+        XCTAssertEqual(disabledFocused.fill, .none)
+        XCTAssertEqual(disabledFocused.border, .disabledFocus)
+        XCTAssertEqual(disabledFocused.borderWidth, 1)
+    }
+
+    func testPopoverItemFocusResolutionInAccessibilityModes() {
+        let states: [(Bool, ColorSchemeContrast)] = [
+            (true, .standard),
+            (false, .increased),
+            (true, .increased),
+        ]
+        for (reduceTransparency, contrast) in states {
+            let focused = PopoverItemFocusResolution.resolve(
+                isHovered: false,
+                isKeyboardFocused: true,
+                isDisabled: false,
+                reduceTransparency: reduceTransparency,
+                colorSchemeContrast: contrast
+            )
+            XCTAssertEqual(focused.fill, .highContrastSolid)
+            XCTAssertEqual(focused.fillColor, Color(nsColor: .controlBackgroundColor))
+            XCTAssertEqual(focused.border, .accentFocus)
+            XCTAssertEqual(focused.borderColor, DesignTokens.Brand.accent)
+            XCTAssertGreaterThanOrEqual(focused.borderWidth, 1.5)
+            XCTAssertEqual(focused.borderWidth, 2)
+            XCTAssertTrue(focused.usesSolidFallback)
+
+            let hovered = PopoverItemFocusResolution.resolve(
+                isHovered: true,
+                isKeyboardFocused: false,
+                isDisabled: false,
+                reduceTransparency: reduceTransparency,
+                colorSchemeContrast: contrast
+            )
+            XCTAssertEqual(hovered.fill, .highContrastSolid)
+            XCTAssertEqual(hovered.border, .highContrastHover)
+            XCTAssertEqual(hovered.borderWidth, 1.5)
+            XCTAssertTrue(hovered.usesSolidFallback)
+
+            let disabledFocused = PopoverItemFocusResolution.resolve(
+                isHovered: true,
+                isKeyboardFocused: true,
+                isDisabled: true,
+                reduceTransparency: reduceTransparency,
+                colorSchemeContrast: contrast
+            )
+            XCTAssertEqual(disabledFocused.fill, .none)
+            XCTAssertEqual(disabledFocused.border, .disabledFocus)
+            XCTAssertEqual(disabledFocused.borderWidth, 1.5)
+            XCTAssertTrue(disabledFocused.usesSolidFallback)
+        }
+    }
+
+    func testPopoverMenuItemActivationGuardsDisabledRows() {
+        var invocations = 0
+        let disabledResult = PopoverMenuItem<EmptyView>.activate(isDisabled: true) {
+            invocations += 1
+        }
+        XCTAssertEqual(disabledResult, .ignored)
+        XCTAssertEqual(invocations, 0)
+
+        let enabledResult = PopoverMenuItem<EmptyView>.activate(isDisabled: false) {
+            invocations += 1
+        }
+        XCTAssertEqual(enabledResult, .handled)
+        XCTAssertEqual(invocations, 1)
+    }
+
+    func testExposureLevelMenuAccessibilityHintPrefersDisabledReason() {
+        XCTAssertEqual(
+            ExposureLevelMenu.accessibilityHint(for: .indexed, disabledReason: "仅支持常驻自动与停用"),
+            "仅支持常驻自动与停用"
+        )
+        XCTAssertEqual(
+            ExposureLevelMenu.accessibilityHint(for: .indexed, disabledReason: nil),
+            ExposureLevel.indexed.usageSummary
+        )
+    }
+
+    func testPopoverMenusUseUnifiedPopoverMenuItemInvariants() throws {
+        let repositoryURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let viewsURL = repositoryURL.appendingPathComponent("Reefward/Views")
+
+        let exposureSource = try String(contentsOf: viewsURL.appendingPathComponent("ExposureControls.swift"), encoding: .utf8)
+        XCTAssertFalse(exposureSource.contains("PopoverItemFocus"))
+        XCTAssertFalse(exposureSource.contains(".popoverItemFocus("))
+        XCTAssertTrue(exposureSource.contains("struct PopoverMenuItem"))
+        XCTAssertTrue(exposureSource.contains("Self.accessibilityHint(for: option, disabledReason: disabledReason)"))
+        XCTAssertTrue(exposureSource.contains(".frame(width: 266)"))
+
+        let sourceList = try String(contentsOf: viewsURL.appendingPathComponent("SkillSourceList.swift"), encoding: .utf8)
+        XCTAssertFalse(sourceList.contains(".popoverItemFocus("))
+        XCTAssertGreaterThanOrEqual(
+            sourceList.components(separatedBy: "PopoverMenuItem(").count - 1,
+            5
+        )
+    }
+
     func testFourHundredSkillsScanAndReadModelPerformance() throws {
         let fm = FileManager.default
         let tempRoot = fm.temporaryDirectory.appendingPathComponent("reefward-400-\(UUID().uuidString)")
