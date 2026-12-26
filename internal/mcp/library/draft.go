@@ -81,11 +81,14 @@ func splitCommand(line string) ([]string, bool) {
 	return words, quote == 0 && !escaped
 }
 
-func (db *registry) plan(c mcp.Change) (mcp.RegistrationChange, *mcp.Failure) {
+func (db *registry) plan(c mcp.Change, added mcp.LocalServer) (mcp.RegistrationChange, *mcp.Failure) {
 	var change mcp.RegistrationChange
 	next := mcp.Entry{Version: 1}
 	if c.Kind == mcp.Add {
-		next.Server = mcp.LocalServer{ID: rand.Text(), Enabled: true, Assignments: make(map[mcp.AgentHost]struct{})}
+		next.Server = added
+		next.Server.ID = rand.Text()
+		next.Server.Enabled = true
+		next.Server.Assignments = make(map[mcp.AgentHost]struct{})
 		if c.Draft.Assigned {
 			next.Server.Assignments[personal.Claude] = struct{}{}
 		}
@@ -99,12 +102,14 @@ func (db *registry) plan(c mcp.Change) (mcp.RegistrationChange, *mcp.Failure) {
 		next = old.Entry
 		next.Version++
 		next.Server.Assignments = maps.Clone(old.Server.Assignments)
+		if c.Kind == mcp.Edit {
+			if f := parse(c.Draft, &next.Server); f != nil {
+				return change, f
+			}
+		}
 	}
 	switch c.Kind {
 	case mcp.Add, mcp.Edit:
-		if f := parse(c.Draft, &next.Server); f != nil {
-			return change, f
-		}
 		if !db.available(next.Server) {
 			return change, &mcp.Failure{Code: mcp.NameConflict, Field: "Name", Reason: "资源库中已有同名服务器。", Remedy: "请换一个名称。"}
 		}

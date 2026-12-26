@@ -14,7 +14,7 @@ import (
 
 var _ mcp.NewLibrary = New
 
-// 同一应用的多个窗口共用一个待办和恢复槽。读改写期间不让其他实例越过版本核对。
+// 同一进程的窗口串行读写，避免读取本进程尚未完成的待办。
 var operations sync.Mutex
 
 type library struct {
@@ -77,27 +77,48 @@ func (db *registry) replace(c mcp.RegistrationChange, owner mcp.Ownership) {
 	}
 }
 
+// 登记会被原子替换，锁必须留在独立的固定文件上。持有句柄直到登记和宿主操作结束。
+func (l *library) lockWriter(create bool) (*os.File, *mcp.Failure) {
+	if create {
+		if err := os.MkdirAll(filepath.Dir(l.path), 0700); err != nil {
+			return nil, l.writeFailure()
+		}
+	}
+	lock, err := lockFile(l.path + ".lock")
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, registrationChanged()
+	}
+	if err != nil {
+		return nil, &mcp.Failure{Code: mcp.WriteFailed, Path: l.path, Reason: "无法独占写入 MCP 资源库。", Remedy: "请等待其他 KitMesh 窗口完成操作，检查目录写入权限后重新加载并重试。"}
+	}
+	return lock, nil
+}
+
+func incompleteChange(c *mcp.RegistrationChange) bool {
+	return c != nil && (c.Operation.ID == "" || c.Before == nil && c.After == nil)
+}
+
 func (l *library) load() (*registry, *mcp.Failure) {
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return &registry{}, nil
 	}
 	var db *registry
-	if err != nil || json.Unmarshal(b, &db) != nil || db == nil {
+	if err != nil || json.Unmarshal(b, &db) != nil || db == nil ||
+		incompleteChange(db.LastWrite) || db.Pending != nil && incompleteChange(&db.Pending.Change) {
 		return nil, &mcp.Failure{Code: mcp.ReadFailed, Path: l.path, Reason: "无法读取 MCP 资源库。", Remedy: "请检查登记文件及读取权限后重新加载。"}
 	}
 	return db, nil
 }
 
+func (l *library) writeFailure() *mcp.Failure {
+	return &mcp.Failure{Code: mcp.WriteFailed, Path: l.path, Reason: "无法保存 MCP 登记。", Remedy: "请检查目录写入权限和可用空间后重新加载。"}
+}
+
 func (l *library) store(db *registry) *mcp.Failure {
-	dir := filepath.Dir(l.path)
-	fail := &mcp.Failure{Code: mcp.WriteFailed, Path: l.path, Reason: "无法保存 MCP 登记。", Remedy: "请检查目录写入权限和可用空间后重新加载。"}
-	if os.MkdirAll(dir, 0700) != nil {
-		return fail
-	}
-	f, err := os.CreateTemp(dir, ".registry-")
+	f, err := os.CreateTemp(filepath.Dir(l.path), ".registry-")
 	if err != nil {
-		return fail
+		return l.writeFailure()
 	}
 	defer os.Remove(f.Name())
 	err = json.NewEncoder(f).Encode(db)
@@ -105,7 +126,7 @@ func (l *library) store(db *registry) *mcp.Failure {
 		err = f.Sync()
 	}
 	if closeErr := f.Close(); err != nil || closeErr != nil || os.Rename(f.Name(), l.path) != nil {
-		return fail
+		return l.writeFailure()
 	}
 	return nil
 }

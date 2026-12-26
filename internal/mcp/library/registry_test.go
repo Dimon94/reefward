@@ -1,0 +1,96 @@
+package library_test
+
+import (
+	"crypto/rand"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/Dimon94/kitmesh/internal/mcp"
+	"github.com/Dimon94/kitmesh/internal/mcp/library"
+	"github.com/Dimon94/kitmesh/internal/personal"
+	"github.com/Dimon94/kitmesh/internal/testkit"
+)
+
+// 新增在读库后生成 ID。用管道在第一次取随机数时暂停，不依赖进程调度速度。
+type pauseAtID struct{ io.Reader }
+
+func (p pauseAtID) Read(b []byte) (int, error) {
+	rand.Reader = p.Reader
+	fmt.Println("ready")
+	io.Copy(io.Discard, os.Stdin)
+	return p.Reader.Read(b)
+}
+
+func TestSaveAcrossProcesses(t *testing.T) {
+	if dir := os.Getenv("KITMESH_TEST_WRITER_DIR"); dir != "" {
+		loc := personal.Locations{Home: os.Getenv("HOME"), ConfigDir: dir}
+		rand.Reader = pauseAtID{rand.Reader}
+		save(t, library.New(loc, nil), add("A", false))
+		return
+	}
+
+	loc, p := isolated(t), host(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestSaveAcrossProcesses$")
+	cmd.Env = append(os.Environ(), "KITMESH_TEST_WRITER_DIR="+loc.ConfigDir)
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var line string
+	if _, err := fmt.Fscanln(out, &line); err != nil || line != "ready" {
+		t.Fatal("进程 A 未进入登记写入前的暂停点")
+	}
+	l := library.New(loc, p)
+	_, writeErr := l.Save(add("B", true))
+	in.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	s := read(t, library.New(loc, p))
+	if writeErr == nil {
+		t.Fatalf("两次保存均成功，重开后登记 %d 条，宿主 B 存在=%t", len(s.Entries), p.keys["B"].ServerID != "")
+	}
+	failure(t, writeErr, mcp.WriteFailed)
+	if len(s.Entries) != 1 || s.Entries[0].Server.Name != "A" || s.Pending != nil || p.attempts != 0 {
+		t.Fatal("拒绝并发保存后登记或宿主状态不符")
+	}
+	save(t, l, add("B", true))
+	s = read(t, library.New(loc, p))
+	if len(s.Entries) != 2 || s.Entries[0].Server.Name != "A" || s.Entries[1].Server.Name != "B" || s.Entries[1].HostState != mcp.Managed || p.writes != 1 {
+		t.Fatal("重试后应保留 A，且只写入一次 B")
+	}
+}
+
+func TestIncompleteRegistration(t *testing.T) {
+	loc := isolated(t)
+	path := filepath.Join(loc.ConfigDir, "com.dimon.kitmesh", "mcp", "library", "registry.json")
+	for _, raw := range []string{`{"Pending":{}}`, `{"LastWrite":{}}`} {
+		testkit.Write(t, path, raw)
+		l := library.New(loc, nil)
+		_, err := l.Read()
+		if failure(t, err, mcp.ReadFailed).Path != path {
+			t.Fatal("未指出损坏的登记文件")
+		}
+		_, err = l.Save(add("A", false))
+		failure(t, err, mcp.ReadFailed)
+		if got, err := os.ReadFile(path); err != nil || string(got) != raw {
+			t.Fatal("不完整登记被覆盖")
+		}
+	}
+}

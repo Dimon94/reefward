@@ -51,6 +51,18 @@ func (l *library) Read() (mcp.Snapshot, error) {
 func (l *library) Save(c mcp.Change) (mcp.Snapshot, error) {
 	operations.Lock()
 	defer operations.Unlock()
+	var added mcp.LocalServer
+	var invalid *mcp.Failure
+	if c.Kind == mcp.Add {
+		invalid = parse(c.Draft, &added)
+	}
+	if invalid == nil {
+		lock, f := l.lockWriter(c.Kind == mcp.Add)
+		if f != nil {
+			return mcp.Snapshot{}, f
+		}
+		defer lock.Close()
+	}
 	db, f := l.load()
 	if f != nil {
 		return mcp.Snapshot{}, f
@@ -58,7 +70,10 @@ func (l *library) Save(c mcp.Change) (mcp.Snapshot, error) {
 	if db.Pending != nil {
 		return l.blocked(db, registrationChanged())
 	}
-	change, f := db.plan(c)
+	if invalid != nil {
+		return db.entries(), invalid
+	}
+	change, f := db.plan(c, added)
 	if f != nil {
 		return db.entries(), f
 	}
@@ -76,6 +91,11 @@ func (l *library) Save(c mcp.Change) (mcp.Snapshot, error) {
 func (l *library) Resolve(r mcp.Resolution) (mcp.Snapshot, error) {
 	operations.Lock()
 	defer operations.Unlock()
+	lock, f := l.lockWriter(false)
+	if f != nil {
+		return mcp.Snapshot{}, f
+	}
+	defer lock.Close()
 	db, f := l.load()
 	if f != nil {
 		return mcp.Snapshot{}, f

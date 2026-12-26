@@ -18,6 +18,7 @@ func isolated(t *testing.T) personal.Locations {
 	t.Helper()
 	loc := testkit.New(t)
 	t.Setenv("HOME", loc.Home)
+	t.Setenv("CFFIXED_USER_HOME", loc.Home)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(loc.Home, ".claude"))
 	t.Setenv("XDG_CONFIG_HOME", loc.ConfigDir)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
