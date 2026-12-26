@@ -10,7 +10,6 @@ enum ActionFeedbackScope: Hashable, Sendable {
     static let skillIndexSheet = Self.sheet("skill-index")
     static let publicSourceSheet = Self.sheet("public-source")
     static let skillSurfaceSheet = Self.sheet("skill-surface")
-    static let magpiePreviewSheet = Self.sheet("magpie-preview")
     static let updateConfirmationSheet = Self.sheet("update-confirmation")
     static let projectScanRootsSheet = Self.sheet("project-scan-roots")
     static let skillReader = Self.sheet("skill-reader")
@@ -53,16 +52,14 @@ enum ActionFeedbackUpdateAction: Sendable {
 
 enum ActionFeedbackImportContext: String, Sendable {
     case projectScanRoot
-    case magpieLibrary
     case antigravityRequest
     case magpieDistribution
-    case magpieHandoff
 
     var subject: String {
         switch self {
         case .projectScanRoot:
             return "项目扫描目录"
-        case .magpieLibrary, .magpieDistribution, .magpieHandoff:
+        case .magpieDistribution:
             return "Magpie 库目录"
         case .antigravityRequest:
             return "Antigravity 会话记录"
