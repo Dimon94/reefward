@@ -310,7 +310,7 @@ extension SkillSurfaceSheet {
                     }
                     .padding(DesignTokens.Space.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .prototypeCardSurface()
+                    .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
                 }
                 ForEach(found) { problem in
                     VStack(alignment: .leading, spacing: DesignTokens.Space.tight + 1) {
@@ -351,7 +351,7 @@ extension SkillSurfaceSheet {
         .padding(.horizontal, DesignTokens.Space.cardPadding + 4)
         .padding(.vertical, DesignTokens.Space.inline)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .prototypeCardSurface()
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("核心摘要")
     }
@@ -573,7 +573,7 @@ private struct HeroSurfaceModifier: ViewModifier {
         if let tint {
             content.reefwardTintedSurface(tint, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         } else {
-            content.prototypeCardSurface()
+            content.reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         }
     }
 }

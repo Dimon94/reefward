@@ -198,9 +198,11 @@ final class ReefwardTests: XCTestCase {
             "状态栏窗口必须消费 ReefwardGlassSurface(.popover)"
         )
         XCTAssertTrue(
-            readerSource.contains(".reefwardGlassSurface(.modal"),
-            "技能阅读器必须消费 ReefwardGlassSurface(.modal)"
+            readerSource.contains("ReefwardModalSheet("),
+            "技能阅读器必须经由 ReefwardModalSheet 消费模态表面"
         )
+        XCTAssertTrue(tokensSource.contains("struct ReefwardModalSheet"))
+        XCTAssertTrue(tokensSource.contains(".reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))"))
         XCTAssertTrue(tokensSource.contains("struct ReefwardGlassSurface"))
         XCTAssertTrue(tokensSource.contains("#available(macOS 26.0, *)"))
         XCTAssertTrue(tokensSource.contains("@Environment(\\.accessibilityReduceTransparency)"))
@@ -431,8 +433,19 @@ final class ReefwardTests: XCTestCase {
         XCTAssertFalse(menuSource.contains("in: Rectangle()"))
         XCTAssertTrue(menuSource.contains("RoundedRectangle(cornerRadius: DesignTokens.Radius.popover"))
 
+        let tokensSource = try String(contentsOf: viewsURL.appendingPathComponent("DesignTokens.swift"), encoding: .utf8)
+        XCTAssertTrue(tokensSource.contains("struct ReefwardModalSheet"))
+        XCTAssertTrue(tokensSource.contains(".padding(DesignTokens.Space.sheetPadding)"))
+        XCTAssertTrue(tokensSource.contains(".font(DesignTokens.Fonts.panelTitle)"))
+        XCTAssertTrue(tokensSource.contains(".keyboardShortcut(.cancelAction)"))
+        XCTAssertTrue(tokensSource.contains(".reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))"))
+        XCTAssertTrue(tokensSource.contains(".background(DesignTokens.Surface.window)"))
+        XCTAssertTrue(tokensSource.contains("static let popoverPadding"))
+
         let readerSource = try String(contentsOf: viewsURL.appendingPathComponent("SkillFileReader.swift"), encoding: .utf8)
         XCTAssertFalse(readerSource.contains(".reefwardGlassSurface(.inset"))
+        XCTAssertFalse(readerSource.contains(".prototypeCardSurface()"))
+        XCTAssertTrue(readerSource.contains("ReefwardModalSheet("))
         XCTAssertTrue(readerSource.contains(".reefwardNestedSurface(.inset"))
 
         for fileName in [
@@ -441,25 +454,38 @@ final class ReefwardTests: XCTestCase {
         ] {
             let source = try String(contentsOf: viewsURL.appendingPathComponent(fileName), encoding: .utf8)
             XCTAssertFalse(source.contains(".reefwardGlassSurface("), "\(fileName) 不应在模态 sheet 内嵌套透明玻璃材质")
+            XCTAssertFalse(source.contains(".prototypeCardSurface()"), "\(fileName) 不应绕过 ReefwardNestedSurface 的高对比度回退")
         }
+        let surfaceSource = try String(contentsOf: viewsURL.appendingPathComponent("SkillSurfaceSheet.swift"), encoding: .utf8)
+        XCTAssertTrue(surfaceSource.contains("ReefwardModalSheet("))
 
         let updateSource = try String(contentsOf: viewsURL.appendingPathComponent("UpdateDisclosure.swift"), encoding: .utf8)
         XCTAssertFalse(updateSource.contains(".reefwardGlassSurface(.inset"))
+        XCTAssertFalse(updateSource.contains(".prototypeCardSurface()"))
+        XCTAssertTrue(updateSource.contains("ReefwardModalSheet("))
+        XCTAssertTrue(updateSource.contains(".keyboardShortcut(.cancelAction)"))
         XCTAssertEqual(updateSource.components(separatedBy: ".reefwardGlassSurface(").count - 1, 1)
 
+        let exposureSource = try String(contentsOf: viewsURL.appendingPathComponent("ExposureControls.swift"), encoding: .utf8)
+        XCTAssertFalse(exposureSource.contains(".prototypeCardSurface()"))
+        XCTAssertTrue(exposureSource.contains("ReefwardModalSheet("))
+        XCTAssertTrue(exposureSource.contains(".reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))"))
+        XCTAssertTrue(exposureSource.contains(".keyboardShortcut(.cancelAction)"))
+        XCTAssertTrue(exposureSource.contains(".padding(DesignTokens.Space.popoverPadding)"))
+        XCTAssertTrue(exposureSource.contains(".reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))"))
+
         let contentSource = try String(contentsOf: viewsURL.appendingPathComponent("ContentView.swift"), encoding: .utf8)
-        XCTAssertEqual(
-            contentSource.components(separatedBy: ".sheet(").count - 1,
-            contentSource.components(separatedBy: ".reefwardGlassSurface(.modal").count - 1
-        )
+        XCTAssertFalse(contentSource.contains(".prototypeCardSurface()"))
+        XCTAssertFalse(contentSource.contains(".reefwardGlassSurface(.modal"))
         XCTAssertFalse(contentSource.contains(".reefwardGlassSurface(.card"))
         XCTAssertFalse(contentSource.contains(".reefwardGlassSurface(.inset"))
+        XCTAssertEqual(contentSource.components(separatedBy: "ReefwardModalSheet(").count - 1, 4)
+        XCTAssertTrue(contentSource.contains(".keyboardShortcut(.cancelAction)"))
 
         let sourceList = try String(contentsOf: viewsURL.appendingPathComponent("SkillSourceList.swift"), encoding: .utf8)
-        XCTAssertEqual(
-            sourceList.components(separatedBy: ".sheet(").count - 1,
-            sourceList.components(separatedBy: ".reefwardGlassSurface(.modal").count - 1
-        )
+        XCTAssertFalse(sourceList.contains(".reefwardGlassSurface(.modal"))
+        XCTAssertTrue(sourceList.contains(".padding(DesignTokens.Space.popoverPadding)"))
+        XCTAssertTrue(sourceList.contains(".reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))"))
     }
 
     func testFourHundredSkillsScanAndReadModelPerformance() throws {

@@ -180,8 +180,10 @@ struct ExposureLevelMenu: View {
                 }
                 .accessibilityLabel("四种用法怎么选？")
             }
-            .padding(5)
+            .padding(DesignTokens.Space.popoverPadding)
             .frame(width: 266)
+            .reefwardGlassSurface(.popover, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.popover, style: .continuous))
         }
     }
 
@@ -296,9 +298,7 @@ struct ExposureGuide: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("四种用法")
-                .font(.system(size: 14, weight: .semibold))
+        ReefwardModalSheet(title: "四种用法", spacing: 12, showsCloseButton: false, usesModalSurface: true) {
             Text("技能全都一直开着，AI 每次启动都要先看一遍，费 token，也容易用错。按用途给每个技能选一种用法就好。拿不准，选「按需搜索」。")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
@@ -324,16 +324,15 @@ struct ExposureGuide: View {
                     .padding(.vertical, 10)
                 }
             }
-            .prototypeCardSurface()
+            .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
             HStack {
                 Spacer()
                 Button("知道了") { dismiss() }
                     .buttonStyle(.prototypeSecondary)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(.top, 2)
         }
-        .padding(18)
         .frame(width: 540)
     }
 

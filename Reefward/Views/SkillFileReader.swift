@@ -29,22 +29,22 @@ struct SkillFileReader: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Space.block) {
-            HStack {
-                Text(selection.name).font(DesignTokens.Fonts.panelTitle)
+        ReefwardModalSheet(spacing: DesignTokens.Space.block, onClose: close) {
+            HStack(spacing: DesignTokens.Space.block) {
+                Text(selection.name)
                 if !files.isEmpty {
                     Menu(selected?.name ?? "选择文件") {
                         ForEach(files) { file in
                             Button(file.name) { select(file) }
                         }
                     }
+                    .font(DesignTokens.Fonts.body)
                     .fixedSize().accessibilityLabel("选择文件").accessibilityValue(selected?.name ?? "")
                 }
-                Spacer()
-                Label("只读", systemImage: "lock").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
-                Button("关闭", systemImage: "xmark") { close() }
-                    .labelStyle(.iconOnly).keyboardShortcut(.cancelAction)
             }
+        } headerTrailing: {
+            Label("只读", systemImage: "lock").font(DesignTokens.Fonts.caption).foregroundStyle(.secondary)
+        } content: {
             ActionFeedbackBannerStack(feedback: model.feedback, scope: .skillReader)
             Divider()
             ScrollView {
@@ -97,9 +97,7 @@ struct SkillFileReader: View {
                 }.controlSize(.small)
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(maxWidth: DesignTokens.Size.readerWidth, maxHeight: DesignTokens.Size.readerHeight)
-        .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear {

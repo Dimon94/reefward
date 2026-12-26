@@ -79,36 +79,35 @@ struct SkillSurfaceSheet: View {
             nil
         }
         let skillTitle = currentName ?? selection.name
-        VStack(alignment: .leading, spacing: DesignTokens.Space.block + 4) {
-            HStack(spacing: DesignTokens.Space.block) {
-                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.block) {
-                    Text(report == nil ? "使用检查" : skillTitle)
-                        .font(DesignTokens.Fonts.panelTitle)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .layoutPriority(-1)
-                    if report != nil {
-                        Text("使用检查")
-                            .font(DesignTokens.Fonts.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(report == nil ? "使用检查" : "\(skillTitle) 使用检查")
-                Spacer()
-                if model.activeRun == .invocationInspection {
-                    ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
-                }
-                Button("重查", systemImage: "arrow.clockwise", action: inspect)
-                    .buttonStyle(.prototypeSecondary)
-                    .disabled(!model.canInspectInvocationSurface)
-                Button("关闭") {
-                    cancelInspection()
-                    dismiss()
-                }
-                .buttonStyle(.prototypeSecondary)
-                .keyboardShortcut(.cancelAction)
+        ReefwardModalSheet(
+            spacing: DesignTokens.Space.block + 4,
+            onClose: {
+                cancelInspection()
+                dismiss()
             }
+        ) {
+            HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Space.block) {
+                Text(report == nil ? "使用检查" : skillTitle)
+                    .font(DesignTokens.Fonts.panelTitle)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(-1)
+                if report != nil {
+                    Text("使用检查")
+                        .font(DesignTokens.Fonts.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(report == nil ? "使用检查" : "\(skillTitle) 使用检查")
+        } headerTrailing: {
+            if model.activeRun == .invocationInspection {
+                ProgressView().controlSize(.small).accessibilityLabel("正在只读核实入口")
+            }
+            Button("重查", systemImage: "arrow.clockwise", action: inspect)
+                .buttonStyle(.prototypeSecondary)
+                .disabled(!model.canInspectInvocationSurface)
+        } content: {
             HStack(spacing: DesignTokens.Space.block + 2) {
                 Picker("AI 宿主", selection: $host) {
                     ForEach(AgentHost.allCases.sorted(), id: \.self) { Text($0.displayName).tag($0) }
@@ -152,10 +151,8 @@ struct SkillSurfaceSheet: View {
                 .textSelection(.enabled)
             }
         }
-        .padding(DesignTokens.Space.sheetPadding)
         .frame(width: 620, height: 560)
         .font(DesignTokens.Fonts.caption)
-        .background(DesignTokens.Surface.window)
         .overlay(alignment: .bottomTrailing) {
             ActionFeedbackToastView(feedback: model.feedback)
         }
@@ -238,7 +235,7 @@ struct SkillSurfaceSheet: View {
         }
         .padding(DesignTokens.Space.cardPadding + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .prototypeCardSurface()
+        .reefwardNestedSurface(.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
     }
 
     @ViewBuilder
