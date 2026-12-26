@@ -2,9 +2,18 @@ package discovery
 
 import (
 	"os"
+	"path/filepath"
 	"syscall"
 	"time"
 )
+
+func openDirectory(path string) (*os.File, error) {
+	return os.OpenInRoot(path, ".")
+}
+
+func directoryPath(file *os.File) (string, error) {
+	return filepath.EvalSymlinks(file.Name())
+}
 
 func fileIdentity(file *os.File, _ bool) (uint64, uint64, time.Time, error) {
 	var st syscall.ByHandleFileInformation

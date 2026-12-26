@@ -30,3 +30,15 @@ func TestRegisteredDirectoryCreationTime(t *testing.T) {
 		t.Fatalf("创建时间不符的原件仍可读 %+v", got)
 	}
 }
+
+func TestRegisteredPipeDoesNotBlockOtherSkills(t *testing.T) {
+	home := testkit.New(t).Home
+	pipe := filepath.Join(home, "pipe")
+	must(t, syscall.Mkfifo(pipe, 0600))
+	testkit.Write(t, filepath.Join(home, ".agents/skills/ok/SKILL.md"), markdown)
+	original := personal.Original{RegisteredRoot: personal.RegisteredRoot{Path: personal.CanonicalPath(pipe)}}
+	scan := discovery.Scan(discovery.Roots(home), []personal.Original{original})
+	if scan.Outcome != personal.Partial || len(scan.Issues) != 1 || scan.Issues[0].Path != pipe || len(scan.Entries) != 1 || scan.Entries[0].Name != "ok" {
+		t.Fatal(scan)
+	}
+}

@@ -180,10 +180,14 @@ func TestAliasesCyclesAndFileIdentity(t *testing.T) {
 	if _, err := os.Stat(alias); os.IsNotExist(err) {
 		alias = real
 	}
-	for _, root := range roots[:2] {
+	for i, root := range roots[:2] {
+		first, second := real, alias
+		if i == 1 {
+			first, second = alias, real
+		}
 		must(t, os.MkdirAll(root.Path, 0o755))
-		must(t, os.Symlink(real, filepath.Join(root.Path, "a")))
-		must(t, os.Symlink(alias, filepath.Join(root.Path, "b")))
+		must(t, os.Symlink(first, filepath.Join(root.Path, "a")))
+		must(t, os.Symlink(second, filepath.Join(root.Path, "b")))
 		must(t, os.Symlink(root.Path, filepath.Join(root.Path, "cycle")))
 	}
 	hard := filepath.Join(roots[2].Path, "hard")
@@ -196,7 +200,8 @@ func TestAliasesCyclesAndFileIdentity(t *testing.T) {
 	}
 	a, b, h, c := scan.Entries[0], scan.Entries[1], scan.Entries[2], scan.Entries[3]
 	if a.AsFound != filepath.Join(roots[0].Path, "a") || a.Name != "a" || a.LinkTarget != real || a.Dir != personal.CanonicalPath(real) ||
-		b.Root != roots[1].Path || a.Dir != b.Dir || a.DirectoryID == "" || a.DirectoryID != b.DirectoryID || a.DirectoryID == h.DirectoryID ||
+		b.Root != roots[1].Path || b.AsFound != filepath.Join(roots[1].Path, "a") || b.LinkTarget != alias || a.Dir != b.Dir ||
+		a.DirectoryID == "" || a.DirectoryID != b.DirectoryID || a.DirectoryID == h.DirectoryID ||
 		a.MarkdownID == "" || h.Dir == a.Dir || a.MarkdownID != h.MarkdownID || a.MarkdownID == c.MarkdownID || c.Fingerprint != h.Fingerprint {
 		t.Fatalf("路径与物理身份混淆 %+v", scan.Entries)
 	}

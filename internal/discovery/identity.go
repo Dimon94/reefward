@@ -9,13 +9,27 @@ import (
 	"github.com/Dimon94/kitmesh/internal/personal"
 )
 
-func physicalID(path string, anchor *personal.DirectoryAnchor) (personal.FileID, error) {
+func directoryIdentity(path string, anchor *personal.DirectoryAnchor) (string, personal.FileID, error) {
+	file, err := openDirectory(path)
+	if err != nil {
+		return "", "", fmt.Errorf("无法打开技能目录，请恢复目录并重新扫描。%w", err)
+	}
+	defer file.Close()
+	id, err := openedID(file, anchor)
+	if err != nil {
+		return "", "", err
+	}
+	dir, err := directoryPath(file)
+	return dir, id, err
+}
+
+func markdownID(path string) (personal.FileID, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
-	return openedID(file, anchor)
+	return openedID(file, nil)
 }
 
 func openedID(file *os.File, anchor *personal.DirectoryAnchor) (personal.FileID, error) {

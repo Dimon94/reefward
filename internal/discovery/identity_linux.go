@@ -3,11 +3,20 @@ package discovery
 import (
 	"errors"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+func openDirectory(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NONBLOCK, 0)
+}
+
+func directoryPath(file *os.File) (string, error) {
+	return os.Readlink("/proc/self/fd/" + strconv.Itoa(int(file.Fd())))
+}
 
 func fileIdentity(file *os.File, needBirth bool) (uint64, uint64, time.Time, error) {
 	info, err := file.Stat()

@@ -89,7 +89,8 @@ func ReadScannedText(dir personal.CanonicalPath, expected personal.FileID, name 
 	if canonical != path || !filepath.IsAbs(path) {
 		return personal.Document{}, fmt.Errorf("目录 %s 已变更，请重新扫描后再打开", dir)
 	}
-	root, err := os.OpenRoot(path)
+	// Unix 的 OpenRoot 先打开再判断类型。末尾分隔符让内核在打开 FIFO 前拒绝非目录。
+	root, err := os.OpenRoot(path + string(os.PathSeparator))
 	if err != nil {
 		return personal.Document{}, fmt.Errorf("无法打开 %s，请检查目录权限后重试。%w", path, err)
 	}

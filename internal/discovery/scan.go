@@ -100,12 +100,7 @@ func (r *rootScan) visit(path string, mode os.FileMode, link string) bool {
 		}
 		return false
 	}
-	dir, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		r.issue(path, err.Error())
-		return false
-	}
-	id, err := physicalID(dir, nil)
+	dir, id, err := directoryIdentity(path, nil)
 	if err != nil {
 		r.issue(path, err.Error())
 		return false
@@ -158,22 +153,17 @@ func (r *rootScan) visit(path string, mode os.FileMode, link string) bool {
 
 func (s *scan) original(original personal.Original) bool {
 	dir := string(original.Path)
-	canonical, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		s.issue(dir, err.Error())
-		return false
-	}
-	if canonical != dir {
-		s.issue(dir, "登记路径已改指其他目录。请恢复原件后重新扫描。")
-		return false
-	}
 	found := original.AsFound
 	if found == "" {
 		found = dir
 	}
-	id, err := physicalID(dir, original.Anchor)
+	canonical, id, err := directoryIdentity(dir, original.Anchor)
 	if err != nil {
 		s.issue(found, err.Error())
+		return false
+	}
+	if canonical != dir {
+		s.issue(dir, "登记路径已改指其他目录。请恢复原件后重新扫描。")
 		return false
 	}
 	return s.addSkill(personal.Entry{Root: dir, AsFound: found, Dir: original.Path, DirectoryID: id, Original: true})
@@ -191,7 +181,7 @@ func (s *scan) addSkill(entry personal.Entry) bool {
 	if entry.Name == "" {
 		entry.Name = filepath.Base(entry.AsFound)
 	}
-	entry.MarkdownID, err = physicalID(md, nil)
+	entry.MarkdownID, err = markdownID(md)
 	if err != nil {
 		s.issue(filepath.Join(entry.AsFound, "SKILL.md"), err.Error())
 		return false
