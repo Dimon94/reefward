@@ -31,6 +31,9 @@ func (p *projection) Inspect(target mcp.PersonalTarget) (mcp.HostFact, error) {
 		if target != p.request {
 			p.t.Fatal("未按原请求目标、归属及操作核对")
 		}
+		if p.reject == mcp.BackupFailed {
+			return mcp.HostFact{Target: target}, problem(mcp.ReceiptFailed)
+		}
 		return p.fact, nil
 	}
 	if p.readErr != "" {

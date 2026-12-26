@@ -39,10 +39,11 @@ type registry struct {
 }
 
 type intent struct {
-	Change    mcp.RegistrationChange
-	Target    mcp.PersonalTarget
-	Delivered bool
-	Problem   *mcp.Failure
+	Change              mcp.RegistrationChange
+	Target              mcp.PersonalTarget
+	Delivered           bool
+	ConfirmedNotWritten bool
+	Problem             *mcp.Failure
 }
 
 func (db *registry) find(id string) *record {

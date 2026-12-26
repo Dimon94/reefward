@@ -136,6 +136,39 @@ func TestS9IntentAndBackupFailure(t *testing.T) {
 	}
 }
 
+func TestS9PauseWithoutStageRecord(t *testing.T) {
+	loc, p := isolated(t), host(t)
+	open := func() mcp.Library { return library.New(loc, p) }
+	a := save(t, open(), add("A", true)).Entries[0]
+	p.reject = mcp.BackupFailed
+	for _, kind := range []mcp.ResolutionKind{mcp.Cancel, mcp.Retry} {
+		s, err := open().Save(action(mcp.Pause, a.Server.ID))
+		cause := failure(t, err, mcp.BackupFailed)
+		op := pending(t, s, mcp.NotWritten, mcp.Cancel, mcp.Retry)
+		reopened := read(t, open())
+		if pending(t, reopened, mcp.NotWritten, mcp.Cancel, mcp.Retry) != op ||
+			*s.Pending.Problem != *cause || *reopened.Pending.Problem != *cause || p.writes != 1 {
+			t.Fatal("备份失败后丢失操作或原因，或改写了宿主")
+		}
+		if kind == mcp.Retry {
+			p.reject = ""
+		}
+		resolve(t, open(), kind, op)
+		s = read(t, open())
+		e := s.Entries[0]
+		if s.Pending != nil || e.Server.ID != a.Server.ID || len(e.Server.Assignments) != 1 || e.Unverified {
+			t.Fatal("处理待办后丢失原分配或仍需核实")
+		}
+		if kind == mcp.Cancel {
+			if !e.Server.Enabled || e.HostState != mcp.Managed || e.Version != a.Version || p.writes != 1 {
+				t.Fatal("取消改变了原登记或受管入口")
+			}
+		} else if e.Server.Enabled || len(p.keys) != 0 || p.writes != 2 {
+			t.Fatal("修复后重试没有只执行一次暂停")
+		}
+	}
+}
+
 func TestS9RegistrationAndReadbackFailure(t *testing.T) {
 	for _, code := range []mcp.FailureCode{mcp.ReadbackFailed, mcp.WriteFailed} {
 		t.Run(string(code), func(t *testing.T) {
@@ -178,7 +211,7 @@ func TestS9RegistrationAndReadbackFailure(t *testing.T) {
 }
 
 func TestS9UnknownNeverClaimsHost(t *testing.T) {
-	for _, scenario := range []string{"missing-receipt", "external-same-value", "new-file", "wrong-target"} {
+	for _, scenario := range []string{"missing-receipt", "external-same-value", "new-file", "wrong-target", "stale-not-written"} {
 		t.Run(scenario, func(t *testing.T) {
 			loc, p := isolated(t), host(t)
 			l := library.New(loc, p)
@@ -195,8 +228,16 @@ func TestS9UnknownNeverClaimsHost(t *testing.T) {
 			if existing {
 				p.interrupted = mcp.ReadbackFailed
 			}
+			if scenario == "stale-not-written" {
+				p.interrupted = mcp.ReadbackFailed
+				p.afterWrite = func() {
+					p.fact.Target.Operation.ID = "previous"
+					p.fact.Evidence = mcp.NotWritten
+				}
+			}
 			s, err := l.Save(c)
 			failure(t, err, p.interrupted)
+			p.afterWrite = nil
 			if scenario == "new-file" {
 				p.fact.Evidence = mcp.WriteUnknown
 			}

@@ -17,7 +17,7 @@ func (db *registry) matches(c mcp.RegistrationChange) bool {
 	return old != nil && reflect.DeepEqual(old.Entry, *c.Before)
 }
 
-// 交付前先落盘原登记与请求。进入交付后，即使调用报错，也只能按该操作的查验证据决定下一步。
+// 交付前先落盘原登记与请求。Projection 可能无法保存停止阶段，随待办保留本次明确未写的结果。
 func (l *library) execute(db *registry, c mcp.RegistrationChange) (mcp.Snapshot, error) {
 	p := &intent{Change: c}
 	if !db.matches(c) {
@@ -61,6 +61,7 @@ func (l *library) execute(db *registry, c mcp.RegistrationChange) (mcp.Snapshot,
 	}
 	if err != nil {
 		p.Problem = hostProblem(err)
+		p.ConfirmedNotWritten = result.Evidence == mcp.NotWritten && result.Target == p.Target
 	}
 	pending, fact := l.assess(db)
 	if err == nil && pending.Evidence == mcp.Written {
@@ -96,9 +97,12 @@ func (l *library) assess(db *registry) (*mcp.Pending, mcp.HostFact) {
 	p := db.Pending
 	pending := &mcp.Pending{Change: p.Change, Problem: p.Problem}
 	fact := mcp.HostFact{Evidence: mcp.NotWritten}
-	if p.Delivered {
+	if p.Delivered && !p.ConfirmedNotWritten {
 		var err error
 		fact, err = l.host.Inspect(p.Target)
+		if fact.Evidence == mcp.NotWritten && fact.Target != p.Target {
+			fact.Evidence = mcp.WriteUnknown
+		}
 		if err != nil {
 			pending.Problem = hostProblem(err)
 			if fact.Evidence != mcp.NotWritten {
