@@ -6,17 +6,18 @@ from .fixture import draft, require
 
 
 TESTS = {
+    "S6": ["TestViewManagesPersonalEntry"],
     "S8": ["TestS8RejectUnreadableOrDamagedHost", "TestS8PresenceChangedBeforeCommit",
            "TestS8NeighborChangesAtReplacement", "TestS12LatestHostAndS8Drift/neighborChanged",
            "TestS8S12HostChanges/pause/fileChanged"],
-    "S9": ["TestSaveAcrossProcesses", "TestIncompleteRegistration",
+    "S9": ["TestSaveAcrossProcesses", "TestIncompleteRegistration", "TestNullAssignments",
            "TestS9IntentAndBackupFailure", "TestS9RegistrationAndReadbackFailure/writeFailed",
            "TestS9RegistrationAndReadbackFailure/readbackFailed", "TestS9UnknownNeverClaimsHost/external-same-value",
            "TestS9UnknownNeverClaimsHost/missing-receipt", "TestS9UnknownNeverClaimsHost/new-file",
            "TestS9ChangedRegistrationBlocksCompletion", "TestS9ReassignAfterInterruptedResume",
            "TestS9BackupFailureAndRetry", "TestS9InterruptedApply/replacing", "TestS9InterruptedApply/replaced",
            "TestS9InterruptedApply/recorded", "TestS9InterruptedApply/swapAfterReceipt"],
-    "S10": ["TestS9S10RetryRestoreAfterRemovalDenied",
+    "S10": ["TestS9S10RetryRestoreAfterRemovalDenied", "TestStaleEditorAfterRestore",
             "TestS10RestoreBytesOrAbsence/existing", "TestS10RestoreBytesOrAbsence/absent",
             "TestS10RejectMismatchedRestore/changedHost", "TestS10RestoreChecksOnlyLinkedRegistration/edit-A",
             "TestS10RestoreChecksOnlyLinkedRegistration/edit-B", "TestS10RestoreChecksOnlyLinkedRegistration/host-drift"],
@@ -27,7 +28,8 @@ TESTS = {
 
 def tests(scenario, fixture):
     pattern = "|".join(sorted({name.split("/")[0] for name in TESTS[scenario]}))
-    cmd = ["go", "test", "-json", "-run", f"^({pattern})$", "./internal/mcp/library", "./internal/mcp/projection"]
+    packages = ["./internal/mcp/panel"] if scenario == "S6" else ["./internal/mcp/library", "./internal/mcp/projection"]
+    cmd = ["go", "test", "-json", "-run", f"^({pattern})$", *packages]
     proc = subprocess.run(cmd, cwd=fixture.root, env=fixture.build_env,
                           capture_output=True, text=True, timeout=120)
     events = [json.loads(line) for line in proc.stdout.splitlines()]
