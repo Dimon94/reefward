@@ -5,6 +5,8 @@ struct SkillSourceList<ResultBanner: View>: View {
     var titleBarLeadingInset: CGFloat = 0
     var open: (SkillDirectoryNode, String) -> Void = { _, _ in }
     var addSource: () -> Void = {}
+    var discoverCatalog: () -> Void = {}
+    var openStarterRepository: (StarterRepository) -> Void = { _ in }
     var openSkillIndex: () -> Void = {}
     @ViewBuilder var resultBanner: () -> ResultBanner
 
@@ -13,6 +15,8 @@ struct SkillSourceList<ResultBanner: View>: View {
         titleBarLeadingInset: CGFloat = 0,
         open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
         addSource: @escaping () -> Void = {},
+        discoverCatalog: @escaping () -> Void = {},
+        openStarterRepository: @escaping (StarterRepository) -> Void = { _ in },
         openSkillIndex: @escaping () -> Void = {},
         @ViewBuilder resultBanner: @escaping () -> ResultBanner
     ) {
@@ -20,6 +24,8 @@ struct SkillSourceList<ResultBanner: View>: View {
         self.titleBarLeadingInset = titleBarLeadingInset
         self.open = open
         self.addSource = addSource
+        self.discoverCatalog = discoverCatalog
+        self.openStarterRepository = openStarterRepository
         self.openSkillIndex = openSkillIndex
         self.resultBanner = resultBanner
     }
@@ -29,6 +35,8 @@ struct SkillSourceList<ResultBanner: View>: View {
         titleBarLeadingInset: CGFloat = 0,
         open: @escaping (SkillDirectoryNode, String) -> Void = { _, _ in },
         addSource: @escaping () -> Void = {},
+        discoverCatalog: @escaping () -> Void = {},
+        openStarterRepository: @escaping (StarterRepository) -> Void = { _ in },
         openSkillIndex: @escaping () -> Void = {}
     ) where ResultBanner == EmptyView {
         self.init(
@@ -36,6 +44,8 @@ struct SkillSourceList<ResultBanner: View>: View {
             titleBarLeadingInset: titleBarLeadingInset,
             open: open,
             addSource: addSource,
+            discoverCatalog: discoverCatalog,
+            openStarterRepository: openStarterRepository,
             openSkillIndex: openSkillIndex,
             resultBanner: { EmptyView() }
         )
@@ -301,36 +311,90 @@ struct SkillSourceList<ResultBanner: View>: View {
     }
 
     private var welcomeView: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("还没有找到技能")
-                .font(.system(size: 20, weight: .bold))
-                .padding(.bottom, 4)
-            Text("以后在这一个列表里，决定哪个 AI 能用、什么时候用。")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 16)
-            HStack(spacing: 12) {
-                Text("+")
-                    .font(.system(size: 15, weight: .semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("还没有找到技能")
+                    .font(.system(size: 20, weight: .bold))
+                Text("以后在这一个列表里，决定哪个 AI 能用、什么时候用。")
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-                    .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("添加技能").font(.system(size: 13, weight: .semibold))
-                    Text("链接或本机文件夹").font(.system(size: 12)).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                Button("添加", action: addSource)
-                    .buttonStyle(.prototypeSecondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(minHeight: 52)
-            .prototypeCardSurface()
+            .padding(.bottom, 4)
+
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("搜索 skills.sh 目录").font(.system(size: 13, weight: .semibold))
+                        Text("按关键词发现公开 Skill，预览后安全安装").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("搜索目录", action: discoverCatalog)
+                        .buttonStyle(.prototypePrimary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: 52)
+                .prototypeCardSurface()
+
+                HStack(spacing: 12) {
+                    Text("+")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("添加技能").font(.system(size: 13, weight: .semibold))
+                        Text("链接或本机文件夹").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("添加", action: addSource)
+                        .buttonStyle(.prototypeSecondary)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: 52)
+                .prototypeCardSurface()
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("精选入门仓库")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                ForEach(StarterRepository.defaults) { repo in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(repo.title)
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text(repo.address)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(repo.summary)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Button("预览") { openStarterRepository(repo) }
+                            .buttonStyle(.prototypeSecondary)
+                            .accessibilityLabel("预览 \(repo.address)")
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .prototypeCardSurface()
+                }
+            }
+            .padding(.top, 4)
         }
-        .frame(maxWidth: 480, alignment: .leading)
+        .frame(maxWidth: 520, alignment: .leading)
         .frame(maxWidth: .infinity)
-        .padding(.top, 96)
+        .padding(.top, 40)
     }
 
     private func abnormalIndexHosts(hosts: [AgentHost]) -> [AgentHost] {

@@ -356,11 +356,24 @@ final class AppModel: ObservableObject {
     var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
     var sourcePreferredSubpath: String? { sourceSession?.preferredSubpath }
     var preselectedSourceChoices: [SelectedSkill] {
-        guard let subpath = sourceSession?.preferredSubpath, !subpath.isEmpty else { return [] }
-        let prefix = subpath + "/"
-        return sourceChoices.filter {
-            let relative = $0.id.repositoryRelativePath
-            return relative == subpath || relative.hasPrefix(prefix)
+        if let subpath = sourceSession?.preferredSubpath, !subpath.isEmpty {
+            let prefix = subpath + "/"
+            return sourceChoices.filter {
+                let relative = $0.id.repositoryRelativePath
+                return relative == subpath || relative.hasPrefix(prefix)
+            }
+        }
+        guard let preferred = sourceSession?.preferredSkill?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !preferred.isEmpty else { return [] }
+        let lowered = preferred.lowercased()
+        let prefix = lowered + "/"
+        let suffix = "/" + lowered
+        return sourceChoices.filter { choice in
+            let relative = choice.id.repositoryRelativePath.lowercased()
+            return relative == lowered
+                || relative.hasPrefix(prefix)
+                || relative.hasSuffix(suffix)
+                || choice.name.caseInsensitiveCompare(preferred) == .orderedSame
         }
     }
     var pendingInstallPreview: InstallPreview? { sourceSession?.preview }
@@ -392,6 +405,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var needsDeveloperTools = false
     private let avatarStore: SourceAvatarStore
     private let fetchAvatar: @Sendable (String) async -> Data?
+    private let catalogClient: any SkillsCatalogSearching
     private let publicGitHubSourceOverride: (@Sendable (SkillSourceKey) -> Bool)?
     @Published private(set) var sourceAvatars: [String: Data] = [:]
     private var inFlightAvatars: Set<String> = []
@@ -439,6 +453,7 @@ final class AppModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         hasDeveloperTools: @escaping @Sendable () async -> Bool = DeveloperTools.isInstalled,
         fetchAvatar: @escaping @Sendable (String) async -> Data? = SourceAvatarStore.fetchAnonymousGitHubAvatar,
+        catalogClient: any SkillsCatalogSearching = SkillsSHCatalogClient(),
         isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil,
         contentFingerprint: @escaping @Sendable (String, String?) -> String? = {
             Discovery.contentFingerprint(ofSkillAtCanonicalPath: $0, checkoutBoundary: $1)
@@ -450,6 +465,7 @@ final class AppModel: ObservableObject {
             directory: persistence.directoryURL.appendingPathComponent("avatar-cache", isDirectory: true)
         )
         self.fetchAvatar = fetchAvatar
+        self.catalogClient = catalogClient
         self.publicGitHubSourceOverride = isPublicGitHubSource
         let liveHome = homeDirectory == FileManager.default.homeDirectoryForCurrentUser
         self.autoDiscoverHostProjects = (personalRoots == nil) || !liveHome
@@ -2889,6 +2905,7 @@ final class AppModel: ObservableObject {
         var staged: StagedCheckout?
         var choices: [SelectedSkill] = []
         var preferredSubpath: String?
+        var preferredSkill: String?
         var previewRequest: UUID?
         var preview: InstallPreview?
         var magpieAccess: MagpieLibraryAccess?
@@ -2969,7 +2986,14 @@ final class AppModel: ObservableObject {
         return choices
     }
 
-    func previewSource(_ address: String) async throws -> [SelectedSkill] {
+    func searchSkillsCatalog(
+        query: String,
+        limit: Int = SkillsSHCatalogClient.defaultPageSize
+    ) async throws -> SkillsCatalogPage {
+        try await catalogClient.search(query: query, limit: limit)
+    }
+
+    func previewSource(_ address: String, preferredSkill: String? = nil) async throws -> [SelectedSkill] {
         guard registryReady, activeRun == nil else { throw SourceInstallationError.busy }
         cancelPreview()
         let address = try PublicGitAddress(address)
@@ -3002,6 +3026,7 @@ final class AppModel: ObservableObject {
         sourceSession?.staged = staged
         sourceSession?.choices = choices
         sourceSession?.preferredSubpath = address.subpath
+        sourceSession?.preferredSkill = preferredSkill
         return choices
     }
 

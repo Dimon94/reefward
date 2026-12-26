@@ -45,6 +45,8 @@ struct ContentView: View {
 
     private enum SourceSheet: Identifiable, Hashable {
         case publicGit
+        case discover
+        case prefilled(String)
         case localFolder
         case retained(SkillIdentity)
 
@@ -101,6 +103,8 @@ struct ContentView: View {
             Group {
                 switch selection {
                 case .publicGit: PublicSourcePanel(model: model)
+                case .discover: PublicSourcePanel(model: model, initialMode: .skillsSH)
+                case .prefilled(let address): PublicSourcePanel(model: model, initialMode: .starters, initialAddress: address)
                 case .localFolder: PublicSourcePanel(model: model, selectsLocalFolder: true)
                 case .retained(let identity): PublicSourcePanel(model: model, retainedIdentity: identity)
                 }
@@ -149,6 +153,8 @@ struct ContentView: View {
                 titleBarLeadingInset: titleBarLeadingInset,
                 open: { reader = SkillReaderSelection(node: $0, name: $1) },
                 addSource: { sourceSheet = .publicGit },
+                discoverCatalog: { sourceSheet = .discover },
+                openStarterRepository: { sourceSheet = .prefilled($0.address) },
                 openSkillIndex: { showsSkillIndex = true },
                 resultBanner: {
                     VStack(spacing: 0) {
@@ -1404,12 +1410,39 @@ private struct AuditRecordDetailView: View {
 }
 
 private struct PublicSourcePanel: View {
+    enum SourceMode: String, CaseIterable, Identifiable {
+        case manual
+        case skillsSH
+        case starters
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .manual: "直接添加"
+            case .skillsSH: "skills.sh"
+            case .starters: "精选仓库"
+            }
+        }
+    }
+
     @ObservedObject var model: AppModel
     var retainedIdentity: SkillIdentity?
     var selectsLocalFolder = false
+    var initialMode: SourceMode = .manual
+    var initialAddress: String? = nil
+    @State private var mode: SourceMode = .manual
     @State private var choosingLocalFolder = false
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
+    @State private var catalogQuery = ""
+    @State private var catalogResults: [SkillsCatalogItem] = []
+    @State private var catalogLimit = SkillsSHCatalogClient.defaultPageSize
+    @State private var catalogHasMore = false
+    @State private var catalogSearching = false
+    @State private var catalogError: String?
+    @State private var catalogTask: Task<Void, Never>?
+    @State private var onlyUninstalled = false
     @State private var selectedSkillIDs: Set<SkillIdentity> = []
     @State private var libraryOnly = false
     @State private var selectedHosts: Set<AgentHost> = []
@@ -1419,6 +1452,21 @@ private struct PublicSourcePanel: View {
     @State private var choosingMagpieLibrary = false
     @State private var issue: String?
     @State private var result: InstallResult?
+
+    init(
+        model: AppModel,
+        retainedIdentity: SkillIdentity? = nil,
+        selectsLocalFolder: Bool = false,
+        initialMode: SourceMode = .manual,
+        initialAddress: String? = nil
+    ) {
+        self.model = model
+        self.retainedIdentity = retainedIdentity
+        self.selectsLocalFolder = selectsLocalFolder
+        self.initialMode = initialMode
+        self.initialAddress = initialAddress
+        _mode = State(initialValue: initialMode)
+    }
 
     private var installedHosts: [AgentHost] {
         AgentHost.allCases.filter { model.availability(for: $0) == .installed }
@@ -1437,40 +1485,106 @@ private struct PublicSourcePanel: View {
         return Dictionary(uniqueKeysWithValues: selectedHosts.map { ($0, .enabled(level)) })
     }
 
+    private var filteredCatalogResults: [SkillsCatalogItem] {
+        guard onlyUninstalled else { return catalogResults }
+        return catalogResults.filter { !model.readModel.isCatalogItemInstalled($0) }
+    }
+
+    private var filteredStarterRepositories: [StarterRepository] {
+        guard onlyUninstalled else { return StarterRepository.defaults }
+        return StarterRepository.defaults.filter { !model.readModel.isRepositoryInstalled($0.address) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Space.section) {
-            Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
-            ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
-            if retainedIdentity == nil && result == nil {
-                HStack(spacing: 8) {
-                    TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("粘贴链接，或输入本机文件夹路径"))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 28, maxHeight: 28)
-                        .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
-                        .onSubmit { fetch() }
-                        .onChange(of: address) { _, _ in
+            HStack {
+                Text(retainedIdentity == nil ? "添加来源" : "安装到宿主").font(DesignTokens.Fonts.heading)
+                Spacer()
+                if retainedIdentity == nil && result == nil {
+                    Picker("来源模式", selection: $mode) {
+                        ForEach(SourceMode.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityLabel("添加来源方式")
+                    .onChange(of: mode) { _, newMode in
+                        if newMode != .skillsSH {
+                            catalogTask?.cancel()
+                            catalogSearching = false
+                        }
+                        if !model.sourceChoices.isEmpty {
                             activity?.cancel()
                             fetching = false
                             model.cancelPreview()
                             selectedSkillIDs.removeAll()
                             issue = nil
                         }
-                    Button("选择文件夹…") { choosingLocalFolder = true }
-                        .buttonStyle(.prototypeSecondary)
-                        .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
-                            switch result {
-                            case .success(let url):
-                                address = url.path
-                                fetch(folder: url)
-                            case .failure(let error):
-                                issue = error.localizedDescription
+                    }
+                }
+            }
+            ActionFeedbackBannerStack(feedback: model.feedback, scope: .publicSourceSheet)
+            if retainedIdentity == nil && result == nil {
+                switch mode {
+                case .manual:
+                    HStack(spacing: 8) {
+                        TextField("Git 链接、owner/repo 或本机文件夹", text: $address, prompt: Text("粘贴链接，或输入本机文件夹路径"))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 28, maxHeight: 28)
+                            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                            .onSubmit { fetch() }
+                            .onChange(of: address) { _, _ in
+                                activity?.cancel()
+                                fetching = false
+                                model.cancelPreview()
+                                selectedSkillIDs.removeAll()
+                                issue = nil
                             }
-                        }
-                    Button("预览") { fetch() }
-                        .buttonStyle(.prototypePrimary)
-                        .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("选择文件夹…") { choosingLocalFolder = true }
+                            .buttonStyle(.prototypeSecondary)
+                            .fileImporter(isPresented: $choosingLocalFolder, allowedContentTypes: [.folder]) { result in
+                                switch result {
+                                case .success(let url):
+                                    address = url.path
+                                    fetch(folder: url)
+                                case .failure(let error):
+                                    issue = error.localizedDescription
+                                }
+                            }
+                        Button("预览") { fetch() }
+                            .buttonStyle(.prototypePrimary)
+                            .disabled(fetching || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                case .skillsSH:
+                    HStack(spacing: 8) {
+                        TextField("搜索 skills.sh 目录", text: $catalogQuery, prompt: Text("输入关键词，例如 pdf、code review"))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .padding(.horizontal, 10)
+                            .frame(minHeight: 28, maxHeight: 28)
+                            .background(DesignTokens.Surface.inset, in: .rect(cornerRadius: DesignTokens.Radius.inset))
+                            .onSubmit { triggerCatalogSearch(resetLimit: true, debounce: false) }
+                            .onChange(of: catalogQuery) { _, _ in
+                                triggerCatalogSearch(resetLimit: true, debounce: true)
+                            }
+                        Toggle("仅看未安装", isOn: $onlyUninstalled)
+                            .toggleStyle(.checkbox)
+                            .font(.system(size: 12))
+                    }
+                case .starters:
+                    HStack(spacing: 8) {
+                        Text("精选公开仓库，离线也可浏览；点击后进入标准安全预览。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Toggle("仅看未安装", isOn: $onlyUninstalled)
+                            .toggleStyle(.checkbox)
+                            .font(.system(size: 12))
+                    }
                 }
             }
             if fetching { ProgressView(selectsLocalFolder ? "正在读取文件夹…" : "正在读取仓库…").controlSize(.small) }
@@ -1482,6 +1596,16 @@ private struct PublicSourcePanel: View {
                     } else if !model.sourceChoices.isEmpty {
                         if retainedIdentity == nil {
                             HStack(spacing: DesignTokens.Space.inline) {
+                                if mode != .manual {
+                                    Button("返回列表") {
+                                        activity?.cancel()
+                                        fetching = false
+                                        model.cancelPreview()
+                                        selectedSkillIDs.removeAll()
+                                        issue = nil
+                                    }
+                                    .buttonStyle(.prototypeSecondary)
+                                }
                                 Text("已选 \(selectedSkills.count) / \(model.sourceChoices.count)")
                                     .font(.caption).foregroundStyle(.secondary)
                                 if let subpath = model.sourcePreferredSubpath {
@@ -1571,6 +1695,12 @@ private struct PublicSourcePanel: View {
                             if let preview = currentPreview { disclosure(preview) }
                             else if hasTargetChoice && issue != nil { Button("重新核对当前选择") { refresh() } }
                         }
+                    } else if retainedIdentity == nil {
+                        if mode == .skillsSH {
+                            skillsSHBrowser
+                        } else if mode == .starters {
+                            starterRepositoriesBrowser
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1599,20 +1729,222 @@ private struct PublicSourcePanel: View {
             }
         }
         .padding(DesignTokens.Space.cardPadding)
-        .frame(width: 640, height: 540)
+        .frame(width: 640, height: 560)
         .interactiveDismissDisabled(model.activeRun == .sourceInstall)
         .task {
+            mode = initialMode
             selectedHosts = model.rememberedInstallHosts
             if let retainedIdentity {
                 await reopen(retainedIdentity)
+            } else if let initialAddress, !initialAddress.isEmpty {
+                address = initialAddress
+                fetch(remoteAddress: initialAddress, preferredSkill: nil)
             } else if selectsLocalFolder {
                 choosingLocalFolder = true
             }
         }
         .onDisappear {
             activity?.cancel()
+            catalogTask?.cancel()
             model.feedback.dismissAll(in: .publicSourceSheet)
         }
+    }
+
+    @ViewBuilder
+    private var skillsSHBrowser: some View {
+        let trimmed = catalogQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if catalogSearching && catalogResults.isEmpty {
+            ProgressView("正在搜索 skills.sh…").controlSize(.small)
+        }
+        if let catalogError {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(catalogError)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DesignTokens.Status.error)
+                    .textSelection(.enabled)
+                HStack(spacing: 8) {
+                    Button("重试") { triggerCatalogSearch(resetLimit: false, debounce: false) }
+                        .buttonStyle(.prototypeSecondary)
+                    Button("查看精选仓库") { mode = .starters }
+                        .buttonStyle(.prototypeSecondary)
+                    Button("手动输入或本地文件夹") { mode = .manual }
+                        .buttonStyle(.prototypeSecondary)
+                }
+            }
+            .padding(DesignTokens.Space.cardPadding)
+            .prototypeCardSurface()
+        } else if trimmed.count < SkillsSHCatalogClient.minimumQueryLength {
+            Text("输入至少 2 个字符搜索 skills.sh 公开目录，或切换到「精选仓库」离线浏览。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        } else if !catalogSearching && filteredCatalogResults.isEmpty {
+            Text(catalogResults.isEmpty ? "没有找到与「\(trimmed)」匹配的 Skill。" : "当前结果均已安装，取消勾选「仅看未安装」可查看全部。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(filteredCatalogResults) { item in
+                let installed = model.readModel.isCatalogItemInstalled(item)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(item.name)
+                                .font(.system(size: 13, weight: .semibold))
+                            if installed {
+                                Text("已安装")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(DesignTokens.Status.ok)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(DesignTokens.Surface.inset, in: Capsule())
+                            }
+                        }
+                        if !item.description.isEmpty {
+                            Text(item.description)
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        HStack(spacing: 8) {
+                            Text(item.source)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                            if let subpath = item.subpath, !subpath.isEmpty {
+                                Text(subpath)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                            if let installsText = item.formattedInstalls {
+                                Text(installsText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Button("预览") {
+                        previewCatalogItem(item)
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .disabled(fetching)
+                    .accessibilityLabel("预览 \(item.name)")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .prototypeCardSurface()
+            }
+            if catalogHasMore {
+                HStack {
+                    Spacer()
+                    if catalogSearching {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("加载更多") {
+                            catalogLimit = min(catalogLimit + SkillsSHCatalogClient.defaultPageSize, SkillsSHCatalogClient.maxLimit)
+                            triggerCatalogSearch(resetLimit: false, debounce: false)
+                        }
+                        .buttonStyle(.prototypeSecondary)
+                    }
+                    Spacer()
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var starterRepositoriesBrowser: some View {
+        let items = filteredStarterRepositories
+        if items.isEmpty {
+            Text("精选仓库均已安装，取消勾选「仅看未安装」可查看全部。")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(items) { repo in
+                let installedCount = model.readModel.installedSkillCount(forRepository: repo.address)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(repo.title)
+                                .font(.system(size: 13, weight: .semibold))
+                            if installedCount > 0 {
+                                Text("已安装 \(installedCount) 个")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(DesignTokens.Status.ok)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(DesignTokens.Surface.inset, in: Capsule())
+                            }
+                        }
+                        Text(repo.summary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Text(repo.address)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button("预览") {
+                        fetch(remoteAddress: repo.address, preferredSkill: nil)
+                    }
+                    .buttonStyle(.prototypeSecondary)
+                    .disabled(fetching)
+                    .accessibilityLabel("预览 \(repo.address)")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .prototypeCardSurface()
+            }
+        }
+    }
+
+    private func triggerCatalogSearch(resetLimit: Bool, debounce: Bool) {
+        catalogTask?.cancel()
+        let trimmed = catalogQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if resetLimit {
+            catalogLimit = SkillsSHCatalogClient.defaultPageSize
+        }
+        guard trimmed.count >= SkillsSHCatalogClient.minimumQueryLength else {
+            catalogResults = []
+            catalogHasMore = false
+            catalogError = nil
+            catalogSearching = false
+            return
+        }
+        let requestedLimit = catalogLimit
+        catalogError = nil
+        catalogSearching = true
+        catalogTask = Task {
+            if debounce {
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+            guard !Task.isCancelled else { return }
+            do {
+                let page = try await model.searchSkillsCatalog(query: trimmed, limit: requestedLimit)
+                guard !Task.isCancelled else { return }
+                catalogResults = page.items
+                catalogHasMore = page.hasMore
+                catalogError = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                catalogError = error.localizedDescription
+                catalogHasMore = false
+            }
+            if !Task.isCancelled {
+                catalogSearching = false
+            }
+        }
+    }
+
+    private func previewCatalogItem(_ item: SkillsCatalogItem) {
+        do {
+            _ = try item.validatedAddress()
+        } catch {
+            issue = error.localizedDescription
+            return
+        }
+        fetch(remoteAddress: item.source, preferredSkill: item.preferredSelectionHint)
     }
 
     private var currentPreview: InstallPreview? {
@@ -1637,13 +1969,17 @@ private struct PublicSourcePanel: View {
             fetch(folder: localURL)
             return
         }
+        fetch(remoteAddress: trimmed, preferredSkill: nil)
+    }
+
+    private func fetch(remoteAddress: String, preferredSkill: String?) {
         activity?.cancel()
         selectedSkillIDs.removeAll()
         issue = nil
         fetching = true
         activity = Task {
             do {
-                _ = try await model.previewSource(trimmed)
+                _ = try await model.previewSource(remoteAddress, preferredSkill: preferredSkill)
                 if !Task.isCancelled {
                     applyInitialSelection(preselected: model.preselectedSourceChoices)
                 }

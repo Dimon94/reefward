@@ -33,6 +33,8 @@
 		D21000000000000000000003 /* CheckRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000004 /* CheckRun.swift */; };
 		D15A00000000000000000051 /* SkillReadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000052 /* SkillReadModel.swift */; };
 		D15A00000000000000000091 /* SourceAvatarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000092 /* SourceAvatarStore.swift */; };
+		D15A00000000000000000093 /* SkillCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000094 /* SkillCatalog.swift */; };
+		D15A00000000000000000095 /* SkillCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15A00000000000000000096 /* SkillCatalogTests.swift */; };
 		D88000000000000000000001 /* InvocationSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88000000000000000000002 /* InvocationSurface.swift */; };
 		D14600000000000000000001 /* LoadReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D14600000000000000000002 /* LoadReport.swift */; };
 		EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */; };
@@ -188,6 +190,8 @@
 		D21000000000000000000004 /* CheckRun.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CheckRun.swift; path = Runs/CheckRun.swift; sourceTree = "<group>"; };
 		D15A00000000000000000052 /* SkillReadModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillReadModel.swift; path = AppModel/SkillReadModel.swift; sourceTree = "<group>"; };
 		D15A00000000000000000092 /* SourceAvatarStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SourceAvatarStore.swift; path = AppModel/SourceAvatarStore.swift; sourceTree = "<group>"; };
+		D15A00000000000000000094 /* SkillCatalog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SkillCatalog.swift; path = AppModel/SkillCatalog.swift; sourceTree = "<group>"; };
+		D15A00000000000000000096 /* SkillCatalogTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SkillCatalogTests.swift; sourceTree = "<group>"; };
 		D88000000000000000000002 /* InvocationSurface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = InvocationSurface.swift; path = AppModel/InvocationSurface.swift; sourceTree = "<group>"; };
 		D14600000000000000000002 /* LoadReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LoadReport.swift; path = AppModel/LoadReport.swift; sourceTree = "<group>"; };
 		7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = InvocationObservations.swift; path = AppModel/InvocationObservations.swift; sourceTree = "<group>"; };
@@ -393,6 +397,7 @@
 				D15A00000000000000000042 /* SkillDirectory.swift */,
 				D15A00000000000000000052 /* SkillReadModel.swift */,
 				D15A00000000000000000092 /* SourceAvatarStore.swift */,
+				D15A00000000000000000094 /* SkillCatalog.swift */,
 				D88000000000000000000002 /* InvocationSurface.swift */,
 				7B200C4E5B044FA088DE77B7 /* InvocationObservations.swift */,
 				D14600000000000000000002 /* LoadReport.swift */,
@@ -449,6 +454,7 @@
 				D99000000000000000000002 /* ExitContractTests.swift */,
 				D10200000000000000000002 /* ExitScenarioTests.swift */,
 				D10500000000000000000002 /* SourceInstallationTests.swift */,
+				D15A00000000000000000096 /* SkillCatalogTests.swift */,
 				D10700000000000000000002 /* LibraryManagementE2ETests.swift */,
 				E11400000000000000000002 /* MagpieOneClickTakeoverE2ETests.swift */,
 				E11500000000000000000002 /* MagpieExportE2ETests.swift */,
@@ -637,6 +643,7 @@
 				D15A00000000000000000041 /* SkillDirectory.swift in Sources */,
 				D15A00000000000000000051 /* SkillReadModel.swift in Sources */,
 				D15A00000000000000000091 /* SourceAvatarStore.swift in Sources */,
+				D15A00000000000000000093 /* SkillCatalog.swift in Sources */,
 				D88000000000000000000001 /* InvocationSurface.swift in Sources */,
 				EC8FA65DA7814D7380C1AA1B /* InvocationObservations.swift in Sources */,
 				D14600000000000000000001 /* LoadReport.swift in Sources */,
@@ -683,6 +690,7 @@
 				D99000000000000000000001 /* ExitContractTests.swift in Sources */,
 				D10200000000000000000001 /* ExitScenarioTests.swift in Sources */,
 				D10500000000000000000001 /* SourceInstallationTests.swift in Sources */,
+				D15A00000000000000000095 /* SkillCatalogTests.swift in Sources */,
 				D10700000000000000000001 /* LibraryManagementE2ETests.swift in Sources */,
 				E11400000000000000000001 /* MagpieOneClickTakeoverE2ETests.swift in Sources */,
 				E11500000000000000000001 /* MagpieExportE2ETests.swift in Sources */,
