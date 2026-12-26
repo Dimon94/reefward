@@ -155,6 +155,15 @@ func (p *projection) commit(before document, fact mcp.HostFact, result mcp.Perso
 		return p.stop(fact, backupFailure)
 	}
 	defer os.Remove(staged)
+	// 单槽先于宿主替换。暂留旧原件的硬链接，确认未写时还原与上次回执匹配的单槽。
+	slotPath := filepath.Join(p.dir, "slot.json")
+	previous := staged + ".previous"
+	linkErr := os.Link(slotPath, previous)
+	if linkErr == nil {
+		defer os.Remove(previous)
+	} else if !os.IsNotExist(linkErr) {
+		return p.stop(fact, backupFailure)
+	}
 	// 先备齐两份临时文件，再比对宿主。漂移时不发布新单槽。
 	p.at("replacing")
 	current, err := p.read()
@@ -164,7 +173,7 @@ func (p *projection) commit(before document, fact mcp.HostFact, result mcp.Perso
 	if (before.raw == nil) != (current.raw == nil) || !bytes.Equal(before.raw, current.raw) || (r.Request.Operation.RestoreOf != "" && before.identity != current.identity) {
 		return p.stop(fact, p.changed())
 	}
-	if os.Rename(staged, filepath.Join(p.dir, "slot.json")) != nil {
+	if os.Rename(staged, slotPath) != nil {
 		return p.stop(fact, backupFailure)
 	}
 	if r.Removed {
@@ -173,6 +182,14 @@ func (p *projection) commit(before document, fact mcp.HostFact, result mcp.Perso
 		err = os.Rename(tmp, p.path)
 	}
 	if err != nil {
+		if linkErr == nil {
+			err = os.Rename(previous, slotPath)
+		} else {
+			err = os.Remove(slotPath)
+		}
+		if err != nil {
+			return p.stop(fact, backupFailure)
+		}
 		return p.stop(fact, p.writeFailure())
 	}
 	p.at("replaced")

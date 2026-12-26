@@ -191,6 +191,35 @@ func TestS10RestoreBytesOrAbsence(t *testing.T) {
 	}
 }
 
+func TestS9S10RetryRestoreAfterRemovalDenied(t *testing.T) {
+	f := setup(t)
+	target := apply(t, New(f.loc), request(f.target, "add", &f.server))
+	target.Operation = mcp.OperationID{ID: "undo", RestoreOf: "add"}
+	before := read(t, f.path)
+	if err := os.Chmod(f.loc.Home, 0500); err != nil {
+		t.Fatal(err)
+	}
+	fact, err := New(f.loc).RestoreLastWrite(target.Operation)
+	if e := os.Chmod(f.loc.Home, 0700); e != nil {
+		t.Fatal(e)
+	}
+	reject(t, fact, err, mcp.WriteFailed)
+	if read(t, f.path) != before {
+		t.Fatal("删除被拒后宿主已变")
+	}
+	inspectEvidence(t, f, target, mcp.NotWritten)
+
+	target.Operation.ID = "retry"
+	fact, err = New(f.loc).RestoreLastWrite(target.Operation)
+	if err != nil || fact.Evidence != mcp.Written || fact.State != mcp.Missing {
+		t.Fatalf("修复权限后重试恢复失败 %v", err)
+	}
+	if _, err := os.Stat(f.path); !os.IsNotExist(err) {
+		t.Fatal("重试未恢复原缺失状态")
+	}
+	inspectEvidence(t, f, target, mcp.Written)
+}
+
 func TestS10RejectMismatchedRestore(t *testing.T) {
 	for _, kind := range []string{"otherOperation", "changedHost", "sameValueReplacement", "missingReceipt", "differentSlot", "duringCommit"} {
 		t.Run(kind, func(t *testing.T) {
