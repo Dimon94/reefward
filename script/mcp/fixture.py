@@ -191,12 +191,14 @@ class Fixture:
                      samples=[stamp(p) for p in self.samples])
         if self.host.exists():
             try:
-                doc = self.redact(json.loads(self.host.read_bytes(), object_pairs_hook=unique))
+                doc = json.loads(self.host.read_bytes(), object_pairs_hook=unique)
             except json.JSONDecodeError:
                 return dict(facts, damaged=True)
             servers = doc["mcpServers"]
-            facts["targets"] = {k: servers.pop(k) for k in ("demo", "green", "second", "taken") if k in servers}
-            facts["neighbors"] = digest(json.dumps(doc, sort_keys=True).encode())
+            targets = {k: servers.pop(k) for k in ("demo", "green", "second", "taken") if k in servers}
+            facts["targets"] = self.redact(targets)
+            require(self.expand(facts["targets"]) == targets, "个人入口命令路径转义不一致")
+            facts["neighbors"] = digest(json.dumps(self.redact(doc), sort_keys=True).encode())
         return facts
 
     def submit(self, request):
@@ -207,7 +209,12 @@ class Fixture:
             require(proc.returncode == 73, "未在真实替换后中断")
             return {"interrupted": proc.returncode}
         require(proc.returncode == 0, "Panel 调用失败")
-        return self.redact(json.loads(proc.stdout))
+        snapshot = json.loads(proc.stdout)
+        redacted = self.redact(snapshot)
+        for index, entry in enumerate(snapshot.get("Entries") or []):
+            require(self.expand(redacted["Entries"][index]["Server"]) == entry["Server"],
+                    "资源库命令路径转义不一致")
+        return redacted
 
     def call(self, name, first):
         cli = shutil.which("claude")
