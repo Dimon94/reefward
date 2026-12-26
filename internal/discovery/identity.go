@@ -1,0 +1,23 @@
+package discovery
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Dimon94/kitmesh/internal/personal"
+)
+
+func physicalID(path string, anchor *personal.DirectoryAnchor) (personal.FileID, error) {
+	volume, inode, created, err := fileIdentity(path, anchor != nil)
+	if err != nil {
+		return "", err
+	}
+	if anchor != nil {
+		epoch := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+		if anchor.Volume != volume || anchor.Inode != inode || anchor.Created != created.Sub(epoch).Seconds() {
+			return "", errors.New("目录与登记的原件不符。请恢复原件后重新扫描。")
+		}
+	}
+	return personal.FileID(fmt.Sprintf("%d:%d", volume, inode)), nil
+}
