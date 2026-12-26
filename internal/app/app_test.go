@@ -346,7 +346,8 @@ func TestS8MagpieSharedEntry(t *testing.T) {
 	}
 	first := filepath.Join(shared, "launch")
 	alias := filepath.Join(filepath.Dir(original), "Launch")
-	if _, err := os.Stat(alias); err == nil {
+	_, aliasErr := os.Stat(alias)
+	if aliasErr == nil {
 		first = filepath.Join(shared, "a")
 		if err := os.Symlink(alias, first); err != nil {
 			t.Fatal(err)
@@ -362,6 +363,16 @@ func TestS8MagpieSharedEntry(t *testing.T) {
 		if r.Err != nil || r.Path != filepath.Join(original, "SKILL.md") || len(r.Installations) != 1 || r.Installations[0].AsFound != first ||
 			r.ID.Source != "" || r.Text != skill("launch")+"原入口" || r.Repository != "Owner/Repo" || r.Upstream == nil || r.Upstream.File != "launch/SKILL.md" {
 			t.Fatal(r)
+		}
+	}
+	if aliasErr == nil {
+		if err := os.Rename(original, alias); err != nil {
+			t.Fatal(err)
+		}
+		a = app.Open(l)
+		a.Search("Owner/Repo")
+		if m := a.Model(); m.Library.Count != 1 || len(m.Catalog.Installations) != 1 || m.Catalog.Installations[0].AsFound != first {
+			t.Errorf("磁盘大小写变化后丢失库来源或首个安装 %+v", m.Library)
 		}
 	}
 	testkit.Repository(t, filepath.Dir(original), "https://github.com/Shared/skills.git")

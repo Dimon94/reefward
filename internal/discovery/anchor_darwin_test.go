@@ -1,6 +1,7 @@
 package discovery_test
 
 import (
+	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -12,7 +13,7 @@ import (
 )
 
 func TestRegisteredDirectoryCreationTime(t *testing.T) {
-	dir := testkit.New(t).Home
+	dir := filepath.Join(testkit.New(t).Home, "launch")
 	testkit.Write(t, filepath.Join(dir, "SKILL.md"), markdown)
 	var stat syscall.Stat_t
 	must(t, syscall.Stat(dir, &stat))
@@ -25,6 +26,23 @@ func TestRegisteredDirectoryCreationTime(t *testing.T) {
 	if got := discovery.Scan(nil, []personal.Original{original}); got.Outcome != personal.Complete || len(got.Entries) != 1 {
 		t.Fatalf("正确锚点被拒绝 %+v", got)
 	}
+	renamed := filepath.Join(filepath.Dir(dir), "Launch")
+	if _, err := os.Stat(renamed); err == nil {
+		must(t, os.Rename(dir, renamed))
+		got := discovery.Scan(nil, []personal.Original{original})
+		if len(got.Entries) != 1 || got.Entries[0].AsFound != dir || string(got.Entries[0].Dir) != renamed {
+			t.Errorf("同一登记原件改大小写后失效 %+v", got)
+		}
+		dir = renamed
+	}
+	saved := dir + "-saved"
+	must(t, os.Rename(dir, saved))
+	must(t, os.Symlink(saved, dir))
+	if got := discovery.Scan(nil, []personal.Original{original}); got.Outcome != personal.Failed || len(got.Entries) != 0 {
+		t.Fatal("原件锚点仍相同也不能接受符号链接改指", got)
+	}
+	must(t, os.Remove(dir))
+	must(t, os.Rename(saved, dir))
 	original.Anchor.Created--
 	if got := discovery.Scan(nil, []personal.Original{original}); got.Outcome != personal.Failed || len(got.Entries) != 0 {
 		t.Fatalf("创建时间不符的原件仍可读 %+v", got)

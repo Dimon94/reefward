@@ -20,7 +20,7 @@ Status: 主窗口采用按来源分组的极简单一列表，支持顶部「个
 
 `go.mod` 和 `go.sum` 锁定共享模块和 MyGo 依赖。跨包签名与隔离样本见 repo://internal/AGENTS.md。运行 `go version`、`go list -m github.com/egoist/mygo` 和 `go test ./...` 核对版本与样本。样本通过只证明隔离目录和本地 Git 历史可用。
 
-repo://cmd/kitmesh/main.go 从系统用户目录启动 MyGo Native UI。repo://internal/app/app.go 独占查询、展开项和扫描模型。打开与重扫依次调用 Registry、Discovery 和 Identity。登记受限时仅发布错误。repo://internal/readmodel/browse.go 从同一份 Catalog 派生分组和计数。repo://cmd/kitmesh/window.go 订阅 Signals，按行 ID 定位技能。
+repo://cmd/kitmesh/main.go 从系统用户目录启动 MyGo Native UI。repo://internal/app/app.go 独占查询、展开项和扫描模型。打开与重扫依次调用 Registry、Discovery 和 Identity。登记受限时仅发布错误。Discovery 和 Identity 共用 repo://internal/pathmatch/directory.go 核对登记、库和接管进度中的目录拼写。repo://internal/readmodel/browse.go 从同一份 Catalog 派生分组和计数。repo://cmd/kitmesh/window.go 订阅 Signals，按行 ID 定位技能。
 
 repo://script/build_desktop.sh 使用 `mygo_nowebview` 构建主窗口。以下命令生成 `.build/desktop/<目标>/kitmesh`，Windows 文件带 `.exe`。每条命令追加 `--deps` 可单独编译共享合同和 MyGo Native UI 依赖。交叉构建、实机启动和窗口交互分别取证。
 

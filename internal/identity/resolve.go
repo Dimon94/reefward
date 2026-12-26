@@ -45,7 +45,8 @@ func sourceKey(tree p.Worktree) p.SourceKey {
 func skillID(e p.Entry, roots map[p.CanonicalPath]p.SourceKey) p.SkillID {
 	root := e.WorktreeRoot
 	if root == "" {
-		return p.SkillID{Source: p.SourceKey(e.Dir)}
+		// 本地原件沿用登记时的来源键，读取路径随磁盘拼写变化。
+		return p.SkillID{Source: p.SourceKey(cmp.Or(e.Root, string(e.Dir)))}
 	}
 	id := p.SkillID{Source: roots[root]}
 	if root != e.Dir {

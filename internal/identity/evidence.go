@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Dimon94/kitmesh/internal/pathmatch"
 	p "github.com/Dimon94/kitmesh/internal/personal"
 )
 
@@ -41,7 +42,21 @@ func readJSON[T any](file string, issues *[]p.Issue) T {
 	return result
 }
 
-func magpieAssociations(home string, issues *[]p.Issue) map[p.CanonicalPath]p.Upstream {
+type scannedPaths map[p.CanonicalPath]bool
+
+func (dirs scannedPaths) match(recorded p.CanonicalPath) p.CanonicalPath {
+	if dirs[recorded] {
+		return recorded
+	}
+	for dir := range dirs {
+		if pathmatch.Directory(string(recorded), string(dir)) {
+			return dir
+		}
+	}
+	return recorded
+}
+
+func magpieAssociations(home string, dirs scannedPaths, issues *[]p.Issue) map[p.CanonicalPath]p.Upstream {
 	root := filepath.Join(home, ".config", "magpie")
 	type manifest struct {
 		Skills []struct {
@@ -60,7 +75,7 @@ func magpieAssociations(home string, issues *[]p.Issue) map[p.CanonicalPath]p.Up
 			continue
 		}
 		dir := filepath.Join(root, "library", "skills", skill.Name)
-		links[p.CanonicalPath(dir)] = p.Upstream{Repository: source.Repo, File: path.Join(source.Path, "SKILL.md")}
+		links[dirs.match(p.CanonicalPath(dir))] = p.Upstream{Repository: source.Repo, File: path.Join(source.Path, "SKILL.md")}
 	}
 	return links
 }
@@ -75,17 +90,19 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 	app := filepath.Join(locations.ConfigDir, "com.dimon.kitmesh")
 	e := p.LocalEvidence{History: make(map[p.CanonicalPath][]p.Upstream)}
 	journal := readJSON[struct{ Skills []journalEntry }](filepath.Join(app, "magpie-takeover-journal.json"), &e.Issues)
-	e.Associations = magpieAssociations(locations.Home, &e.Issues)
 	roots := make(map[p.CanonicalPath]p.SourceKey)
 	for _, tree := range scan.Worktrees {
 		roots[tree.Root] = sourceKey(tree)
 	}
+	dirs := make(scannedPaths, len(scan.Entries))
 	originals := make(map[p.CanonicalPath]p.SkillID)
 	for _, entry := range scan.Entries {
+		dirs[entry.Dir] = true
 		if entry.Original {
 			originals[entry.Dir] = skillID(entry, roots)
 		}
 	}
+	e.Associations = magpieAssociations(locations.Home, dirs, &e.Issues)
 	copies := make(map[p.CanonicalPath]bool)
 	for _, item := range journal.Skills {
 		copyDir, original := item.RelocatedSourcePath, item.OriginalSourcePath
@@ -96,6 +113,7 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 		if id.Source == "" {
 			id.Source = p.SourceKey(copyDir)
 		}
+		copyDir, original = dirs.match(copyDir), dirs.match(original)
 		e.Completed = append(e.Completed, p.Takeover{Original: original, Copy: copyDir, ID: id})
 		if originals[copyDir] != id {
 			continue
@@ -110,8 +128,8 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 		}
 	}
 	for _, m := range records.Managed {
-		dir := m.CheckoutRoot
-		if m.ID.Source != p.SourceKey(dir) || m.ID.RelativeDir != "" || originals[dir] != m.ID {
+		dir := dirs.match(m.CheckoutRoot)
+		if m.ID.Source != p.SourceKey(m.CheckoutRoot) || m.ID.RelativeDir != "" || originals[dir] != m.ID {
 			continue
 		}
 		if m.Upstream != nil {

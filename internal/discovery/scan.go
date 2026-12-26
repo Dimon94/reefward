@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Dimon94/kitmesh/internal/pathmatch"
 	"github.com/Dimon94/kitmesh/internal/personal"
 )
 
@@ -162,11 +163,11 @@ func (s *scan) original(original personal.Original) bool {
 		s.issue(found, err.Error())
 		return false
 	}
-	if canonical != dir {
+	if !pathmatch.Directory(dir, canonical) {
 		s.issue(dir, "登记路径已改指其他目录。请恢复原件后重新扫描。")
 		return false
 	}
-	return s.addSkill(personal.Entry{Root: dir, AsFound: found, Dir: original.Path, DirectoryID: id, Original: true})
+	return s.addSkill(personal.Entry{Root: dir, AsFound: found, Dir: personal.CanonicalPath(canonical), DirectoryID: id, Original: true})
 }
 
 func (s *scan) addSkill(entry personal.Entry) bool {
