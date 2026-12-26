@@ -1,0 +1,100 @@
+package panel_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/Dimon94/kitmesh/internal/mcp"
+	"github.com/Dimon94/kitmesh/internal/mcp/library"
+	"github.com/Dimon94/kitmesh/internal/mcp/panel"
+	"github.com/Dimon94/kitmesh/internal/mcp/projection"
+	"github.com/Dimon94/kitmesh/internal/testkit"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestViewManagesPersonalEntry(t *testing.T) {
+	loc := testkit.New(t)
+	t.Chdir(t.TempDir())
+	t.Setenv("HOME", loc.Home)
+	t.Setenv("XDG_CONFIG_HOME", loc.ConfigDir)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(loc.Home, ".claude"))
+	view := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { panel.View(loc) })
+	}, 860, 620)
+	defer view.Close()
+	click := func(label string) {
+		t.Helper()
+		if view.Click(label) != nil {
+			t.Fatalf("无法点击 %s", label)
+		}
+	}
+	read := func() mcp.Snapshot {
+		t.Helper()
+		state, err := panel.New(library.New(loc, projection.New(loc))).Reload()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	click("添加服务器")
+	if !view.Checked("Claude Code · 个人") {
+		t.Fatal("新建时未勾选个人分配")
+	}
+	click("名称")
+	view.Type("echo")
+	click("添加")
+	if _, ok := view.Find("命令为空或引号未闭合。请填写命令并补齐引号。"); !ok {
+		t.Fatal("缺少命令错误提示")
+	}
+	click("命令")
+	view.Type(`sample "blue sky" ""`)
+	click("环境变量引用")
+	view.Type("MODE=${TEST_MODE}")
+	if _, err := os.Stat(filepath.Join(loc.Home, ".claude.json")); !os.IsNotExist(err) || len(read().Entries) != 0 {
+		t.Fatal("提交前已有写入")
+	}
+	click("添加")
+	state := read()
+	if len(state.Entries) != 1 || state.Entries[0].HostState != mcp.Managed {
+		t.Fatal("未读回受管个人入口")
+	}
+	id := state.Entries[0].Server.ID
+	click("编辑 echo")
+	click("名称")
+	view.Key(ui.Cmd, ui.KeyA)
+	view.Type("green")
+	click("移除")
+	click("取消移除")
+	if read().Entries[0].Server.Name != "echo" {
+		t.Fatal("取消移除改变了原登记")
+	}
+	click("保存")
+	server := read().Entries[0].Server
+	if server.ID != id || server.Name != "green" || !slices.Equal(server.Arguments, []string{"blue sky", ""}) || server.Environment["MODE"] != "${TEST_MODE}" {
+		t.Fatal("编辑丢失草稿、身份、参数边界或引用")
+	}
+	click("启用 green")
+	if !view.Checked("分配给 Claude Code · green") || read().Entries[0].Server.Enabled {
+		t.Fatal("暂停应保留分配")
+	}
+	click("分配给 Claude Code · green")
+	click("启用 green")
+	if read().Entries[0].HostState != mcp.Missing || view.Checked("分配给 Claude Code · green") {
+		t.Fatal("恢复错误地重建了已撤回的入口")
+	}
+	click("分配给 Claude Code · green")
+	click("编辑 green")
+	click("移除")
+	click("确认移除")
+	if len(read().Entries) != 0 {
+		t.Fatal("确认移除后仍有登记")
+	}
+	click("恢复到上次写入前")
+	click("确认恢复")
+	if state := read(); len(state.Entries) != 1 || state.Entries[0].Server.ID != id || state.Entries[0].HostState != mcp.Managed {
+		t.Fatal("未恢复关联的登记和个人入口")
+	}
+}

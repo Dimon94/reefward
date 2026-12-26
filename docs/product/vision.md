@@ -53,6 +53,10 @@ MVP 1.0 使用主窗口承载完整闭环。现有状态栏入口只负责打开
 
 ## 产品期待
 
+### 在 Claude Code 使用本地 MCP 服务器
+
+用户可以在主窗口的 MCP 资源库保存本地命令、独立参数和环境变量引用，按需分配给 Claude Code。暂停保留分配，撤回保留定义。移除前说明影响，入口归属不明时保留现场。KitMesh 只核对个人配置，实际调用由用户在 Claude Code 新会话中验证。
+
 ### 统一发现
 
 - 自动扫描 `~/.claude/skills`、`~/.codex/skills`、`~/.pi/agent/skills` 与 `~/.gemini/config/skills`。Codex、Pi 与 Antigravity 共读 `~/.agents/skills`。
@@ -122,7 +126,7 @@ MVP 1.0 使用主窗口承载完整闭环。现有状态栏入口只负责打开
 
 - 产品名：`KitMesh`。
 - 品牌架构（Brand Architecture）：统一使用主名 `KitMesh`，英文 Descriptor 为 `Safe Agent Skill Manager for macOS`，中文定位为 `面向 Claude Code、Codex、Pi 与 Antigravity 的本地 Skill 安全管家`；单一英文主名全球通用，不设音译中文名。
-- 品牌含义：Kit 指工具集，Mesh 表示多个 Agent Host 共享和协同使用工具。当前管理对象是 Skill，MCP 和 CLI 管理属于后续方向。
+- 品牌含义：Kit 指工具集，Mesh 表示多个 Agent Host 共享和协同使用工具。管理对象包括 Skill 和 Claude Code 个人范围的本地 MCP 服务器。CLI 管理属于后续方向。
 - 正式 Logo：群青蓝（`#3434ED`）底色上的米白色（`#FFF8E2`）折带 K。斜带连接左侧竖笔和右上端，两道留白表现工具交织的关系。菜单栏使用同轮廓的单色模板。
 - UI 主题色：中性黑白原生外观（跟随 macOS 浅色/深色系统模式，背景使用原生窗口语义色，交互强调色采用高对比度黑白双态 `#141414` / `#F2F2F2`）；语义状态色（绿/橙/红/蓝）仅用于状态表达；群青蓝和米白色仅用于品牌标志。
 - 正式资产：正方形、连续圆角（squircle）、圆形三种 1024×1024 RGBA 彩色版本，另含全套 macOS `AppIcon`（16px–1024px）与 1:1 单色负空间 `MenuBarIcon`（18px / 36px 模板图标）。坐标为 repo://docs/product/assets/brand 与 repo://KitMesh/Assets.xcassets。

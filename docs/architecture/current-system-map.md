@@ -28,6 +28,14 @@ script/build_desktop.sh windows/amd64
 script/build_desktop.sh linux/amd64
 ```
 
+## Go 桌面 MCP 个人配置
+
+主窗口在 MCP 分区调用 repo://internal/mcp/panel/view.go 的 `View(loc)`。该入口复用窗口传入的个人目录，独立于技能搜索和扫描。面板、公共窗口接线与 Claude Code 新会话调用分别验收。
+
+- repo://internal/mcp/panel/ 通过 Signals 展示读回、草稿和确认。提交只走 `Panel.Submit`，重新核对走 `Reload`。
+- repo://internal/mcp/library/ 保存定义、分配、版本、待办和关联登记，决定可用动作。技能登记保持独立。
+- repo://internal/mcp/projection/ 独占 Claude Code 个人配置中受管入口的写入、回执和恢复。归属不明时保留现场。范围与检查见 repo://internal/mcp/AGENTS.md。
+
 ## 当前链路
 
     Codex Run / shell

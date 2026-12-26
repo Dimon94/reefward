@@ -5,11 +5,18 @@
 ## 已确认词汇
 
 **KitMesh**
-: 面向 Codex、Claude Code、Antigravity 与 Pi 的本地 macOS Agent Skill 管理、安全同步与调用面调控应用。当前实现状态以 repo://docs/architecture/current-system-map.md 为准。
+: 面向 Codex、Claude Code、Antigravity 与 Pi 的本地 macOS Agent Skill 管理、安全同步与调用面调控应用，同时管理 Claude Code 个人范围的本地 MCP 服务器。当前实现状态以 repo://docs/architecture/current-system-map.md 为准。
 
 **Agent Host**
 : 加载并运行 **Skill** 的宿主环境（即 **数据面**）。受支持宿主为 Codex、Claude Code、Antigravity（反重力）与 Pi。
 _Avoid_: 把 `.agents`、`.claude`、`.codex`、`.gemini` 或 `.pi` 目录本身当成 Agent；Harness。
+
+**本地 MCP 服务器（Local Server）**
+: MCP 资源库中由稳定 ID 标识的一份 stdio 定义，包含名称、命令、独立参数、环境变量引用、总开关和分配。改名保留 ID。
+
+**MCP 分配（Assignment）**
+: 用户希望使用该服务器的 Agent Host。当前仅支持 Claude Code 个人范围。启用且已分配时才需要个人入口。暂停保留分配，撤回保留定义。
+_Avoid_: 把配置读回当成新会话调用成功。
 
 **Skill**
 : **Skill Source** 内由 **Skill Identity** 标识的内容单元。一个 **Skill** 在列表中聚合其全部 **Skill Installation**，也可以尚未安装到任何 **Agent Host**。
