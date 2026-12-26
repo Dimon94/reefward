@@ -135,7 +135,7 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 		if m.Upstream != nil {
 			e.Associations[dir] = *m.Upstream
 		}
-		if filepath.Dir(string(dir)) == filepath.Join(app, "TakeoverSources") {
+		if filepath.Dir(string(m.CheckoutRoot)) == filepath.Join(app, "TakeoverSources") {
 			copies[dir] = true
 		}
 	}

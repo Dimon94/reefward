@@ -85,6 +85,9 @@ func Resolve(scan p.ScanResult, records p.Records, evidence p.LocalEvidence) p.C
 	for _, e := range entries {
 		if e.Original {
 			originals[e.Dir] = e
+			if e.Root != "" && e.Root != string(e.Dir) {
+				originals[p.CanonicalPath(e.Root)] = e
+			}
 		}
 	}
 	taken := make(map[p.CanonicalPath]p.Entry)
@@ -154,7 +157,9 @@ func Resolve(scan p.ScanResult, records p.Records, evidence p.LocalEvidence) p.C
 		if marker := e.Projection; marker != nil {
 			id = marker.ID
 			i, found := index[id]
-			known = found && (c.Skills[i].Dir == marker.CheckoutRoot && id.RelativeDir == "" || slices.Contains(c.Skills[i].Checkouts, p.Checkout{Source: id.Source, Root: marker.CheckoutRoot}))
+			root := cmp.Or(originals[marker.CheckoutRoot].Dir, marker.CheckoutRoot)
+			known = found && (id.RelativeDir == "" && c.Skills[i].Dir == root ||
+				slices.Contains(c.Skills[i].Checkouts, p.Checkout{Source: id.Source, Root: root}))
 		} else if m := c.Mappings[e.Dir]; m.State == p.Valid && e.LinkTarget == "" {
 			id, known = m.Target, true
 		}
