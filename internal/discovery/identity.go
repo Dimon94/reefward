@@ -3,13 +3,23 @@ package discovery
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/Dimon94/kitmesh/internal/personal"
 )
 
 func physicalID(path string, anchor *personal.DirectoryAnchor) (personal.FileID, error) {
-	volume, inode, created, err := fileIdentity(path, anchor != nil)
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	return openedID(file, anchor)
+}
+
+func openedID(file *os.File, anchor *personal.DirectoryAnchor) (personal.FileID, error) {
+	volume, inode, created, err := fileIdentity(file, anchor != nil)
 	if err != nil {
 		return "", err
 	}
@@ -19,5 +29,5 @@ func physicalID(path string, anchor *personal.DirectoryAnchor) (personal.FileID,
 			return "", errors.New("目录与登记的原件不符。请恢复原件后重新扫描。")
 		}
 	}
-	return personal.FileID(fmt.Sprintf("%d:%d", volume, inode)), nil
+	return personal.FileID(fmt.Sprintf("%d:%d:%d:%d", volume, inode, created.Unix(), created.Nanosecond())), nil
 }

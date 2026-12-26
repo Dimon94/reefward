@@ -76,6 +76,11 @@ func isText(data []byte) bool {
 
 // ReadText 从目录实际列出的文件名中选择，正文与 Files 共用普通文本判据。
 func ReadText(dir personal.CanonicalPath, name string) (personal.Document, error) {
+	return ReadScannedText(dir, "", name)
+}
+
+// ReadScannedText 在枚举前核对已打开的目录。单个文件可以在原目录内恢复。
+func ReadScannedText(dir personal.CanonicalPath, expected personal.FileID, name string) (personal.Document, error) {
 	path := string(dir)
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -89,7 +94,21 @@ func ReadText(dir personal.CanonicalPath, name string) (personal.Document, error
 		return personal.Document{}, fmt.Errorf("无法打开 %s，请检查目录权限后重试。%w", path, err)
 	}
 	defer root.Close()
-	files, err := fs.ReadDir(root.FS(), ".")
+	directory, err := root.Open(".")
+	if err != nil {
+		return personal.Document{}, fmt.Errorf("无法打开 %s，请检查目录权限后重试。%w", path, err)
+	}
+	defer directory.Close()
+	if expected != "" {
+		id, err := openedID(directory, nil)
+		if err != nil {
+			return personal.Document{}, fmt.Errorf("无法核对目录 %s，请重新扫描。%w", path, err)
+		}
+		if id != expected {
+			return personal.Document{}, fmt.Errorf("目录 %s 已更换，请恢复原目录后重试，或关闭阅读器重新扫描。", path)
+		}
+	}
+	files, err := directory.ReadDir(-1)
 	if err != nil {
 		return personal.Document{}, fmt.Errorf("无法列出 %s，请检查权限后重试。%w", path, err)
 	}
@@ -112,6 +131,7 @@ func ReadText(dir personal.CanonicalPath, name string) (personal.Document, error
 	if doc.Path == "" {
 		return personal.Document{}, fmt.Errorf("在 %s 中找不到 %q。请恢复文件或选择同目录的文件后重试", dir, name)
 	}
+	slices.Sort(doc.Files)
 	if i := slices.Index(doc.Files, "SKILL.md"); i > 0 {
 		copy(doc.Files[1:i+1], doc.Files[:i])
 		doc.Files[0] = "SKILL.md"

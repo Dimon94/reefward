@@ -6,12 +6,7 @@ import (
 	"time"
 )
 
-func fileIdentity(path string, _ bool) (uint64, uint64, time.Time, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return 0, 0, time.Time{}, err
-	}
-	defer file.Close()
+func fileIdentity(file *os.File, _ bool) (uint64, uint64, time.Time, error) {
 	var st syscall.ByHandleFileInformation
 	if err := syscall.GetFileInformationByHandle(syscall.Handle(file.Fd()), &st); err != nil {
 		return 0, 0, time.Time{}, err

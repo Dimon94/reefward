@@ -45,7 +45,7 @@ func Reader(catalog p.Catalog, row p.RowID, file string) (Reading, error) {
 			r.Installations = append(r.Installations, install)
 		}
 	}
-	doc, err := discovery.ReadText(r.Dir, file)
+	doc, err := discovery.ReadScannedText(r.Dir, r.DirectoryID, file)
 	r.Document = doc
 	return r, err
 }

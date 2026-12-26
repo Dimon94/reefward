@@ -176,10 +176,14 @@ func TestAliasesCyclesAndFileIdentity(t *testing.T) {
 	roots := discovery.Roots(home)
 	real := filepath.Join(home, "source")
 	testkit.Write(t, filepath.Join(real, "SKILL.md"), markdown)
+	alias := filepath.Join(home, "Source")
+	if _, err := os.Stat(alias); os.IsNotExist(err) {
+		alias = real
+	}
 	for _, root := range roots[:2] {
 		must(t, os.MkdirAll(root.Path, 0o755))
 		must(t, os.Symlink(real, filepath.Join(root.Path, "a")))
-		must(t, os.Symlink(real, filepath.Join(root.Path, "b")))
+		must(t, os.Symlink(alias, filepath.Join(root.Path, "b")))
 		must(t, os.Symlink(root.Path, filepath.Join(root.Path, "cycle")))
 	}
 	hard := filepath.Join(roots[2].Path, "hard")

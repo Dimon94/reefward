@@ -89,3 +89,49 @@ func TestS11ReadAfterRemoval(t *testing.T) {
 	}
 	t.Log("来源不明行原文移走后改选 guide.txt，失败不留正文，关闭保留查询和列表")
 }
+
+func TestS11ReplacedDirectory(t *testing.T) {
+	for _, file := range []string{"SKILL.md", "guide.txt"} {
+		t.Run(file, func(t *testing.T) {
+			l := testkit.New(t)
+			dir := filepath.Join(support(l), "Sources/97FC440B-5760-45BC-B13D-EC43B70090B3/demo")
+			writeJSON(t, filepath.Join(support(l), "registry.json"), registration(3, dir))
+			testkit.Write(t, filepath.Join(dir, "SKILL.md"), skill("demo"))
+			testkit.Write(t, filepath.Join(dir, "guide.txt"), "说明")
+			a := app.Open(l)
+			row := a.Model().Catalog.Skills[0].RowID
+			if file == "guide.txt" {
+				a.Read(row, "")
+				if r := a.Model().Reader; r.Err != nil || r.Text != skill("demo") {
+					t.Fatal(r)
+				}
+			}
+			if err := os.Rename(dir, dir+"-saved"); err != nil {
+				t.Fatal(err)
+			}
+			testkit.Write(t, filepath.Join(dir, file), "different")
+			for range 2 {
+				a.Read(row, file)
+				r := a.Model().Reader
+				if r.Err == nil || !strings.Contains(r.Err.Error(), dir) || r.File != file || r.Text != "" || r.Path != "" {
+					t.Fatalf("同路径换目录后仍可读或无法重试 %+v", r)
+				}
+			}
+			if err := os.Rename(dir, dir+"-replacement"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(dir+"-saved", dir); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, file)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			testkit.Write(t, path, "已恢复")
+			a.Read(row, file)
+			if r := a.Model().Reader; r.Err != nil || r.Path != path || r.Text != "已恢复" {
+				t.Fatal(r)
+			}
+		})
+	}
+}

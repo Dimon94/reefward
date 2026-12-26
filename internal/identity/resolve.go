@@ -43,7 +43,7 @@ func sourceKey(tree p.Worktree) p.SourceKey {
 }
 
 func row(e p.Entry, id p.RowID) p.Row {
-	return p.Row{RowID: id, Dir: e.Dir, Name: e.Name, Description: e.Description}
+	return p.Row{RowID: id, Dir: e.Dir, DirectoryID: e.DirectoryID, Name: e.Name, Description: e.Description}
 }
 
 // Resolve 只按本次扫描建立身份。上游关联和指纹只影响展示。

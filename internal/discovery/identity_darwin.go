@@ -8,8 +8,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func fileIdentity(path string, _ bool) (uint64, uint64, time.Time, error) {
-	info, err := os.Stat(path)
+func fileIdentity(file *os.File, _ bool) (uint64, uint64, time.Time, error) {
+	info, err := file.Stat()
 	if err != nil {
 		return 0, 0, time.Time{}, err
 	}

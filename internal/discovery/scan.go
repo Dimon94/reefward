@@ -48,7 +48,7 @@ func Scan(roots personal.PersonalRoots, originals []personal.Original) personal.
 			s.issue(root.Path, err.Error())
 			continue
 		}
-		r := rootScan{scan: &s, root: root, seen: make(map[string]bool)}
+		r := rootScan{scan: &s, root: root, seen: make(map[personal.FileID]bool)}
 		if r.visit(root.Path, info.Mode(), "") {
 			readable = true
 		}
@@ -76,7 +76,7 @@ func (s *scan) issue(path, reason string) {
 type rootScan struct {
 	*scan
 	root personal.PersonalRoot
-	seen map[string]bool
+	seen map[personal.FileID]bool
 }
 
 func (r *rootScan) visit(path string, mode os.FileMode, link string) bool {
@@ -105,10 +105,15 @@ func (r *rootScan) visit(path string, mode os.FileMode, link string) bool {
 		r.issue(path, err.Error())
 		return false
 	}
-	if r.seen[dir] {
+	id, err := physicalID(dir, nil)
+	if err != nil {
+		r.issue(path, err.Error())
 		return false
 	}
-	r.seen[dir] = true
+	if r.seen[id] {
+		return false
+	}
+	r.seen[id] = true
 	children, err := os.ReadDir(dir)
 	if err != nil {
 		r.issue(path, "目录不可读，请检查权限后重新扫描。"+err.Error())
@@ -139,8 +144,8 @@ func (r *rootScan) visit(path string, mode os.FileMode, link string) bool {
 	if skill || projection != nil {
 		r.addSkill(personal.Entry{
 			Root: r.root.Path, Hosts: r.root.Hosts, AsFound: path, Dir: personal.CanonicalPath(dir),
-			LinkTarget: link, Projection: projection,
-		}, nil)
+			DirectoryID: id, LinkTarget: link, Projection: projection,
+		})
 		return true
 	}
 	for _, child := range children {
@@ -166,17 +171,17 @@ func (s *scan) original(original personal.Original) bool {
 	if found == "" {
 		found = dir
 	}
-	return s.addSkill(personal.Entry{Root: dir, AsFound: found, Dir: original.Path, Original: true}, original.Anchor)
-}
-
-func (s *scan) addSkill(entry personal.Entry, anchor *personal.DirectoryAnchor) bool {
-	dir := string(entry.Dir)
-	id, err := physicalID(dir, anchor)
+	id, err := physicalID(dir, original.Anchor)
 	if err != nil {
-		s.issue(entry.AsFound, err.Error())
+		s.issue(found, err.Error())
 		return false
 	}
-	entry.DirectoryID = id
+	return s.addSkill(personal.Entry{Root: dir, AsFound: found, Dir: original.Path, DirectoryID: id, Original: true})
+}
+
+func (s *scan) addSkill(entry personal.Entry) bool {
+	dir := string(entry.Dir)
+	var err error
 	md := filepath.Join(dir, "SKILL.md")
 	entry.Name, entry.Description, err = metadata(md)
 	if err != nil {

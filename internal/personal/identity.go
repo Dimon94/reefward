@@ -39,6 +39,7 @@ type Skill struct {
 type Row struct {
 	RowID             RowID
 	Dir               CanonicalPath
+	DirectoryID       FileID
 	Name, Description string
 }
 
