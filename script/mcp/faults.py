@@ -6,7 +6,8 @@ from .fixture import draft, require
 
 
 TESTS = {
-    "S6": ["TestViewManagesPersonalEntry"],
+    "S6": ["TestViewManagesPersonalEntry", "TestStaleRow/assign", "TestStaleRow/resume",
+           "TestStaleRow/revoke", "TestStaleRow/pause"],
     "S8": ["TestS8RejectUnreadableOrDamagedHost", "TestS8PresenceChangedBeforeCommit",
            "TestS8NeighborChangesAtReplacement", "TestS12LatestHostAndS8Drift/neighborChanged",
            "TestS8S12HostChanges/pause/fileChanged"],
