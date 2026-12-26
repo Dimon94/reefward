@@ -1007,6 +1007,213 @@ extension ControlPlaneE2ETests {
         )
     }
 
+    func testStagePublicRepositoryHTTPSAnonymousFallbackToSystemCredentials() throws {
+        let fixture = try makeFixture()
+        let storage = fixture.registry.deletingLastPathComponent()
+        let address = try PublicGitAddress("https://github.com/acme/private-skills.git")
+        struct RecordedCall: Sendable {
+            let arguments: [String]
+            let anonymous: Bool
+            let allowedProtocols: Set<String>
+        }
+        let calls = OSAllocatedUnfairLock(initialState: [RecordedCall]())
+        let staged = try GitClient.stagePublicRepository(
+            address,
+            at: storage,
+            timeoutSeconds: 3,
+            networkTimeoutSeconds: 10
+        ) { arguments, _, _, anonymous, allowedProtocols in
+            let index = calls.withLock { state -> Int in
+                state.append(RecordedCall(arguments: arguments, anonymous: anonymous, allowedProtocols: allowedProtocols))
+                return state.count
+            }
+            if index == 1 {
+                if let destination = arguments.last {
+                    let partial = URL(fileURLWithPath: destination).appendingPathComponent("partial-temp")
+                    try? Data("partial".utf8).write(to: partial)
+                }
+                throw GitCommandError.commandFailed(
+                    exitCode: 128,
+                    stderr: "fatal: could not read Username for 'https://github.com': terminal prompts disabled"
+                )
+            }
+            if index == 2 {
+                if let destination = arguments.last {
+                    let entries = try FileManager.default.contentsOfDirectory(atPath: destination)
+                    XCTAssertTrue(entries.isEmpty)
+                }
+            }
+            return GitCommandOutput(stdout: "0123456789abcdef0123456789abcdef01234567", stderr: "", exitCode: 0)
+        }
+        defer { staged.discard() }
+
+        XCTAssertEqual(staged.credentialMode, .httpsSystemCredentials)
+        let recorded = calls.withLock { $0 }
+        XCTAssertEqual(recorded.count, 3)
+        XCTAssertTrue(recorded[0].anonymous)
+        XCTAssertEqual(recorded[0].allowedProtocols, ["https"])
+        XCTAssertTrue(recorded[0].arguments.contains("credential.helper="))
+        XCTAssertFalse(recorded[1].anonymous)
+        XCTAssertEqual(recorded[1].allowedProtocols, ["https"])
+        XCTAssertFalse(recorded[1].arguments.contains("credential.helper="))
+        XCTAssertEqual(recorded[2].arguments, ["rev-parse", "--verify", "HEAD"])
+    }
+
+    func testStagePublicRepositoryHTTPSUnreachableDoesNotRetryAndCleansPreviews() throws {
+        let fixture = try makeFixture()
+        let storage = fixture.registry.deletingLastPathComponent()
+        let address = try PublicGitAddress("https://reefward-unreachable.invalid/acme/repo.git")
+        let count = OSAllocatedUnfairLock(initialState: 0)
+
+        XCTAssertThrowsError(
+            try GitClient.stagePublicRepository(
+                address,
+                at: storage,
+                timeoutSeconds: 3,
+                networkTimeoutSeconds: 10
+            ) { _, _, _, _, _ in
+                count.withLock { $0 += 1 }
+                throw GitCommandError.commandFailed(
+                    exitCode: 128,
+                    stderr: "fatal: unable to access 'https://reefward-unreachable.invalid/acme/repo.git/': Could not resolve host: reefward-unreachable.invalid"
+                )
+            }
+        ) { error in
+            XCTAssertEqual(error as? PublicCheckoutError, .unreachable)
+        }
+        XCTAssertEqual(count.withLock { $0 }, 1)
+        XCTAssertEqual(try fixture.children(storage.appendingPathComponent("SourcePreviews")), [])
+    }
+
+    func testStagePublicRepositoryHTTPSAuthFailureReturnsTypedErrorAndCleansPreviews() throws {
+        let fixture = try makeFixture()
+        let storage = fixture.registry.deletingLastPathComponent()
+        let address = try PublicGitAddress("https://github.com/acme/private-skills.git")
+        let count = OSAllocatedUnfairLock(initialState: 0)
+
+        XCTAssertThrowsError(
+            try GitClient.stagePublicRepository(
+                address,
+                at: storage,
+                timeoutSeconds: 3,
+                networkTimeoutSeconds: 10
+            ) { _, _, _, _, _ in
+                count.withLock { $0 += 1 }
+                throw GitCommandError.commandFailed(
+                    exitCode: 128,
+                    stderr: "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/acme/private-skills.git/'"
+                )
+            }
+        ) { error in
+            let checkoutError = error as? PublicCheckoutError
+            XCTAssertEqual(checkoutError, .httpsAuthenticationRequired)
+            XCTAssertTrue(checkoutError?.recoverySuggestion?.contains("gh auth login") == true)
+        }
+        XCTAssertEqual(count.withLock { $0 }, 2)
+        XCTAssertEqual(try fixture.children(storage.appendingPathComponent("SourcePreviews")), [])
+    }
+
+    func testStagePublicRepositorySSHUsesNonAnonymousSSHProtocolAndMapsAuthErrors() throws {
+        let fixture = try makeFixture()
+        let storage = fixture.registry.deletingLastPathComponent()
+        let address = try PublicGitAddress("git@github.com:acme/private-skills.git")
+        let captured = OSAllocatedUnfairLock(initialState: (arguments: [String](), anonymous: true, protocols: Set<String>()))
+
+        let staged = try GitClient.stagePublicRepository(
+            address,
+            at: storage,
+            timeoutSeconds: 3,
+            networkTimeoutSeconds: 10
+        ) { arguments, _, _, anonymous, allowedProtocols in
+            if arguments.contains("clone") {
+                captured.withLock { $0 = (arguments, anonymous, allowedProtocols) }
+            }
+            return GitCommandOutput(stdout: "0123456789abcdef0123456789abcdef01234567", stderr: "", exitCode: 0)
+        }
+        defer { staged.discard() }
+
+        XCTAssertEqual(staged.credentialMode, .sshSystemCredentials)
+        let cloneCall = captured.withLock { $0 }
+        XCTAssertFalse(cloneCall.anonymous)
+        XCTAssertEqual(cloneCall.protocols, ["ssh"])
+        XCTAssertTrue(cloneCall.arguments.contains("protocol.ssh.allow=always"))
+        XCTAssertTrue(cloneCall.arguments.contains("git@github.com:acme/private-skills.git"))
+
+        XCTAssertThrowsError(
+            try GitClient.stagePublicRepository(
+                address,
+                at: storage,
+                timeoutSeconds: 3,
+                networkTimeoutSeconds: 10
+            ) { _, _, _, _, _ in
+                throw GitCommandError.commandFailed(
+                    exitCode: 128,
+                    stderr: "Host key verification failed.\nfatal: Could not read from remote repository."
+                )
+            }
+        ) { error in
+            let checkoutError = error as? PublicCheckoutError
+            XCTAssertEqual(checkoutError, .sshHostKeyVerificationFailed(host: "github.com"))
+            XCTAssertTrue(checkoutError?.recoverySuggestion?.contains("ssh-keyscan github.com") == true)
+        }
+
+        XCTAssertThrowsError(
+            try GitClient.stagePublicRepository(
+                address,
+                at: storage,
+                timeoutSeconds: 3,
+                networkTimeoutSeconds: 10
+            ) { _, _, _, _, _ in
+                throw GitCommandError.commandFailed(
+                    exitCode: 128,
+                    stderr: "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."
+                )
+            }
+        ) { error in
+            let checkoutError = error as? PublicCheckoutError
+            XCTAssertEqual(checkoutError, .sshAuthenticationFailed)
+            XCTAssertTrue(checkoutError?.recoverySuggestion?.contains("ssh-add") == true)
+        }
+        XCTAssertEqual(
+            GitClient.classifyCheckoutError(
+                .commandFailed(
+                    exitCode: 128,
+                    stderr: "ssh: Could not resolve hostname github.com: nodename nor servname provided\nfatal: Could not read from remote repository."
+                ),
+                address: address
+            ),
+            .unreachable
+        )
+        XCTAssertEqual(try fixture.children(storage.appendingPathComponent("SourcePreviews")), [])
+    }
+
+    @MainActor
+    func testSSHSourcePreviewInstallAndRetainedFetch() async throws {
+        let fixture = try makeFixture()
+        try fixture.installTestHost(.codex)
+        let model = fixture.sourceModel()
+        await model.start()
+
+        let sshAddress = "git@github.com:acme/private-skills.git"
+        let choices = try await model.previewSource(sshAddress)
+        XCTAssertEqual(choices.map(\.name), ["alpha", "beta", "gamma"])
+        XCTAssertEqual(model.sourceCredentialMode, .sshSystemCredentials)
+
+        let preview = try await model.preview(choices[0].install())
+        let installed = try completed(try await model.confirm(preview))
+
+        let retainedRoot = URL(fileURLWithPath: installed.selection.skill.checkoutPath)
+        let bareOrigin = fixture.directory.appendingPathComponent("ssh-origin.git")
+        try fixture.git(["clone", "--bare", "--", fixture.checkout.path, bareOrigin.path], at: fixture.directory)
+        try fixture.git(["remote", "set-url", "origin", bareOrigin.path], at: retainedRoot)
+        let defaultBranch = try fixture.git(["rev-parse", "--abbrev-ref", "HEAD"], at: retainedRoot)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        try fixture.git(["branch", "--set-upstream-to=origin/\(defaultBranch)", defaultBranch], at: retainedRoot)
+
+        let fetchClient = GitClient(allowedProtocols: ["file", "https", "ssh"])
+        try await fetchClient.fetch(remote: "origin", upstreamRef: "origin/\(defaultBranch)", at: retainedRoot.path)
+    }
+
     private func sourceEvidence(_ text: String) {
         let attachment = XCTAttachment(string: text)
         attachment.name = "LIB01-readback"
@@ -1118,8 +1325,10 @@ private struct SourceFixtureGit: GitExecuting {
         if address.url.host == "unreachable.invalid" { throw PublicCheckoutError.unreachable }
         if address.url.host == "empty.invalid" { throw PublicCheckoutError.empty }
         let name = UUID().uuidString
+        let credentialMode: RemoteCredentialMode = address.transport == .ssh ? .sshSystemCredentials : .anonymous
         let staged = try StagedCheckout(temporary: directory.appendingPathComponent("SourcePreviews/" + name),
-                                        destination: directory.appendingPathComponent("Sources/" + name))
+                                        destination: directory.appendingPathComponent("Sources/" + name),
+                                        credentialMode: credentialMode)
         var cloneArguments = ["clone", "--no-local"]
         if let branch = address.branch {
             cloneArguments += ["--branch", branch]
@@ -1134,7 +1343,7 @@ private struct SourceFixtureGit: GitExecuting {
             }
             throw error
         }
-        try fixture.git(["remote", "set-url", "origin", address.url.absoluteString], at: staged.temporary)
+        try fixture.git(["remote", "set-url", "origin", address.cloneTarget], at: staged.temporary)
         if address.url.host == "noskill.invalid" {
             for slug in ["alpha", "beta", "gamma"] {
                 try FileManager.default.removeItem(at: staged.temporary.appendingPathComponent(slug + "/SKILL.md"))

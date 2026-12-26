@@ -355,6 +355,7 @@ final class AppModel: ObservableObject {
     @Published private var sourceSession: SourceSession?
     var sourceChoices: [SelectedSkill] { sourceSession?.choices ?? [] }
     var sourcePreferredSubpath: String? { sourceSession?.preferredSubpath }
+    var sourceCredentialMode: RemoteCredentialMode? { sourceSession?.credentialMode }
     var preselectedSourceChoices: [SelectedSkill] {
         guard let subpath = sourceSession?.preferredSubpath, !subpath.isEmpty else { return [] }
         let prefix = subpath + "/"
@@ -2889,6 +2890,7 @@ final class AppModel: ObservableObject {
         var staged: StagedCheckout?
         var choices: [SelectedSkill] = []
         var preferredSubpath: String?
+        var credentialMode: RemoteCredentialMode?
         var previewRequest: UUID?
         var preview: InstallPreview?
         var magpieAccess: MagpieLibraryAccess?
@@ -3002,6 +3004,7 @@ final class AppModel: ObservableObject {
         sourceSession?.staged = staged
         sourceSession?.choices = choices
         sourceSession?.preferredSubpath = address.subpath
+        sourceSession?.credentialMode = staged.credentialMode
         return choices
     }
 
