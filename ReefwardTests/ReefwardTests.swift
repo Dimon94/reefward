@@ -1,3 +1,7 @@
+import AppKit
+import Combine
+import Observation
+import os
 import SwiftUI
 import XCTest
 @testable import Reefward
@@ -504,5 +508,352 @@ final class ReefwardTests: XCTestCase {
         )
         XCTAssertEqual(contents.unattributedInstallations.count, 400)
         XCTAssertLessThan(scanElapsed, .seconds(2), "400-skill scanAll took \(scanElapsed)")
+    }
+
+    @MainActor
+    func testSourceAvatarPrecomputesEligibilityIsolatesSlotsAndDecodesOnce() async throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("reefward-avatar-reg-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempRoot) }
+        let home = tempRoot.appendingPathComponent("home")
+        let claudeSkills = home.appendingPathComponent(".claude/skills")
+        let support = tempRoot.appendingPathComponent("support")
+        try fm.createDirectory(at: claudeSkills, withIntermediateDirectories: true)
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+
+        var facts: [String: CheckoutGitFacts] = [:]
+        try makeAvatarCheckout(support.appendingPathComponent("sources/pub"), claudeSkills: claudeSkills, skill: "pub-skill", remote: "https://github.com/octocat/public-skills.git", facts: &facts)
+        try makeAvatarCheckout(tempRoot.appendingPathComponent("external/priv"), claudeSkills: claudeSkills, skill: "priv-skill", remote: "git@github.com:secretorg/private-skills.git", facts: &facts)
+        try makeAvatarCheckout(support.appendingPathComponent("sources/gitlab"), claudeSkills: claudeSkills, skill: "gl-skill", remote: "https://gitlab.com/team/other-skills.git", facts: &facts)
+
+        let pubKey = SkillSourceKey.remoteURL("github.com/octocat/public-skills")
+        let privKey = SkillSourceKey.remoteURL("github.com/secretorg/private-skills")
+        let gitlabKey = SkillSourceKey.remoteURL("gitlab.com/team/other-skills")
+        let pngData = makeAvatarFixturePNG()
+        let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
+
+        let canonicalModel = makeAvatarTestModel(
+            claudeSkills: claudeSkills, home: home, support: support, facts: facts, now: baseDate,
+            fetchAvatar: { _ in nil }
+        )
+        await canonicalModel.start()
+        XCTAssertTrue(canonicalModel.isConfirmedPublicGitHubSource(pubKey))
+        XCTAssertFalse(canonicalModel.isConfirmedPublicGitHubSource(privKey))
+        XCTAssertFalse(canonicalModel.isConfirmedPublicGitHubSource(gitlabKey))
+
+        let eligibilityChecks = OSAllocatedUnfairLock(initialState: 0)
+        let fetchCount = OSAllocatedUnfairLock(initialState: 0)
+        var decodeCount = 0
+
+        let model = makeAvatarTestModel(
+            claudeSkills: claudeSkills, home: home, support: support, facts: facts, now: baseDate,
+            fetchAvatar: { owner in
+                fetchCount.withLock { $0 += 1 }
+                return owner == "octocat" ? pngData : nil
+            },
+            isPublicGitHubSource: { key in
+                eligibilityChecks.withLock { $0 += 1 }
+                return key == pubKey
+            },
+            decodeAvatarImage: { data in
+                decodeCount += 1
+                return NSImage(data: data)
+            }
+        )
+        await model.start()
+        XCTAssertGreaterThan(eligibilityChecks.withLock { $0 }, 0)
+
+        eligibilityChecks.withLock { $0 = 0 }
+        let objectWillChangeCount = OSAllocatedUnfairLock(initialState: 0)
+        let cancellable = model.objectWillChange.sink { _ in
+            objectWillChangeCount.withLock { $0 += 1 }
+        }
+        defer { cancellable.cancel() }
+
+        let pubSlot = try XCTUnwrap(model.avatarSlot(for: pubKey))
+        XCTAssertNil(model.avatarSlot(for: privKey))
+        XCTAssertNil(model.avatarSlot(for: gitlabKey))
+
+        let trackedInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        withObservationTracking {
+            _ = pubSlot.image
+        } onChange: {
+            trackedInvalidations.withLock { $0 += 1 }
+        }
+
+        for key in [pubKey, privKey, gitlabKey] {
+            await model.loadAvatarIfNeeded(for: key)
+        }
+        for _ in 0..<20 {
+            for key in [pubKey, privKey, gitlabKey] {
+                _ = model.isConfirmedPublicGitHubSource(key)
+                _ = model.avatarSlot(for: key)?.image
+            }
+        }
+
+        XCTAssertEqual(eligibilityChecks.withLock { $0 }, 0)
+        XCTAssertEqual(fetchCount.withLock { $0 }, 1)
+        XCTAssertEqual(decodeCount, 1)
+        XCTAssertEqual(objectWillChangeCount.withLock { $0 }, 0)
+        XCTAssertNotNil(pubSlot.image)
+        XCTAssertEqual(trackedInvalidations.withLock { $0 }, 1)
+
+        let siblingInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        let controller = SourceAvatarController(
+            store: SourceAvatarStore(directory: support.appendingPathComponent("isolated-cache", isDirectory: true)),
+            now: { baseDate },
+            fetchAvatar: { _ in pngData }
+        )
+        let slotA = controller.slot(for: "owner-a")
+        let slotB = controller.slot(for: "owner-b")
+        withObservationTracking {
+            _ = slotA.image
+        } onChange: {
+            siblingInvalidations.withLock { $0 += 1 }
+        }
+        await controller.loadIfNeeded(owner: "owner-b")
+        XCTAssertNotNil(slotB.image)
+        XCTAssertEqual(siblingInvalidations.withLock { $0 }, 0)
+
+        var cachedDecodeCount = 0
+        let cachedFetchCount = OSAllocatedUnfairLock(initialState: 0)
+        let cachedModel = makeAvatarTestModel(
+            claudeSkills: claudeSkills, home: home, support: support, facts: facts,
+            now: baseDate.addingTimeInterval(2 * 24 * 60 * 60),
+            fetchAvatar: { _ in
+                cachedFetchCount.withLock { $0 += 1 }
+                return pngData
+            },
+            isPublicGitHubSource: { $0 == pubKey },
+            decodeAvatarImage: { data in
+                cachedDecodeCount += 1
+                return NSImage(data: data)
+            }
+        )
+        await cachedModel.start()
+        let cachedWillChange = OSAllocatedUnfairLock(initialState: 0)
+        let cachedCancellable = cachedModel.objectWillChange.sink { _ in
+            cachedWillChange.withLock { $0 += 1 }
+        }
+        defer { cachedCancellable.cancel() }
+        await cachedModel.loadAvatarIfNeeded(for: pubKey)
+        for _ in 0..<20 {
+            _ = cachedModel.avatarSlot(for: pubKey)?.image
+        }
+        XCTAssertEqual(cachedFetchCount.withLock { $0 }, 0)
+        XCTAssertEqual(cachedDecodeCount, 1)
+        XCTAssertEqual(cachedWillChange.withLock { $0 }, 0)
+        XCTAssertNotNil(cachedModel.avatarSlot(for: pubKey)?.image)
+
+        try fm.removeItem(at: claudeSkills.appendingPathComponent("pub-skill"))
+        await model.rescan()
+        XCTAssertFalse(model.isConfirmedPublicGitHubSource(pubKey))
+        XCTAssertNil(model.avatarSlot(for: pubKey))
+    }
+
+    @MainActor
+    func testSourceAvatarFiftySourcesBenchmark() async throws {
+        let fm = FileManager.default
+        let tempRoot = fm.temporaryDirectory.appendingPathComponent("reefward-avatar-bench-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tempRoot) }
+        let home = tempRoot.appendingPathComponent("home")
+        let claudeSkills = home.appendingPathComponent(".claude/skills")
+        let support = tempRoot.appendingPathComponent("support")
+        try fm.createDirectory(at: claudeSkills, withIntermediateDirectories: true)
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+
+        let sourceCount = 50
+        let checkoutsPerSource = 3
+        let renderPasses = 20
+        var facts: [String: CheckoutGitFacts] = [:]
+        var sourceKeys: [SkillSourceKey] = []
+        var checkoutsBySource: [SkillSourceKey: [String]] = [:]
+
+        for s in 0..<sourceCount {
+            let owner = "benchowner\(s)"
+            let remote = "https://github.com/\(owner)/skills.git"
+            let key = SkillSourceKey.remoteURL("github.com/\(owner)/skills")
+            sourceKeys.append(key)
+            var paths: [String] = []
+            for c in 0..<checkoutsPerSource {
+                let dir = support.appendingPathComponent("sources/s\(s)/c\(c)")
+                let canonical = try makeAvatarCheckout(dir, claudeSkills: claudeSkills, skill: "skill-\(s)-\(c)", remote: remote, facts: &facts)
+                paths.append(canonical)
+            }
+            checkoutsBySource[key] = paths
+        }
+
+        let pngData = makeAvatarFixturePNG()
+        let baseDate = Date(timeIntervalSince1970: 1_750_000_000)
+        let clock = ContinuousClock()
+
+        var baselineSymlinkChecks = 0
+        var baselineDecodes = 0
+        var baselineInvalidations = 0
+        let baselineElapsed = clock.measure {
+            var loadedOwners = Set<String>()
+            for key in sourceKeys {
+                if let owner = key.githubOwner?.lowercased() {
+                    loadedOwners.insert(owner)
+                    baselineInvalidations += 1
+                    for visibleKey in sourceKeys {
+                        let storageRoot = support.resolvingSymlinksInPath().path
+                        let prefix = storageRoot.hasSuffix("/") ? storageRoot : storageRoot + "/"
+                        for path in checkoutsBySource[visibleKey] ?? [] {
+                            baselineSymlinkChecks += 1
+                            let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                            if resolved == storageRoot || resolved.hasPrefix(prefix) { break }
+                        }
+                        if let visibleOwner = visibleKey.githubOwner?.lowercased(), loadedOwners.contains(visibleOwner) {
+                            _ = NSImage(data: pngData)
+                            baselineDecodes += 1
+                        }
+                    }
+                }
+            }
+            for _ in 0..<renderPasses {
+                for visibleKey in sourceKeys {
+                    let storageRoot = support.resolvingSymlinksInPath().path
+                    let prefix = storageRoot.hasSuffix("/") ? storageRoot : storageRoot + "/"
+                    for path in checkoutsBySource[visibleKey] ?? [] {
+                        baselineSymlinkChecks += 1
+                        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                        if resolved == storageRoot || resolved.hasPrefix(prefix) { break }
+                    }
+                    _ = NSImage(data: pngData)
+                    baselineDecodes += 1
+                }
+            }
+        }
+
+        var postFixDecodes = 0
+        let model = makeAvatarTestModel(
+            claudeSkills: claudeSkills, home: home, support: support, facts: facts, now: baseDate,
+            fetchAvatar: { _ in pngData },
+            decodeAvatarImage: { data in
+                postFixDecodes += 1
+                return NSImage(data: data)
+            }
+        )
+        await model.start()
+        XCTAssertEqual(model.confirmedPublicGitHubSources.count, sourceCount)
+
+        let postFixInvalidations = OSAllocatedUnfairLock(initialState: 0)
+        let cancellable = model.objectWillChange.sink { _ in
+            postFixInvalidations.withLock { $0 += 1 }
+        }
+        defer { cancellable.cancel() }
+
+        let postFixStart = clock.now
+        for key in sourceKeys {
+            await model.loadAvatarIfNeeded(for: key)
+        }
+        let decodesAfterInitialLoad = postFixDecodes
+        for _ in 0..<renderPasses {
+            for key in sourceKeys {
+                _ = model.avatarSlot(for: key)?.image
+            }
+        }
+        let postFixElapsed = postFixStart.duration(to: clock.now)
+
+        print(
+            "AVATAR_BENCHMARK baseline_elapsed=\(baselineElapsed) baseline_symlinks=\(baselineSymlinkChecks) " +
+            "baseline_decodes=\(baselineDecodes) baseline_invalidations=\(baselineInvalidations) " +
+            "postfix_elapsed=\(postFixElapsed) postfix_decodes=\(postFixDecodes) " +
+            "postfix_render_decodes=\(postFixDecodes - decodesAfterInitialLoad) " +
+            "postfix_invalidations=\(postFixInvalidations.withLock { $0 })"
+        )
+
+        XCTAssertEqual(decodesAfterInitialLoad, sourceCount)
+        XCTAssertEqual(postFixDecodes, sourceCount)
+        XCTAssertEqual(postFixInvalidations.withLock { $0 }, 0)
+        XCTAssertLessThan(postFixElapsed, .seconds(2))
+    }
+
+    @discardableResult
+    private func makeAvatarCheckout(
+        _ dir: URL,
+        claudeSkills: URL,
+        skill: String,
+        remote: String,
+        facts: inout [String: CheckoutGitFacts]
+    ) throws -> String {
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let skillDir = dir.appendingPathComponent(skill)
+        try fm.createDirectory(at: skillDir, withIntermediateDirectories: true)
+        let md = "---\nname: \(skill)\ndescription: Test skill \(skill)\n---\n# \(skill)\n"
+        try md.write(to: skillDir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: claudeSkills.appendingPathComponent(skill), withDestinationURL: skillDir)
+        let canonical = Discovery.resolveCanonical(dir.path)
+        facts[canonical] = CheckoutGitFacts(
+            checkoutPath: canonical,
+            gitCommonDirectory: (canonical as NSString).appendingPathComponent(".git"),
+            head: nil,
+            originRemoteURL: remote,
+            upstream: nil,
+            dirty: .clean,
+            relativePosition: .unknown,
+            worktrees: [],
+            siblingBranchConflict: false,
+            inspectionFailure: nil
+        )
+        return canonical
+    }
+
+    @MainActor
+    private func makeAvatarTestModel(
+        claudeSkills: URL,
+        home: URL,
+        support: URL,
+        facts: [String: CheckoutGitFacts],
+        now: Date,
+        fetchAvatar: @escaping @Sendable (String) async -> Data?,
+        isPublicGitHubSource: (@Sendable (SkillSourceKey) -> Bool)? = nil,
+        decodeAvatarImage: @escaping @MainActor (Data) -> NSImage? = { NSImage(data: $0) }
+    ) -> AppModel {
+        AppModel(
+            personalRoots: [claudeSkills.path],
+            homeDirectory: home,
+            persistence: Persistence(directoryURL: support),
+            gitInspector: StubAvatarGitInspector(factsByPath: facts),
+            gitExecutor: GitClient(),
+            hostSearchPaths: [home.appendingPathComponent("bin")],
+            hostApplications: [home.appendingPathComponent("Applications")],
+            now: { now },
+            hasDeveloperTools: { true },
+            fetchAvatar: fetchAvatar,
+            isPublicGitHubSource: isPublicGitHubSource,
+            decodeAvatarImage: decodeAvatarImage
+        )
+    }
+
+    private func makeAvatarFixturePNG() -> Data {
+        let image = NSImage(size: NSSize(width: 8, height: 8))
+        image.lockFocus()
+        NSColor.systemBlue.setFill()
+        NSRect(x: 0, y: 0, width: 8, height: 8).fill()
+        image.unlockFocus()
+        let tiff = image.tiffRepresentation!
+        return NSBitmapImageRep(data: tiff)!.representation(using: .png, properties: [:])!
+    }
+}
+
+private struct StubAvatarGitInspector: GitInspecting {
+    let factsByPath: [String: CheckoutGitFacts]
+
+    func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
+        factsByPath[checkoutPath] ?? CheckoutGitFacts(
+            checkoutPath: checkoutPath,
+            gitCommonDirectory: nil,
+            head: nil,
+            originRemoteURL: nil,
+            upstream: nil,
+            dirty: .clean,
+            relativePosition: .unknown,
+            worktrees: [],
+            siblingBranchConflict: false,
+            inspectionFailure: .notAWorkTree
+        )
     }
 }
