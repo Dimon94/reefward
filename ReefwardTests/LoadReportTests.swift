@@ -4,7 +4,7 @@ import XCTest
 @testable import Reefward
 
 final class LoadReportTests: XCTestCase {
-    private var home: URL!
+    var home: URL!
 
     override func setUpWithError() throws {
         home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -15,22 +15,22 @@ final class LoadReportTests: XCTestCase {
         try? FileManager.default.removeItem(at: home)
     }
 
-    private var now: Date {
+    var now: Date {
         Date(timeIntervalSince1970: 1_750_000_000)
     }
 
-    private func secondsAgo(_ seconds: TimeInterval) -> Date {
+    func secondsAgo(_ seconds: TimeInterval) -> Date {
         now.addingTimeInterval(-seconds)
     }
 
-    private func iso(_ date: Date) -> String {
+    func iso(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
     }
 
     @discardableResult
-    private func write(_ content: String, at path: String, modifiedAt: Date? = nil) throws -> URL {
+    func write(_ content: String, at path: String, modifiedAt: Date? = nil) throws -> URL {
         let url = home.appendingPathComponent(path)
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true
@@ -42,7 +42,7 @@ final class LoadReportTests: XCTestCase {
         return url
     }
 
-    private func snapshot(
+    func snapshot(
         host: AgentHost,
         at: Date,
         indexTokens: Int,
@@ -56,7 +56,7 @@ final class LoadReportTests: XCTestCase {
         )
     }
 
-    private func claudeLine(at date: Date) -> String {
+    func claudeLine(at date: Date) -> String {
         "{\"type\":\"attachment\",\"timestamp\":\"\(iso(date))\",\"attachment\":{\"type\":\"skill_listing\",\"isInitial\":true}}"
     }
 
@@ -387,17 +387,20 @@ final class LoadReportTests: XCTestCase {
 
     func testDuplicateAppendDoesNotGrowHistory() throws {
         let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        let calendar = Calendar.current
+        let firstDay = try XCTUnwrap(calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: now)))
         let snap = snapshot(
             host: .claude,
-            at: secondsAgo(3 * 86400),
+            at: firstDay,
             indexTokens: 10,
             skills: [("alpha", .direct, 100)]
         )
         XCTAssertEqual(try LoadHistory.load(from: historyURL), [])
         try LoadHistory.append([snap], to: historyURL)
         XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
-        try LoadHistory.append([snap], to: historyURL)
-        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
+        let sameUsage = LoadSnapshot(at: now, host: snap.host, indexTokens: snap.indexTokens, skills: snap.skills)
+        try LoadHistory.append([sameUsage], to: historyURL)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL), [snap])
         let changed = snapshot(
             host: .claude,
             at: now,
@@ -406,6 +409,29 @@ final class LoadReportTests: XCTestCase {
         )
         try LoadHistory.append([changed], to: historyURL)
         XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 2)
+    }
+
+    func testReobservingExpiredPiUsageCountsOnlyLaterStartups() throws {
+        let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        let observedAt = secondsAgo(3600)
+        let snapshots = [secondsAgo(31 * 86400), observedAt, now].map { date in
+            snapshot(host: .pi, at: date, indexTokens: 100, skills: [("alpha", .indexed, 1000)])
+        }
+        for observation in snapshots {
+            try LoadHistory.append([observation], to: historyURL)
+        }
+
+        let history = try LoadHistory.load(from: historyURL)
+        XCTAssertEqual(history.map(\.at), [snapshots[0].at, observedAt])
+        let report = LoadReport.make(
+            startups: [secondsAgo(7200), now].map { StartupRecord(host: .pi, at: $0) },
+            history: history,
+            now: now,
+            calendar: .current
+        )
+        XCTAssertEqual(report.hosts.map(\.host), [.pi])
+        XCTAssertEqual(report.hosts.first?.startups, 1)
+        XCTAssertEqual(report.savedTokens, 900)
     }
 
     func testSnapshotsOutsideWindowAreNotReusedOrShownAsRows() throws {
@@ -455,73 +481,6 @@ final class LoadReportTests: XCTestCase {
         var isDirectory: ObjCBool = false
         XCTAssertTrue(FileManager.default.fileExists(atPath: unreadableURL.path, isDirectory: &isDirectory))
         XCTAssertTrue(isDirectory.boolValue)
-    }
-
-    @MainActor
-    func testRefreshLoadReportWritesEmptySnapshotForHostThatStoppedManagingAllSkills() async throws {
-        let data = home.appendingPathComponent("data")
-        let historyURL = data.appendingPathComponent("load-history.json")
-        let managed = snapshot(
-            host: .claude,
-            at: secondsAgo(2 * 86400),
-            indexTokens: 10,
-            skills: [("alpha", .indexed, 1000)]
-        )
-        try LoadHistory.append([managed], to: historyURL)
-        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
-        await model.refreshLoadReport()
-
-        let history = try LoadHistory.load(from: historyURL)
-        XCTAssertEqual(history.count, 2)
-        XCTAssertEqual(history.last?.host, .claude)
-        XCTAssertEqual(history.last?.skills, [])
-        XCTAssertEqual(history.last?.indexTokens, 0)
-        XCTAssertEqual(Set(history.map(\.host)), [.claude])
-        XCTAssertEqual(model.loadReport?.hosts.map(\.host), [.claude])
-        XCTAssertEqual(model.loadReport?.hosts.first?.baselinePerStartup, 0)
-        XCTAssertEqual(model.loadReport?.hosts.first?.actualPerStartup, 0)
-
-        let emptyAt = try XCTUnwrap(history.last?.at)
-        let nextStartup = LoadReport.make(
-            startups: [StartupRecord(host: .claude, at: emptyAt.addingTimeInterval(60))],
-            history: history,
-            now: emptyAt.addingTimeInterval(120),
-            calendar: Calendar(identifier: .gregorian)
-        )
-        XCTAssertEqual(nextStartup.baselineTokens, 0)
-        XCTAssertEqual(nextStartup.savedTokens, 0)
-    }
-
-    @MainActor
-    func testRefreshLoadReportWithoutManagedHistoryCreatesNoRows() async throws {
-        let data = home.appendingPathComponent("data")
-        let historyURL = data.appendingPathComponent("load-history.json")
-        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
-        await model.refreshLoadReport()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: historyURL.path))
-        XCTAssertEqual(model.loadReport?.hosts, [])
-    }
-
-    @MainActor
-    func testRefreshLoadReportPublishesNilWhenHistoryIsCorrupt() async throws {
-        let data = home.appendingPathComponent("data")
-        let historyURL = data.appendingPathComponent("load-history.json")
-        let valid = snapshot(
-            host: .claude,
-            at: secondsAgo(3 * 86400),
-            indexTokens: 0,
-            skills: [("alpha", .direct, 100)]
-        )
-        try LoadHistory.append([valid], to: historyURL)
-        let model = AppModel(homeDirectory: home, persistence: Persistence(directoryURL: data))
-        await model.refreshLoadReport()
-        XCTAssertNotNil(model.loadReport)
-
-        let corrupt = Data("{corrupt".utf8)
-        try corrupt.write(to: historyURL)
-        await model.refreshLoadReport()
-        XCTAssertNil(model.loadReport)
-        XCTAssertEqual(try Data(contentsOf: historyURL), corrupt)
     }
 
     private func piSessionLine(at date: Date) -> String {

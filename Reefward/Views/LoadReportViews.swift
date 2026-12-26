@@ -101,7 +101,7 @@ struct LoadReportSheet: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("近 30 天少加载约 \(amount) token")
         HStack {
-            Text("30 天前")
+            Text("\(report.days.count - 1) 天前")
             Spacer()
             Text("今天")
         }

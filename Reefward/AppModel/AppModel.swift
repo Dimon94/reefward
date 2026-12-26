@@ -1342,12 +1342,13 @@ final class AppModel: ObservableObject {
         let home = homeDirectory
         let cache = startupScanCache
         let scanner = scanStartups
-        let since = referenceDate.addingTimeInterval(-30 * 86400)
+        let calendar = Calendar.current
+        let since = LoadReport.firstDay(endingAt: referenceDate, calendar: calendar)
         let scanTask = Task.detached { () -> LoadReport? in
             if Task.isCancelled { return nil }
             let startups = await scanner(home, since, cache)
             if Task.isCancelled { return nil }
-            return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: .current)
+            return LoadReport.make(startups: startups, history: history, now: referenceDate, calendar: calendar)
         }
         let report = await withTaskCancellationHandler {
             await scanTask.value
@@ -4041,7 +4042,10 @@ final class AppModel: ObservableObject {
             ProjectVisibilityClaim(canonicalSkillPath: $0.canonicalSkillPath, host: $0.host, exposureLevel: level)
         }
         let newUpdates = level == .direct ? [] : requested
-        let nextClaims = existingClaims.filter { !keysToReplace.contains(ProjectVisibilityClaimKey($0)) } + requested
+        let affectedHosts = Set(keysToReplace.map(\.host))
+        let nextClaims = existingClaims.filter {
+            affectedHosts.contains($0.host) && !keysToReplace.contains(ProjectVisibilityClaimKey($0))
+        } + requested
 
         do {
             _ = try await projectExposureReconciler.reconcile(

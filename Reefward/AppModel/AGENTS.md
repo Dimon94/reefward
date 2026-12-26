@@ -56,8 +56,10 @@
 ## `LoadReport.swift` 文件合同（L3）
 
 - 职责：少加载计算、启动扫描、用法快照。`StartupScanner` 只读扫描 Claude/Codex/Pi 会话启动；`LoadHistory` 把每个 AI 的用法快照存入 Application Support 的 `load-history.json`；`LoadReport` 按 repo://GLOSSARY.md「少加载」口径计算近 30 天合计、比例、每天柱图与逐次启动加载。
+- 统计窗口从本地日历 29 天前的零点到刷新时刻，含今天。扫描、快照有效期和每日柱图共用首日。少加载合计等于每日少加载之和。
+- `LoadHistory.append` 只对窗口内同一宿主的上一条相同用法去重。快照过期后，相同用法从再次观测时起生效。
 - 不变量：会话正文不落盘不打印；Antigravity 不扫描；只存快照；TokenEstimate 与技能索引共用。
-- 验收：repo://ReefwardTests/LoadReportTests.swift。
+- 验收：repo://ReefwardTests/LoadReportTests.swift、repo://ReefwardTests/LoadReportRefreshTests.swift。
 
 ## 调用面盘点合同（L3–L6）
 
