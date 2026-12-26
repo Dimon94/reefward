@@ -502,6 +502,119 @@ final class ProjectSkillsE2ETests: XCTestCase {
         )
     }
 
+    func testCodexTomlEscapingRoundTripsSpecialCharactersAndControlChars() throws {
+        let specialPath = "/tmp/proj\nline\rret\ttab\"quote\\slash\u{08}\u{0C}\u{01}\u{1F}\u{7F}/.agents/skills/s/SKILL.md"
+        let trailingSlashPath = "/tmp/quote\"and\\trailing\\"
+        let normalPath = "/tmp/normal-proj/.agents/skills/alpha/SKILL.md"
+
+        let disabled = CodexProjectConfigAdapter.mergeSkillsConfig(
+            "",
+            desiredBySkillMd: [
+                specialPath: .disabled,
+                trailingSlashPath: .disabled,
+                normalPath: .disabled,
+            ]
+        )
+
+        let expectedSpecialLine = "path = \"/tmp/proj\\nline\\rret\\ttab\\\"quote\\\\slash\\b\\f\\u0001\\u001F\\u007F/.agents/skills/s/SKILL.md\""
+        let expectedTrailingLine = "path = \"/tmp/quote\\\"and\\\\trailing\\\\\""
+        let expectedNormalLine = "path = \"/tmp/normal-proj/.agents/skills/alpha/SKILL.md\""
+        let lines = disabled.components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains(expectedSpecialLine))
+        XCTAssertTrue(lines.contains(expectedTrailingLine))
+        XCTAssertTrue(lines.contains(expectedNormalLine))
+        for line in lines where line.hasPrefix("path = ") {
+            XCTAssertFalse(line.unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F })
+        }
+
+        let idempotent = CodexProjectConfigAdapter.mergeSkillsConfig(
+            disabled,
+            desiredBySkillMd: [
+                specialPath: .disabled,
+                trailingSlashPath: .disabled,
+                normalPath: .disabled,
+            ]
+        )
+        XCTAssertEqual(idempotent, disabled)
+
+        let restored = CodexProjectConfigAdapter.mergeSkillsConfig(
+            disabled,
+            desiredBySkillMd: [
+                specialPath: .direct,
+                trailingSlashPath: .direct,
+                normalPath: .direct,
+            ]
+        )
+        XCTAssertEqual(restored, "")
+
+        let unicodeUserPath = "/tmp/user\"path\\x\u{1B}\u{1F680}/SKILL.md"
+        let userConfig = """
+        [[skills.config]]
+        path = "/tmp/user\\"path\\\\x\\u001B\\U0001F680/SKILL.md" # keep comment
+        enabled = true
+        """
+        let userDisabled = CodexProjectConfigAdapter.mergeSkillsConfig(
+            userConfig,
+            desiredBySkillMd: [unicodeUserPath: .disabled]
+        )
+        XCTAssertTrue(userDisabled.contains("enabled = false"))
+        XCTAssertTrue(userDisabled.contains("# keep comment"))
+        XCTAssertEqual(userDisabled.components(separatedBy: "[[skills.config]]").count - 1, 1)
+    }
+
+    func testPiIndexEscapesYamlFrontmatterAndSanitizesTsvSpecialCharacters() async throws {
+        let home = try makeIsolatedHome("pi-escape-home")
+        let support = home.appendingPathComponent("Library/Application Support/com.dimon.reefward", isDirectory: true)
+        let projectRoot = "/tmp/proj\nname\r\t\"quoted\"\\slash\u{07}"
+        let skillDir = "\(projectRoot)/.agents/skills/alpha"
+        let skillMdPath = "\(skillDir)/SKILL.md"
+        let target = ProjectSkillTarget(
+            projectRoot: projectRoot,
+            canonicalSkillPath: skillDir,
+            skillMarkdownPath: skillMdPath,
+            name: "alpha\tname\nnext",
+            description: "desc\r\nwith\ttab\u{1B}",
+            hosts: [.pi]
+        )
+        let claim = ProjectVisibilityClaim(
+            canonicalSkillPath: skillDir,
+            host: .pi,
+            exposureLevel: .indexed
+        )
+
+        let reconciler = FileSystemProjectExposureReconciler()
+        let report = try await reconciler.reconcile(
+            claims: [claim],
+            projectSkills: [target],
+            homeDirectory: home,
+            supportDirectory: support
+        )
+        XCTAssertGreaterThan(report.writeOperationsCount, 0)
+
+        let hash = SHA256.hash(data: Data(projectRoot.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let indexDir = support.appendingPathComponent("project-indexes/pi/\(hash)", isDirectory: true)
+
+        let catalog = try String(contentsOf: indexDir.appendingPathComponent("catalog.tsv"), encoding: .utf8)
+        let catalogLines = catalog.split(separator: "\n", omittingEmptySubsequences: true)
+        XCTAssertEqual(catalogLines.count, 2)
+        XCTAssertEqual(catalogLines[0], "name\tdescription\tskill_md_path")
+        let columns = catalogLines[1].split(separator: "\t", omittingEmptySubsequences: false)
+        XCTAssertEqual(columns.count, 3)
+        XCTAssertEqual(String(columns[0]), "alpha name next")
+        XCTAssertEqual(String(columns[1]), "desc with tab")
+        XCTAssertFalse(String(columns[2]).unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F })
+
+        let skillMd = try String(contentsOf: indexDir.appendingPathComponent("SKILL.md"), encoding: .utf8)
+        let mdLines = skillMd.components(separatedBy: "\n")
+        XCTAssertEqual(mdLines[0], "---")
+        XCTAssertEqual(mdLines[1], "name: reefward-project-index")
+        XCTAssertTrue(mdLines[2].hasPrefix("description: \""))
+        XCTAssertTrue(mdLines[2].hasSuffix("\""))
+        XCTAssertTrue(mdLines[2].contains("\\\"quoted\\\"\\\\slash"))
+        XCTAssertFalse(mdLines[2].unicodeScalars.contains { $0.value <= 0x1F || $0.value == 0x7F })
+        XCTAssertEqual(mdLines[3], "---")
+    }
+
     private func makeIsolatedHome(_ name: String) throws -> URL {
         let dir = temporaryRoot.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
