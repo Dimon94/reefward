@@ -52,7 +52,7 @@ jobs:
               92: "inspectInvocationSurface", 93: "reports", 99: r"read \(mode)", 119: "tree"
           }, {
               8: f'let output = try FileHandle(forWritingTo: URL(fileURLWithPath: {json.dumps(str(events))}))' + r"""
-          func lib03(_ stage: String) {
+          let lib03: @MainActor @Sendable (String) -> Void = { stage in
               let process = ProcessInfo.processInfo
               output.write(Data("\(process.processIdentifier) \(process.systemUptime) \(stage)\n".utf8))
           }
