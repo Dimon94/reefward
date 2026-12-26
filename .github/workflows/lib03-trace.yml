@@ -77,6 +77,25 @@ jobs:
                                      stdout=log, stderr=subprocess.STDOUT)
           if build.returncode:
               print("LIB03 冷构建失败", build.returncode)
+              diagnostic = re.compile(
+                  r"^\s*(?:(?:(?:/|[\w.+-]+/)(?:[^:\n]*/)?)?"
+                  r"([\w.+-]+\.[\w-]+(?::\d+(?::\d+)?)?|"
+                  r"<unknown>:\d+|xcodebuild|swiftc|clang|ld):\s+)?((?:fatal )?error: .+)"
+              )
+              with open("build.log", errors="replace") as log:
+                  for line in log:
+                      match = diagnostic.match(line)
+                      if not match:
+                          continue
+                      location, message = match.groups()
+                      message = re.sub(r"""(['"])[^'"]*/[^'"]*\1""", "[路径]", message)
+                      message = re.split(
+                          r"(?i)\S*[/\\$=\x00-\x1f]|\S*\w@|\b(?:authorization|bearer|password|"
+                          r"[\w-]*(?:token|secret|api[_-]?key)|gh\w+_|github_pat_|sk-)|\b[\w-]{32,}",
+                          message, maxsplit=1
+                      )[0].rstrip()
+                      print("LIB03", ((location + ": " if location else "") + message)[:320])
+                      break
               raise SystemExit(build.returncode)
 
           def sample(pid):
