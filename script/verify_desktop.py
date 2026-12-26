@@ -231,17 +231,43 @@ def exercise(stream, home, config, output):
         blocked = expect(reason + "文件位置为 " + str(registry))
         assert "我的技能" not in blocked and registry.read_text() == data
     if os.name == "nt":
-        subprocess.run(["icacls", registry, "/deny", "*S-1-1-0:(RD)"], check=True)
+        import _winapi
+
+        original_registry = registry.read_bytes()
+        exclusive = _winapi.CreateFile(
+            str(registry), _winapi.GENERIC_READ, 0, 0, _winapi.OPEN_EXISTING, 0, 0
+        )
     else:
         registry.chmod(0)
     try:
+        if os.name == "nt":
+            share_read_write = 0x1 | 0x2
+            backup_semantics = 0x02000000
+            try:
+                probe = _winapi.CreateFile(
+                    str(registry), _winapi.GENERIC_READ, share_read_write, 0,
+                    _winapi.OPEN_EXISTING, backup_semantics, 0
+                )
+            except OSError as error:
+                if error.winerror != 32:
+                    raise
+                print(f"S3 独占期间拒绝读取登记 WinError={error.winerror}", registry, flush=True)
+            else:
+                try:
+                    _winapi.ReadFile(probe, 1)
+                finally:
+                    _winapi.CloseHandle(probe)
+                raise AssertionError(f"S3 独占期间仍能读取登记，请检查共享模式。文件位置为 {registry}")
         press("scan")
         expect("无法读取登记，请检查文件和读取权限后重新扫描。文件位置为 " + str(registry))
     finally:
         if os.name == "nt":
-            subprocess.run(["icacls", registry, "/remove:d", "*S-1-1-0"], check=True)
+            _winapi.CloseHandle(exclusive)
         else:
             registry.chmod(0o600)
+    if os.name == "nt":
+        assert registry.read_bytes() == original_registry, registry
+        print("S3 释放独占后读回登记，原件未变", registry, flush=True)
     registry.write_text('{"schemaVersion":1,"projectScanRoots":[],"sourceMappings":{},"checkoutObservations":{}}')
     press("scan")
     expect("个人 · 5 个技能", owner)
