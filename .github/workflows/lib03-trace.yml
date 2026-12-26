@@ -1,0 +1,165 @@
+name: LIB03 取证
+
+on:
+  push:
+    branches: [research/194-lib03-trace]
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: c2d7421fa2a649c31fe59fd1e9c507cb5c8790a3
+          persist-credentials: false
+      - name: 冷构建并依次运行单例和首败前缀
+        shell: bash
+        run: |
+          sw_vers
+          xcodebuild -version
+          sysctl hw.activecpu
+          work=$(mktemp -d "$RUNNER_TEMP/lib03.XXXXXX")
+          git archive HEAD | tar -x -C "$work"
+          cd "$work"
+          python3 -u - <<'PY'
+          import ctypes
+          import json
+          from pathlib import Path
+          import re
+          import subprocess
+          import time
+
+          events = Path.cwd() / "lib03.events"
+
+          def instrument(path, call, points, additions):
+              source = Path(path)
+              lines = source.read_text().splitlines(keepends=True)
+              statements = {n: f'{call}("{n} {stage}")' for n, stage in points.items()}
+              statements.update(additions)
+              for number, statement in sorted(statements.items(), reverse=True):
+                  line = lines[number - 1]
+                  indent = line[:len(line) - len(line.lstrip())]
+                  lines.insert(number - 1, "".join(indent + part + "\n" for part in statement.splitlines()))
+              source.write_text("".join(lines))
+
+          instrument("KitMeshTests/InvocationIndexTargetsE2ETests.swift", "lib03", {
+              65: r"scoped \(hasProjectTarget)", 80: "tree", 82: "links",
+              88: r"setIndexMode \(mode)", 89: "writeIndex", 91: "tree",
+              92: "inspectInvocationSurface", 93: "reports", 99: r"read \(mode)", 119: "tree"
+          }, {
+              8: f'let output = try FileHandle(forWritingTo: URL(fileURLWithPath: {json.dumps(str(events))}))' + r"""
+          func lib03(_ stage: String) {
+              let process = ProcessInfo.processInfo
+              output.write(Data("\(process.processIdentifier) \(process.systemUptime) \(stage)\n".utf8))
+          }
+          lib03("start \(ProcessInfo.processInfo.activeProcessorCount)")
+          defer { lib03("end") }""",
+              35: "model.lib03 = lib03\ndefer { model.lib03 = nil }"
+          })
+          instrument("KitMesh/AppModel/AppModel.swift", "lib03?", {
+              665: "publishDiscovery", 698: r"managed \(managedPaths.count)", 704: "managed.done",
+              731: "synchronizeProjections", 734: "sync.done", 748: "deduplicateWorktrees",
+              768: "scanAll", 774: "scan.done", 779: r"discovered \(checkoutPaths.count)",
+              785: "discovered.done", 849: "legacy", 851: "inspectProjectionEntries",
+              853: "inventory", 877: "readModel", 934: "publish.done",
+              1004: "registry.setIndexMode", 1011: "registry.done"
+          }, {306: "var lib03: (@MainActor (String) -> Void)?"})
+
+          common = ["-project", "KitMesh.xcodeproj", "-scheme", "KitMesh",
+                    "-destination", "platform=macOS,arch=arm64", "-derivedDataPath", ".build/DerivedData",
+                    "CODE_SIGNING_ALLOWED=NO"]
+          with open("build.log", "w") as log:
+              build = subprocess.run(["xcodebuild", "build-for-testing", *common],
+                                     stdout=log, stderr=subprocess.STDOUT)
+          if build.returncode:
+              print("LIB03 冷构建失败", build.returncode)
+              raise SystemExit(build.returncode)
+
+          def sample(pid):
+              host = Path(".build/DerivedData/Build/Products/Debug/KitMesh.app/Contents/MacOS/KitMesh")
+              executable = ctypes.create_string_buffer(4096)
+              ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidpath(pid, executable, len(executable))
+              if executable.value != bytes(host.resolve()):
+                  print("LIB03 目标宿主已退出或路径不匹配，跳过采样")
+                  return
+              capture = subprocess.run(["/usr/bin/sample", str(pid), "1", "10", "-file", "host.sample"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+              if capture.returncode:
+                  print("LIB03 宿主采样失败", capture.returncode)
+                  return
+              graph = Path("host.sample").read_text(errors="replace").partition("Call graph:")[2]
+              graph = graph.partition("Total number in stack")[0].partition("Binary Images:")[0]
+              threads = re.split(r"(?m)^ +\d+ Thread_(\d+)", graph)
+              count = 0
+              for tid, stack in zip(threads[1::2], threads[2::2]):
+                  if not re.search(r"com\.apple\.main-thread|\.cooperative|\(in (KitMesh|libswift_Concurrency)|waitUntilExit", stack):
+                      continue
+                  print("LIB03 Thread_" + tid)
+                  count += 1
+                  for frame in stack.splitlines():
+                      symbol = re.match(r"^([ +!:|]*\d+ [^/]+?  \(in [\w.\-]+\))", frame)
+                      if symbol:
+                          print(symbol[1])
+              print("LIB03 相关线程数", count)
+
+          def run(label, selectors):
+              print("LIB03", label)
+              command = ["xcodebuild", "test-without-building", *common,
+                         "-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "120",
+                         "-maximum-test-execution-time-allowance", "300",
+                         *("-only-testing:KitMeshTests/" + case for case in selectors)]
+              log = Path(label + ".log")
+              deadline = None
+              with events.open("w+") as stream, log.open("w") as output:
+                  process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT)
+                  while True:
+                      status = process.poll()
+                      for line in stream:
+                          pid, uptime, stage = line.strip().split(" ", 2)
+                          if stage.startswith("start "):
+                              start = float(uptime)
+                              deadline = time.monotonic() + 25
+                              print("LIB03 activeProcessorCount", stage.split()[1])
+                          elif stage == "end":
+                              deadline = None
+                          print(f"LIB03 +{float(uptime) - start:.3f}s {stage}")
+                      if status is not None:
+                          break
+                      if deadline is not None and time.monotonic() >= deadline:
+                          deadline = None
+                          sample(int(pid))
+                      time.sleep(0.2)
+              for line in log.read_text(errors="replace").splitlines():
+                  case = re.match(r"Test Case '-\[KitMeshTests\.(\w+) (\w+)\]' (started|failed|exceeded execution time allowance)", line)
+                  if case:
+                      print(label, *case.groups())
+              print("LIB03", label, "xcodebuild", status)
+              if status:
+                  raise SystemExit(status)
+
+          target = "ControlPlaneE2ETests/testInvocationIndexKeepsSecondCheckoutTargetInScope"
+          run("single", [target])
+          run("prefix", [
+              "ActionFeedbackCoordinatorTests", "AppModelCollisionTests", "AppModelTests", "CheckRunTests",
+              "ControlPlaneE2ETests/testAntigravityRuleLinkBlocksTakeoverCleanupAndEmptyUserFileSurvives",
+              "ControlPlaneE2ETests/testBatchExposureNativeSelection",
+              "ControlPlaneE2ETests/testBatchExposureUsesOnlyConfirmedRowsAndPreservesIndex",
+              "ControlPlaneE2ETests/testBatchInstallBasisInspectionAndFingerprintingRunOffMainThread",
+              "ControlPlaneE2ETests/testBatchInstallBlocksDuplicateSlugAndPreservesStagedCheckout",
+              "ControlPlaneE2ETests/testBatchInstallDeduplicatesCheckoutInspectionForSingleRepository",
+              "ControlPlaneE2ETests/testBatchInstallDeterministicErrorOrderAndRegressionPaths",
+              "ControlPlaneE2ETests/testBatchInstallTwentySkillSingleRepositoryBenchmark",
+              "ControlPlaneE2ETests/testBatchInstallWithGitHubShorthandAndRememberedHosts",
+              "ControlPlaneE2ETests/testBatchLibraryOnlyInstallWithoutHosts",
+              "ControlPlaneE2ETests/testBatchRuleRequiresConfirmationAndKeepsUserText",
+              "ControlPlaneE2ETests/testGitHubTreeURLClonesBranchAndPreselectsSubpath",
+              "ControlPlaneE2ETests/testInspectCheckoutBasesDeduplicatesAcrossDistinctCheckoutsAndLocalSkills",
+              "ControlPlaneE2ETests/testInvocationConflictsKeepQualifiedCounterexamples",
+              "ControlPlaneE2ETests/testInvocationFirstRequestResolvesExactIndexedTargets",
+              target
+          ])
+          PY
