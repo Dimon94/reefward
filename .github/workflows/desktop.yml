@@ -1,0 +1,66 @@
+name: 桌面窗口验收
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows/amd64
+          - runner: ubuntu-24.04
+            target: linux/amd64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.13'
+      - name: 安装 GTK 4、中文字体和虚拟显示服务
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-1 fonts-noto-cjk xvfb xauth dbus-x11
+      - name: 构建并操作原生窗口
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          output="$RUNNER_TEMP/desktop"
+          mkdir -p "$output"
+          {
+            set -ex
+            git rev-parse HEAD
+            go version
+            binary=$(script/build_desktop.sh ${{ matrix.target }} --automation)
+            display=()
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              display=(xvfb-run -a dbus-run-session --)
+            fi
+            "${display[@]}" python3 -B script/verify_desktop.py "$binary" "$output"
+          } 2>&1 | tee "$output/desktop.log"
+      - name: 保存构建、窗口日志和截图
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-${{ runner.os }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/desktop
+          if-no-files-found: error
