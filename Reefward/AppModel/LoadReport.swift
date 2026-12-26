@@ -49,8 +49,10 @@ enum LoadHistory {
         let existing = try load(from: url)
         var result = existing
         for snapshot in snapshots {
-            let last = result.last { $0.host == snapshot.host }
-            if last != nil, last!.skills == snapshot.skills, last!.indexTokens == snapshot.indexTokens {
+            let since = LoadReport.firstDay(endingAt: snapshot.at, calendar: .current)
+            if let last = result.last(where: { $0.host == snapshot.host }),
+               last.at >= since, last.at <= snapshot.at,
+               last.skills == snapshot.skills, last.indexTokens == snapshot.indexTokens {
                 continue
             }
             result.append(snapshot)

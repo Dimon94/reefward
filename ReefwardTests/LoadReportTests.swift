@@ -387,17 +387,20 @@ final class LoadReportTests: XCTestCase {
 
     func testDuplicateAppendDoesNotGrowHistory() throws {
         let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        let calendar = Calendar.current
+        let firstDay = try XCTUnwrap(calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: now)))
         let snap = snapshot(
             host: .claude,
-            at: secondsAgo(3 * 86400),
+            at: firstDay,
             indexTokens: 10,
             skills: [("alpha", .direct, 100)]
         )
         XCTAssertEqual(try LoadHistory.load(from: historyURL), [])
         try LoadHistory.append([snap], to: historyURL)
         XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
-        try LoadHistory.append([snap], to: historyURL)
-        XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 1)
+        let sameUsage = LoadSnapshot(at: now, host: snap.host, indexTokens: snap.indexTokens, skills: snap.skills)
+        try LoadHistory.append([sameUsage], to: historyURL)
+        XCTAssertEqual(try LoadHistory.load(from: historyURL), [snap])
         let changed = snapshot(
             host: .claude,
             at: now,
@@ -406,6 +409,29 @@ final class LoadReportTests: XCTestCase {
         )
         try LoadHistory.append([changed], to: historyURL)
         XCTAssertEqual(try LoadHistory.load(from: historyURL).count, 2)
+    }
+
+    func testReobservingExpiredPiUsageCountsOnlyLaterStartups() throws {
+        let historyURL = home.appendingPathComponent("reefward/load-history.json")
+        let observedAt = secondsAgo(3600)
+        let snapshots = [secondsAgo(31 * 86400), observedAt, now].map { date in
+            snapshot(host: .pi, at: date, indexTokens: 100, skills: [("alpha", .indexed, 1000)])
+        }
+        for observation in snapshots {
+            try LoadHistory.append([observation], to: historyURL)
+        }
+
+        let history = try LoadHistory.load(from: historyURL)
+        XCTAssertEqual(history.map(\.at), [snapshots[0].at, observedAt])
+        let report = LoadReport.make(
+            startups: [secondsAgo(7200), now].map { StartupRecord(host: .pi, at: $0) },
+            history: history,
+            now: now,
+            calendar: .current
+        )
+        XCTAssertEqual(report.hosts.map(\.host), [.pi])
+        XCTAssertEqual(report.hosts.first?.startups, 1)
+        XCTAssertEqual(report.savedTokens, 900)
     }
 
     func testSnapshotsOutsideWindowAreNotReusedOrShownAsRows() throws {
