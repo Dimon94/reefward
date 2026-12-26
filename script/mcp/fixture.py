@@ -198,7 +198,9 @@ class Fixture:
             targets = {k: servers.pop(k) for k in ("demo", "green", "second", "taken") if k in servers}
             facts["targets"] = self.redact(targets)
             require(self.expand(facts["targets"]) == targets, "个人入口命令路径转义不一致")
-            facts["neighbors"] = digest(json.dumps(self.redact(doc), sort_keys=True).encode())
+            neighbors = json.dumps(doc, sort_keys=True)
+            require(self.env["TEST_MODE"] not in neighbors, "输出含展开值，已停止取证")
+            facts["neighbors"] = digest(neighbors.encode())
         return facts
 
     def submit(self, request):
