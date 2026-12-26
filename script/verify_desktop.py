@@ -32,6 +32,21 @@ def fixture(home, env):
                         f"https://github.com/{repo}.git"], env=env, check=True)
 
 
+def choose_file(request, key, *moves):
+    request("act", key="file", action="focus")
+    key("Enter")
+    for move in moves:
+        key(move)
+    key("Enter")
+
+
+def unavailable(expect, path, previous):
+    reason = f'在 {path.parent} 中找不到 "{path.name}"。请恢复文件或选择同目录的文件后重试'
+    shown = expect("重试", "关闭", reason)
+    assert previous not in shown and "复制路径" not in shown and "显示位置" not in shown, shown
+    print("S11 读取失败，旧正文已清除", path, flush=True)
+
+
 def exercise(stream, home, config, output):
     def request(method, **params):
         stream.write((json.dumps(dict(id=1, method=method, params=params)) + "\n").encode())
@@ -93,9 +108,25 @@ def exercise(stream, home, config, output):
     search("one", 2, ["release", "review"])
     search("ReLeAsE", 2, ["release", "release"])
     capture("lookup")
-    for summary in ("整理提交记录", "撰写公告"):
+    hosted = os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+    demo = home / ".agents/skills/Demo/one/release"
+    readme = demo / "README"
+    guide = demo / "guide.txt"
+    readme.write_text("版本说明的准备工作", encoding="utf-8")
+    guide.write_text("核对版本范围。", encoding="utf-8")
+    for repo_name, summary, body in [
+        ("Demo/one", "整理提交记录", "选定两个版本。"),
+        ("North/book", "撰写公告", "说明升级步骤。"),
+    ]:
+        directory = home / ".agents/skills" / repo_name / "release"
+        original = directory / "SKILL.md"
+        with original.open("a", encoding="utf-8") as f:
+            f.write(f"\n{body}\n")
+            if directory == demo:
+                f.write("\n分段阅读。\n" * 40 + "\n## 文末核对\n")
+        before = original.read_bytes()
         key("Tab")
-        if summary == "整理提交记录":
+        if directory == demo:
             key("Tab")
             key("Tab")
         request("idle")
@@ -103,6 +134,73 @@ def exercise(stream, home, config, output):
         focused = next(n for n in tree["nodes"] if n["id"] == tree["focus"])
         assert "release" in focused["label"] and summary in focused["label"], focused
         print("同名行", focused["key"], focused["label"], flush=True)
+        key("Enter")
+        shown = expect("关闭", str(original), body, "复制路径", "显示位置",
+                       f"name: release\ndescription: {summary}", f"{repo_name}　·　{summary}")
+        assert "文末核对" not in shown
+        print("S9/S12 打开", repo_name, body, original, flush=True)
+        capture("reader-" + repo_name.split("/")[0])
+        if directory == demo:
+            key("End")
+            expect("文末核对")
+            capture("reader-end")
+            press("locations")
+            expect("来源　github.com/Demo/one", "检出　" + str(directory.parent),
+                   "Codex · Pi · Antigravity　" + str(directory))
+            capture("reader-locations")
+            press("locations")
+            choose_file(request, key, "Down")
+            expect(str(readme), "版本说明的准备工作")
+            choose_file(request, key, "End")
+            expect(str(guide), "核对版本范围。")
+            print("S10 滚动、来源、检出、安装、README、文本", guide, flush=True)
+            capture("reader-text")
+            if hosted:
+                press("copy")
+                expect("已复制路径")
+            else:
+                print("S10 剪贴板 Unknown，保留本机剪贴板", flush=True)
+            if sys.platform == "darwin":
+                press("show")
+                expect("已请求显示文件位置", str(guide))
+                print("S10 Finder 已接受显示请求", guide, flush=True)
+            assert guide.read_text(encoding="utf-8") == "核对版本范围。"
+            assert readme.read_text(encoding="utf-8") == "版本说明的准备工作"
+            readme.unlink()
+            choose_file(request, key, "Home", "Down")
+            unavailable(expect, readme, "核对版本范围。")
+            capture("reader-unavailable")
+            press("retry")
+            unavailable(expect, readme, "核对版本范围。")
+            readme.write_text("恢复后的版本说明", encoding="utf-8")
+            press("retry")
+            expect(str(readme), "恢复后的版本说明")
+            capture("reader-recovered")
+            print("S11 重试仍失败，恢复后重试读到新正文", readme, flush=True)
+        key("Escape")
+        shown = expect("找到 2 个技能", "release")
+        assert "关闭" not in shown and shown.count("release") == 2
+        field = next(n for n in request("tree")["nodes"] if n.get("key") == "lookup")
+        assert field["value"] == "ReLeAsE" and original.read_bytes() == before
+        print("S9/S12 关闭", field["value"], "两条同名行，原件未变", flush=True)
+        if directory == demo:
+            original.unlink()
+            press(focused["key"])
+            unavailable(expect, original, body)
+            capture("reader-missing")
+            press("close")
+            original.write_bytes(before)
+            assert expect("找到 2 个技能", "release").count("release") == 2
+            print("S11 原文缺失，关闭后仍有两条结果", flush=True)
+    capture("reader-closed")
+    if hosted:
+        key("CmdOrCtrl+F")
+        key("CmdOrCtrl+A")
+        key("CmdOrCtrl+V")
+        expect("找到 0 个技能")
+        field = next(n for n in request("tree")["nodes"] if n.get("key") == "lookup")
+        assert field["value"] == str(guide), field
+        print("S10 粘贴读回", field["value"], flush=True)
     search("提纲", 1, ["outline"])
     search("找不到", 0, [])
     expect("没有匹配的技能。试试其他名称或简介。")

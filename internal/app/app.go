@@ -25,6 +25,12 @@ type SkillReadModel struct {
 	Catalog p.Catalog
 	Query   string
 	Library readmodel.Library
+	Reader  *Selection
+}
+
+type Selection struct {
+	readmodel.Reading
+	Err error
 }
 
 type App struct {
@@ -61,7 +67,7 @@ func scan(locations p.Locations) SkillReadModel {
 // Rescan 在桌面事件循环中异步读取，回主线程一次发布。无事件循环时同步完成。
 func (a *App) Rescan() {
 	m := a.model.Peek()
-	if m.Loading {
+	if m.Loading || m.Reader != nil {
 		return
 	}
 	publish := func(next SkillReadModel) {
@@ -87,7 +93,7 @@ func (a *App) publish(m SkillReadModel) {
 func (a *App) Search(query string) {
 	m := a.model.Peek()
 	query = strings.TrimSpace(query)
-	if m.Loading || m.Blocked != nil || m.Query == query {
+	if m.Reader != nil || m.Loading || m.Blocked != nil || m.Query == query {
 		return
 	}
 	m.Query = query
@@ -96,7 +102,7 @@ func (a *App) Search(query string) {
 
 func (a *App) Toggle(group p.GroupID) {
 	m := a.model.Peek()
-	if m.Query != "" || !slices.ContainsFunc(m.Library.Groups, func(g readmodel.Group) bool { return g.ID == group }) {
+	if m.Reader != nil || m.Query != "" || !slices.ContainsFunc(m.Library.Groups, func(g readmodel.Group) bool { return g.ID == group }) {
 		return
 	}
 	if i := slices.Index(a.expanded, group); i >= 0 {
@@ -105,4 +111,23 @@ func (a *App) Toggle(group p.GroupID) {
 		a.expanded = append(a.expanded, group)
 	}
 	a.publish(m)
+}
+
+func (a *App) Read(row p.RowID, file string) {
+	m := a.model.Peek()
+	if m.Loading || m.Blocked != nil || m.Reader != nil && m.Reader.RowID != row {
+		return
+	}
+	r, err := readmodel.Reader(m.Catalog, row, file)
+	if err != nil && m.Reader != nil {
+		r.Files = m.Reader.Files
+	}
+	m.Reader = &Selection{Reading: r, Err: err}
+	a.model.Set(m)
+}
+
+func (a *App) CloseReader() {
+	m := a.model.Peek()
+	m.Reader = nil
+	a.model.Set(m)
 }

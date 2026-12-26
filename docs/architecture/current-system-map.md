@@ -30,7 +30,7 @@ script/build_desktop.sh windows/amd64
 script/build_desktop.sh linux/amd64
 ```
 
-用 repo://script/verify_desktop.py 在有图形桌面的目标机验证分组、搜索、重扫和登记恢复。脚本要求 Python 3 支持 Unix 域套接字。仅 `--automation` 产物包含 MyGo 自动化插件，窗口和业务入口与常规构建共用。以 macOS 为例，另两端替换构建目标。
+用 repo://script/verify_desktop.py 在有图形桌面的目标机验证分组、搜索、同名行原文、滚动与切换文件、读取失败恢复、关闭后保留查询和展开项、重扫和登记恢复。macOS、Linux 用 Unix 域套接字，Windows 用回环 TCP。仅 `--automation` 产物包含 MyGo 自动化插件，窗口和业务入口与常规构建共用。以 macOS 为例，另两端替换构建目标。
 
 ```sh
 binary=$(script/build_desktop.sh darwin/arm64 --automation)

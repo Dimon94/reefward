@@ -59,6 +59,7 @@ func mainWindow(a *app.App, icon *ui.Bitmap) {
 }
 
 func library(a *app.App) {
+	readerDialog(a)
 	ui.Row().Style(line).Children(func() {
 		ui.Text("我的技能").Style(s.Grow(1), s.FontSize(21), s.FontWeight(s.Bold))
 		ui.Text(func() string {
@@ -172,24 +173,31 @@ func sourceGroup(a *app.App, store *ui.Store[readmodel.Group]) {
 			ui.Text(g.Label).Style(s.FontWeight(s.Semibold), s.Grow(1), s.BreakAll(true))
 			ui.Text(count).Style(muted)
 		})
-		ui.For(func() []readmodel.Entry { return store.Get().Rows }, func(row readmodel.Entry) p.RowID { return row.RowID }, skillRow)
+		ui.For(func() []readmodel.Entry { return store.Get().Rows }, func(row readmodel.Entry) p.RowID { return row.RowID }, func(row readmodel.Entry) {
+			skillRow(a, row)
+		})
 	})
 }
 
-func skillRow(row readmodel.Entry) {
-	ui.Row().Role(ui.RoleListItem).Focusable().Key(string(row.RowID)).Style(line, s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border), s.Padding(12, 16, 12, 44)).Children(func() {
+func skillRow(a *app.App, row readmodel.Entry) {
+	ui.Row().Role(ui.RoleListItem).Focusable().Key(string(row.RowID)).OnClick(func() { a.Read(row.RowID, "") }).
+		Style(line, s.Hover(s.Background(s.Palette.SurfaceHover)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(s.Palette.Border), s.Padding(12, 16, 12, 44)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
 			ui.Text(row.Name).Style(s.FontWeight(s.Semibold), s.BreakAll(true))
 			ui.Text(row.Description).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted), s.MaxLines(2))
 		})
-		labels := map[p.Host]string{p.Claude: "Claude Code", p.Codex: "Codex", p.Pi: "Pi", p.Antigravity: "Antigravity"}
-		var hosts []string
-		for _, host := range row.Hosts {
-			hosts = append(hosts, labels[host])
-		}
-		if len(hosts) == 0 {
-			hosts = append(hosts, "未安装")
-		}
-		ui.Text(strings.Join(hosts, " · ")).Style(muted, s.MaxWidth(s.Percent(42)))
+		ui.Text(hostNames(row.Hosts)).Style(muted, s.MaxWidth(s.Percent(42)))
 	})
+}
+
+func hostNames(hosts []p.Host) string {
+	if len(hosts) == 0 {
+		return "未安装"
+	}
+	labels := map[p.Host]string{p.Claude: "Claude Code", p.Codex: "Codex", p.Pi: "Pi", p.Antigravity: "Antigravity"}
+	var names []string
+	for _, host := range hosts {
+		names = append(names, labels[host])
+	}
+	return strings.Join(names, " · ")
 }
