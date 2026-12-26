@@ -125,7 +125,6 @@ class Fixture:
             if os.name != "nt":
                 directory.chmod(0o500 if action == "lock" else 0o700)
             elif action == "lock":
-                # Windows 打开的阶段记录仍可读，但不能被新记录替换。
                 self.stage_lock = (directory / "stage.json").open("rb")
             else:
                 self.stage_lock.close()
@@ -167,6 +166,8 @@ class Fixture:
 
     def expand(self, value):
         directory = prefix(self.home)
+        if isinstance(self.home, PureWindowsPath):
+            return strings(value, lambda text: text.replace("@/", directory))
 
         def replace(text):
             return text.replace('"@/', '"' + command_text(directory)).replace("@/", directory)
