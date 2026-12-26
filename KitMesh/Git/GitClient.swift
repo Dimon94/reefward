@@ -442,14 +442,17 @@ struct GitClient: GitInspecting, GitExecuting, Sendable {
     }
 
     func inspectCheckout(at checkoutPath: String, scope: GitInspectionScope) async -> CheckoutGitFacts {
-        await Task.detached {
-            GitClient.inspect(
-                checkoutPath: checkoutPath,
-                scope: scope,
-                timeoutSeconds: timeoutSeconds,
-                allowedProtocols: allowedProtocols
-            )
-        }.value
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let facts = GitClient.inspect(
+                    checkoutPath: checkoutPath,
+                    scope: scope,
+                    timeoutSeconds: timeoutSeconds,
+                    allowedProtocols: allowedProtocols
+                )
+                continuation.resume(returning: facts)
+            }
+        }
     }
 
     func commonGitDir(at path: String) async -> String? {
