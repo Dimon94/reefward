@@ -94,3 +94,27 @@ func TestIncompleteRegistration(t *testing.T) {
 		}
 	}
 }
+
+func TestNullAssignments(t *testing.T) {
+	loc := isolated(t)
+	path := filepath.Join(loc.ConfigDir, "com.dimon.kitmesh", "mcp", "library", "registry.json")
+	const entry = `{"Server":{"ID":"x","Name":"demo","Command":"echo","Enabled":true,"Assignments":null},"Version":1}`
+	for _, raw := range []string{
+		`{"Records":[` + entry + `]}`,
+		`{"LastWrite":{"Operation":{"ID":"op"},"Before":` + entry + `}}`,
+		`{"Pending":{"Change":{"Operation":{"ID":"op"},"After":` + entry + `}}}`,
+	} {
+		testkit.Write(t, path, raw)
+		l := library.New(loc, nil)
+		_, readErr := l.Read()
+		_, saveErr := l.Save(action(mcp.Assign, "x"))
+		for _, err := range []error{readErr, saveErr} {
+			if failure(t, err, mcp.ReadFailed).Path != path {
+				t.Fatal("未指出分配表损坏的登记文件")
+			}
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != raw {
+			t.Fatal("损坏的登记被改写")
+		}
+	}
+}

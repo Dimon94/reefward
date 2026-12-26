@@ -95,7 +95,9 @@ func (l *library) lockWriter(create bool) (*os.File, *mcp.Failure) {
 }
 
 func incompleteChange(c *mcp.RegistrationChange) bool {
-	return c != nil && (c.Operation.ID == "" || c.Before == nil && c.After == nil)
+	return c != nil && (c.Operation.ID == "" || c.Before == nil && c.After == nil ||
+		c.Before != nil && c.Before.Server.Assignments == nil ||
+		c.After != nil && c.After.Server.Assignments == nil)
 }
 
 func (l *library) load() (*registry, *mcp.Failure) {
@@ -105,6 +107,7 @@ func (l *library) load() (*registry, *mcp.Failure) {
 	}
 	var db *registry
 	if err != nil || json.Unmarshal(b, &db) != nil || db == nil ||
+		slices.ContainsFunc(db.Records, func(r record) bool { return r.Server.Assignments == nil }) ||
 		incompleteChange(db.LastWrite) || db.Pending != nil && incompleteChange(&db.Pending.Change) {
 		return nil, &mcp.Failure{Code: mcp.ReadFailed, Path: l.path, Reason: "无法读取 MCP 资源库。", Remedy: "请检查登记文件及读取权限后重新加载。"}
 	}
