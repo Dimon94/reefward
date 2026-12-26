@@ -226,3 +226,24 @@ func TestManagedProjectionAndIndex(t *testing.T) {
 		t.Fatalf("受管投影身份错误 %+v", e)
 	}
 }
+
+func TestQuotedMetadataWithComments(t *testing.T) {
+	home := testkit.New(t).Home
+	testkit.Write(t, filepath.Join(home, ".claude/skills/a/SKILL.md"), `---
+name: "demo" # label
+description: 'Test #1''s case' # note
+---
+# demo
+`)
+	testkit.Write(t, filepath.Join(home, ".claude/skills/b/SKILL.md"), `---
+name: 'second' # label
+description: "Test \" #2" # note
+---
+`)
+	scan := discovery.Scan(discovery.Roots(home), nil)
+	if scan.Outcome != personal.Complete || len(scan.Entries) != 2 ||
+		scan.Entries[0].Name != "demo" || scan.Entries[0].Description != "Test #1's case" ||
+		scan.Entries[1].Name != "second" || scan.Entries[1].Description != `Test " #2` {
+		t.Fatalf("引号和注释解析错误 %+v", scan)
+	}
+}

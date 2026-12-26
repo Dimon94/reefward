@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Dimon94/kitmesh/internal/personal"
@@ -52,6 +53,8 @@ func readMarker(dir, name string) (*personal.Projection, error) {
 		CheckoutRoot: personal.CanonicalPath(*root), Host: marker.Host,
 	}, nil
 }
+
+var quotedField = regexp.MustCompile(`^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:[ \t]+#.*)?$`)
 
 func metadata(path string) (string, string, error) {
 	info, err := os.Lstat(path)
@@ -107,15 +110,17 @@ func metadata(path string) (string, string, error) {
 				parts = append(parts, strings.TrimSpace(lines[i]))
 			}
 			value = strings.Join(parts, " ")
-		case strings.HasPrefix(value, "\""):
-			if json.Unmarshal([]byte(value), &value) != nil {
+		case strings.HasPrefix(value, "\""), strings.HasPrefix(value, "'"):
+			match := quotedField.FindStringSubmatch(value)
+			if match == nil {
 				return "", "", invalid
 			}
-		case strings.HasPrefix(value, "'"):
-			if len(value) < 2 || !strings.HasSuffix(value, "'") {
+			value = match[1]
+			if value[0] == '\'' {
+				value = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+			} else if json.Unmarshal([]byte(value), &value) != nil {
 				return "", "", invalid
 			}
-			value = strings.ReplaceAll(value[1:len(value)-1], "''", "'")
 		default:
 			value, _, _ = strings.Cut(value, " #")
 		}
