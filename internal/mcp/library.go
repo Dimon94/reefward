@@ -55,6 +55,8 @@ type Change struct {
 	Draft    Draft
 }
 
+// CommandLine 用单引号或双引号保留空格和空参数。Windows 原样保留反斜杠，
+// 双引号内用两个连续双引号表示一个双引号。其他平台在单引号外用反斜杠转义下一字符。
 // Environment 每行保留 NAME=${VAR} 原文。Assigned 只用于新增时勾选 Claude Code。
 type Draft struct {
 	Name, CommandLine, Environment string

@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -11,15 +12,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 与 Library 的命令分词规则相反。只转义分隔符，不执行命令或展开引用。
+// 回填遵循 Draft.CommandLine 的分词规则，保存时须还原每个原始参数。
 func commandLine(server *mcp.LocalServer) string {
 	if server.ID == "" {
 		return ""
 	}
 	words := append([]string{server.Command}, server.Arguments...)
+	special := "\\\"'"
+	escape := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	if runtime.GOOS == "windows" {
+		special = "\"'"
+		escape = strings.NewReplacer(`"`, `""`)
+	}
 	for i, word := range words {
-		if word == "" || strings.ContainsAny(word, "\\\"'") || strings.IndexFunc(word, unicode.IsSpace) >= 0 {
-			words[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(word) + `"`
+		if word == "" || strings.ContainsAny(word, special) || strings.IndexFunc(word, unicode.IsSpace) >= 0 {
+			words[i] = `"` + escape.Replace(word) + `"`
 		}
 	}
 	return strings.Join(words, " ")
