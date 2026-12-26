@@ -96,8 +96,10 @@ def s9(t):
     require(t.disk()["host"] == same["host"], "争议现场被改写")
     t.submit("add", Draft=draft("second"))
     t.change("lock")
-    rejected(t, "pause", "backupFailed", ["cancel", "retry"], ID=t.ids["second"])
-    t.change("unlock")
+    try:
+        rejected(t, "pause", "backupFailed", ["cancel", "retry"], ID=t.ids["second"])
+    finally:
+        t.change("unlock")
     t.submit("cancel")
     require(not t.panel("read")["Actions"], "取消后仍有待办")
 

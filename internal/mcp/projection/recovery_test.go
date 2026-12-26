@@ -3,6 +3,7 @@ package projection
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -54,9 +55,13 @@ func TestS9BackupFailureAndRetry(t *testing.T) {
 	apply(t, New(f.loc), c)
 	inspectEvidence(t, f, c.Target, mcp.Written)
 	for _, name := range []string{"slot.json", "stage.json", "receipt.json"} {
-		if info(t, filepath.Join(f.private, name)).Mode().Perm()&0077 != 0 {
+		mode := info(t, filepath.Join(f.private, name)).Mode()
+		if runtime.GOOS != "windows" && mode.Perm()&0077 != 0 {
 			t.Fatal("其他用户可读取私有记录")
 		}
+	}
+	if runtime.GOOS == "windows" {
+		t.Log("Windows 文件模式不能证明用户隔离，私有记录 ACL 未验证")
 	}
 }
 
@@ -196,11 +201,22 @@ func TestS9S10RetryRestoreAfterRemovalDenied(t *testing.T) {
 	target := apply(t, New(f.loc), request(f.target, "add", &f.server))
 	target.Operation = mcp.OperationID{ID: "undo", RestoreOf: "add"}
 	before := read(t, f.path)
-	if err := os.Chmod(f.loc.Home, 0500); err != nil {
-		t.Fatal(err)
+	var unlock func() error
+	if runtime.GOOS == "windows" {
+		// Windows 的 os.Open 允许读写，但不共享删除权限。
+		host, err := os.Open(f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		unlock = host.Close
+	} else {
+		if err := os.Chmod(f.loc.Home, 0500); err != nil {
+			t.Fatal(err)
+		}
+		unlock = func() error { return os.Chmod(f.loc.Home, 0700) }
 	}
 	fact, err := New(f.loc).RestoreLastWrite(target.Operation)
-	if e := os.Chmod(f.loc.Home, 0700); e != nil {
+	if e := unlock(); e != nil {
 		t.Fatal(e)
 	}
 	reject(t, fact, err, mcp.WriteFailed)

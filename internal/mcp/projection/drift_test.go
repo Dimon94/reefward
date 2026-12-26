@@ -116,17 +116,21 @@ func TestS12LatestHostAndS8Drift(t *testing.T) {
 			p := New(f.loc).(*projection)
 			target := apply(t, p, request(f.target, "add", &f.server))
 			var host struct {
-				Servers map[string]json.RawMessage `json:"mcpServers"`
+				Servers map[string]map[string]any `json:"mcpServers"`
 			}
-			if json.Unmarshal([]byte(read(t, f.path)), &host) != nil {
+			if json.Unmarshal([]byte(read(t, f.path)), &host) != nil || host.Servers["echo"] == nil {
 				t.Fatal("无法读取写后入口")
 			}
-			updated := strings.Replace(latest, `"other":`, `"echo":`+string(host.Servers["echo"])+`,"other":`, 1)
 			if action == "commandChanged" {
-				updated = strings.Replace(updated, f.server.Command, "external", 1)
+				host.Servers["echo"]["command"] = "external"
 			}
-			if action == "missing" {
-				updated = latest
+			updated := latest
+			if action != "missing" {
+				entry, err := json.Marshal(host.Servers["echo"])
+				if err != nil {
+					t.Fatal(err)
+				}
+				updated = strings.Replace(latest, `"other":`, `"echo":`+string(entry)+`,"other":`, 1)
 			}
 			replace(t, f.path, updated)
 			c := request(target, action, nil)

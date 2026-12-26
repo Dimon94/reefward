@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -109,14 +110,31 @@ func TestS8S12HostChanges(t *testing.T) {
 	}
 }
 
+func denyRegistryWrite(t *testing.T, configDir string) func() error {
+	t.Helper()
+	dir := filepath.Join(configDir, "com.dimon.kitmesh", "mcp", "library")
+	if runtime.GOOS == "windows" {
+		// 保持登记可读，只阻止用临时文件替换它。
+		registry, err := os.Open(filepath.Join(dir, "registry.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return registry.Close
+	}
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	return func() error { return os.Chmod(dir, 0700) }
+}
+
 func TestS9IntentAndBackupFailure(t *testing.T) {
 	loc, p := isolated(t), host(t)
 	l := library.New(loc, p)
-	if err := os.Chmod(loc.ConfigDir, 0500); err != nil {
-		t.Fatal(err)
-	}
+	seed := save(t, l, add("seed", false)).Entries[0]
+	save(t, l, remove(seed))
+	unlock := denyRegistryWrite(t, loc.ConfigDir)
 	_, err := l.Save(add("A", true))
-	if e := os.Chmod(loc.ConfigDir, 0700); e != nil {
+	if e := unlock(); e != nil {
 		t.Fatal(e)
 	}
 	failure(t, err, mcp.WriteFailed)
@@ -176,19 +194,19 @@ func TestS9RegistrationAndReadbackFailure(t *testing.T) {
 			loc, p := isolated(t), host(t)
 			l := library.New(loc, p)
 			a := save(t, l, add("A", true)).Entries[0]
-			dir := filepath.Join(loc.ConfigDir, "com.dimon.kitmesh", "mcp", "library")
+			var unlock func() error
 			if code == mcp.WriteFailed {
 				p.afterWrite = func() {
-					if err := os.Chmod(dir, 0500); err != nil {
-						t.Fatal(err)
-					}
+					unlock = denyRegistryWrite(t, loc.ConfigDir)
 				}
 			} else {
 				p.interrupted = code
 			}
 			s, err := l.Save(edit(a, "new", "probe green"))
-			if e := os.Chmod(dir, 0700); e != nil {
-				t.Fatal(e)
+			if unlock != nil {
+				if e := unlock(); e != nil {
+					t.Fatal(e)
+				}
 			}
 			failure(t, err, code)
 			if s.Entries[0].Server.Name != "A" {

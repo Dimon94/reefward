@@ -122,7 +122,13 @@ class Fixture:
     def change(self, action):
         directory = self.private / "projection"
         if action in ("lock", "unlock"):
-            directory.chmod(0o500 if action == "lock" else 0o700)
+            if os.name != "nt":
+                directory.chmod(0o500 if action == "lock" else 0o700)
+            elif action == "lock":
+                # Windows 打开的阶段记录仍可读，但不能被新记录替换。
+                self.stage_lock = (directory / "stage.json").open("rb")
+            else:
+                self.stage_lock.close()
         elif action == "block-slot":
             (directory / "slot.json").mkdir(parents=True)
         elif action == "free-slot":
