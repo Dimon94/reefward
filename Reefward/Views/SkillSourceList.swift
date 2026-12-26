@@ -55,7 +55,6 @@ struct SkillSourceList<ResultBanner: View>: View {
     @State private var distributed: Set<SkillIdentity> = []
     @State private var asking: SharedEntryQuestion?
     @State private var approvedSources: Set<SkillSourceKey> = []
-    @State private var toast: ExposureToast?
     @State private var showsGuide = false
     @State private var installIssue: String?
     @State private var updating: Set<String> = []
@@ -98,12 +97,6 @@ struct SkillSourceList<ResultBanner: View>: View {
         let source: SkillSourceKey
         let changes: ExposureChanges
         let message: String
-    }
-
-    private struct ExposureToast: Identifiable {
-        let id = UUID()
-        let message: String
-        let undo: () -> Void
     }
 
     private var hosts: [AgentHost] { model.cachedInstalledHosts }
@@ -277,7 +270,6 @@ struct SkillSourceList<ResultBanner: View>: View {
             }
         }
         .background(DesignTokens.Surface.window, ignoresSafeAreaEdges: .all)
-        .overlay(alignment: .bottom) { toastView }
         .sheet(isPresented: $showsGuide) {
             ExposureGuide()
                 .reefwardGlassSurface(.modal, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
@@ -1047,7 +1039,7 @@ struct SkillSourceList<ResultBanner: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("一键接管") {
-                        Task { await model.startMagpieOneClickTakeover() }
+                        Task { await model.startMagpieOneClickTakeover(scope: .mainWindow) }
                     }
                     .buttonStyle(.prototypePrimary)
                     .disabled(model.isMagpieTakeoverRunning)
@@ -1170,15 +1162,20 @@ struct SkillSourceList<ResultBanner: View>: View {
 
     private func remove(_ identities: [SkillIdentity], title: String) {
         guard model.activeRun == nil else { return }
-        toast = nil
+        model.feedback.dismissToast()
         for identity in identities { issues[identity] = nil }
         Task {
             let result = await model.release(identities)
             issues.merge(result.issues) { $1 }
             guard !result.released.isEmpty else { return }
-            toast = ExposureToast(message: "已移除 \(title)") {
-                Task { issues.merge(await model.restore(result.released)) { $1 } }
-            }
+            model.feedback.showToast(
+                message: "已移除 \(title)",
+                action: ActionFeedbackAction(title: "撤销") {
+                    Task { issues.merge(await model.restore(result.released)) { $1 } }
+                },
+                showsDismissButton: true,
+                duration: DesignTokens.Motion.undoToastAutoDismiss
+            )
         }
     }
 
@@ -1192,12 +1189,12 @@ struct SkillSourceList<ResultBanner: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("撤销") {
-                        Task { await model.undoMagpieOneClickTakeover() }
+                        Task { await model.undoMagpieOneClickTakeover(scope: .mainWindow) }
                     }
                     .buttonStyle(.prototypeSecondary)
                     .disabled(model.isMagpieTakeoverRunning)
                     Button("继续接管") {
-                        Task { await model.resumeMagpieOneClickTakeover() }
+                        Task { await model.resumeMagpieOneClickTakeover(scope: .mainWindow) }
                     }
                     .buttonStyle(.prototypePrimary)
                     .disabled(model.isMagpieTakeoverRunning)
@@ -1226,7 +1223,7 @@ struct SkillSourceList<ResultBanner: View>: View {
                         .buttonStyle(.prototypeSecondary)
                 }
                 Button(model.isMagpieTakeoverRunning ? "正在接管…" : "一键接管") {
-                    Task { await model.startMagpieOneClickTakeover() }
+                    Task { await model.startMagpieOneClickTakeover(scope: .mainWindow) }
                 }
                 .buttonStyle(.prototypePrimary)
                 .disabled(model.isMagpieTakeoverRunning)
@@ -1235,57 +1232,6 @@ struct SkillSourceList<ResultBanner: View>: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .prototypeCardSurface()
-        }
-    }
-
-    @ViewBuilder
-    private var toastView: some View {
-        if let message = model.magpieTakeoverToast {
-            HStack(spacing: 14) {
-                Text(message)
-                    .font(.system(size: 13))
-                if model.magpieTakeoverJournal?.canUndo == true, !message.hasPrefix("已撤销") {
-                    Button {
-                        model.clearMagpieTakeoverToast()
-                        Task { await model.undoMagpieOneClickTakeover() }
-                    } label: {
-                        Text("撤销")
-                            .font(.system(size: 13, weight: .bold))
-                            .underline()
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .foregroundStyle(DesignTokens.Surface.onSolid)
-            .padding(.horizontal, DesignTokens.Space.toastHorizontal)
-            .padding(.vertical, DesignTokens.Space.toastVertical)
-            .background(DesignTokens.Surface.solid, in: .rect(cornerRadius: DesignTokens.Radius.card))
-            .shadow(color: DesignTokens.Surface.toastShadow, radius: 12, y: 4)
-            .padding(.bottom, DesignTokens.Space.toastMargin)
-        } else if let toast {
-            HStack(spacing: 14) {
-                Text(toast.message)
-                    .font(.system(size: 13))
-                Button {
-                    self.toast = nil
-                    toast.undo()
-                } label: {
-                    Text("撤销")
-                        .font(.system(size: 13, weight: .bold))
-                        .underline()
-                }
-                .buttonStyle(.plain)
-            }
-            .foregroundStyle(DesignTokens.Surface.onSolid)
-            .padding(.horizontal, DesignTokens.Space.toastHorizontal)
-            .padding(.vertical, DesignTokens.Space.toastVertical)
-            .background(DesignTokens.Surface.solid, in: .rect(cornerRadius: DesignTokens.Radius.card))
-            .shadow(color: DesignTokens.Surface.toastShadow, radius: 12, y: 4)
-            .padding(.bottom, DesignTokens.Space.toastMargin)
-            .task(id: toast.id) {
-                guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
-                self.toast = nil
-            }
         }
     }
 
@@ -1343,7 +1289,7 @@ struct SkillSourceList<ResultBanner: View>: View {
             return sum + entry.value.reduce(0) { $0 + ((previous[entry.key]?[$1.key] == .direct ? t : 0) - ($1.value == .direct ? t : 0)) }
         }
         asking = nil
-        toast = nil
+        model.feedback.dismissToast()
         for identity in changes.keys { issues[identity] = nil }
         distributed.subtract(changes.keys)
         pending.merge(changes) { $1 }
@@ -1359,7 +1305,14 @@ struct SkillSourceList<ResultBanner: View>: View {
                 let undo = previous.filter { found[$0.key] == nil && !blocked.contains($0.key) }
                 if let message, !undo.isEmpty {
                     let text = delta == 0 ? message : message + (delta > 0 ? " · 每次启动少加载约 \(delta) token" : " · 每次启动多加载约 \(-delta) token")
-                    toast = ExposureToast(message: text) { request(undo, source: source, message: nil) }
+                    model.feedback.showToast(
+                        message: text,
+                        action: ActionFeedbackAction(title: "撤销") {
+                            request(undo, source: source, message: nil)
+                        },
+                        showsDismissButton: true,
+                        duration: DesignTokens.Motion.undoToastAutoDismiss
+                    )
                 }
             }
         }

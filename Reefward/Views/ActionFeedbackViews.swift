@@ -112,9 +112,10 @@ struct ActionFeedbackToastView: View {
 
     var body: some View {
         if let toast = feedback.activeToast {
+            let isInteractive = toast.action != nil || toast.showsDismissButton
             HStack(spacing: DesignTokens.Space.block) {
                 Image(systemName: toast.icon)
-                    .foregroundStyle(DesignTokens.Status.ok)
+                    .foregroundStyle(toast.icon.hasPrefix("checkmark") ? DesignTokens.Status.ok : DesignTokens.Status.neutral)
                     .accessibilityHidden(true)
                 HStack(spacing: DesignTokens.Space.inline) {
                     Text(toast.message)
@@ -128,6 +129,31 @@ struct ActionFeedbackToastView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
+                }
+                if let action = toast.action {
+                    Button {
+                        feedback.performToastAction()
+                    } label: {
+                        Text(action.title)
+                            .font(DesignTokens.Fonts.caption.weight(.semibold))
+                            .underline()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("action-feedback-toast-action")
+                }
+                if toast.showsDismissButton {
+                    Button("关闭通知", systemImage: "xmark") {
+                        feedback.dismissToast()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.pressFeedback)
+                    .foregroundStyle(.secondary)
+                    .frame(
+                        width: DesignTokens.Size.bannerDismissHotspot,
+                        height: DesignTokens.Size.bannerDismissHotspot
+                    )
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("action-feedback-toast-dismiss")
                 }
             }
             .padding(.horizontal, DesignTokens.Space.toastHorizontal)
@@ -143,8 +169,8 @@ struct ActionFeedbackToastView: View {
                 y: 4
             )
             .padding(DesignTokens.Space.toastMargin)
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .combine)
+            .allowsHitTesting(isInteractive)
+            .accessibilityElement(children: isInteractive ? .contain : .combine)
             .accessibilityIdentifier("action-feedback-toast")
             .transition(reduceMotion ? .identity : .opacity)
         }
