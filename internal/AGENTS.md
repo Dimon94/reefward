@@ -18,7 +18,7 @@
 
 - `personal/registry.go` 定义 `Locations`、`Records`、`SkillID` 和 `Checkout`。生产入口提供用户 Home 和系统用户配置目录。Registry 从配置目录下的 `com.dimon.kitmesh/registry.json` 只读加载。项目根与个人原件分列，原件保留已有物理锚点。
 - `personal/discovery.go` 定义 `ScanResult` 和 `Document`。只按目录打开登记原件，非目录逐项报告。同根按目录物理身份保留首个原见入口，跨根保留各安装和宿主。归因使用磁盘实际拼写的规范路径。工作树另列，保留无技能的来源根。`Document.Files` 列出可选文本文件名。
-- `personal/identity.go` 定义 `LocalEvidence` 和 `Catalog`。上游关联随行展示和搜索，不赋予 `SkillID`。接管完成且登记副本可见、身份匹配时，原入口归入副本行，保留原检出。安装按 `RowID` 关联展示行。
+- `personal/identity.go` 定义 `LocalEvidence` 和 `Catalog`。上游关联随行展示和搜索，不赋予 `SkillID`。登记和进度中的副本关联仅用于本轮核准且身份匹配的原件。接管完成后，原入口归入该副本行，保留原检出。未接管的库入口沿用自己的明确关联。安装按 `RowID` 关联展示行。
 - `personal/reader.go` 固定 `Open`、`Browse` 和 `Reader` 的参数。App 和读模型各自定义返回类型。
 - `testkit/fixture.go` 提供 `New(t)` 创建隔离目录，`Write(t, path, text)` 写入样本，`Repository(t, root, origin)` 提交本地目录，`Git(t, root, args...)` 操作样本历史。只传测试目录。用 `go test -v ./internal/testkit -run TestIsolatedCheckout` 复跑 `fixture_test.go` 的磁盘与 Git 读回。
 

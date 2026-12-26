@@ -120,6 +120,9 @@ func Resolve(scan p.ScanResult, records p.Records, evidence p.LocalEvidence) p.C
 		}
 	}
 	for _, m := range records.Managed {
+		if m.ID.Source == p.SourceKey(m.CheckoutRoot) && m.ID.RelativeDir == "" && !originals[m.CheckoutRoot].Original {
+			continue
+		}
 		if i, ok := index[m.ID]; ok && m.Upstream != nil && c.Skills[i].Upstream == nil {
 			saved := *m.Upstream
 			c.Skills[i].Upstream = &saved

@@ -396,3 +396,41 @@ func TestS8MagpieSharedEntry(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestS8RejectedCopyKeepsOnlyItsOwnSource(t *testing.T) {
+	l := testkit.New(t)
+	dir := filepath.Join(support(l), "TakeoverSources/demo")
+	testkit.Write(t, filepath.Join(dir, "SKILL.md"), skill("unrelated"))
+	shared := filepath.Join(l.Home, ".agents/skills")
+	if err := os.MkdirAll(shared, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, filepath.Join(shared, "other")); err != nil {
+		t.Fatal(err)
+	}
+	root := map[string]any{"canonicalPath": dir, "asFoundPath": dir, "localSkillDirectory": map[string]int{"volume": 0, "inode": 0, "created": 0}}
+	doc := registration(3)
+	doc["projectScanRoots"] = []any{root}
+	managed := map[string]any{"skillSourceKey": dir, "repositoryRelativePath": "", "upstreamCheckoutCanonicalPath": dir, "directorySlug": "demo",
+		"githubUpstream": map[string]any{"repository": "Saved/tools", "file": "demo/SKILL.md", "revision": strings.Repeat("a", 40), "historical": false, "matchesContent": true}}
+	journal := map[string]string{"phase": "completed", "originalSourcePath": filepath.Join(l.Home, ".config/magpie/library/skills/demo"), "relocatedSourcePath": dir, "githubRepository": "Demo/tools", "githubFile": "demo/SKILL.md"}
+	writeJSON(t, filepath.Join(support(l), "magpie-takeover-journal.json"), map[string]any{"skills": []any{journal}})
+	for _, managedSkills := range [][]any{{}, {managed}} {
+		doc["managedSkills"] = managedSkills
+		writeJSON(t, filepath.Join(support(l), "registry.json"), doc)
+		a := app.Open(l)
+		a.Search("tools")
+		if m := a.Model(); m.Library.Count != 0 || len(m.Issues) != 1 || m.Issues[0].Path != dir {
+			t.Errorf("替换物继承原件关联或未报告锚点错误 %+v %+v", m.Library, m.Issues)
+			continue
+		}
+		a.Search("本机")
+		if a.Model().Library.Count != 1 {
+			t.Fatal(a.Model().Library)
+		}
+		a.Read(a.Model().Library.Groups[0].Rows[0].RowID, "")
+		if r := a.Model().Reader; r.Err != nil || r.Text != skill("unrelated") || r.Upstream != nil {
+			t.Fatal(r)
+		}
+	}
+}

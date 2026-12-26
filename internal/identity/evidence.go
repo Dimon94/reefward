@@ -76,6 +76,16 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 	e := p.LocalEvidence{History: make(map[p.CanonicalPath][]p.Upstream)}
 	journal := readJSON[struct{ Skills []journalEntry }](filepath.Join(app, "magpie-takeover-journal.json"), &e.Issues)
 	e.Associations = magpieAssociations(locations.Home, &e.Issues)
+	roots := make(map[p.CanonicalPath]p.SourceKey)
+	for _, tree := range scan.Worktrees {
+		roots[tree.Root] = sourceKey(tree)
+	}
+	originals := make(map[p.CanonicalPath]p.SkillID)
+	for _, entry := range scan.Entries {
+		if entry.Original {
+			originals[entry.Dir] = skillID(entry, roots)
+		}
+	}
 	copies := make(map[p.CanonicalPath]bool)
 	for _, item := range journal.Skills {
 		copyDir, original := item.RelocatedSourcePath, item.OriginalSourcePath
@@ -87,6 +97,9 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 			id.Source = p.SourceKey(copyDir)
 		}
 		e.Completed = append(e.Completed, p.Takeover{Original: original, Copy: copyDir, ID: id})
+		if originals[copyDir] != id {
+			continue
+		}
 		copies[copyDir] = true
 		link := e.Associations[original]
 		if item.GithubRepository != "" {
@@ -98,7 +111,7 @@ func ReadEvidence(locations p.Locations, scan p.ScanResult, records p.Records) p
 	}
 	for _, m := range records.Managed {
 		dir := m.CheckoutRoot
-		if m.ID.Source != p.SourceKey(dir) || m.ID.RelativeDir != "" {
+		if m.ID.Source != p.SourceKey(dir) || m.ID.RelativeDir != "" || originals[dir] != m.ID {
 			continue
 		}
 		if m.Upstream != nil {
