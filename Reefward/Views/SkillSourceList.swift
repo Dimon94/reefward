@@ -63,6 +63,7 @@ struct SkillSourceList<ResultBanner: View>: View {
     @State private var surface: SkillSurfaceSelection?
     @State private var lastSurface: SkillSurfaceSelection?
     @State private var lastSurfaceFocus: RowFocusTarget?
+    @State private var hoveredRow: RowFocusTarget?
     @FocusState private var focusedRow: RowFocusTarget?
 
     private enum StatusChoice: String, CaseIterable, Identifiable {
@@ -612,6 +613,7 @@ struct SkillSourceList<ResultBanner: View>: View {
         leadingPadding: CGFloat = 10, minHeight: CGFloat = 52, toggleOpen: @escaping () -> Void
     ) -> some View {
         let waiting = skills.contains { pending[$0.id] != nil }
+        let rowTarget = menuSkill.map { RowFocusTarget.personal(.skill($0.id)) }
         return HStack(spacing: 12) {
             HStack(spacing: 10) {
                 if showAvatar {
@@ -638,6 +640,7 @@ struct SkillSourceList<ResultBanner: View>: View {
                     name: menuSkill.displayName,
                     focusTarget: .personal(.skill(menuSkill.id)),
                     focusedRow: $focusedRow,
+                    isRowHovered: rowTarget != nil && hoveredRow == rowTarget,
                     canRemove: model.readModel.managedSkill(for: menuSkill.id) != nil,
                     removeDisabled: model.activeRun != nil,
                     openContent: { open(.skill(menuSkill.id), menuSkill.displayName) },
@@ -683,6 +686,11 @@ struct SkillSourceList<ResultBanner: View>: View {
         .padding(.trailing, 10)
         .padding(.vertical, 6)
         .frame(minHeight: minHeight)
+        .contentShape(.rect)
+        .onHover { hovering in
+            guard let rowTarget else { return }
+            hoveredRow = hovering ? rowTarget : (hoveredRow == rowTarget ? nil : hoveredRow)
+        }
     }
 
     @ViewBuilder
@@ -703,6 +711,7 @@ struct SkillSourceList<ResultBanner: View>: View {
         let lastID = items.last?.id
         ForEach(items) { skill in
             let isLast = skill.id == lastID
+            let rowTarget = RowFocusTarget.personal(.skill(skill.id))
             VStack(alignment: .leading, spacing: 0) {
                 PrototypeHairline()
                 HStack(spacing: 12) {
@@ -714,8 +723,9 @@ struct SkillSourceList<ResultBanner: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     RowMoreMenu(
                         name: skill.displayName,
-                        focusTarget: .personal(.skill(skill.id)),
+                        focusTarget: rowTarget,
                         focusedRow: $focusedRow,
+                        isRowHovered: hoveredRow == rowTarget,
                         canRemove: true,
                         removeDisabled: model.activeRun != nil,
                         openContent: { open(.skill(skill.id), skill.displayName) },
@@ -727,6 +737,10 @@ struct SkillSourceList<ResultBanner: View>: View {
                 .padding(.trailing, 10)
                 .padding(.vertical, 6)
                 .frame(minHeight: 46)
+                .contentShape(.rect)
+                .onHover { hovering in
+                    hoveredRow = hovering ? rowTarget : (hoveredRow == rowTarget ? nil : hoveredRow)
+                }
             }
             .cardSegmentSurface(isLast ? .bottom : .middle)
             .padding(.bottom, isLast ? DesignTokens.Space.block : 0)
@@ -863,6 +877,7 @@ struct SkillSourceList<ResultBanner: View>: View {
 
     private func unattributedRow(_ item: UnattributedInstallationItem, hosts: [AgentHost]) -> some View {
         let node = SkillDirectoryNode.unattributedInstallation(item.id)
+        let rowTarget = RowFocusTarget.personal(node)
         let detail = model.readModel.description(for: node) ?? ""
         let copies = item.installations.filter { $0.projectionType == .copy && $0.sourceMapping == nil }
         return VStack(alignment: .leading, spacing: DesignTokens.Space.row) {
@@ -878,8 +893,9 @@ struct SkillSourceList<ResultBanner: View>: View {
                 .onTapGesture { open(node, item.displayName) }
                 RowMoreMenu(
                     name: item.displayName,
-                    focusTarget: .personal(node),
+                    focusTarget: rowTarget,
                     focusedRow: $focusedRow,
+                    isRowHovered: hoveredRow == rowTarget,
                     canRemove: false,
                     removeDisabled: true,
                     bindableCopies: copies,
@@ -909,6 +925,10 @@ struct SkillSourceList<ResultBanner: View>: View {
             .padding(.trailing, 10)
             .padding(.vertical, 6)
             .frame(minHeight: 46)
+            .contentShape(.rect)
+            .onHover { hovering in
+                hoveredRow = hovering ? rowTarget : (hoveredRow == rowTarget ? nil : hoveredRow)
+            }
             if let mappingInstallation, copies.contains(mappingInstallation) {
                 SourceMappingEditor(model: model, installation: mappingInstallation, displayName: item.displayName) {
                     self.mappingInstallation = nil
@@ -1399,6 +1419,7 @@ struct RowMoreMenu<Target: Hashable>: View {
     let name: String
     let focusTarget: Target
     var focusedRow: FocusState<Target?>.Binding
+    var isRowHovered: Bool = false
     let canRemove: Bool
     let removeDisabled: Bool
     var bindableCopies: [SkillInstallation] = []
@@ -1408,10 +1429,25 @@ struct RowMoreMenu<Target: Hashable>: View {
     let remove: () -> Void
     @State private var isOpen = false
     @State private var isHovered = false
+    @State private var hoveredItem: PopoverItem?
     @State private var showsKeyboardFocus = false
 
-    private var isVisible: Bool {
-        isHovered || isOpen || focusedRow.wrappedValue == focusTarget
+    private enum PopoverItem: Hashable {
+        case openContent
+        case openSurface
+        case bindSource(String)
+        case remove
+    }
+
+    private var isEmphasized: Bool {
+        isRowHovered || isHovered || isOpen || focusedRow.wrappedValue == focusTarget
+    }
+
+    private var triggerBackground: Color {
+        if isHovered || isOpen {
+            return DesignTokens.Surface.hoverFill
+        }
+        return isEmphasized ? DesignTokens.Surface.inset : .clear
     }
 
     var body: some View {
@@ -1421,14 +1457,17 @@ struct RowMoreMenu<Target: Hashable>: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12))
+                .foregroundStyle(isEmphasized ? Color.primary : Color.secondary)
                 .frame(width: 24, height: 26)
-                .background(isHovered ? DesignTokens.Surface.inset : .clear, in: .rect(cornerRadius: 6))
+                .background(triggerBackground, in: .rect(cornerRadius: 6))
                 .contentShape(.rect)
-                .opacity(isVisible ? 1 : 0)
+                .opacity(isEmphasized ? 1 : 0.6)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
         .onHover { isHovered = $0 }
+        .onChange(of: isOpen) { _, open in
+            if !open { hoveredItem = nil }
+        }
         .focusable(true, interactions: .automatic)
         .focused(focusedRow, equals: focusTarget)
         .onKeyPress(.return) {
@@ -1445,64 +1484,81 @@ struct RowMoreMenu<Target: Hashable>: View {
         .accessibilityLabel("更多操作 \(name)")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: DesignTokens.Space.tight) {
-                Button("查看内容") {
-                    isOpen = false
-                    openContent()
-                }
-                .buttonStyle(.plain)
-                .padding(DesignTokens.Space.row)
-                Button("使用位置") {
-                    isOpen = false
-                    openSurface()
-                }
-                .buttonStyle(.plain)
-                .padding(DesignTokens.Space.row)
-                .accessibilityLabel("调用面 \(name)")
+                popoverAction("查看内容", item: .openContent, action: openContent)
+                popoverAction("使用位置", item: .openSurface, accessibilityLabel: "调用面 \(name)", action: openSurface)
                 if bindableCopies.count == 1, let copy = bindableCopies.first {
-                    Button("绑定来源…") {
-                        isOpen = false
+                    popoverAction("绑定来源…", item: .bindSource(copy.canonicalPath)) {
                         bindSource(copy)
                     }
-                    .buttonStyle(.plain)
-                    .padding(DesignTokens.Space.row)
                 } else if !bindableCopies.isEmpty {
                     ForEach(bindableCopies, id: \.canonicalPath) { copy in
-                        Button("绑定来源 · \(copy.asFoundPath)") {
-                            isOpen = false
+                        popoverAction("绑定来源 · \(copy.asFoundPath)", item: .bindSource(copy.canonicalPath)) {
                             bindSource(copy)
                         }
-                        .buttonStyle(.plain)
-                        .padding(DesignTokens.Space.row)
                     }
                 }
                 if canRemove {
-                    Divider()
-                    Button("移除") {
-                        guard !removeDisabled else { return }
-                        isOpen = false
-                        remove()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(DesignTokens.Status.warning)
-                    .disabled(removeDisabled)
-                    .padding(DesignTokens.Space.row)
-                    .popoverItemFocus(showsKeyboardFocus: $showsKeyboardFocus)
-                    .onKeyPress(.return) {
-                        guard !removeDisabled else { return .ignored }
-                        isOpen = false
-                        remove()
-                        return .handled
-                    }
-                    .onKeyPress(.space) {
-                        guard !removeDisabled else { return .ignored }
-                        isOpen = false
-                        remove()
-                        return .handled
-                    }
-                    .accessibilityLabel("移除 \(name)")
+                    PrototypeHairline()
+                        .padding(.vertical, 3)
+                    popoverAction(
+                        "移除",
+                        item: .remove,
+                        foreground: DesignTokens.Status.warning,
+                        isDisabled: removeDisabled,
+                        accessibilityLabel: "移除 \(name)",
+                        action: remove
+                    )
                 }
             }
             .padding(DesignTokens.Space.inline)
+            .frame(minWidth: 156)
         }
+    }
+
+    private func popoverAction(
+        _ title: String,
+        item: PopoverItem,
+        foreground: Color = .primary,
+        isDisabled: Bool = false,
+        accessibilityLabel: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            guard !isDisabled else { return }
+            isOpen = false
+            action()
+        } label: {
+            HStack {
+                Text(title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(foreground)
+                Spacer(minLength: 0)
+            }
+            .opacity(isDisabled ? 0.55 : 1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .onHover { hoveredItem = $0 ? item : (hoveredItem == item ? nil : hoveredItem) }
+        .popoverItemFocus(
+            isHovered: hoveredItem == item && !isDisabled,
+            showsKeyboardFocus: $showsKeyboardFocus
+        )
+        .onKeyPress(.return) {
+            guard !isDisabled else { return .ignored }
+            isOpen = false
+            action()
+            return .handled
+        }
+        .onKeyPress(.space) {
+            guard !isDisabled else { return .ignored }
+            isOpen = false
+            action()
+            return .handled
+        }
+        .accessibilityLabel(accessibilityLabel ?? title)
     }
 }
